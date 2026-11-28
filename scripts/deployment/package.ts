@@ -21,6 +21,8 @@ const files = [
   "design/flame-envelope/flame-envelope-illustrator.svg",
   "deployment/ops/sophomores-preview.conf",
   "deployment/ops/certbot-reload-sophomores-preview.sh",
+  "deployment/ops/kj-guard.sh",
+  "deployment/NFC-HANDOFF.md",
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",

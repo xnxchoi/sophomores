@@ -1,4 +1,10 @@
 # Defense in depth; package.ts is the primary explicit allowlist.
+**/keys
+# package.ts only admits screened TypeScript in these two code directories.
+!src/lib/commerce/keys
+!src/lib/commerce/keys/**
+!tests/commerce/keys
+!tests/commerce/keys/**
 **/.env*
 **/.sops*
 **/.ssh
@@ -16,7 +22,6 @@
 **/id_ecdsa*
 **/credentials*
 **/secret*
-**/keys
 **/node_modules
 **/.next
 **/.git

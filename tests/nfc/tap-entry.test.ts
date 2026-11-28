@@ -77,6 +77,18 @@ test("SUN reaches only the bodyless handler, not a rewritten page; clean documen
   assert.equal(proxy("POST", {}, "https://sophomores.co/api/nfc/confirm/" + ref).status, 404);
 });
 
+test("percent-encoded spellings of /nfc fail closed before any page", () => {
+  const search = new URL(tap).search;
+  for (const spelling of ["/%6Efc/" + ref, "/nf%63/" + ref, "/nfc%2F" + ref, "/%4EFC/confirm/unavailable", "/%6efc"]) {
+    const res = proxy("GET", {}, "https://sophomores.co" + spelling + search);
+    assert.equal(res.status, 400, spelling);
+    assertPrivate(res);
+  }
+  // Unrelated encoded paths and malformed escapes keep their normal routing.
+  assert.equal(proxy("GET", {}, "https://sophomores.co/essays%2Fnfc"), undefined);
+  assert.equal(proxy("GET", {}, "https://sophomores.co/%E0%A4%A"), undefined);
+});
+
 test("raw GET handler responds only with a private, clean redirect", async () => {
   for (const uri of [tap, clean, clean + "?picc=bad&cmac=wrong"]) {
     const res = await dispatched(() => route)("GET", { host: "sophomores.co" }, uri);

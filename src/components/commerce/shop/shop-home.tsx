@@ -62,7 +62,7 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   /** The bar's highlighter swatches: the group and each colour. */
   highlighter: string; pinkHighlighter: string; yellowHighlighter: string;
   /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, and the cart row. */
-  siteMenu: { menu: string; toggle: string; products: string; sections: string; pages: string; cart: string } };
+  siteMenu: { menu: string; toggle: string; products: string; sections: string; cart: string } };
 type Geometry = { lvh: number; mobile: boolean; top: number;
   /** How far our header pushes theirs down (px): see `measure`. */
   shift: number;
@@ -822,6 +822,8 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
       * Without WebGL there is no open book, so theirs leaves out the pill and the corner's "Open book" (06w9:17936, 18224). */}
     {!noWebgl && <OpenBookPill label={labels.openBook} shown={detail.open != null && !detail.leaving && !look.open && (look.peek || look.pillHover)}
       onHover={look.setPillHover} onOpen={() => { look.setPillHover(false); look.openInDetail(); }} />}
+    {!noWebgl && <OpenBookPill closing centred={look.home} label={labels.closeBook}
+      shown={look.open && (look.page <= 0 || look.page >= Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))} onOpen={look.close} />}
     {/* On the shelf, over the face-out book: the pills on desktop, the pager on a phone (their HomeBookCornerButtons and
         CoverflowPager, 06w9:17969-18042), while nothing is open. */}
     {!geometry.mobile && <ShelfPills shown={onShelf && detail.open == null && !look.open} hub={hub as unknown as ShelfHub} rects={bookRects}
@@ -1021,11 +1023,15 @@ function ViewDetails({ href, label, hidden, onOpen, book }: { href: string; labe
 }
 
 /** Their peek pill ("+ Open book +", 06w9:17934-17957): over the open book in the details, at 30 % of the width. */
-function OpenBookPill({ label, shown, onHover, onOpen }: { label: string; shown: boolean; onHover: (hovered: boolean) => void; onOpen: () => void }) {
-  return <Button variant="bare" type="button" tabIndex={shown ? 0 : -1} aria-hidden={!shown} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}
+function OpenBookPill({ label, shown, onHover, onOpen, closing = false, centred = false }: { label: string; shown: boolean;
+  onHover?: (hovered: boolean) => void; onOpen: () => void;
+  /** Their "- Close book -" twin of the pill (06w9:18049-18055): at the cover or the last page; centred on the home. */
+  closing?: boolean; centred?: boolean }) {
+  return <Button variant="bare" type="button" tabIndex={shown ? 0 : -1} aria-hidden={!shown} aria-label={closing ? label : undefined}
+    onMouseEnter={() => onHover?.(true)} onMouseLeave={() => onHover?.(false)}
     onClick={(event) => { event.stopPropagation(); onOpen(); }}
-    className={cn("fixed bottom-[14%] left-[30%] z-30 -translate-x-1/2 rounded-full bg-background px-3 py-1.5 text-xs pointer-coarse:min-h-11 uppercase tracking-[-0.02em] text-foreground transition-opacity duration-300 max-[900px]:hidden outline-offset-2 focus-visible:outline-2 focus-visible:outline-current",
-      shown ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0")}>+ {label} +</Button>;
+    className={cn("fixed bottom-[14%] z-30 -translate-x-1/2", centred ? "left-1/2" : "left-[30%]", "rounded-full bg-background px-3 py-1.5 text-xs pointer-coarse:min-h-11 uppercase tracking-[-0.02em] text-foreground transition-opacity duration-300 max-[900px]:hidden outline-offset-2 focus-visible:outline-2 focus-visible:outline-current",
+      shown ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0")}>{closing ? <>- {label} -</> : <>+ {label} +</>}</Button>;
 }
 
 /**

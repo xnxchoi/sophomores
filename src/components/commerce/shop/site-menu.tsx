@@ -1,15 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { DISCOVER } from "@/components/shell/header-panels";
 
 /**
  * The bottom-left site menu, ported from stripe.press's BookmarkPanel (capture 06w9880t9_kp9.js, factory 43181, component
  * `o4` at 9343-9622, styles 9032-9333; readable copy in _reference/stripe-press-src/components/BookmarkPanel). A 30 px strip
  * at the bottom left; pointing at it (mouse), tapping it (touch) or its toggle (keyboard) raises the lists behind it:
- * every product A–Z, the shop's sections, and the site's other pages. One size and one case for every row (11 px,
+ * every product A–Z and the shop's sections. On a phone our own bottom bar carries the site's nav, so it stays desktop-only. One size and one case for every row (11 px,
  * uppercase, −0.02 em); a row inverts on hover and focus. Theirs also carries an audiobook transport in the strip and a
  * play cell per title; none of our products has audio yet, so both are left out until one does.
  */
@@ -26,17 +24,14 @@ const sortKey = (label: string) => label.replace(/^(the|an|a)\s+/i, "");
 export function SiteMenu({ hidden, products, sections, labels }: {
   hidden: boolean;
   products: SiteMenuEntry[]; sections: SiteMenuEntry[];
-  labels: { menu: string; toggle: string; products: string; sections: string; pages: string };
+  labels: { menu: string; toggle: string; products: string; sections: string };
 }) {
   const [open, setOpen] = useState(false);
-  // The site's other pages: the header's Discover rows (header-panels.tsx), in the header's own words.
-  const rowT = useTranslations("Customer.panelRows");
-  const pages: SiteMenuEntry[] = DISCOVER.map((row) => ({ id: row.href, label: rowT(row.title), href: row.href }));
   const frame = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   /** The element that opened the menu from the keyboard; Escape returns focus there. */
   const opener = useRef<HTMLElement | null>(null);
-  const tap = useRef<{ id: number; x: number; y: number } | null>(null);
+  const pointer = useRef<string | null>(null);
   const pressing = useRef(false);
   const touched = useRef(false);
   const library = [...products].sort((a, b) => sortKey(a.label).localeCompare(sortKey(b.label), undefined, { sensitivity: "base" }));
@@ -108,8 +103,8 @@ export function SiteMenu({ hidden, products, sections, labels }: {
     onFocusCapture={(event) => { if (!(event.target as HTMLElement).closest("[data-menu-strip]")) setOpen(true); }}
     onBlurCapture={(event) => { if (!pressing.current && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false); }}
     onKeyDown={keys}
-    className={cn("pointer-events-none fixed bottom-[-6px] left-[9px] flex h-[min(var(--menu-h),78vh)] w-[min(720px,calc(94vw-9px))] flex-col text-[11px] uppercase tracking-[-0.02em] text-foreground",
-      "max-[899px]:bottom-0 max-[899px]:left-0 max-[899px]:h-[56vh] max-[899px]:w-screen",
+    className={cn("pointer-events-none fixed bottom-[calc(var(--frame-bottom,0px)-6px)] left-[calc(1rem+2.75rem+0.5rem)] flex h-[min(var(--menu-h),78vh)] w-[min(720px,calc(94vw-4.25rem))] flex-col text-[11px] uppercase tracking-[-0.02em] text-foreground",
+      "max-[899px]:hidden",
       open ? "z-30" : "z-20")}>
     <div id="shop-site-menu-lists" className={cn("relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[8px] bg-background transition-transform duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform",
       open ? "pointer-events-auto translate-y-0" : "pointer-events-none translate-y-full")}>
@@ -123,29 +118,25 @@ export function SiteMenu({ hidden, products, sections, labels }: {
         </MenuColumn>
         <MenuColumn heading={labels.sections}>
           {sections.map((entry) => <MenuRow key={entry.id} entry={entry} tabIndex={rows} onSelect={select} />)}
-          {pages.length > 0 && <>
-            <div className="mt-[7px] mb-[3px] px-1.5 opacity-50">{labels.pages}</div>
-            {pages.map((entry) => <MenuRow key={entry.id} entry={entry} tabIndex={rows} onSelect={select} dim />)}
-          </>}
         </MenuColumn>
       </div>
     </div>
     {/* The strip: a tap toggles it (under 8 px of travel, their o6); the full-size toggle under it is the keyboard's and a
         screen reader's. */}
     <div data-menu-strip={open ? "open" : "closed"}
-      onPointerDown={(event) => { tap.current = event.pointerType === "mouse" ? null : { id: event.pointerId, x: event.clientX, y: event.clientY }; }}
-      onPointerUp={(event) => {
-        const start = tap.current; tap.current = null;
-        if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
-        setOpen((value) => !value);
-      }}
-      onPointerCancel={() => { tap.current = null; }}
       className={cn("pointer-events-auto relative z-[1] flex h-[30px] shrink-0 basis-[30px] items-center gap-3 border-t bg-background pt-0 pr-2.5 pb-2 pl-1.5 transition-[border-radius,border-color] duration-200 ease-[ease]",
         "pointer-coarse:h-11 pointer-coarse:basis-11 max-[899px]:pl-[15px]",
         open ? "rounded-none border-foreground/50" : "rounded-t-[8px] border-transparent")}>
       <button ref={toggle} type="button" aria-label={labels.toggle} aria-expanded={open} aria-controls="shop-site-menu-lists"
-        onClick={(event) => { if (event.detail === 0) { if (open) setOpen(false); else openFromKeyboard(); } }}
-        className="pointer-events-none absolute inset-0 z-[2] m-0 border-0 bg-transparent p-0 text-inherit outline-none focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-current" />
+        onPointerDown={(event) => { pointer.current = event.pointerType; }}
+        onClick={(event) => {
+          // A mouse has already opened it by pointing; a tap toggles it; Enter or Space opens it from the keyboard.
+          const kind = pointer.current; pointer.current = null;
+          if (kind === "mouse") { setOpen(true); return; }
+          if (event.detail === 0 && !open) { openFromKeyboard(); return; }
+          setOpen((value) => !value);
+        }}
+        className="absolute inset-0 z-[2] m-0 border-0 bg-transparent p-0 text-inherit outline-none focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-current" />
       <span aria-hidden="true" className="pointer-events-none">[ {labels.menu} ]</span>
     </div>
   </nav>;
@@ -159,12 +150,12 @@ function MenuColumn({ heading, children }: { heading: string; children: ReactNod
 }
 
 /** One row (their BookmarkPanel__Row): a link with its band, inverted on hover and keyboard focus. */
-function MenuRow({ entry, tabIndex, onSelect, dim = false }: { entry: SiteMenuEntry; tabIndex: number; dim?: boolean;
+function MenuRow({ entry, tabIndex, onSelect }: { entry: SiteMenuEntry; tabIndex: number;
   onSelect: (entry: SiteMenuEntry, event: ReactMouseEvent) => void }) {
   return <a href={entry.href} tabIndex={tabIndex} data-menu-row aria-current={entry.current ? "true" : undefined}
     onClick={(event) => onSelect(entry, event)}
-    className={cn("box-border block w-full overflow-hidden border-b border-dotted border-foreground/50 px-1.5 pt-1.5 pb-[5px] text-left leading-[1.18] text-ellipsis whitespace-nowrap text-inherit no-underline outline-none",
-      "hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background", dim && "opacity-[0.78]")}>
+    className={cn("box-border block w-full shrink-0 overflow-hidden border-b border-dotted border-foreground/50 px-1.5 pt-1.5 pb-[5px] text-left leading-[1.18] text-ellipsis whitespace-nowrap text-inherit no-underline outline-none",
+      "hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background")}>
     {entry.label}
   </a>;
 }

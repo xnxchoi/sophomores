@@ -8,18 +8,21 @@ const member = { collection: "users", id: "member-1" };
 const req = (user: unknown) => ({ req: { user } }) as never;
 
 test("the preview entry refuses anonymous requests, even with the old shared secret", async () => {
-  const { GET } = await import("@/app/next/preview/route");
-  const saved = process.env.PAYLOAD_PREVIEW_SECRET;
+  const savedDatabaseURI = process.env.DATABASE_URI;
+  const savedPreviewSecret = process.env.PAYLOAD_PREVIEW_SECRET;
   try {
+    // Reject Payload configuration before it can open a connection, even in the Docker suite.
+    delete process.env.DATABASE_URI;
     process.env.PAYLOAD_PREVIEW_SECRET = "right";
+    const { GET } = await import("@/app/next/preview/route");
     for (const query of ["locale=en", "locale=en&secret=right", "url=//evil.example&secret=right"]) {
-      // Unit tests have no Payload configuration, so no session can be verified: the route must answer 403
-      // itself rather than throw.
       assert.equal((await GET(new Request(`http://localhost/next/preview?${query}`))).status, 403, query);
     }
   } finally {
-    if (saved === undefined) delete process.env.PAYLOAD_PREVIEW_SECRET;
-    else process.env.PAYLOAD_PREVIEW_SECRET = saved;
+    if (savedDatabaseURI === undefined) delete process.env.DATABASE_URI;
+    else process.env.DATABASE_URI = savedDatabaseURI;
+    if (savedPreviewSecret === undefined) delete process.env.PAYLOAD_PREVIEW_SECRET;
+    else process.env.PAYLOAD_PREVIEW_SECRET = savedPreviewSecret;
   }
 });
 

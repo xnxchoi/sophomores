@@ -70,3 +70,32 @@ export async function seedPreviewEditionOffers(req: PayloadRequest, dependencies
   });
   return editions.map(({ suffix, title }) => ({ productID: seedID(`010${suffix}`), title }));
 }
+
+/**
+ * Preview only (Courtney + Auth, 29 Nov): Book only gets a current sale window, set through the Local API, so a signed-in
+ * cart can hold it while payments stay disabled and the cart shows its closed checkout. The other editions keep no window,
+ * and the sale guard itself is unchanged. Entry is the same admitted preview lease as the seed above.
+ */
+export async function openPreviewEditionSale(req: PayloadRequest, now = new Date()) {
+  const edition = editions[0];
+  const id = seedID(`010${edition.suffix}`);
+  const local = { req, overrideAccess: true, depth: 0 } as const;
+  requireFixture(!process.env.PORTONE_PAYMENT_MODE || process.env.PORTONE_PAYMENT_MODE === "disabled",
+    "Payments must stay disabled while a preview edition is on sale.");
+  await inCommerceTransaction(req, async () => {
+    await lockCommerce(req, ["preview-edition-offers"]);
+    const found = await req.payload.find({ ...local, collection: "products", draft: false, limit: 2, where: { id: { equals: id } } });
+    const product = found.docs[0];
+    requireFixture(found.totalDocs === 1 && product?.id === id && product.title === edition.title &&
+      product.description === description && product._status === "published" && product.commerceModel === "native-edition-v2",
+    "Seed the edition offers first; no other product is opened.");
+    await req.payload.update({ ...local, collection: "products", id, draft: false, data: { _status: "published",
+      saleStartsAt: new Date(now.getTime() - 3_600_000).toISOString(),
+      saleEndsAt: new Date(now.getTime() + 7 * 86_400_000).toISOString() } });
+  });
+  // Still a closed checkout: on sale for the cart, never purchase-ready while payments are off.
+  const offer = await loadCommerceEditionOffer(req.payload, id, req);
+  requireFixture(offer?.title === edition.title && offer.purchaseReady === false,
+    "The opened edition must stay unpurchasable while payments are disabled.");
+  return { productID: id, title: edition.title };
+}

@@ -34,7 +34,8 @@ test("NFC storage: real migrated Payload/Postgres, synthetic keys", {
   assert.deepEqual(container.HostConfig.PortBindings, { "5432/tcp": [{ HostIp: "127.0.0.1", HostPort: String(port) }] });
   assert.ok(container.Config.Env.includes(`POSTGRES_DB=${database}`));
   assert.equal(container.HostConfig.Memory, 384 * 1024 * 1024);
-  assert.ok(container.Mounts.some((m: { Name: string }) => m.Name === `${name}-data`));
+  const volume = process.env.SPHMRS_PROOF_VOLUME || `${name}-data`;
+  assert.ok(container.Mounts.some((m: { Name?: string; Destination: string }) => m.Name === volume && m.Destination === "/var/lib/postgresql/data"));
   isolateTransport(t, port);
   const poolOptions = { connectionString: url, max: 8, options: "-c statement_timeout=10000 -c lock_timeout=8000" };
   const payload = await getPayload({ key: randomUUID(), config: buildConfig({

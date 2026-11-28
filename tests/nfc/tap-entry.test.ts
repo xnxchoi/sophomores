@@ -5,6 +5,7 @@ import { registerHooks } from "node:module";
 import { before, test } from "node:test";
 import { NextRequest } from "next/server";
 import { nfcProxy } from "@/lib/nfc/page-request";
+import { classifyNfcTarget, nfcSensitiveTarget, rawRequestTarget } from "@/lib/nfc/ingress-classifier";
 import { dispatchTap } from "./next-tap-dispatch";
 import { handleTapPost } from "@/lib/nfc/tap-entry";
 
@@ -75,6 +76,40 @@ test("SUN reaches only the bodyless handler, not a rewritten page; clean documen
   assert.equal(proxy("GET", { host: "elsewhere.invalid" }).status, 400);
   assert.equal(proxy("POST", {}, tap).status, 400);
   assert.equal(proxy("POST", {}, "https://sophomores.co/api/nfc/confirm/" + ref).status, 404);
+});
+
+test("NFC classification reads the raw target, not Next's parsed path", () => {
+  const r = "/" + ref;
+  for (const target of ["/nfc" + r, "/nfc" + r + "?picc=00&cmac=00", "/nfc", "/nfc/", "/nfc?x", "/nfc/confirm/stale"]) {
+    assert.equal(classifyNfcTarget(target), "nfc", target);
+  }
+  for (const target of ["/%6Efc" + r, "/nf%63" + r, "/%4EFC" + r, "/nfc%2F" + ref, "/NFC" + r, "/Nfc/confirm/stale",
+    "//nfc" + r, "/\\nfc" + r, "\\nfc" + r, "/./nfc" + r, "/../nfc" + r, "/%2e/nfc" + r, "/%252e%252fnfc" + r,
+    "/%256Efc" + r, "/nfc/./" + ref, "/nfc/../nfc" + r, "/nfc//" + ref, "/nfc\\" + ref, "/nfc;x" + r,
+    "/nfc.json", "/nfc%00" + r, "/x/../nfc" + r, "/a/b/%2e%2e/%2e%2e/nfc" + r, "/x/..%2fnfc" + r, "/%2fnfc" + r, "/nfc" + r + "%3Fpicc=00"]) {
+    assert.equal(classifyNfcTarget(target), "noncanonical", target);
+  }
+  for (const target of ["/", "/essays/nfc", "/essays%2Fnfc", "/nfc-story", "/nfcard", "/%EC%95%88%EB%85%95",
+    "/%41fc" + r, "/me/settings", "/essays/../essays/nfc-story", "/a/..b/nfc-x", "/api/nfc/confirm/" + ref]) {
+    assert.equal(classifyNfcTarget(target), "other", target);
+  }
+  assert.equal(rawRequestTarget("https://sophomores.co/%6Efc/x?picc=1#f"), "/%6Efc/x?picc=1");
+  assert.equal(rawRequestTarget("https://sophomores.co"), "/");
+  const search = new URL(tap).search;
+  for (const spelling of ["/%6Efc" + r, "/nf%63" + r, "/nfc%2F" + ref, "/%4EFC/confirm/unavailable", "/NFC" + r]) {
+    const res = proxy("GET", {}, "https://sophomores.co" + spelling + search);
+    assert.equal(res.status, 400, spelling);
+    assertPrivate(res);
+  }
+  // Unrelated encoded paths and malformed escapes keep their normal routing.
+  assert.equal(proxy("GET", {}, "https://sophomores.co/essays%2Fnfc"), undefined);
+  assert.equal(proxy("GET", {}, "https://sophomores.co/%E0%A4%A"), undefined);
+});
+
+test("the edge example in NFC-HANDOFF.md uses the classifier pattern verbatim", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const doc = await readFile(new URL("../../deployment/NFC-HANDOFF.md", import.meta.url), "utf8");
+  assert.ok(doc.includes('"~*' + nfcSensitiveTarget.source + '" noncanonical;'));
 });
 
 test("raw GET handler responds only with a private, clean redirect", async () => {

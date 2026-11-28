@@ -58,6 +58,54 @@ driver evidence or swallowing query rejections.
   preserved on the authenticated canonical path. Do not use a real card to
   test redaction.
 
+## Enforcement point (identified 28 Nov; not deployed)
+
+- **Where.** The pre-Next enforcement point is whatever terminates TLS for
+  `sophomores.co`. On the VPS, the shared `nginx` container is the only
+  process publishing 80/443 (VPS-PREFLIGHT.md). Its production site files
+  live on the VPS, not in this repo. The deploy owner must confirm which edge
+  serves the apex before NFC is enabled. A CDN or tunnel in front of it
+  becomes the first hop and needs the same rules.
+- **Why Next can't be the only line.** Node and Next normalize some spellings
+  before Proxy runs: dot segments (`/./nfc`, `/x/../nfc`, `/%2e/nfc`) resolve
+  to `/nfc/<ref>`, and backslash spellings get a 308 back to the tap URL with
+  the query. Proxy also classifies the raw target
+  (`src/lib/nfc/ingress-classifier.ts`) and stops encoded and case variants.
+  But only the edge sees the original target.
+- **Known defect in the checked-in preview config.** `ops/sophomores-preview.conf`
+  answers plain HTTP with `return 301 https://…$request_uri`, which would
+  reflect a tap query. The public config must not copy that for NFC targets.
+- **Edge rules (example for the deploy owner; verify with `nginx -t` and the
+  synthetic sentinel corpus on a non-production edge first).** The
+  `noncanonical` pattern is `nfcSensitiveTarget` verbatim. A unit test keeps
+  the two equal.
+
+```nginx
+map $request_uri $sophomores_nfc_class {
+    default other;
+    "~^/nfc/[A-Za-z0-9_-]{21}[AQgw]\?picc=[0-9A-F]{32}&cmac=[0-9A-F]{16}$" tap;
+    "~^/nfc/[A-Za-z0-9_-]{21}[AQgw]$" confirm-post;
+    "~^/nfc/confirm/(?:[A-Za-z0-9_-]{21}[AQgw]|signed-out|stale|unavailable)(?:\?_rsc(?:=(?:[a-z0-9]{5}|[A-Za-z0-9_-]{16})?)?)?$" document;
+    "~*^(?:(?:\/|\\|%2f|%5c|%252f|%255c)(?:(?:\/|\\|%2f|%5c|%252f|%255c)|(?:\.|%2e|%252e){1,2}(?:\/|\\|%2f|%5c|%252f|%255c))*(?:n|%(?:25)?(?:6e|4e))(?:f|%(?:25)?(?:66|46))(?:c|%(?:25)?(?:63|43))(?:$|[/\\?#;.]|%)|(?=[^?#]*?(?:\/|\\|%2f|%5c|%252f|%255c)(?:\.|%2e|%252e)(?:\.|%2e|%252e)(?:(?:\/|\\|%2f|%5c|%252f|%255c)|$))[^?#]*?(?:\/|\\|%2f|%5c|%252f|%255c)(?:n|%(?:25)?(?:6e|4e))(?:f|%(?:25)?(?:66|46))(?:c|%(?:25)?(?:63|43))(?:$|[/\\?#;.]|%))" noncanonical;
+}
+# Port 80: refuse every NFC class before the HTTPS redirect, so no tap query is reflected.
+#   if ($sophomores_nfc_class != other) { return 400; }
+# Port 443: refuse noncanonical spellings with an empty, non-cacheable 400; pass taps unchanged
+#   (proxy_pass without a URI part keeps the raw target). Log NFC requests by class, status and
+#   timing only, and keep $request/$request_uri/$args/$http_referer out of every NFC log line:
+#   log_format nfc '$time_iso8601 nfc $sophomores_nfc_class $status $request_time';
+#   access_log <nfc log> nfc if=$sophomores_nfc_is_nfc;  access_log <site log> main if=$sophomores_nfc_is_other;
+# Nginx error-log entries include the request line: keep the NFC server's error_log at a level
+# that never records client requests, or route it to a redacted sink.
+```
+
+- **Before enabling.** Run `NFC_PRIVACY_CHECK=1 NFC_PRIVACY_SERVER=start node tests/nfc/http-privacy-check.mjs`
+  under the 8 GiB guard, in a checkout with no `.env*` files. It builds and starts Next with an
+  allowlisted environment, `NFC_TAP_ENABLED=0` and synthetic values, and prints counters only. Then repeat the same synthetic corpus,
+  including its "edge must reject" list, through the real edge, and inspect
+  every edge, origin and backup log sink. Never tap a real card against
+  `next dev`: its local trace (`.next/dev/trace`) records request URLs.
+
 ## Expiry and backups
 
 - Handoffs expire after two minutes by the database clock. A valid new tap

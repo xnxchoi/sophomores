@@ -1,5 +1,5 @@
 import english from "../../../../messages/en.json";
-import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, Endpoint, FieldHook, Payload, TextFieldSingleValidation } from "payload";
+import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, Endpoint, FieldHook, Payload, TextFieldSingleValidation, Where } from "payload";
 import { revalidatePath } from "next/cache";
 import { isCmsStaff } from "@/lib/auth/access";
 import { staffWrite } from "../access";
@@ -10,7 +10,8 @@ const label = english.Staff.schema;
 /** Visitors read only switched-on notices whose time has come; staff read every row. */
 const activeOrStaff: Access = ({ req }) => {
   if (isCmsStaff(req.user)) return true;
-  return { and: [{ active: { equals: true } }, { publishedAt: { less_than_equal: new Date().toISOString() } }] };
+  const live: Where = { and: [{ active: { equals: true } }, { publishedAt: { less_than_equal: new Date().toISOString() } }] };
+  return live;
 };
 
 export const validateNoticeHref: TextFieldSingleValidation = (value) =>

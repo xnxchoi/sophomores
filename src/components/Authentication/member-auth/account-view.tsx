@@ -12,6 +12,7 @@ import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { VerificationPresentation, VerificationTrayTitle } from "../phone-verification/verification-tray";
 import { Heading, Panel } from "../phone-verification/verification-ui";
 import { AccountReady } from "./account-ready";
+import { FieldFeedback, useSignInSurface } from "./field-feedback";
 import type { MemberSnapshot } from "./_shared/session";
 import type { MemberCapabilities, MemberSocialProvider } from "../../../lib/member-auth/contracts";
 import { AccountPhaseViews } from "@/components/Authentication/account-phase-views";
@@ -114,6 +115,8 @@ export function MemberAccountView(props: MemberAccountViewProps) {
   const t = useTranslations("MemberAuth");
   const presentation = useContext(VerificationPresentation);
   const mobileTray = presentation === "tray";
+  // /sign-in shows failures in the designed row (owner, 29 Nov); the sheet keeps its treatment.
+  const surface = useSignInSurface();
   const { snapshot } = props;
   const status = snapshot.status;
   const panel = useRef<HTMLElement>(null);
@@ -269,7 +272,9 @@ export function MemberAccountView(props: MemberAccountViewProps) {
                 {props.phoneStep}
                 {props.presentation !== "ticket-checkout" && snapshot.failure === "passkey-session-changed" && (
                   <div className="space-y-2">
-                    <p role="alert" className="text-[13px] leading-5">{error}</p>
+                    {surface
+                      ? <FieldFeedback className="mt-0"><p role="alert" className="m-0">{error}</p></FieldFeedback>
+                      : <p role="alert" className="text-[13px] leading-5">{error}</p>}
                     {statusRetry}
                   </div>
                 )}
@@ -353,14 +358,18 @@ export function MemberAccountView(props: MemberAccountViewProps) {
               {notice}
             </p>
           )}
-          {(snapshot.error || props.refreshingStatus) && (
+          {(snapshot.error || props.refreshingStatus) && (surface && !props.refreshingStatus ? (
+            <FieldFeedback className={cn("mt-0", needsStatusRetry && "min-h-10")}>
+              <p role="alert" className="m-0">{error}</p>
+            </FieldFeedback>
+          ) : (
             <p
               role={props.refreshingStatus ? undefined : "alert"}
               className={cn("text-foreground", needsStatusRetry ? "min-h-10" : "rounded-xl border border-border px-4 py-3")}
             >
               {!props.refreshingStatus && error}
             </p>
-          )}
+          ))}
           {!status && !sharedEmail && !snapshot.error && (
             <p role="status" className="flex items-center gap-2 text-muted-foreground">
               <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />

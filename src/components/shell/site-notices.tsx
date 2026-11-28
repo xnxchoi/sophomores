@@ -275,15 +275,17 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
             right ... with like a progressive blur ... Just subtle enough blur"): a strip from under the header to the
             screen's foot that wipes in from the right edge with the cards and back out when they fold. No panel, edge or
             dimming, only two light backdrop blurs masked to fade out leftward, the stronger one nearer the edge; it takes
-            no pointer, so the page stays usable through it. Full width on a phone, fading the same way. */}
+            no pointer, so the page stays usable through it. At most 45vw, so a phone keeps its left side sharp.
+            Motion after Osklen's floating panels (owner, 29 Nov: Osklen for the notices' animation): transform and
+            opacity together on their sheet curve, the same way in and out. */}
         <AnimatePresence>
           {open && place ? (
             <m.div
               key="strip"
               aria-hidden="true"
-              initial={{ x: "100%" }}
-              animate={{ x: 0, transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] } }}
-              exit={{ x: "100%", transition: { duration: 0.32, ease: [0.4, 0, 1, 1] } }}
+              initial={{ x: "100%", opacity: 0 }}
+              animate={{ x: 0, opacity: 1, transition: { duration: 0.3, ease: [0.32, 0.72, 0, 1] } }}
+              exit={{ x: "100%", opacity: 0, transition: { duration: 0.3, ease: [0.32, 0.72, 0, 1] } }}
               className="pointer-events-none fixed right-0 bottom-0 w-[min(28rem,45vw)]"
               style={{ top: place.strip, zIndex: siteLayer.notices }}
             >
@@ -301,17 +303,17 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
               {visible.map((notice, index) => (
                 <m.div
                   key={notice.id}
-                  initial={{ opacity: 0, y: -8, filter: "blur(4px)" }}
-                  animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, delay: 0.06 + index * 0.04, ease: [0.22, 1, 0.36, 1] } }}
-                  exit={{ opacity: 0, y: -8, filter: "blur(4px)", transition: { duration: 0.18, ease: "easeOut" } }}
-                  className="group relative mb-1.5 max-w-full rounded-[14px] bg-muted md:mb-2 pointer-coarse:mb-5"
+                  initial={{ opacity: 0, y: "-100%" }}
+                  animate={{ opacity: 1, y: 0, transition: { duration: 0.5, delay: 0.06 + index * 0.05, ease: [0, 0, 0.2, 1] } }}
+                  exit={{ opacity: 0, y: "-60%", transition: { duration: 0.2, ease: [0.4, 0, 0.2, 1] } }}
+                  className="group relative mb-1.5 max-w-full rounded-[14px] bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] backdrop-blur-xl md:mb-2 pointer-coarse:mb-5"
                 >
                   <NoticeBody notice={notice} />
                   <Button
                     variant="bare"
                     aria-label={t("closeNotice")}
                     onClick={() => close(notice.id)}
-                    className="absolute top-0 left-0 flex size-[18px] -translate-x-1/3 -translate-y-1/3 items-center justify-center rounded-full bg-foreground text-background pointer-events-none opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-[13px] pointer-coarse:after:content-['']"
+                    className="absolute top-0 left-0 flex size-[18px] -translate-x-1/3 -translate-y-1/3 items-center justify-center rounded-full bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] text-[oklch(from_var(--foreground)_l_c_h_/_0.8)] backdrop-blur-xl pointer-events-none opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-[13px] pointer-coarse:after:content-['']"
                   >
                     <XIcon aria-hidden="true" className="size-2.5" weight="bold" />
                   </Button>
@@ -327,9 +329,11 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
 
 /**
  * One card: a dot, the small title and the line, after Osklen's. The whole card is the link when it has one.
- * The card sits on a solid surface that stands off the page (Singer Stone, or Gunmetal in dark), not a see-through
- * ground, so its ink is known (Review-B HOLD): the 9 px title at 65 % reads 5.7:1 light and 6.1:1 dark, the line at
- * 80 % 9.1:1 and 8.5:1.
+ * The ground (owner, 29 Nov: "opaque, but a little transparent, like 0.8, 0.7, with blur behind ... more discolored"):
+ * the muted surface with a quarter of its chroma, at 75 %, over a strong backdrop blur; the × wears the same fill.
+ * Over the page's own ground the mix sits lighter (light) or darker (dark) than the old solid fill, so the ink keeps at
+ * least its earlier contrast (65 % title, 80 % line); over a bright photo in dark it would drop, which no notice
+ * page has today.
  */
 function NoticeBody({ notice }: { notice: SiteNotice }) {
   const body = (
@@ -347,7 +351,7 @@ function NoticeBody({ notice }: { notice: SiteNotice }) {
     <Link
       href={notice.href}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className="flex h-[42px] items-center gap-1.5 rounded-[14px] pr-3 pl-2.5 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground pointer-coarse:h-11 md:h-[47px] md:gap-2"
+      className="flex h-[46px] items-center gap-2 rounded-[14px] pr-4 pl-3.5 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground pointer-coarse:h-12 md:h-[52px] md:gap-2.5"
     >
       {body}
     </Link>
@@ -355,5 +359,5 @@ function NoticeBody({ notice }: { notice: SiteNotice }) {
 }
 
 function NoticeShape({ children }: { children: ReactNode }) {
-  return <div className="flex h-[42px] items-center gap-1.5 rounded-[14px] pr-3 pl-2.5 pointer-coarse:h-11 md:h-[47px] md:gap-2">{children}</div>;
+  return <div className="flex h-[46px] items-center gap-2 rounded-[14px] pr-4 pl-3.5 pointer-coarse:h-12 md:h-[52px] md:gap-2.5">{children}</div>;
 }

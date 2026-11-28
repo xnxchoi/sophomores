@@ -1387,7 +1387,7 @@
     "app_site_shop_invitations_page": {
       "title": "",
       "unavailable": "",
-      "paymentsClosed": "",
+      "paymentsClosed": "지금은 게스트 입장권 결제가 열려 있지 않아요.",
       "membersOnly": "",
       "memberLimit": "",
       "selectQuantity": "",

@@ -5,6 +5,7 @@ import { currentUser } from "@/lib/auth/server";
 import { sharedGuestSalePin } from "@/lib/commerce/event-tickets";
 import { loadCommerceOffer } from "@/lib/commerce/catalogue";
 import { hasGuestSponsorMembership } from "@/lib/commerce/membership";
+import { guestPayState } from "@/lib/commerce/portone/guest-pay-ready";
 import { GuestTicketPurchase } from "@/components/commerce/guest-ticket-purchase";
 import { PageFrame } from "@/components/commerce/page-frame";
 import { refundPolicy, refundTerms } from "@/lib/commerce/refund-policy";
@@ -28,7 +29,7 @@ export default async function GuestInvitationsPage() {
     return <PageFrame title={t("title")}>
       <GuestTicketPurchase customerID={String(user.id)} productID={offer.productID} title={offer.title}
         priceKRW={offer.priceKRW} available={Math.min(offer.maximumQuantity, offer.availableQuantity)}
-        limit={offer.maximumQuantity} locale={await getLocale()}
+        limit={offer.maximumQuantity} locale={await getLocale()} payState={guestPayState()}
         // The same rule staff refunds apply to a guest ticket for this event, as of now (eventStartsAt is its Part I start).
         refundTerms={refundTerms(refundPolicy({ version: 3, kind: "guest-ticket-v1", eventID: offer.event.id }), offer.event.eventStartsAt)} />
     </PageFrame>;

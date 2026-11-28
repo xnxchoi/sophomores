@@ -73,6 +73,103 @@ test("one projection reads the frozen amount and recorded entitlements without p
   }
 });
 
+test("a readable receipt does not grant purchase eligibility to an absent or different buyer", async () => {
+  const payload = { findByID: async ({ collection }: { collection: string }) => {
+    assert.equal(collection, "orders"); return order;
+  } } as unknown as Payload;
+  for (const eligible of [null, "another-buyer"]) {
+    let verified = false;
+    const detail = await readOrderDetail({ payload, user: buyer }, orderID, async () => { verified = true; return eligible; });
+    assert.equal(verified, true);
+    assert.equal(detail?.kind, "receipt");
+    assert.equal(detail?.kind === "receipt" && detail.guestTickets, "hidden");
+  }
+});
+
+test("the receipt's Guest tickets entry follows Guest Pay readiness only for an otherwise eligible buyer", async () => {
+  // Courtney msg_ad28604949a0: a settled, eligible receipt with a configured sale but payments off is the negative
+  // control (shown, disabled, with the reason); the same receipt with Pay ready is the positive case.
+  const payload = { findByID: async ({ collection }: { collection: string }) => {
+    assert.equal(collection, "orders"); return order;
+  } } as unknown as Payload;
+  const read = async (eligible: boolean, payReady: boolean) => {
+    let readinessAsked = false;
+    const detail = await readOrderDetail({ payload, user: buyer }, orderID, async () => String(buyer.id), {
+      eligible: async () => eligible, payReady: () => { readinessAsked = true; return payReady; },
+      localReq: (async () => ({})) as never });
+    assert.equal(detail?.kind, "receipt");
+    return { tickets: detail?.kind === "receipt" ? detail.guestTickets : null, readinessAsked };
+  };
+  assert.deepEqual(await read(true, false), { tickets: "closed", readinessAsked: true }, "negative control: eligible receipt, payments off");
+  assert.deepEqual(await read(true, true), { tickets: "ready", readinessAsked: true });
+  assert.deepEqual(await read(false, true), { tickets: "hidden", readinessAsked: false }, "readiness never reveals an ineligible offer");
+});
+
+test("Guest tickets navigation requires the buyer's settled Personal, active matching sale and sponsor allowance", async t => {
+  const { canBuyReceiptGuestTicket } = await import("../../../src/lib/commerce/receipt/guest-ticket");
+  const { commerceSnapshotHash } = await import("../../../src/lib/commerce/snapshot-hash");
+  const { nativePurchaseSnapshotSchema } = await import("../../../src/lib/commerce/native-edition-receipt");
+  const snapshot = nativePurchaseSnapshotSchema.parse({ ...native, editionKind: "personal", eventID: "launch", unitAmount: 82000,
+    totalAmount: 85000, editionEntitlements: { membershipSignet: true, freeLaunchTicket: true } });
+  const eligibleOrder = { ...order, amount: 85000, commerceSnapshot: snapshot, commerceAttemptID: "attempt", transactions: ["attempt"] };
+  const paid = { id: "attempt", status: "succeeded", order: orderID, customer: buyer.id, amount: 85000, currency: "KRW",
+    portone: { snapshotHash: commerceSnapshotHash(snapshot) } };
+  const policy = { effectiveDate: "2020-01-01", sections: [{ heading: "Test policy", paragraphs: ["Test fixture policy."] }] };
+  const publication = { _status: "published", publicationApproved: true, physicalProductApproved: true, fulfillmentReady: true,
+    addressRetentionApproved: true, shippingCountries: ["KR"], disclosure: { seller: { name: "Test seller", registrationNumber: "123-45-67890",
+      representative: "Test", address: "Test address", phone: "02-1234-5678" }, policies: { terms: policy, privacy: policy, refund: policy } } };
+  const product = { id: "guest", title: "Guest", description: "Admission", images: [{ image: "img" }], _status: "published",
+    publicationApproved: true, event: "launch", saleStartsAt: "2020-01-01T00:00:00Z", saleEndsAt: "2099-01-01T00:00:00Z",
+    dispatchSchedule: "Fixture", shippingFeeKRW: 0, inventory: 4, reservedQuantity: 0, priceInKRWEnabled: true, priceInKRW: 10000, updatedAt: "v1" };
+  const event = { id: "launch", name: "Launch", publicationApproved: true, partIStartsAt: "2099-01-02T00:00:00Z", updatedAt: "v1",
+    capacity: 8, committedQuantity: 1, reservedQuantity: 0, checkInAuthority: "unlock-events", unlockTicketConfiguration:
+      { version: 1, mode: "shared", chainID: 84532, eventLock: "0x" + "b".repeat(40), guestProductID: "guest" } };
+  for (const [key, value] of Object.entries({ UNLOCK_SHARED_TICKET_EVENT_ID: "launch", UNLOCK_SHARED_TICKET_GUEST_PRODUCT_ID: "guest",
+    MEMBER_WALLET_CHAIN_ID: "84532", MEMBER_WALLET_OWNER_ADDRESS: "0x" + "c".repeat(40), MEMBER_WALLET_LOCK_ADDRESS: "0x" + "a".repeat(40),
+    UNLOCK_SEPARATE_GUEST_LOCK_ENABLED: "0" })) {
+    const old = process.env[key]; process.env[key] = value;
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+  }
+  const cart = { id: "active-cart", customer: buyer.id, purchasedAt: null, items: [] as { product: string }[] };
+  const check = (over: { user?: TypedUser; order?: object; payment?: object; sponsor?: string; stock?: number; paidQuantity?: number;
+    carts?: (typeof cart)[]; activePayment?: boolean } = {}) => {
+    const req = { user: over.user ?? buyer, payload: {
+      findByID: async ({ collection, overrideAccess }: { collection: string; overrideAccess: boolean }) => {
+        if (collection === "transactions") { assert.equal(overrideAccess, false); return { ...paid, ...over.payment }; }
+        return collection === "users" ? { id: buyer.id, membershipStatus: over.sponsor ?? "approved" } : event;
+      },
+      findGlobal: async () => publication,
+      find: async ({ collection, where, overrideAccess }: { collection: string; where: unknown; overrideAccess: boolean }) => {
+        if (collection === "carts") {
+          assert.equal(overrideAccess, false);
+          assert.deepEqual(where, { and: [{ customer: { equals: buyer.id } }, { purchasedAt: { exists: false } }] });
+          return { docs: over.carts ?? [] };
+        }
+        return { docs: collection === "products" ? [{ ...product, inventory: over.stock ?? 4 }] :
+          [{ id: "allowance", reservedQuantity: 0, paidQuantity: over.paidQuantity ?? 0 }] };
+      },
+      count: async ({ collection, where }: { collection: string; where: unknown }) => {
+        assert.equal(collection, "transactions");
+        assert.deepEqual(where, { and: [{ cart: { equals: cart.id } }, { status: { in: ["pending", "processing"] } }] });
+        return { totalDocs: over.activePayment ? 1 : 0 };
+      },
+    } } as unknown as Parameters<typeof canBuyReceiptGuestTicket>[0];
+    return canBuyReceiptGuestTicket(req, orderID, 85000, { ...eligibleOrder, ...over.order });
+  };
+  assert.equal(await check(), true);
+  assert.equal(await check({ carts: [cart] }), true, "empty saved cart can accept a Guest");
+  assert.equal(await check({ carts: [{ ...cart, items: [{ product: "guest" }] }] }), true, "same Guest is not a foreign line");
+  assert.equal(await check({ carts: [{ ...cart, items: [{ product: "another-sku" }] }] }), false, "never replace a saved SKU");
+  assert.equal(await check({ carts: [{ ...cart, items: [{ product: "guest" }, { product: "other" }] }] }), false);
+  assert.equal(await check({ carts: [cart, { ...cart, id: "other-cart" }] }), false, "ambiguous open cart");
+  assert.equal(await check({ carts: [cart], activePayment: true }), false, "an empty cart can still be payment-locked");
+  assert.equal(await check({ carts: [{ ...cart, items: [{ product: "guest" }] }], activePayment: true }), false);
+  for (const rejected of [{ user: staff }, { order: { customer: "other" } }, { order: { status: "refunded" } },
+    { order: { transactions: ["another"] } }, { order: { commerceSnapshot: native } }, { payment: { status: "pending" } },
+    { payment: { order: "other" } }, { payment: { commerceReviewHold: true } }, { payment: { commerceResolutionConflict: true } },
+    { sponsor: "applicant" }, { stock: 0 }, { paidQuantity: 4 }]) assert.equal(await check(rejected), false);
+});
+
 test("delivery requires a fresh session for the page principal and the order owner", async () => {
   let user: TypedUser | null = buyer;
   let reads = 0;

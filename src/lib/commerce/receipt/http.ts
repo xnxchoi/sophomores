@@ -1,4 +1,6 @@
-import type { Payload, TypedUser } from "payload";
+import { createLocalReq, type Payload, type TypedUser } from "payload";
+import { canBuyReceiptGuestTicket } from "./guest-ticket";
+import { guestPayReady } from "../portone/guest-pay-ready";
 import { z } from "zod";
 import { isCmsSuperAdmin } from "@/lib/auth/access";
 import { projectOrderReceipt, projectOrderRecord, type OrderReceipt } from "./order-receipt";
@@ -11,19 +13,41 @@ const reject = (status: number) => new Response(null, { status, headers: private
 
 export const receiptPrincipal = (user: TypedUser) => `${user.collection}:${user.id}`;
 
-export async function readOrderDetail({ payload, user }: Principal, id: string) {
+/**
+ * The receipt's Guest-ticket offer: hidden when this buyer isn't eligible, closed (shown, disabled, with the reason)
+ * when they are but Guest Pay can't start a fresh payment now, and ready only when both hold. Owner rule: an unavailable
+ * action is shown disabled with its reason, never failed after a click.
+ */
+export type ReceiptGuestTickets = "hidden" | "closed" | "ready";
+
+export async function readOrderDetail({ payload, user }: Principal, id: string, currentBuyer?: () => Promise<string | null>,
+  guest: { eligible: typeof canBuyReceiptGuestTicket; payReady: () => boolean; localReq?: typeof createLocalReq } =
+    { eligible: canBuyReceiptGuestTicket, payReady: () => guestPayReady() }) {
   const staff = isCmsSuperAdmin(user);
   if (!staff && user.collection !== "users") return null;
   const order = await payload.findByID({
     collection: "orders", id, user, overrideAccess: false, disableErrors: true, depth: 0,
     select: { customer: true, user: true, commerceVersion: true, commerceSnapshot: true, amount: true, totalAmount: true,
-      currency: true, status: true, createdAt: true, fulfillment: true },
+      currency: true, status: true, createdAt: true, fulfillment: true,
+      ...(currentBuyer ? { commerceAttemptID: true, transactions: true } : {}) },
   });
   if (!order || order.id !== id) return null;
   const owner = order.commerceVersion === "commerce-v1" ? order.customer : order.user ?? order.customer;
   if (!staff && owner !== user.id) return null;
   const receipt = projectOrderReceipt(order, id);
-  return receipt ? { kind: "receipt" as const, receipt } : { kind: "record" as const, record: projectOrderRecord(order) };
+  if (!receipt) return { kind: "record" as const, record: projectOrderRecord(order) };
+  let guestTickets: ReceiptGuestTickets = "hidden";
+  if (currentBuyer && user.collection === "users" && user.id === owner &&
+      (receipt.status === "processing" || receipt.status === "completed")) {
+    try {
+      if (await currentBuyer() === String(owner)) {
+        const req = await (guest.localReq ?? createLocalReq)({ user }, payload);
+        // Buyer, sponsor, offer and cart first; Pay readiness only for an otherwise eligible buyer.
+        if (await guest.eligible(req, id, receipt.totalAmount, order)) guestTickets = guest.payReady() ? "ready" : "closed";
+      }
+    } catch { console.error("Guest ticket availability for this receipt could not be checked."); }
+  }
+  return { kind: "receipt" as const, receipt, guestTickets };
 }
 
 export function createReceiptDeliveryHandler(authenticate: (req: Request) => Promise<Principal | null>) {

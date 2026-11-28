@@ -1,3 +1,5 @@
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { TransitionRouter } from "next-transition-router";
 import { MemberAuthProviders } from "../../member-auth/fixtures/providers";
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
@@ -14,7 +16,7 @@ let CartColumn: typeof import("../../../src/components/commerce/shop/cart-column
 let PrivatePageGuard: typeof import("../../../src/components/auth/private-page-guard").PrivatePageGuard;
 const offer = { productID: "p1", title: "Book only", description: "", images: [], priceKRW: 35000, maximumQuantity: 1,
   shippingFeeKRW: 3000, availableQuantity: 5 } as unknown as CommerceOffer;
-const edition: CartProduct = { productID: "e1", kind: "edition", title: "Edition one", image: null, unitPriceKRW: 50000, shippingKRW: null,
+const edition: CartProduct = { productID: "e1", kind: "edition", editionVariantID: "published-sku", title: "Edition one", image: null, unitPriceKRW: 50000, shippingKRW: null,
   maxQuantity: 1, availableQuantity: 3, productHref: "/shop/products/edition-one" };
 const member = { id: "u1", cart: { docs: [] } };
 
@@ -134,18 +136,26 @@ test("focus moves into the cart column when it takes input", () => {
   assert.equal(env.dom.window.document.activeElement === env.dom.window.document.querySelector("aside"), true);
 });
 
-test("a saved edition the page didn't load is named and priced on demand, with its subtotal, and links to checkout", async () => {
-  // Owner launch gap, 28 Nov: the cart said "Saved item 1". The resolver (resolveCartEditions, via loadCartProps) names it.
-  env.ecommerce.setFakeEcommerce({ user: member, cart: { id: "c1", status: "active", customer: "u1", items: [{ id: "i1", product: "e1", quantity: 1 }] } });
+test("Continue to checkout navigates for the one published SKU in the member's saved cart; a stale SKU removes the action", async () => {
+  const savedCart = { id: "c1", status: "active", customer: "u1", items: [{ id: "i1", product: "e1", variant: { id: "published-sku" }, quantity: 1 }] };
+  env.ecommerce.setFakeEcommerce({ user: member, cart: savedCart });
   const asked: string[][] = [];
-  env.ui.render(<MemberAuthProviders><CartColumn open shown back="All products" onBack={() => undefined} onLines={() => undefined} onConceal={() => undefined}>
-    <ShopCartLines products={[]} signedIn resolveProducts={async (ids) => { asked.push(ids); return [edition]; }} editionCheckoutHref="/shop/checkout" />
-  </CartColumn></MemberAuthProviders>);
+  const pushed: string[] = [];
+  const router: AppRouterInstance = { push: href => { pushed.push(href); }, back() {}, forward() {}, refresh() {}, replace() {}, prefetch() {}, bfcacheId: "saved-cart" };
+  env.ui.render(<MemberAuthProviders><AppRouterContext.Provider value={router}><TransitionRouter>
+    <CartColumn open shown back="All products" onBack={() => undefined} onLines={() => undefined} onConceal={() => undefined}>
+      <ShopCartLines products={[]} signedIn resolveProducts={async (ids) => { asked.push(ids); return [edition]; }} editionCheckoutHref="/shop/checkout" />
+    </CartColumn>
+  </TransitionRouter></AppRouterContext.Provider></MemberAuthProviders>);
   assert.ok(await screen().findByText("Edition one"));
   assert.deepEqual(asked, [["e1"]]);
   assert.ok(screen().getByText("Shipping is added at checkout."));
-  assert.equal(screen().getByRole("link", { name: /checkout/i }).getAttribute("href"), "/shop/checkout");
-  assert.equal(screen().queryByText("We can't quote this cart from the current release. Visit the shop to review your selection and pricing before payment.") === null, true);
+  const link = screen().getByRole("link", { name: "Continue to checkout" });
+  assert.equal(link.getAttribute("href"), "/shop/checkout");
+  env.ui.fireEvent.click(link);
+  await env.ui.waitFor(() => assert.deepEqual(pushed, ["/shop/checkout"]));
+  env.ui.act(() => env.ecommerce.setFakeEcommerce({ cart: { ...savedCart, items: [{ ...savedCart.items[0], variant: "stale-sku" }] } }));
+  assert.equal(screen().queryByRole("link", { name: "Continue to checkout" }) === null, true);
 });
 
 test("guarded: leaving the page hides the panel and the stack in the same task, and the same member gets both back", async () => {

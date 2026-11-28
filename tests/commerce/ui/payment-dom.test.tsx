@@ -74,6 +74,8 @@ let cssHook: ReturnType<typeof registerHooks>;
 before(async () => {
   cssHook = registerHooks({
     resolve(specifier, context, next) {
+      if (specifier === "server-only" && context.parentURL?.endsWith("/shop/checkout/readiness.ts"))
+        return { url: "data:text/javascript,export {}", shortCircuit: true };
       if (context.parentURL && paymentPagePaths.some((path) => context.parentURL && new URL(context.parentURL).pathname.endsWith(path))
         && ['payload', '@payload-config', 'next/server', 'next-intl/server',
           '@/lib/commerce/catalogue', '@/lib/member-auth/public-capabilities.server'].includes(specifier)) {
@@ -221,6 +223,11 @@ test('a suspended account keeps no cart', async () => {
   </AccountGate></EnglishMessages>)
   await ui.waitFor(() => assert.equal(calls.some(({ path }) => path === '/api/member/status'), true))
   assert.equal(ui.screen.queryByText('Saved cart') === null, true)
+})
+
+test('the held server Pay gate provides no checkout destination to the cart', async () => {
+  const { readNativeCheckoutHref } = await import('@/app/(site)/shop/checkout/readiness')
+  assert.equal(await readNativeCheckoutHref(), undefined)
 })
 
 test('the standalone checkout route shows no account, delivery, or Pay controls', async () => {
@@ -990,11 +997,76 @@ test('guest tickets state the event refund cutoff before Pay, or plainly that re
     [{ kind: 'closed', cutoffAt: null }, /^Refunds for this event have closed\.$/]] as const
   for (const [refundTerms, text] of cases) {
     ui.render(<EnglishMessages><GuestTicketPurchase customerID="customer-1" productID="product-1" title="Guest ticket" priceKRW={10000}
-      available={1} limit={1} locale="en" refundTerms={refundTerms} /></EnglishMessages>)
+      available={1} limit={1} locale="en" refundTerms={refundTerms} payState="ready" /></EnglishMessages>)
     const line = await ui.screen.findByText(text)
     const pay = await ui.screen.findByRole('button', { name: 'Pay by card' })
     assert.equal(line.compareDocumentPosition(pay) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, dom.window.Node.DOCUMENT_POSITION_FOLLOWING)
     assert.match(line.className, /\btext-sm\b/); assert.match(line.className, /\btext-foreground\b/)
     ui.cleanup()
   }
+})
+
+async function renderDirectGuest(payState: 'ready' | 'closed' | 'unavailable') {
+  const { GuestTicketPurchase } = await import('@/components/commerce/guest-ticket-purchase')
+  ui.render(<EnglishMessages><GuestTicketPurchase customerID="customer-1" productID="product-1" title="Guest ticket" priceKRW={10000}
+    available={2} limit={2} locale="en" refundTerms={{ kind: 'until', cutoffAt: '2026-12-08T01:00:00.000Z' }} payState={payState} /></EnglishMessages>)
+}
+
+test('direct Guest with fresh sales closed disables selection and Pay and explains why', async () => {
+  await renderDirectGuest('closed')
+  // The form shows once the identity boundary confirms the account; the reason is in its status line.
+  const select = await ui.screen.findByRole<HTMLSelectElement>('combobox')
+  ui.screen.getByText('Guest ticket payments aren’t open right now.')
+  assert.equal(select.disabled, true)
+  assert.equal(ui.screen.getByRole<HTMLButtonElement>('button', { name: 'Save ticket selection' }).disabled, true)
+  const pay = ui.screen.getByRole<HTMLButtonElement>('button', { name: 'Pay by card' })
+  assert.equal(pay.disabled, true)
+  ui.fireEvent.click(pay)
+  assert.equal(ui.screen.queryByRole('textbox', { name: 'Recipient name' }) === null, true)
+  assert.equal(calls.some(({ path }) => path.endsWith('/initiate')), false)
+})
+
+test('direct Guest with fresh sales open enables Pay for the saved ticket and a complete address without consent', async () => {
+  await renderDirectGuest('ready')
+  for (const [name, value] of [['Recipient name', address.recipientName], ['Phone number for delivery', address.phone],
+    ['Postcode', address.postalCode], ['Address', address.addressLine1]]) {
+    ui.fireEvent.change(await ui.screen.findByRole('textbox', { name }), { target: { value } })
+  }
+  const pay = ui.screen.getByRole<HTMLButtonElement>('button', { name: 'Pay by card' })
+  await ui.waitFor(() => assert.equal(pay.disabled, false))
+  assert.equal(ui.screen.queryByRole('checkbox') === null, true)
+  assert.equal(ui.screen.queryByText('Guest ticket payments aren’t open right now.') === null, true)
+})
+
+test('direct Guest with fresh sales closed can still recover the retained payment', async () => {
+  dom.window.sessionStorage.setItem(storageKey, JSON.stringify(intent))
+  discovered = [discoveredIntent()]
+  await renderDirectGuest('closed')
+  await enabledResume()
+  ui.fireEvent.click(ui.screen.getByRole('button', { name: 'Check payment' }))
+  await ui.screen.findByText('Payment confirmed. Your order has been received.')
+  assert.equal(calls.some(({ path }) => path.endsWith('/confirm-order')), true)
+  assert.equal(calls.some(({ path }) => path.endsWith('/initiate')), false)
+  // Confirmation refreshes the cart after the message shows; let that finish before the file's window is torn down.
+  await new Promise((resolve) => setTimeout(resolve, 100))
+})
+
+test('direct Guest with the payment adapter unavailable keeps the saved attempt but disables Check, Resume and Cancel with the reason', async () => {
+  // Review-B HOLD (29 Nov): with the adapter off, or no member runtime on this origin (guestPayState 'unavailable', its
+  // cases in guest-pay-ready.test.ts), the server refuses recovery, so the controls must not look usable.
+  dom.window.sessionStorage.setItem(storageKey, JSON.stringify(intent))
+  discovered = [discoveredIntent()]
+  await renderDirectGuest('unavailable')
+  await ui.screen.findByText('Payments can’t be checked right now. Your saved attempt is kept.')
+  const check = await ui.screen.findByRole<HTMLButtonElement>('button', { name: 'Check payment' })
+  const resume = ui.screen.getByRole<HTMLButtonElement>('button', { name: 'Resume same payment' })
+  await ui.waitFor(() => assert.equal(calls.some(({ path }) => path.endsWith('/pending')), true), { timeout: 2000 })
+  assert.equal(check.disabled, true)
+  assert.equal(resume.disabled, true)
+  ui.fireEvent.click(check); ui.fireEvent.click(resume)
+  // The local status read (/result, the ledger's own terminal evidence) and discovery (/pending) stay; nothing that needs
+  // the refused adapter is asked.
+  assert.equal(calls.some(({ path }) => /\/(resume|retire|confirm-order|initiate)$/.test(path)), false, 'nothing is asked of the refused adapter')
+  assert.equal(dom.window.sessionStorage.getItem(storageKey) !== null, true, 'the saved attempt is kept')
+  assert.equal(ui.screen.getByText('Guest ticket payments aren’t open right now.') !== null, true)
 })

@@ -136,7 +136,7 @@ export function ShopCartLines({ products, signedIn, onSignIn, localPendingFor, r
         (Auth-editions HOLD, 28 Nov). Checkout shows only when the cart state allows it. */}
     {!signedIn && onSignIn
       ? <Button variant="bare" type="button" onClick={onSignIn} className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:min-h-11">{t("signInToSave")}</Button>
-      : signedIn && salesClosed && !purchased && !checkoutAvailable
+      : signedIn && salesClosed && !purchased
         /* Payments off: Checkout shows, disabled, with the shop's own word for it (owner: "Release pending"). */
         ? <>
           <Button variant="bare" type="button" disabled aria-describedby="shop-cart-checkout-closed" className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 focus-visible:outline-2 pointer-coarse:min-h-11 disabled:opacity-60">{t("continueToCheckout")}</Button>

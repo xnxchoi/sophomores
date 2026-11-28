@@ -1055,6 +1055,7 @@
       "existingPaymentsCouldNotBeCheckedTryAgainBefore": "Existing payments could not be checked. Try again before starting payment.",
       "noUnresolvedPaymentAttemptWasFoundForThisAccount": "No unresolved payment attempt was found for this account.",
       "aPaymentAttemptIsSavedNothingWillReopenAutomatically": "A payment attempt is saved. Nothing will reopen automatically.",
+      "paymentsCannotBeCheckedNowAttemptKept": "Payments can’t be checked right now. Your saved attempt is kept.",
       "checkingExistingPayments": "Checking existing payments…"
     },
     "components_commerce_refund_terms": {
@@ -1387,6 +1388,7 @@
     "app_site_shop_invitations_page": {
       "title": "Guest tickets",
       "unavailable": "Guest tickets are not available right now.",
+      "paymentsClosed": "Guest ticket payments aren’t open right now.",
       "membersOnly": "Guest tickets are available to approved members.",
       "memberLimit": "You can buy up to {limit} guest tickets for this event. Each guest needs their own QR.",
       "selectQuantity": "Guest tickets",

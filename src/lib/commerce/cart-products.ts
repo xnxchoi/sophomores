@@ -9,12 +9,12 @@ import { sharedGuestSalePin } from "./event-tickets";
  * not one offer"). Published display facts only, never purchase permission:
  * - membership: the legacy offer, the one product the server cart accepts and checks out (ecommerce.ts, one line, no
  *   variants, legacy catalogue only).
- * - edition: each displayable native edition. Its line is named and priced, but it is bought on its own product page
- *   ("A native product has no cart", shop/checkout/page.tsx), so shipping and stock stay null here.
+ * - edition: one published SKU per product; shipping and availability are checked by checkout, not this projection.
  */
 export type CartProduct = Readonly<{
   productID: string;
   kind: "membership" | "edition";
+  editionVariantID?: string;
   title: string;
   image: Readonly<{ url: string; alt: string }> | null;
   unitPriceKRW: number;
@@ -41,7 +41,7 @@ export function cartProductsFrom(offer: CommerceOffer | null, editions: Commerce
   const products: CartProduct[] = offer ? [membershipCartProduct(offer)] : [];
   if (editions?.status === "displayable") for (const { product, offer: edition } of editions.products) {
     if (products.some((known) => known.productID === product.productID)) continue;
-    products.push({ productID: product.productID, kind: "edition", title: product.title, image: firstImage(product.images, product.title),
+    products.push({ productID: product.productID, kind: "edition", editionVariantID: edition.edition.variantID, title: product.title, image: firstImage(product.images, product.title),
       unitPriceKRW: edition.priceKRW, shippingKRW: null, maxQuantity: 1, availableQuantity: null,
       productHref: "/shop/products/" + encodeURIComponent(product.productID) });
   }

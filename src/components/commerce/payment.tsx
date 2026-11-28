@@ -46,6 +46,9 @@ type PaymentIntent = z.infer<typeof intentSchema>;
 
 type CommercePaymentProps = {
   shippingAddress?: ShippingAddress; disabled?: boolean; recovery?: boolean;
+  /** The server can't reach the payment adapter now: checking, resuming and cancelling a saved attempt would be refused,
+   * so they are disabled and explained up front; discovery and the saved attempt itself are kept (Review-B, 29 Nov). */
+  providerUnavailable?: boolean;
   onBusyChange?: (busy: boolean) => void; onAttemptChange?: (retained: boolean) => void;
   requestPayment?: typeof portOneRequestPayment;
   productID?: string;
@@ -62,7 +65,7 @@ export function CommercePayment(props: CommercePaymentProps) {
 }
 
 /** No shipping, customer details, cart secrets or SDK requests are stored in browser storage. */
-function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false, onBusyChange, onAttemptChange, recovery = false, productID, guestQuote, offerTicketEmailConsent = false, requestPayment = portOneRequestPayment }: CommercePaymentProps) {
+function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false, providerUnavailable = false, onBusyChange, onAttemptChange, recovery = false, productID, guestQuote, offerTicketEmailConsent = false, requestPayment = portOneRequestPayment }: CommercePaymentProps) {
   const t = useTranslations('Customer.components_commerce_payment');
   const refundCopy = useTranslations('Customer.components_commerce_refund_terms');
   const { toast } = useToastStack();
@@ -300,7 +303,7 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
   const unavailable = busy || !user || stored === undefined || stored === null || Boolean(stored && !intent) || Boolean(orderID);
   return <section aria-label={t('payment')} className="space-y-6 text-foreground">
     <header className="border-b border-border pb-4"><h2 className="text-xl">{t('payment')}</h2></header>
-    <p role="status" aria-live="polite" className="min-h-10 max-w-prose empty:hidden text-sm leading-relaxed wrap-anywhere text-foreground">{message || (stored === null ? t('paymentNeedsBrowserStorageEnableItAndReload') : stored && !intent ? t('savedPaymentInformationIsUnreadableContactSupportBeforeMaking') : reviewHold ? t('thisPaymentNeedsReviewContactSupportBeforeTryingAgain') : discovery.state === "error" ? t('existingPaymentsCouldNotBeCheckedTryAgainBefore') : recovery && !intent && discovery.state === "ready" && !discovery.attempts.length ? t('noUnresolvedPaymentAttemptWasFoundForThisAccount') : retained ? t('aPaymentAttemptIsSavedNothingWillReopenAutomatically') : discovery.state === "loading" ? t('checkingExistingPayments') : "")}</p>
+    <p role="status" aria-live="polite" className="min-h-10 max-w-prose empty:hidden text-sm leading-relaxed wrap-anywhere text-foreground">{message || (stored === null ? t('paymentNeedsBrowserStorageEnableItAndReload') : stored && !intent ? t('savedPaymentInformationIsUnreadableContactSupportBeforeMaking') : reviewHold ? t('thisPaymentNeedsReviewContactSupportBeforeTryingAgain') : discovery.state === "error" ? t('existingPaymentsCouldNotBeCheckedTryAgainBefore') : recovery && !intent && discovery.state === "ready" && !discovery.attempts.length ? t('noUnresolvedPaymentAttemptWasFoundForThisAccount') : retained && providerUnavailable ? t('paymentsCannotBeCheckedNowAttemptKept') : retained ? t('aPaymentAttemptIsSavedNothingWillReopenAutomatically') : discovery.state === "loading" ? t('checkingExistingPayments') : "")}</p>
     {!retained && discovery.attempts.length > 0 && <div><h3 className="pb-3 text-base">{t('existingPaymentAttempts')}</h3>
       {discovery.attempts.map((attempt) => <Button variant="bare" key={attempt.transactionID} type="button" disabled={unavailable}
         onClick={() => { try { saveIntent({ version: 1, cartID: attempt.cartID, transactionID: attempt.transactionID, paymentID: attempt.paymentID }); setMessage(""); } catch { fail(t('paymentNeedsBrowserStorageEnableItAndReload')); } }}
@@ -320,13 +323,13 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
     {retained && !orderID && <div className="grid gap-3">
       {retainedTerms ? <RefundTerms terms={retainedTerms} />
         : discovery.state === "ready" && <p className="text-sm leading-6 text-foreground text-pretty">{refundCopy('unconfirmed')}</p>}
-      <Button variant="bare" type="button" disabled={unavailable} onClick={() => void run("check")} className="h-10 rounded-full border border-foreground bg-transparent px-5 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-foreground disabled:opacity-40 pointer-coarse:h-11">{busy ? t('checking') : t('checkPayment')}</Button>
+      <Button variant="bare" type="button" disabled={unavailable || providerUnavailable} onClick={() => void run("check")} className="h-10 rounded-full border border-foreground bg-transparent px-5 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-foreground disabled:opacity-40 pointer-coarse:h-11">{busy ? t('checking') : t('checkPayment')}</Button>
 
-      <Button variant="bare" type="button" disabled={unavailable || reviewHold || !retainedTerms} onClick={() => void run("resume")} className="group/focus inline-flex min-h-11 items-center text-xs uppercase tracking-[0.04em] underline decoration-dotted underline-offset-4 hover:decoration-solid disabled:opacity-40"><FocusShape className="outline-offset-4">{t('resumeSamePayment')}</FocusShape></Button>
+      <Button variant="bare" type="button" disabled={unavailable || providerUnavailable || reviewHold || !retainedTerms} onClick={() => void run("resume")} className="group/focus inline-flex min-h-11 items-center text-xs uppercase tracking-[0.04em] underline decoration-dotted underline-offset-4 hover:decoration-solid disabled:opacity-40"><FocusShape className="outline-offset-4">{t('resumeSamePayment')}</FocusShape></Button>
       {/* Cancelling retires the attempt for good, so it asks first and offers no undo. Its own row, so the question has room. */}
       {retirableTransactionID === intent?.transactionID && <ConfirmMorph className="justify-self-start" label={t('cancelThisAttempt')} prompt={t('cancelThisAttemptQuestion')} confirmLabel={t('cancelAttempt')}
         cancelLabel={t('keepAttempt')} pendingLabel={t('cancellingAttempt')} doneLabel={t('attemptCancelled')} errorLabel={t('couldNotCancelAttempt')} retryLabel={t('tryAgain')}
-        disabled={unavailable || reviewHold} onConfirm={async () => { if (!(await run("retire"))) throw new Error("Attempt not cancelled"); }} />}
+        disabled={unavailable || providerUnavailable || reviewHold} onConfirm={async () => { if (!(await run("retire"))) throw new Error("Attempt not cancelled"); }} />}
     </div>}
 
     {discovery.state === "error" && <Button variant="bare" type="button" onClick={() => setDiscoveryRetry((value) => value + 1)} className="min-h-12 rounded-full border border-border bg-background px-5 py-3 text-sm outline-offset-4 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-foreground">{t('retryPaymentLookup')}</Button>}

@@ -24,6 +24,7 @@ test("an edition in the cart costs one catalogue read; repeats are deduped; bad 
   const products = await loadCartEditionProducts(one, ["book"]);
   assert.deepEqual(products.map((p) => [p.productID, p.kind, p.title, p.unitPriceKRW, p.maxQuantity, p.productHref]),
     [["book", "edition", "Book only", 35_000, 1, "/shop/products/book"]]);
+  assert.equal(products[0]?.editionVariantID, "v-book");
   assert.equal(readsOf(one).total(), 4);
 
   const twice = payload();

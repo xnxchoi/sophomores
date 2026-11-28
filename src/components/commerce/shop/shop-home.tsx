@@ -979,9 +979,9 @@ function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boo
       {/* Under the site header (which overlays the top 72 px), where their 46 px under their own nav would be covered. On a
           phone the link sits in the label's slot instead. Behind it, their DetailSlotTopAbyss (46831:34): the page's ground,
           opaque to 11 px past the nav and fading over 70 px; ours is opaque to the link's foot (120 px, the column starts 72 px
-          down, so the link rests where it did) and fades over 40 px, so the details scroll under the link and the header
-          instead of through them. Their content starts 156 px down, under the fade's end. */}
-      <div className="pointer-events-none sticky top-0 z-10 -mt-[72px] bg-background px-6 pt-[88px] pb-10 [mask-image:linear-gradient(#000_calc(100%-40px),transparent)] max-[900px]:hidden">
+          down, so the link rests where it did) and fades over 8 px, to the first rule at rest (128 px); the details scroll under the link and the header
+          instead of through them. */}
+      <div className="pointer-events-none sticky top-0 z-10 -mt-[72px] bg-background px-6 pt-[88px] pb-2 [mask-image:linear-gradient(#000_calc(100%-8px),transparent)] max-[900px]:hidden">
         <Button variant="bare" type="button" onClick={onClose}
           className="group/focus pointer-events-auto inline-flex min-h-8 items-center bg-background text-[11px] uppercase pointer-coarse:min-h-11 pointer-coarse:min-w-11 tracking-[0.04em] text-muted-foreground transition-colors hover:text-foreground">
           <FocusShape className="inline-flex items-center"><ArrowLeftIcon aria-hidden="true" className="mr-1.5 size-3.5" />{toShelf}</FocusShape>

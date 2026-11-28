@@ -48,12 +48,13 @@ test("an optional completion action appears only after authoritative membership 
   }
 });
 
-test("without a completion action the accepted member confirmation and primary passkey action stay unchanged", () => {
+test("completed accounts retain confirmation and use a secondary passkey control", () => {
   const html = account(active);
   const view = new JSDOM(html);
   try {
     const passkey = [...view.window.document.querySelectorAll("button")].find(e => e.textContent === "Add a passkey");
-    assert.ok(passkey?.classList.contains("bg-foreground"));
+    assert.ok(passkey);
+    assert.equal(passkey.classList.contains("bg-foreground"), false);
     assert.match(html, /Email and phone confirmed/);
     assert.doesNotMatch(html, /Return to shop|Back to tickets/);
   } finally { view.window.close(); }
@@ -281,7 +282,7 @@ test("cross-tab clearing removes a completed-member continuation without changin
   await ui.act(async () => { window.dispatchEvent(new dom.window.StorageEvent("storage", { key: null })); });
   assert.equal(ui.screen.queryByRole("link", { name: "Return to shop" }) === null, true);
   assert.ok(ui.screen.getByRole("heading", { name: "Account ready" }));
-  assert.ok(ui.screen.getByRole("button", { name: "Add a passkey" }).classList.contains("bg-foreground"));
+  assert.equal(ui.screen.getByRole("button", { name: "Add a passkey" }).classList.contains("bg-foreground"), false);
 });
 
 test("account stays ticket-aware; legacy continuation is a redirect, not another registration surface", async () => {

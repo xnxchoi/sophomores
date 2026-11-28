@@ -128,12 +128,12 @@ test("a pending authenticated login offers explicit setup without mounting phone
   assert.doesNotMatch(html, /Local account study|Refresh account status/);
 });
 
-test("verified-email registration completes without claiming a phone or offering a passkey alongside its continuation", () => {
+test("verified-email completion does not claim a phone; passkeys are absent from pending registration", () => {
   const status = { ...anonymous, authenticated: true, emailVerified: true, phoneBindingAuth: "ready" as const };
   const html = render({ ...status, purchaseEligible: true, registrationStep: "complete" }, {}, "email", "signup", { completionAction: <button>Continue</button> });
   assert.match(html, /Account ready/);
   assert.match(html, /Email confirmed/);
-  assert.doesNotMatch(html, /phone confirmed|Verify your phone|Add a passkey|Continue registration/);
+  assert.doesNotMatch(html, /phone confirmed|Verify your phone|Continue registration/);
   const blocked = render({ ...status, purchaseEligible: false, registrationStep: "unavailable" }, {}, "email", "signup");
   assert.match(blocked, /This account is unavailable/);
   assert.doesNotMatch(blocked, /Existing phone verification view|Add a passkey|Account ready/);
@@ -152,7 +152,7 @@ test("an active member may optionally add a passkey without identity or producti
   });
   assert.match(html, /Account ready/);
   assert.match(html, /Add a passkey/);
-  assert.match(html, /optional/);
+  assert.doesNotMatch(html, /local passkey won’t transfer/);
   assert.match(html, /Sign out/);
   assert.doesNotMatch(html, /Local account study|identity or age verification/);
   assert.doesNotMatch(html, /Existing phone verification view/);

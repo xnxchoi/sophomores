@@ -425,7 +425,9 @@ function Feedback({
         <FieldFeedback
           tone={neutral ? "neutral" : "alert"}
           action={action}
-          className={cn(reserve && !action && "min-h-10")}
+          // The same height as the plain line in every case, so the row never jumps when a message arrives: 8px under
+          // it without an action, a 44px row with one.
+          className={cn(action ? "min-h-11 items-center" : "mb-2", reserve && !action && "min-h-10")}
         >
           {feedback}
         </FieldFeedback>

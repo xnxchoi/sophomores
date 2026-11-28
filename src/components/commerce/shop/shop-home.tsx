@@ -18,6 +18,7 @@ import { useBookSounds } from "./use-book-sounds";
 import { LookInsideBar, MagnifierGlyph } from "./look-inside-bar";
 import { SiteMenu } from "./site-menu";
 import { PaperOverlays } from "./paper-overlays";
+import { SafariEdgeTints } from "./safari-edge-tints";
 import { useFooterReveal } from "@/components/shell/Footer/footer-visibility";
 import { ShelfPager, ShelfPills, type ShelfHub } from "./shelf-controls";
 import { useCartMode, type CartConstants, type CartMotion, type CartTiming } from "./use-cart-mode";
@@ -876,6 +877,7 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
       <FocusShape><MagnifierGlyph active={magnifierOn} className="block size-[17px]" /></FocusShape>
     </Button>}
     <PaperOverlays />
+    <SafariEdgeTints />
     <DetailStack shown={readingOpen && !detail.leaving} height={readingOpen ? readingHeight : 0} toShelf={labels.toShelf} onClose={() => detail.closeBook()}>
       {readingOpen && items.map((entry, index) => <DetailSlot key={entry.id} index={index} top={reading.layout.tops[index] ?? 0}
         active={READING_RUN_ON || index === detail.open}

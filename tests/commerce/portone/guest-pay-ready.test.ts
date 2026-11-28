@@ -47,11 +47,18 @@ test("localhost is ready only for the local KPN test checkout", () => {
 test("the state separates closed sales from an unreachable adapter", () => {
   const state = (over: GuestPayReadinessSources = {}) => guestPayState({ ...open, ...over });
   assert.equal(state(), "ready");
-  // Fresh-only restrictions with usable recovery authority (adapter readable, member runtime on this site): closed.
-  assert.equal(state({ reviewCopy: () => true }), "closed");
-  assert.equal(state({ config: () => ({ ...live, origin: "https://other.example" }) }), "closed");
-  assert.equal(state({ config: () => ({ ...live, origin: "http://sophomores.example" }), memberOrigin: () => "http://sophomores.example",
-    siteOrigin: () => "http://sophomores.example" }), "closed");
+  // A genuinely fresh-only restriction with every recovery authority on this origin: local http without the KPN test
+  // checkout can't start a payment, but Check, Resume and Retire still reach a same-origin adapter.
+  const local = { config: () => ({ ...live, mode: "test" as const, origin: "http://localhost:3007", localKpnTestCheckout: false }),
+    memberOrigin: () => "http://localhost:3007", siteOrigin: () => "http://localhost:3007" };
+  assert.equal(state(local), "closed");
+  assert.equal(state({ ...local, config: () => ({ ...live, mode: "test" as const, origin: "http://localhost:3007", localKpnTestCheckout: true }) }), "ready");
+  // The review copy: secureCommerceEndpoint denies its payment actions before the adapter.
+  assert.equal(state({ reviewCopy: () => true }), "unavailable");
+  // A preview that isn't the pinned sandbox.
+  assert.equal(state({ previewRuntime: () => "preview", sandbox: () => false }), "unavailable");
+  // The adapter on another origin: a resume's redirectUrl would fail the page's own origin check.
+  assert.equal(state({ config: () => ({ ...live, origin: "https://other.example" }) }), "unavailable");
   // The adapter's own read refuses (disabled, invalid, unpinned preview): recovery would be refused too.
   assert.equal(state({ config: () => { throw new Error("Payment channel unavailable"); } }), "unavailable");
   // A valid adapter without usable browser mutation authority: assertCommerceBrowserMutation refuses recovery as well.

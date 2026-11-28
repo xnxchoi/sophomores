@@ -22,11 +22,14 @@ export type GuestPayReadinessSources = {
  * both the member and the site origin. Advisory only: initiation re-reads all of it. Never pass keys or provider errors on.
  */
 /**
- * ready: a fresh Guest payment can start. closed: only a fresh-only restriction applies, and recovery authority is
- * usable, so an existing attempt can still be checked, resumed or retired. unavailable: recovery would be refused too,
- * because the adapter's own configuration can't be read (disabled, invalid, or a preview that isn't the pinned sandbox),
- * or the member runtime that authorizes browser commerce mutations (assertCommerceBrowserMutation) is missing or isn't
- * this site's origin (Review-B and Auth, 29 Nov).
+ * ready: a fresh Guest payment can start. closed: only a fresh-only restriction applies (local http without the KPN test
+ * checkout) while every recovery authority is usable, so an existing attempt can still be checked, resumed or retired.
+ * unavailable: recovery would be refused or broken too, so its actions are disabled (Review-B and Auth, 29 Nov):
+ * - the adapter's own configuration can't be read (disabled, invalid, or a preview that isn't the pinned sandbox);
+ * - the review copy, whose payment actions secureCommerceEndpoint denies before the adapter;
+ * - the member runtime that authorizes browser commerce mutations (assertCommerceBrowserMutation) is missing or isn't
+ *   this site's origin;
+ * - the adapter's origin isn't this site's, so a resume's redirectUrl (paymentRequest) fails the page's own origin check.
  */
 export type GuestPayState = "ready" | "closed" | "unavailable";
 
@@ -34,12 +37,17 @@ export function guestPayState(sources: GuestPayReadinessSources = {}): GuestPayS
   const {
     config = () => adapterConfig({}),
     memberOrigin = () => getPayloadMemberRuntime()?.config.origin,
-    siteOrigin = staffAuthOrigin
+    siteOrigin = staffAuthOrigin,
+    reviewCopy = () => isReviewCopyRequest(),
+    previewRuntime = () => process.env.PREVIEW_RUNTIME,
+    sandbox = () => isSandboxRuntime()
   } = sources;
   try {
-    config();
+    if (reviewCopy() || (previewRuntime() !== undefined && !sandbox())) return "unavailable";
+    const adapter = config().origin;
+    const site = siteOrigin();
     const authority = memberOrigin();
-    if (!authority || authority !== siteOrigin()) return "unavailable";
+    if (!authority || authority !== site || adapter !== site) return "unavailable";
   } catch { return "unavailable"; }
   return guestPayReady(sources) ? "ready" : "closed";
 }

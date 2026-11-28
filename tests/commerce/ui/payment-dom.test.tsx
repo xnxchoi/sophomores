@@ -74,6 +74,8 @@ let cssHook: ReturnType<typeof registerHooks>;
 before(async () => {
   cssHook = registerHooks({
     resolve(specifier, context, next) {
+      if (specifier === "server-only" && context.parentURL?.endsWith("/shop/checkout/readiness.ts"))
+        return { url: "data:text/javascript,export {}", shortCircuit: true };
       if (context.parentURL && paymentPagePaths.some((path) => context.parentURL && new URL(context.parentURL).pathname.endsWith(path))
         && ['payload', '@payload-config', 'next/server', 'next-intl/server',
           '@/lib/commerce/catalogue', '@/lib/member-auth/public-capabilities.server'].includes(specifier)) {
@@ -221,6 +223,11 @@ test('a suspended account keeps no cart', async () => {
   </AccountGate></EnglishMessages>)
   await ui.waitFor(() => assert.equal(calls.some(({ path }) => path === '/api/member/status'), true))
   assert.equal(ui.screen.queryByText('Saved cart') === null, true)
+})
+
+test('the held server Pay gate provides no checkout destination to the cart', async () => {
+  const { readNativeCheckoutHref } = await import('@/app/(site)/shop/checkout/readiness')
+  assert.equal(await readNativeCheckoutHref(), undefined)
 })
 
 test('the standalone checkout route shows no account, delivery, or Pay controls', async () => {

@@ -7,6 +7,8 @@ import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { getPayload } from "@/payload";
 import { readOrderDetail, receiptPrincipal } from "@/lib/commerce/receipt/http";
 import { receiptWithoutDelivery } from "@/lib/commerce/receipt/order-receipt";
+import { eligibleCommerceCustomer } from "@/lib/commerce/access";
+import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 import { Link } from "@/components/core/Link/Link";
 import { PageFrame } from "@/components/commerce/page-frame";
 import { InvoiceCertificate, OrderRecordView } from "@/components/commerce/receipt";
@@ -31,16 +33,22 @@ export default async function OrderDetailPage({
   if (!result.success) notFound();
   if (isReviewCopyRequest()) notFound();
   const payload = await getPayload();
-  const { user } = await payload.auth({ headers: await headers() });
+  const requestHeaders = await headers();
+  const { user } = await payload.auth({ headers: requestHeaders });
   if (!user) redirect(memberSignInHref("/me/orders"));
-  const detail = await readOrderDetail({ payload, user }, result.data);
+  const detail = await readOrderDetail({ payload, user }, result.data, async () => {
+    const runtime = getPayloadMemberRuntime();
+    return runtime ? eligibleCommerceCustomer(new Request(runtime.config.origin, { headers: requestHeaders })) : null;
+  });
   const t = await getTranslations("Customer.app_site_me_orders_id_page");
+  const invitations = await getTranslations("Customer.app_site_shop_invitations_page");
   const orders = await getTranslations("Customer.components_commerce_orders");
   return <PageFrame title={t("title")} displayTitle>
     <Link href="/me/orders" prefetch={false} className="group/focus mb-6 inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{orders("backToOrders")}</FocusShape></Link>
     {detail?.kind === "receipt" ? <InvoiceCertificate receipt={receiptWithoutDelivery(detail.receipt)} principal={receiptPrincipal(user)} /> :
       detail?.kind === "record" ? <OrderRecordView record={detail.record} /> :
         <p role="status" className="py-8 text-sm text-muted-foreground">{orders("orderUnavailable")}</p>}
+    {detail?.kind === "receipt" && detail.guestTickets && <Link href="/shop/invitations" prefetch={false} className="group/focus mt-6 inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-2">{invitations("title")}</FocusShape></Link>}
     <section className="mt-10 border-t border-border pt-8">
       <h2 className="text-xl">{orders("support")}</h2>
       <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground">{orders("requestHelpDetail")}</p>

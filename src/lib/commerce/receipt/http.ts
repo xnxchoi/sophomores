@@ -1,4 +1,5 @@
-import type { Payload, TypedUser } from "payload";
+import { createLocalReq, type Payload, type TypedUser } from "payload";
+import { canBuyReceiptGuestTicket } from "./guest-ticket";
 import { z } from "zod";
 import { isCmsSuperAdmin } from "@/lib/auth/access";
 import { projectOrderReceipt, projectOrderRecord, type OrderReceipt } from "./order-receipt";
@@ -11,19 +12,31 @@ const reject = (status: number) => new Response(null, { status, headers: private
 
 export const receiptPrincipal = (user: TypedUser) => `${user.collection}:${user.id}`;
 
-export async function readOrderDetail({ payload, user }: Principal, id: string) {
+export async function readOrderDetail({ payload, user }: Principal, id: string, currentBuyer?: () => Promise<string | null>) {
   const staff = isCmsSuperAdmin(user);
   if (!staff && user.collection !== "users") return null;
   const order = await payload.findByID({
     collection: "orders", id, user, overrideAccess: false, disableErrors: true, depth: 0,
     select: { customer: true, user: true, commerceVersion: true, commerceSnapshot: true, amount: true, totalAmount: true,
-      currency: true, status: true, createdAt: true, fulfillment: true },
+      currency: true, status: true, createdAt: true, fulfillment: true,
+      ...(currentBuyer ? { commerceAttemptID: true, transactions: true } : {}) },
   });
   if (!order || order.id !== id) return null;
   const owner = order.commerceVersion === "commerce-v1" ? order.customer : order.user ?? order.customer;
   if (!staff && owner !== user.id) return null;
   const receipt = projectOrderReceipt(order, id);
-  return receipt ? { kind: "receipt" as const, receipt } : { kind: "record" as const, record: projectOrderRecord(order) };
+  if (!receipt) return { kind: "record" as const, record: projectOrderRecord(order) };
+  let guestTickets = false;
+  if (currentBuyer && user.collection === "users" && user.id === owner &&
+      (receipt.status === "processing" || receipt.status === "completed")) {
+    try {
+      if (await currentBuyer() === String(owner)) {
+        const req = await createLocalReq({ user }, payload);
+        guestTickets = await canBuyReceiptGuestTicket(req, id, receipt.totalAmount, order);
+      }
+    } catch { console.error("Guest ticket availability for this receipt could not be checked."); }
+  }
+  return { kind: "receipt" as const, receipt, guestTickets };
 }
 
 export function createReceiptDeliveryHandler(authenticate: (req: Request) => Promise<Principal | null>) {

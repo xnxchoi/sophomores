@@ -31,8 +31,7 @@ export type CartProps = {
   copy: { title: string; signInTitle: string; backToCart: string };
   /** Names and prices the cart's edition lines: the server action resolveCartEditions, passed down by loadCartProps. */
   resolveProducts?: (productIDs: string[]) => Promise<readonly CartProduct[]>;
-  /** Where one saved edition checks out: set only by a candidate whose account-cart checkout route works (Auth's
-   * editions-pay). Unset here, so the cart never links an edition to checkout (Review-A HOLD on 5147095f). */
+  /** The saved cart checkout destination; the checkout route re-reads the signed-in member and quotes its own cart. */
   editionCheckoutHref?: string;
   /** Payments are off (loadCartProps): a signed-in cart shows Checkout disabled with its reason. */
   salesClosed?: boolean;

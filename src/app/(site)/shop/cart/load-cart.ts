@@ -10,6 +10,7 @@ import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilit
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 import { signedInCommerceAccount } from "@/lib/commerce/access";
 import type { CartProps } from "./cart-view";
+import { readNativeCheckoutHref } from "../checkout/readiness";
 import { resolveCartEditions } from "./resolve-cart-editions";
 
 /**
@@ -29,10 +30,11 @@ export async function loadCartProps(): Promise<CartProps> {
     const runtime = getPayloadMemberRuntime();
     if (runtime) signedIn = await signedInCommerceAccount(new Request(runtime.config.origin, { headers: await headers() })) !== null;
   } catch { console.error("Cart account could not be loaded."); }
+  const editionCheckoutHref = await readNativeCheckoutHref();
   return { products, signedIn, initialCapabilities: await loadPublicMemberCapabilities(),
     signInOffInReview: isReviewCopyRequest(), copy: { title: t("title"), signInTitle: t("signInTitle"), backToCart: t("backToCart") },
     // Edition lines are named and priced on demand from the published catalogue (owner launch gap, 28 Nov).
-    resolveProducts: resolveCartEditions, salesClosed: salesClosed() };
+    resolveProducts: resolveCartEditions, editionCheckoutHref, salesClosed: salesClosed() || !editionCheckoutHref };
 }
 
 /** Payments off (PORTONE_PAYMENT_MODE unset or "disabled", or unreadable): the cart shows Checkout disabled, with the

@@ -13,7 +13,7 @@ let env: Awaited<ReturnType<typeof setupCartDom>>;
 let useCommerceCartState: typeof import("../../../src/components/commerce/use-commerce-cart-state").useCommerceCartState;
 const membership: CartProduct = { productID: "p1", kind: "membership", title: "Book only", image: null, unitPriceKRW: 35000,
   shippingKRW: 3000, maxQuantity: 1, availableQuantity: 5, productHref: null };
-const edition: CartProduct = { productID: "e1", kind: "edition", title: "Signed edition", image: { url: "/e1.jpg", alt: "Signed edition" },
+const edition: CartProduct = { productID: "e1", kind: "edition", editionVariantID: "sku-e1", title: "Signed edition", image: { url: "/e1.jpg", alt: "Signed edition" },
   unitPriceKRW: 120000, shippingKRW: null, maxQuantity: 1, availableQuantity: null, productHref: "/shop/products/e1" };
 const member = { id: "u1", cart: { docs: [] } };
 const cart = (items: unknown[], extra: Record<string, unknown> = {}) => ({ id: "c1", status: "active", items, ...extra });
@@ -41,7 +41,7 @@ test("a legacy line can be quoted without allowing checkout", () => {
 });
 
 test("one saved edition line is named and priced, shows its subtotal without a guessed total, and links to /shop/checkout", () => {
-  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([{ id: "i2", product: "e1", quantity: 1 }], { customer: "u1" }) });
+  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([{ id: "i2", product: "e1", variant: "sku-e1", quantity: 1 }], { customer: "u1" }) });
   const { result } = state([membership, edition], true, "/shop/checkout");
   assert.deepEqual(result.current.lines, [{ id: "i2", productID: "e1", kind: "edition", title: "Signed edition",
     image: { url: "/e1.jpg", alt: "Signed edition" }, unitPriceKRW: 120000, quantity: 1, maxQuantity: 1,
@@ -51,22 +51,31 @@ test("one saved edition line is named and priced, shows its subtotal without a g
   assert.deepEqual([result.current.checkoutAvailable, result.current.checkoutHref], [true, "/shop/checkout"]);
 });
 
+test("missing and stale saved SKUs cannot open checkout even when the product is published", () => {
+  for (const variant of [undefined, "other-sku", { id: "other-sku" }]) {
+    env.ecommerce.setFakeEcommerce({ user: member, cart: cart([{ id: "i2", product: "e1", quantity: 1, variant }], { customer: "u1" }) });
+    const hook = state([edition], true, "/shop/checkout");
+    assert.equal(hook.result.current.checkoutHref, null);
+    hook.unmount();
+  }
+});
+
 test("the edition checkout link is refused without a working checkout route, for another member's cart, or mid-refresh", async () => {
   // Review-A HOLD on 5147095f: the candidate must pass the href; the saved cart must be the member's own and active.
-  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([{ id: "i2", product: "e1", quantity: 1 }], { customer: "u1" }) });
+  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([{ id: "i2", product: "e1", variant: "sku-e1", quantity: 1 }], { customer: "u1" }) });
   let hook = state([membership, edition]);
   assert.deepEqual([hook.result.current.subtotalKRW, hook.result.current.checkoutHref], [120000, null], "no href, no link");
   hook.unmount();
-  env.ecommerce.setFakeEcommerce({ cart: cart([{ id: "i2", product: "e1", quantity: 1 }], { customer: "u2" }) });
+  env.ecommerce.setFakeEcommerce({ cart: cart([{ id: "i2", product: "e1", variant: "sku-e1", quantity: 1 }], { customer: "u2" }) });
   hook = state([membership, edition], true, "/shop/checkout");
   assert.equal(hook.result.current.checkoutHref, null, "another member's cart");
   hook.unmount();
-  env.ecommerce.setFakeEcommerce({ cart: cart([{ id: "i2", product: "e1", quantity: 1 }], { customer: "u1", status: "abandoned" }) });
+  env.ecommerce.setFakeEcommerce({ cart: cart([{ id: "i2", product: "e1", variant: "sku-e1", quantity: 1 }], { customer: "u1", status: "abandoned" }) });
   hook = state([membership, edition], true, "/shop/checkout");
   assert.equal(hook.result.current.checkoutHref, null, "not an active cart");
   hook.unmount();
   let finish: () => void = () => {};
-  env.ecommerce.setFakeEcommerce({ cart: cart([{ id: "i2", product: "e1", quantity: 1 }], { customer: "u1" }),
+  env.ecommerce.setFakeEcommerce({ cart: cart([{ id: "i2", product: "e1", variant: "sku-e1", quantity: 1 }], { customer: "u1" }),
     refreshCart: () => new Promise<void>((resolve) => { finish = resolve; }) });
   hook = state([membership, edition], true, "/shop/checkout");
   assert.equal(hook.result.current.checkoutHref, "/shop/checkout");
@@ -85,7 +94,7 @@ test("the edition checkout link is refused for a browser-only cart, a line kept 
   assert.deepEqual([hook.result.current.checkoutAvailable, hook.result.current.checkoutHref], [false, null]);
   hook.unmount();
   // Signed in with the saved edition, while another line is still only on this browser: checkout stays closed.
-  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([{ id: "i2", product: "e1", quantity: 1 }], { customer: "u1" }) });
+  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([{ id: "i2", product: "e1", variant: "sku-e1", quantity: 1 }], { customer: "u1" }) });
   hook = state([membership, edition], true, "/shop/checkout");
   assert.deepEqual([hook.result.current.checkoutAvailable, hook.result.current.checkoutHref], [false, null]);
   hook.unmount();
@@ -119,7 +128,7 @@ test("checkout reasons: loading, empty, purchased, multiple lines, quantity, sol
     [{ user: null, cart: undefined }, [membership], "loading"],
     [{ user: member, cart: undefined }, [membership], "empty"],
     [{ user: member, cart: cart([{ id: "i1", product: "p1", quantity: 1 }], { status: "purchased" }) }, [membership], "purchased"],
-    [{ user: member, cart: cart([{ id: "i1", product: "p1", quantity: 1 }, { id: "i2", product: "e1", quantity: 1 }]) }, [membership, edition], "multiple-lines"],
+    [{ user: member, cart: cart([{ id: "i1", product: "p1", quantity: 1 }, { id: "i2", product: "e1", variant: "sku-e1", quantity: 1 }]) }, [membership, edition], "multiple-lines"],
     [{ user: member, cart: cart([{ id: "i1", product: "p1", quantity: 2 }]) }, [{ ...membership, maxQuantity: 2 }], "quantity"],
     [{ user: member, cart: cart([{ id: "i1", product: "p1", quantity: 1 }]) }, [{ ...membership, availableQuantity: 0 }], "sold-out"],
   ];

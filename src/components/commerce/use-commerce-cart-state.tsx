@@ -124,9 +124,11 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     && Number.isSafeInteger(subtotal) && Number.isSafeInteger(total) && !purchased;
   const variant = !!line && "variant" in line && line.variant != null;
   const edition = resolved?.kind === "edition" && resolved.quoted && resolved.unitPriceKRW !== null ? resolved : undefined;
+  const savedVariant = typeof line?.variant === "object" ? line.variant?.id : line?.variant;
+  const publishedSKU = edition && products.find((known) => known.productID === edition.productID)?.editionVariantID;
   const cartOwner = typeof cart?.customer === "object" ? cart?.customer?.id : cart?.customer;
   const ownActiveCart = !!cart && cart.status === "active" && memberID !== undefined && cartOwner != null && String(cartOwner) === memberID;
-  const editionCheckout = !!editionCheckoutHref && !!edition && !guest && !waiting && !resolving && !busy && !purchased && !variant
+  const editionCheckout = !!editionCheckoutHref && !!publishedSKU && savedVariant === publishedSKU && !guest && !waiting && !resolving && !busy && !purchased
     && quantity === 1 && localItems.length === 0 && ownActiveCart;
   const checkoutReason: CheckoutReason = waiting ? "loading"
     : items.length === 0 ? "empty"

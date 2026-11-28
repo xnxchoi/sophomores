@@ -1713,6 +1713,15 @@ export interface CommerceKeyGrantIntent {
     | number
     | boolean
     | null;
+  ticketEmail?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   txHash?: string | null;
   tokenID?: string | null;
   attempts: number;
@@ -3064,6 +3073,7 @@ export interface CommerceKeyGrantIntentsSelect<T extends boolean = true> {
   recipientMode?: T;
   state?: T;
   target?: T;
+  ticketEmail?: T;
   txHash?: T;
   tokenID?: T;
   attempts?: T;

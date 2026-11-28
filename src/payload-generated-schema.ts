@@ -3998,6 +3998,7 @@ export const commerce_key_grant_intents = pgTable(
       .notNull()
       .default("awaiting_wallet"),
     target: jsonb("target"),
+    ticketEmail: jsonb("ticket_email"),
     txHash: varchar("tx_hash"),
     tokenID: varchar("token_i_d"),
     attempts: numeric("attempts", { mode: "number" }).notNull().default(0),

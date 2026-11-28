@@ -1,8 +1,10 @@
+import { isDeepStrictEqual } from "node:util";
 import { APIError, type CollectionConfig, type FieldHook } from "payload";
 import { isHex, keccak256, type Hex } from "viem";
 import { ledgerCollection, relation } from "@/lib/commerce/_shared/collection";
 import { commerceServerWrite } from "@/lib/commerce/access";
 import { canTransition, grantBroadcastPending, grantBroadcastSuppressed, isTxHash, MEMBER_EVENT_GRANT, ticketTokenIdentity, keyGrantIdentityFields, keyGrantStates, parseKeyGrantTarget, recipientModes, type KeyGrantState, type RecordedSend } from "@/lib/commerce/keys/contracts";
+import { ticketEmailState } from "@/lib/commerce/keys/ticket-email-contract";
 import { relationshipID } from "@/lib/commerce/_shared/transaction";
 
 const identityValue = (value: unknown): string | null => value === null || value === undefined ? null
@@ -64,6 +66,8 @@ export const CommerceKeyGrantIntents: CollectionConfig = {
     { name: "recipientMode", type: "select", required: true, options: [...recipientModes] },
     { name: "state", type: "select", required: true, index: true, defaultValue: "awaiting_wallet", options: [...keyGrantStates] },
     { name: "target", type: "json" },
+
+    { name: "ticketEmail", type: "json" },
     { name: "txHash", type: "text" },
     { name: "tokenID", type: "text" },
     { name: "attempts", type: "number", required: true, min: 0, defaultValue: 0 },
@@ -102,6 +106,7 @@ export const CommerceKeyGrantIntents: CollectionConfig = {
     beforeChange: [({ data, originalDoc, operation, req }) => {
       if (!commerceServerWrite(req)) throw new APIError("Key grants are server owned", 403);
       if (operation === "create") {
+        if (data.ticketEmail != null) throw new APIError("New intents cannot contain ticket email evidence", 400);
         if (data.ticketTokenKey != null || data.tokenID != null) throw new APIError("New intents cannot contain mint evidence", 400);
         if (data.state !== "awaiting_wallet" && data.state !== undefined) throw new APIError("Key grants start awaiting a wallet", 400);
         if (data.recipientMode === "member_safe" && !data.beneficiaryUser) throw new APIError("Member key grants need a beneficiary", 400);
@@ -116,6 +121,25 @@ export const CommerceKeyGrantIntents: CollectionConfig = {
       if (to !== from && !canTransition(from, to)) throw new APIError(`Key grant cannot move from ${from} to ${to}`, 409);
       if (originalDoc.target && "target" in data && JSON.stringify(data.target) !== JSON.stringify(originalDoc.target)) throw new APIError("Key-grant target is write-once", 409);
       if (to === "pending") parseKeyGrantTarget(data.target ?? originalDoc.target);
+      // Payload may supply the existing JSON (or null) on unrelated updates.
+      if ("ticketEmail" in data && !isDeepStrictEqual(data.ticketEmail ?? null, originalDoc.ticketEmail ?? null)) {
+        const next = ticketEmailState.safeParse(data.ticketEmail);
+        const previous = ticketEmailState.safeParse(originalDoc.ticketEmail);
+        const target = parseKeyGrantTarget(originalDoc.target);
+        const reserve = next.success && next.data.metadata === "unknown" && next.data.delivery === "unknown" &&
+          (originalDoc.ticketEmail == null ? next.data.attempts === 1
+            : previous.success && previous.data.delivery === "not_sent" && previous.data.attempts === 1 &&
+              next.data.attempts === 2 && next.data.recipient === previous.data.recipient);
+        const settle = next.success && previous.success && previous.data.metadata === "unknown" &&
+          previous.data.delivery === "unknown" && (next.data.metadata !== "unknown" || next.data.delivery !== "unknown") &&
+          (next.data.delivery !== "accepted" || next.data.metadata === "accepted") &&
+          next.data.attempts === previous.data.attempts && next.data.recipient === previous.data.recipient;
+        if (!next.success || !target.ticketTier || next.data.recipient !== target.recipient ||
+          originalDoc.recipientMode !== "member_safe" || from !== "granted" || to !== from || originalDoc.cancelRequested ||
+          !isTxHash(originalDoc.settledTxHash) || !originalDoc.tokenID || (!reserve && !settle)) {
+          throw new APIError("Invalid ticket email evidence transition", 409);
+        }
+      }
       if ("txHash" in data && data.txHash != null && !isTxHash(data.txHash)) throw new APIError("Invalid transaction hash", 400);
       // A retry after proven non-execution (failed_retryable -> pending) starts a new
       // attempt and clears the old one's hash; otherwise a recorded hash never changes.

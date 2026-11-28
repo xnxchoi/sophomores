@@ -49,3 +49,13 @@ export function isPreviewPolicyDocument(value: unknown): boolean {
   const opening = first?.children?.[0]?.text;
   return typeof opening === "string" && opening.startsWith(PREVIEW_POLICY_MARKER);
 }
+
+export const previewTicketPrivacy = {
+  en: "Unlock (Unlock Protocol) receives the buyer's email address to deliver tickets on our behalf.",
+  ko: "Unlock(Unlock Protocol)은 당사를 대신해 입장권을 발송하기 위해 구매자의 이메일 주소를 전달받습니다.",
+} as const;
+
+export function previewTicketPrivacyDocument(locale: keyof typeof previewTicketPrivacy) {
+  const marker = locale === "ko" ? "PREVIEW: 실제 개인정보처리방침이 아닙니다." : "PREVIEW: not a real privacy policy.";
+  return { root: { ...block, type: "root", children: [paragraph(text(marker)), paragraph(text(previewTicketPrivacy[locale]))] } };
+}

@@ -435,7 +435,7 @@ test("E2: native-edition settlement persists frozen rules and fences Signet per 
           guestQuote: { productID: guest.productID, quantity: 2, totalAmount: 20_000, refundTerms: await guestTerms() },
           ticketEmailConsent: "unlock-ticket-email-v1" }) as { transactionID: string };
         const stored = await payload.findByID({ collection: "transactions", id: attempt.transactionID, overrideAccess: true, depth: 0 });
-        assert.equal((stored.portone.snapshot as Record<string, unknown>).ticketEmailConsent, "unlock-ticket-email-v1");
+        assert.equal((stored.portone.snapshot as Record<string, unknown>).ticketEmailConsent, undefined, "legacy opt-in cannot change the paid snapshot");
         assert.equal((stored.portone.snapshot as Record<string, unknown>).email, undefined);
         const charge = await control.query("SELECT amount::int FROM transactions WHERE id=$1", [attempt.transactionID]);
         assert.deepEqual(charge.rows, [{ amount: 20_000 }]);

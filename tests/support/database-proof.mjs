@@ -19,6 +19,11 @@ import { requireReconciliationEvidence } from "./reconciliation-proof-evidence.m
 // the fixtures read too.
 const proofs = [
   {
+    file: "tests/commerce/keys/ticket-email.db.test.ts",
+    flag: "AMW_TICKET_EMAIL_DATABASE_TESTS", explicit: true,
+    ...proofTargets.ticketEmail,
+  },
+  {
     file: "tests/commerce/core/membership-grant.db.test.ts",
     flag: "SUNDAY_MEMBERSHIP_DATABASE_TESTS",
     ...proofTargets.sundayMembership,

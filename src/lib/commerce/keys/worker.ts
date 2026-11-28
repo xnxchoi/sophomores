@@ -4,13 +4,15 @@ import { withCommerceWrite } from "../access";
 import { matchesFrozenEventTicket, sameTicketTarget, sharedEventTicketsEnabled, sharedTicketTarget } from "../event-tickets";
 import { purchaseSnapshotSchema } from "../purchase-snapshot";
 import { releaseInvalidatedSeats, releaseInvalidatedSeatsSweep } from "../seat-release";
-import { findCommerce, inCommerceTransaction, lockCommerce, readCommerce, relationshipID, updateCommerce, type CommerceDocument } from "../_shared/transaction";
+import { findCommerce, inCommerceTransaction, inPaymentTransaction, lockCommerce, paymentTransactionOutcome, readCommerce, relationshipID, updateCommerce, type CommerceDocument } from "../_shared/transaction";
 import {
   beyondAncestryCap, cancelReplacementStopCodes, grantBroadcastPending, grantBroadcastStops, grantBroadcastSuppressed, grantRecoveryHeld, parkedCancelCodes, parkedGrantCodes, parseKeyGrantTarget, replacementStopCodes, ticketTokenConflict, ticketTokenIdentity, MEMBER_EVENT_GRANT,
   type BroadcastOutcome, type CancelReconcileOutcome, type KeyCancelAdapter, type KeyGrantAdapter, type RebroadcastOutcome, type ReconcileOutcome, type RecordedSend,
   type ReplaceOutcome, type TransactionFee,
 } from "./contracts";
 import type { KeyGrantTarget, RebroadcastInput } from "./contracts";
+import { attemptGrantedTicketEmail } from "./ticket-email";
+import { unlockTicketEmailMode, type TicketEmailTransport } from "./ticket-email-contract";
 
 /*
  * ADR-0004 worker. Explicitly invoked (no scheduler yet) with a chain adapter.
@@ -161,9 +163,10 @@ async function releaseSeatsAfterCancel(payload: Payload, intent: CommerceDocumen
 
 /** The benefit writers take order/admission locks before the intent; match that order. */
 async function inGrant<T>(payload: Payload, intentID: string,
-  work: (req: PayloadRequest, intent: CommerceDocument, held: boolean) => Promise<T>): Promise<T> {
+  work: (req: PayloadRequest, intent: CommerceDocument, held: boolean) => Promise<T>,
+  transaction: typeof inCommerceTransaction = inCommerceTransaction): Promise<T> {
   const req = requestFor(payload);
-  return inCommerceTransaction(req, async () => {
+  return transaction(req, async () => {
     const preliminary = await readCommerce(req, INTENTS, intentID);
     const orderID = relationshipID(preliminary.order);
     const admissionID = relationshipID(preliminary.entitlement);
@@ -448,6 +451,28 @@ async function requeueRetryable(payload: Payload, now: () => Date, deadline?: nu
   }
 }
 
+/** Mock-only post-grant seam. No deployed runner, HTTP endpoint or retry scheduler calls it. */
+export async function deliverGrantedTicketEmail({ payload, intentID, transport, action, keyStillHeld, now = () => new Date(), deadline, log = console.error }: {
+  payload: Payload; intentID: string; transport: TicketEmailTransport; action: "initial" | "resend";
+  keyStillHeld: (key: { lock: string; chainID: number; recipient: string; tokenID: string }, signal: AbortSignal) => Promise<boolean>;
+  now?: () => Date; deadline?: number; log?: (line: string) => void;
+}) {
+  if (unlockTicketEmailMode() !== "default" || pastDeadline(deadline, now)) return "skipped";
+  const started = performance.now();
+  return attemptGrantedTicketEmail({
+    runFenced: work => inGrant(payload, intentID, work, async (req, run) => {
+      const result = await inPaymentTransaction(req, run);
+      if (paymentTransactionOutcome(req) !== "committed") throw new Error("Ticket email commit not acknowledged");
+      return result;
+    }),
+    transport, action, keyStillHeld, budget: () => Math.min(5_000 - (performance.now() - started), (deadline ?? Infinity) - now().getTime()),
+    warn: () => {
+      try { log(JSON.stringify({ event: "key_grant_ticket_email_delivery_unresolved", intent: intentID })); }
+      catch { /* An unavailable log sink cannot alter a grant. */ }
+    },
+  });
+}
+
 /** Dispatch up to `limit` pending intents. Returns how many were dispatched. */
 export async function dispatchKeyGrants({ payload, adapter, limit = 10, now = () => new Date(), log, deadline, scope }: Pass): Promise<number> {
   if (pastDeadline(deadline, now)) return 0;
@@ -466,8 +491,10 @@ export async function dispatchKeyGrants({ payload, adapter, limit = 10, now = ()
     const outcome = await lockedSend<Prepared & { nonce: number }, never>(payload, adapter.signer, async () => {
       if (await signerHeld(payload, adapter.signer)) return { kind: "notSent", code: "signer_held" };
       if (!inScope(scope, row.id)) return { kind: "notSent", code: "outside_allowlist" }; // again, right before signing
+      const floor = await nonceFloor(payload, adapter.signer);
+      if (pastDeadline(deadline, now)) return { kind: "notSent", code: "dispatch_deadline" };
       // Nothing is sent while preparing, so a throw here is proven non-execution.
-      const prepared = await adapter.prepare({ intentID: row.id, attemptID: claimed.attemptID, target: parseKeyGrantTarget(claimed.intent.target), nonceFloor: await nonceFloor(payload, adapter.signer) });
+      const prepared = await adapter.prepare({ intentID: row.id, attemptID: claimed.attemptID, target: parseKeyGrantTarget(claimed.intent.target), nonceFloor: floor });
       return prepared.kind === "prepared" ? { kind: "prepared", prepared } : { kind: "notSent", code: prepared.code };
     }, (prepared) => writeAhead(payload, row.id, claimed.attemptID, adapter.signer, prepared, now()), adapter, row.id,
     (prepared) => finishGrantBroadcast(payload, row.id, prepared,

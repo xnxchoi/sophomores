@@ -37,9 +37,13 @@ import { Button } from "@/components/core/Button";
  * (owner, 22 Nov: it covered the checkout's Postcode label); in the row it stays. Both step aside while the menu is open.
  *
  * It is an icon, not a word (owner, 22 Nov: "smaller, shorter, more subtle"): a question-mark circle in the muted ink,
- * named Help for assistive technology, with a 44 px target (in the bar, the bar's 42 px --bar-target). Floating, it sits on a small translucent disc with a
- * hairline so it reads over images; in the bar it has no surface. Its list opens as separate small pills, one per item,
- * rising in turn (Osklen), each on the header panels' translucent, blurred surface (header-panels.tsx).
+ * named Help for assistive technology, with a 44 px target (in the bar, the bar's 42 px --bar-target). Its list opens as
+ * separate small pills, one per item, rising in turn (Osklen).
+ * One family with the site notices (owner, 29 Nov, of the old black disc: "hideous"; Courtney: "the same treatment as the
+ * notices"): floating, the disc and every list pill wear the notice cards' ground, the muted surface at a quarter
+ * chroma and 75 % over a strong backdrop blur, with no ring or shadow; in the bar the button keeps no surface, like the
+ * bar's other controls. It is a bare button (the core Button's default variant drew the black disc). Motion is the
+ * notices' Osklen panel motion: transform and opacity together, 300 ms on cubic-bezier(0.32,0.72,0,1), the same both ways.
  *
  * Arc's popover would fit, but it needs @radix-ui/react-popover, which isn't installed; Arc's dropdown-menu is for
  * commands, and this is a navigation list. So it's a plain disclosure button.
@@ -165,7 +169,7 @@ export function HelpPill({
           initial={inRow ? { opacity: 0 } : { opacity: 0, y: 12 }}
           animate={inRow ? { opacity: 1 } : { opacity: 1, y: 0 }}
           exit={inRow ? { opacity: 0 } : { opacity: 0, y: 12 }}
-          transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
+          transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
           className={cn(
             inRow
               ? "relative flex items-center"
@@ -177,10 +181,10 @@ export function HelpPill({
               <m.div
                 key="help-list"
                 id={listId}
-                initial={{ opacity: 0, y: 6 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6, transition: { duration: 0.18 } }}
-                transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
                 className={cn(
                   "w-max origin-bottom-left pl-2",
                   inRow && "absolute bottom-[calc(100%+12px)] left-0"
@@ -206,13 +210,14 @@ export function HelpPill({
           </AnimatePresence>
           <Button
             ref={trigger}
+            variant="bare"
             type="button"
             aria-label={t("help")}
             aria-expanded={open}
             aria-controls={open ? listId : undefined}
             onClick={toggle}
             className={cn(
-              "group group/focus flex touch-manipulation items-center justify-center rounded-full text-foreground/55 transition-[color,opacity] hover:text-foreground",
+              "group group/focus flex touch-manipulation items-center justify-center rounded-full text-[oklch(from_var(--foreground)_l_c_h_/_0.7)] transition-[color,opacity] hover:text-foreground",
               inRow
                 ? "size-(--bar-target) active:opacity-60 [&>*]:translate-y-[calc((var(--bar-target)_-_var(--frame-bottom))/2)]"
                 : "size-11 active:text-foreground",
@@ -225,7 +230,7 @@ export function HelpPill({
               className={cn(
                 "flex items-center justify-center rounded-full group-focus-visible/focus:outline-current",
                 !inRow &&
-                  "size-7 bg-background/70 ring-1 ring-foreground/10 backdrop-blur-md"
+                  "size-8 bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] backdrop-blur-xl"
               )}
             >
               <CircleQuestionMark
@@ -273,10 +278,10 @@ function PublishedHelpLinks({
 }
 
 /**
- * Each item is its own small pill (Osklen), on the header panels' translucent, blurred surface in their faded ink, so it
- * reads the same over the page and above the bar. They rise in turn from the button upward: the last item (Close,
- * nearest the button) first. Each pill is 32 px tall; its target reaches 44 px on touch screens, with gaps that keep
- * the targets apart.
+ * Each item is its own small pill (Osklen), on the notice cards' ground (above), so it reads the same over the page and
+ * above the bar. They rise in turn from the button upward on the panel curve: the last item (Close, nearest the button)
+ * first. Each pill is 36 px tall with the cards' 14 px corners and wide sides; its target reaches 44 px on touch screens,
+ * with gaps that keep the targets apart.
  */
 function StaggeredHelpLinks(props: {
   contactEmail: string | null;
@@ -286,7 +291,7 @@ function StaggeredHelpLinks(props: {
   return (
     <HelpPillLinks
       {...props}
-      className="items-start gap-1 pointer-coarse:gap-3 [&>li]:animate-in [&>li]:duration-400 [&>li]:fade-in-0 [&>li]:fill-mode-both [&>li]:slide-in-from-bottom-2 [&>li:nth-last-child(1)]:delay-[60ms] [&>li:nth-last-child(2)]:delay-[100ms] [&>li:nth-last-child(3)]:delay-[140ms] [&>li:nth-last-child(4)]:delay-[180ms] [&>li:nth-last-child(5)]:delay-[220ms] [&>li:nth-last-child(6)]:delay-[260ms] [&>li:nth-last-child(7)]:delay-[300ms] [&>li>*]:relative [&>li>*]:min-h-8 [&>li>*]:w-auto [&>li>*]:rounded-lg [&>li>*]:bg-[oklch(from_var(--background)_l_c_h_/_0.8)] [&>li>*]:px-3 [&>li>*]:text-(--foreground) [&>li>*]:shadow-sm [&>li>*]:ring-1 [&>li>*]:shadow-black/5 [&>li>*]:ring-[oklch(from_var(--foreground)_l_c_h_/_0.08)] [&>li>*]:backdrop-blur-md [&>li>*]:after:absolute [&>li>*]:after:inset-x-0 [&>li>*]:after:-inset-y-0.5 [&>li>*]:after:content-[''] pointer-coarse:[&>li>*]:after:-inset-y-1.5"
+      className="items-start gap-1.5 pointer-coarse:gap-3 [&>li]:animate-in [&>li]:duration-300 [&>li]:ease-[cubic-bezier(0.32,0.72,0,1)] [&>li]:fade-in-0 [&>li]:fill-mode-both [&>li]:slide-in-from-bottom-2 [&>li:nth-last-child(1)]:delay-[60ms] [&>li:nth-last-child(2)]:delay-[100ms] [&>li:nth-last-child(3)]:delay-[140ms] [&>li:nth-last-child(4)]:delay-[180ms] [&>li:nth-last-child(5)]:delay-[220ms] [&>li:nth-last-child(6)]:delay-[260ms] [&>li:nth-last-child(7)]:delay-[300ms] [&>li>*]:relative [&>li>*]:min-h-9 [&>li>*]:w-auto [&>li>*]:rounded-[14px] [&>li>*]:bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] [&>li>*]:px-4 [&>li>*]:text-[oklch(from_var(--foreground)_l_c_h_/_0.8)] [&>li>*]:backdrop-blur-xl [&>li>*]:after:absolute [&>li>*]:after:inset-x-0 [&>li>*]:after:-inset-y-0.5 [&>li>*]:after:content-[''] pointer-coarse:[&>li>*]:after:-inset-y-1.5"
     />
   );
 }

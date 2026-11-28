@@ -220,11 +220,11 @@ export function MemberAccountView(props: MemberAccountViewProps) {
       <span role="status" className="sr-only">{props.refreshingStatus ? t("checkingSignInOptions") : null}</span>
     </>
   ) : null;
-  const passkeyAction = props.presentation !== "ticket-checkout" && complete && !props.completionAction && !props.reauthenticating &&
+  const passkeyAction = props.presentation !== "ticket-checkout" && complete && !props.reauthenticating &&
     !snapshot.busy && !snapshot.statusUnconfirmed && !props.refreshingStatus && status?.authenticated &&
     status.emailVerified && (capabilities?.passkey || snapshot.passkeyPending) ? (
       <AccountPasskeyAction
-        primary={status.member && !props.completionAction}
+        primary={false}
         snapshot={snapshot}
         onAdd={props.onAddPasskey}
         onCheck={props.onCheckPasskey}
@@ -307,7 +307,6 @@ export function MemberAccountView(props: MemberAccountViewProps) {
               </p>
               {props.completionAction}
               {passkeyAction}
-              {passkeyAction && <p className="text-sm leading-6 text-muted-foreground">{t("passkeysAreOptionalThisLocalPasskeyWontTransferToTheHostedSite")}</p>}
               <AccountButton
                 type="button"
                 disabled={locked}

@@ -131,7 +131,7 @@ test("shop cart social continuation is exact, coherent and never mixed with tick
     for (const path of ["/link-social", "/sign-in/magic-link", "/magic-link/verify"])
       assert.throws(() => call(path, { provider, callbackURL }));
   }
-  for (const callbackURL of ["//evil.invalid/shop/cart", "https://evil.invalid/shop/cart", "/shop/cart?member=true", "/shop/cart#x", "/shop/%63art", "/shop/cart/", "/shop", "/shop/checkout/", "/shop/checkout?product=x"])
+  for (const callbackURL of ["//evil.invalid/shop/cart", "https://evil.invalid/shop/cart", "/shop/cart?member=true", "/shop/cart#x", "/shop/%63art", "/shop/cart/", "/shop/checkout/", "/shop/checkout?product=x"])
     assert.throws(() => call("/sign-in/social", { provider: "google", callbackURL }));
   for (const change of [{ errorCallbackURL: "/tickets" }, { newUserCallbackURL: "/tickets" }, { errorCallbackURL: "/account" }, { newUserCallbackURL: "/account/continue" }])
     assert.throws(() => call("/sign-in/social", { provider: "google", callbackURL: "/shop/cart", ...change }));

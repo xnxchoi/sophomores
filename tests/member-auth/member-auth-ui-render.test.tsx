@@ -276,8 +276,8 @@ test("completed customer account uses one monochrome confirmation and the shared
   assert.match(html, /Account ready/);
   assert.equal((html.match(/Email and phone confirmed\./g) ?? []).length, 1);
   assert.doesNotMatch(html, /Email and phone binding confirmed/);
-  assert.match(html, /Passkeys are optional/);
-  assert.match(html, /local passkey won’t transfer/);
+  assert.doesNotMatch(html, /Passkeys are optional/);
+  assert.doesNotMatch(html, /local passkey won’t transfer/);
   for (const [feedback, expectedMessage] of [
     [{ notice: "Passkey added to this local account.", noticeCode: "passkey-added" }, messages.MemberAuth.notices["passkey-added"]],
     [{ notice: "Passkey request cancelled.", failure: "passkey-cancelled" }, messages.MemberAuth.passkeyRegistrationInterrupted],

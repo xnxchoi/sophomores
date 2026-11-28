@@ -317,7 +317,6 @@
     "emailConfirmed": "Email confirmed.",
     "emailAndPhoneConfirmed": "Email and phone confirmed.",
     "addAPasskey": "Add a passkey",
-    "passkeysAreOptionalThisLocalPasskeyWontTransferToTheHostedSite": "Passkeys are optional. This local passkey won’t transfer to the hosted site.",
     "signOut": "Sign out",
     "verifyYourPhoneToFinishLabel": "Verify your phone to finish.",
     "continueRegistration": "Continue registration",

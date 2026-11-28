@@ -41,7 +41,7 @@ test("an optional completion action appears only after authoritative membership 
     const passkey = [...view.window.document.querySelectorAll("button")].find(e => e.textContent === "Add a passkey");
     assert.ok(passkey);
     assert.equal(passkey.classList.contains("bg-foreground"), false);
-    assert.match(view.window.document.body.textContent ?? "", /Passkeys are optional/);
+    assert.doesNotMatch(view.window.document.body.textContent ?? "", /won’t transfer/);
   } finally { view.window.close(); }
   for (const status of [null, anonymous, { ...anonymous, authenticated: true, phoneBindingAuth: "ready" as const, emailVerified: true }]) {
     assert.doesNotMatch(account(status, <a href="/shop">Return to shop</a>), /Return to shop/);

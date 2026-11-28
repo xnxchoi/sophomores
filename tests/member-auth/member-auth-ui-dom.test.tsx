@@ -275,7 +275,7 @@ test("provider return defaults to an explicit setup gate, not automatic phone ve
     new URL("../../src/app/(site)/account/continue/page.tsx", import.meta.url),
     "utf8"
   );
-  assert.match(route, /initialFlow="login"/);
+  assert.match(route, /redirect\(memberSignInHref/);
   ui.render(<Study client={c.value} initialFlow="login" />, { wrapper: MemberAuthProviders });
   await untilAsserted(ui, () =>
     assert.ok(

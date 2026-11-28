@@ -47,9 +47,17 @@ test("localhost is ready only for the local KPN test checkout", () => {
 test("the state separates closed sales from an unreachable adapter", () => {
   const state = (over: GuestPayReadinessSources = {}) => guestPayState({ ...open, ...over });
   assert.equal(state(), "ready");
-  // Configured adapter, fresh sales off: recovery can still reach PortOne.
+  // Fresh-only restrictions with usable recovery authority (adapter readable, member runtime on this site): closed.
   assert.equal(state({ reviewCopy: () => true }), "closed");
-  assert.equal(state({ memberOrigin: () => "https://other.example" }), "closed");
+  assert.equal(state({ config: () => ({ ...live, origin: "https://other.example" }) }), "closed");
+  assert.equal(state({ config: () => ({ ...live, origin: "http://sophomores.example" }), memberOrigin: () => "http://sophomores.example",
+    siteOrigin: () => "http://sophomores.example" }), "closed");
   // The adapter's own read refuses (disabled, invalid, unpinned preview): recovery would be refused too.
   assert.equal(state({ config: () => { throw new Error("Payment channel unavailable"); } }), "unavailable");
+  // A valid adapter without usable browser mutation authority: assertCommerceBrowserMutation refuses recovery as well.
+  assert.equal(state({ memberOrigin: () => undefined }), "unavailable");
+  assert.equal(state({ memberOrigin: () => null }), "unavailable");
+  assert.equal(state({ memberOrigin: () => { throw new Error("runtime unavailable"); } }), "unavailable");
+  assert.equal(state({ memberOrigin: () => "https://other.example" }), "unavailable");
+  assert.equal(state({ siteOrigin: () => "https://other.example" }), "unavailable");
 });

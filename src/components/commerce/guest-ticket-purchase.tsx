@@ -14,7 +14,7 @@ import { RefundTerms } from "./refund-terms";
 import type { RefundTerms as Terms } from "@/lib/commerce/refund-policy";
 
 type GuestOffer = { customerID: string; productID: string; title: string; priceKRW: number; available: number; limit: number; locale: string;
-  /** Server readiness (guestPayState): ready, closed (fresh sales off, recovery configured) or unavailable (no adapter). */
+  /** Server readiness (guestPayState): ready, closed (fresh sales off, recovery usable) or unavailable (no adapter or no member mutation authority). */
   payState: "ready" | "closed" | "unavailable";
   /** From the server, for this event now: until the cutoff, or closed (Review-B r2). */
   refundTerms: Terms };

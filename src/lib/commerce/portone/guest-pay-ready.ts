@@ -22,16 +22,25 @@ export type GuestPayReadinessSources = {
  * both the member and the site origin. Advisory only: initiation re-reads all of it. Never pass keys or provider errors on.
  */
 /**
- * ready: a fresh Guest payment can start. closed: fresh sales are off but the adapter is configured, so an existing
- * attempt can still be checked, resumed or retired. unavailable: the adapter's own configuration can't be read
- * (disabled, invalid, or a preview that isn't the pinned sandbox), so recovery would be refused too (Review-B, 29 Nov).
+ * ready: a fresh Guest payment can start. closed: only a fresh-only restriction applies, and recovery authority is
+ * usable, so an existing attempt can still be checked, resumed or retired. unavailable: recovery would be refused too,
+ * because the adapter's own configuration can't be read (disabled, invalid, or a preview that isn't the pinned sandbox),
+ * or the member runtime that authorizes browser commerce mutations (assertCommerceBrowserMutation) is missing or isn't
+ * this site's origin (Review-B and Auth, 29 Nov).
  */
 export type GuestPayState = "ready" | "closed" | "unavailable";
 
 export function guestPayState(sources: GuestPayReadinessSources = {}): GuestPayState {
-  let read: () => PortOneConfig = () => adapterConfig({});
-  if (sources.config) read = sources.config;
-  try { read(); } catch { return "unavailable"; }
+  const {
+    config = () => adapterConfig({}),
+    memberOrigin = () => getPayloadMemberRuntime()?.config.origin,
+    siteOrigin = staffAuthOrigin
+  } = sources;
+  try {
+    config();
+    const authority = memberOrigin();
+    if (!authority || authority !== siteOrigin()) return "unavailable";
+  } catch { return "unavailable"; }
   return guestPayReady(sources) ? "ready" : "closed";
 }
 

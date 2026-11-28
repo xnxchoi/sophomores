@@ -1052,7 +1052,8 @@ test('direct Guest with fresh sales closed can still recover the retained paymen
 })
 
 test('direct Guest with the payment adapter unavailable keeps the saved attempt but disables Check, Resume and Cancel with the reason', async () => {
-  // Review-B HOLD (29 Nov): with the adapter off the server refuses recovery, so the controls must not look usable.
+  // Review-B HOLD (29 Nov): with the adapter off, or no member runtime on this origin (guestPayState 'unavailable', its
+  // cases in guest-pay-ready.test.ts), the server refuses recovery, so the controls must not look usable.
   dom.window.sessionStorage.setItem(storageKey, JSON.stringify(intent))
   discovered = [discoveredIntent()]
   await renderDirectGuest('unavailable')

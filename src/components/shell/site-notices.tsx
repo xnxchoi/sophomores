@@ -1,0 +1,181 @@
+"use client";
+
+import { Suspense, use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
+import { XIcon } from "@phosphor-icons/react";
+import { Button } from "@/components/core/Button";
+import { Link } from "@/components/core/Link/Link";
+import { siteLayer } from "@/constants/site-layers";
+import { useRPStore } from "@/providers/RP_Pro";
+import type { SiteNotice } from "@/payload/collections/site-notices";
+import { BellGlyph } from "./bell-glyph";
+
+/** The newest notice this browser has seen, so only a newer one opens the stack by itself. A visitor convenience. */
+const SEEN_KEY = "sophomores:site-notices:seen";
+/** Scrolling this far from where the stack opened folds it back into the bell (Osklen: 300 px). */
+const SCROLL_FOLD = 300;
+/** Steps where the stack never opens by itself: sign-in, payment and checkout. The bell still opens it. */
+const QUIET = /^\/(?:sign-in|account\/continue|tickets\/payment|shop\/(?:payment|checkout))(?:\/|$)/;
+
+function readSeen(): string | null {
+  try {
+    return window.localStorage.getItem(SEEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeSeen(publishedAt: string) {
+  try {
+    window.localStorage.setItem(SEEN_KEY, publishedAt);
+  } catch {
+    // Storage blocked: the stack may open again for the same notice. Nothing else depends on it.
+  }
+}
+
+/** Newer than what this browser saw? Compared by time, so editing a notice's words never reopens it. */
+export function isNewerNotice(newest: string, seen: string | null) {
+  if (!seen) return true;
+  const a = Date.parse(newest);
+  const b = Date.parse(seen);
+  return Number.isFinite(a) && (!Number.isFinite(b) || a > b);
+}
+
+/**
+ * The site's notices, after Osklen's notifiers (owner, 28 Nov: "fuse the notification bell with Osklen's
+ * notification-style notifiers"; "every page - but only if it is activated, or when the newest notification arrives").
+ * The bell is the stack folded up: a pill under the header with the count, and the cards drop below it, so the pill
+ * stays put while they come and go (one motion each; the site loads domAnimation, so no layout animation). The stack opens when the bell is pressed, or
+ * by itself once when a notice newer than this browser last saw arrives (on a page load: the site layout reads them).
+ * A card's × hides it; closing every card, pressing the bell again, or scrolling 300 px folds the stack back into the
+ * bell and marks the newest as seen. No notices, no bell.
+ *
+ * Mounted once in the site layout, outside the keyed page, so it neither remounts per page nor sits under a
+ * transformed wrapper. Server render and first paint are folded; the seen mark is read after hydration.
+ * Arc's toast-stack was checked: transient bottom toasts on a timer with no links, not persistent linked notices.
+ */
+export function SiteNotices({ notices }: { notices: Promise<SiteNotice[]> }) {
+  return (
+    <Suspense fallback={null}>
+      <Stack notices={notices} />
+    </Suspense>
+  );
+}
+
+function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
+  const notices = use(pending);
+  const t = useTranslations("Customer.components_shell_site_notices");
+  const pathname = usePathname() ?? "/";
+  const navIsOpen = useRPStore((state) => state.navIsOpen);
+  const [open, setOpen] = useState(false);
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const newest = notices[0]?.publishedAt;
+  // The reading view has its own inbox bell; one bell per page.
+  const shown = notices.length > 0 && !navIsOpen && !pathname.startsWith("/essays");
+
+  // A newer notice than this browser saw opens the stack once, after hydration, outside the quiet steps.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !newest || QUIET.test(pathname)) return;
+    opened.current = true;
+    if (isNewerNotice(newest, readSeen())) setOpen(true);
+  }, [newest, pathname]);
+
+  const fold = () => {
+    setOpen(false);
+    setClosed(new Set());
+    if (newest) writeSeen(newest);
+  };
+  const foldOnScroll = useEffectEvent(fold);
+
+  // Scrolling away from where it opened folds it, as Osklen's does past 300 px.
+  useEffect(() => {
+    if (!open) return;
+    const start = window.scrollY;
+    const onScroll = () => {
+      if (Math.abs(window.scrollY - start) > SCROLL_FOLD) foldOnScroll();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [open]);
+
+  if (!shown) return null;
+  const visible = open ? notices.filter((notice) => !closed.has(notice.id)) : [];
+  const close = (id: string) => {
+    const next = new Set(closed).add(id);
+    if (next.size >= notices.length) fold();
+    else setClosed(next);
+  };
+
+  return (
+    <div
+      className="fixed top-[60px] left-6 flex w-fit max-w-[calc(100vw-48px)] flex-col items-start font-sans md:left-9 lg:top-[66px]"
+      style={{ zIndex: siteLayer.notices }}
+    >
+      <Button
+        variant="bare"
+        aria-expanded={open}
+        aria-label={open ? t("hideNotices") : t("showNotices", { count: notices.length })}
+        onClick={() => (open ? fold() : setOpen(true))}
+        className="relative mb-1.5 flex h-7 w-fit items-center gap-1.5 rounded-lg bg-[var(--button-background)] pr-2 pl-1 text-[10px] font-medium leading-[110%] tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] backdrop-blur-xl transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] md:h-[22px]"
+      >
+        <span aria-hidden="true" className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-[oklch(from_var(--foreground)_l_c_h_/_0.14)] md:size-[15px]">
+          <BellGlyph className="size-2.5" />
+        </span>
+        <span aria-hidden="true" className="whitespace-nowrap tabular-nums">{notices.length}</span>
+      </Button>
+      <AnimatePresence initial={false}>
+        {visible.map((notice, index) => (
+          <m.div
+            key={notice.id}
+            initial={{ opacity: 0, y: -8, filter: "blur(4px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, delay: 0.06 + index * 0.04, ease: [0.22, 1, 0.36, 1] } }}
+            exit={{ opacity: 0, y: -8, filter: "blur(4px)", transition: { duration: 0.18, ease: "easeOut" } }}
+            className="group relative mb-1.5 max-w-full rounded-[14px] bg-[var(--button-background)] backdrop-blur-xl md:mb-2"
+          >
+            <NoticeBody notice={notice} />
+            <Button
+              variant="bare"
+              aria-label={t("closeNotice")}
+              onClick={() => close(notice.id)}
+              className="absolute top-0 left-0 flex size-[18px] -translate-x-1/3 -translate-y-1/3 items-center justify-center rounded-full bg-foreground text-background opacity-0 transition-opacity duration-200 group-hover:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground after:absolute after:-inset-[13px] after:content-['']"
+            >
+              <XIcon aria-hidden="true" className="size-2.5" weight="bold" />
+            </Button>
+          </m.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** One card: a dot, the small title and the line, after Osklen's. The whole card is the link when it has one. */
+function NoticeBody({ notice }: { notice: SiteNotice }) {
+  const body = (
+    <>
+      <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-foreground" />
+      <span className="flex min-w-0 flex-col gap-[5px]">
+        <span className="text-[9px] leading-none tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.45)]">{notice.title}</span>
+        <span className="truncate text-xs leading-none tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.7)]">{notice.text}</span>
+      </span>
+    </>
+  );
+  if (!notice.href) return <NoticeShape>{body}</NoticeShape>;
+  const external = /^https:\/\//i.test(notice.href);
+  return (
+    <Link
+      href={notice.href}
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+      className="flex h-[42px] items-center gap-1.5 rounded-[14px] pr-3 pl-2.5 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground pointer-coarse:h-11 md:h-[47px] md:gap-2"
+    >
+      {body}
+    </Link>
+  );
+}
+
+function NoticeShape({ children }: { children: ReactNode }) {
+  return <div className="flex h-[42px] items-center gap-1.5 rounded-[14px] pr-3 pl-2.5 pointer-coarse:h-11 md:h-[47px] md:gap-2">{children}</div>;
+}

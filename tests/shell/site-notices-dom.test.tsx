@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { after, afterEach, before, test } from "node:test";
+import type { SiteNotice } from "@/payload/collections/site-notices";
+import { setupCartDom } from "../fixtures/commerce/cart-dom";
+import { EnglishMessages } from "../fixtures/english-messages";
+
+// The site notices (owner, 28 Nov: the bell fused with Osklen's notifiers): "does it work?" only.
+let env: Awaited<ReturnType<typeof setupCartDom>>;
+let SiteNotices: typeof import("@/components/shell/site-notices").SiteNotices;
+let isNewerNotice: typeof import("@/components/shell/site-notices").isNewerNotice;
+let isNoticeHref: typeof import("@/payload/collections/site-notices").isNoticeHref;
+before(async () => {
+  env = await setupCartDom();
+  ({ SiteNotices, isNewerNotice } = await import("@/components/shell/site-notices"));
+  ({ isNoticeHref } = await import("@/payload/collections/site-notices"));
+});
+afterEach(() => { env.ui.cleanup(); env.dom.window.localStorage.clear(); });
+after(async () => { await env.restore(); });
+
+const notices: SiteNotice[] = [
+  { id: "2", title: "Shipping", text: "Free shipping this week", href: "/shop", publishedAt: "2026-11-28T09:00:00.000Z" },
+  { id: "1", title: "Seoul", text: "Doors open at 8", href: null, publishedAt: "2026-11-20T09:00:00.000Z" },
+];
+const SEEN = "sophomores:site-notices:seen";
+
+async function mount(list: SiteNotice[]) {
+  await env.ui.act(async () => {
+    env.ui.render(<EnglishMessages><SiteNotices notices={Promise.resolve(list)} /></EnglishMessages>);
+  });
+  await env.ui.act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+}
+const bell = () => env.dom.window.document.querySelector("button[aria-expanded]");
+const cardTexts = () => [...env.dom.window.document.querySelectorAll("span.truncate")].map((node) => node.textContent);
+
+test("a notice newer than this browser saw opens the stack; folding it marks it seen", async () => {
+  await mount(notices);
+  assert.equal(bell()?.getAttribute("aria-expanded"), "true");
+  assert.deepEqual(cardTexts(), ["Free shipping this week", "Doors open at 8"]);
+  assert.equal(env.dom.window.document.querySelector('a[href="/shop"]') !== null, true);
+  await env.ui.act(async () => { (bell() as HTMLButtonElement).click(); });
+  assert.equal(bell()?.getAttribute("aria-expanded"), "false");
+  assert.equal(env.dom.window.localStorage.getItem(SEEN), notices[0].publishedAt);
+});
+
+test("seen notices stay folded in the bell until it is pressed; closing every card folds it", async () => {
+  env.dom.window.localStorage.setItem(SEEN, notices[0].publishedAt);
+  await mount(notices);
+  assert.equal(bell()?.getAttribute("aria-expanded"), "false");
+  assert.equal(bell()?.getAttribute("aria-label"), "Show 2 notices");
+  await env.ui.act(async () => { (bell() as HTMLButtonElement).click(); });
+  assert.equal(bell()?.getAttribute("aria-expanded"), "true");
+  const closes = () => [...env.dom.window.document.querySelectorAll('button[aria-label="Close"]')] as HTMLButtonElement[];
+  assert.equal(closes().length, 2);
+  await env.ui.act(async () => { closes()[0].click(); });
+  await env.ui.act(async () => { closes().at(-1)?.click(); });
+  assert.equal(bell()?.getAttribute("aria-expanded"), "false");
+});
+
+test("no notices, no bell", async () => {
+  await mount([]);
+  assert.equal(bell() === null, true);
+});
+
+test("newer is by time, and links are site paths or https only", () => {
+  assert.equal(isNewerNotice("2026-11-28T09:00:00.000Z", null), true);
+  assert.equal(isNewerNotice("2026-11-28T09:00:00.000Z", "2026-11-28T09:00:00.000Z"), false);
+  assert.equal(isNewerNotice("2026-11-28T09:00:00.000Z", "2026-11-20T09:00:00.000Z"), true);
+  for (const ok of ["/shop", "/tickets?x=1", "https://example.com/a"]) assert.equal(isNoticeHref(ok), true, ok);
+  for (const bad of ["//evil.test", "/\\evil.test", "javascript:alert(1)", "http://example.com", "shop"]) assert.equal(isNoticeHref(bad), false, bad);
+});

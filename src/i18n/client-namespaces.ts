@@ -19,6 +19,7 @@ export const shellNamespaces = [
   "Customer.components_shell_header_actions",
   "Customer.components_shell_header_panels",
   "Customer.components_shell_site_menu",
+  "Customer.components_shell_site_notices",
   "Customer.inAppBrowserHelp",
   "Customer.menuButton",
   "Customer.navigation",

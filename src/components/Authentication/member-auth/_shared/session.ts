@@ -14,6 +14,8 @@ export type MemberSnapshot = {
   status: MemberStatus | null;
   busy: boolean;
   statusUnconfirmed?: boolean;
+  /** A silent lifecycle read (focus, return) is in flight: the view keeps its state, but nothing may proceed on it yet. */
+  rechecking?: boolean;
   frozenPrivateView?: boolean;
   error: string | null;
   notice: string | null;
@@ -39,7 +41,8 @@ export const emptyMemberSnapshot: MemberSnapshot = {
   resendAvailableAt: null,
   pendingAction: null,
   codeRecovery: null,
-  verificationAvailableAt: null
+  verificationAvailableAt: null,
+  rechecking: false
 };
 const failed =
   "We couldn’t complete that action. Try again; no sign-in or account activation was assumed.";
@@ -94,6 +97,8 @@ export function createMemberSession(
   let disposed = false;
   let background: Promise<boolean> | undefined;
   let recheckAfterAction = false;
+  // The status read in flight (refresh, or the first read), with the privacy epoch it started in.
+  let statusRead: { epoch: number; done: Promise<void> } | undefined;
   let privacyEpoch = 0;
   let frozenPrivateView = false;
   let privateState: "open" | "hidden" | "checking" = "open";
@@ -116,9 +121,18 @@ export function createMemberSession(
   // Lifecycle reads are not form actions: don't clear notices, disable the field or restart its step.
   function revalidate(): Promise<boolean> {
     if (disposed) return Promise.resolve(false);
-    if (current.busy) { recheckAfterAction = true; return Promise.resolve(false); }
+    if (current.busy) {
+      // A lifecycle read during a status read of the same privacy epoch joins it: one read per session, never a second
+      // one after it (Auth, 29 Nov). A read from before a conceal (BFCache restore, a hidden private view) is another
+      // epoch, and any other action (sign-out included) is not a status read: those still recheck once it settles.
+      const read = statusRead;
+      if (current.pendingAction === "status" && read && read.epoch === privacyEpoch)
+        return read.done.then(() => !disposed && read.epoch === privacyEpoch && !current.failure && !current.error && current.status !== null);
+      recheckAfterAction = true; return Promise.resolve(false);
+    }
     if (background) return background;
     const epoch = privacyEpoch;
+    update({ rechecking: true }, true);
     background = (async () => {
       try {
         const previous = current.status;
@@ -135,13 +149,14 @@ export function createMemberSession(
           emailResendDeadlines.clear();
           onViewerChanged?.();
           update({ ...emptyMemberSnapshot, status, statusUnconfirmed: false, passkeyPending: false,
-            pendingAction: null, codeRecovery: null, verificationAvailableAt: 0, resendAvailableAt: 0, failure: null, noticeCode: null });
+            pendingAction: null, codeRecovery: null, verificationAvailableAt: 0, resendAvailableAt: 0, failure: null, noticeCode: null,
+            rechecking: false });
           return false;
         }
-        update({ status, statusUnconfirmed: false }, true);
+        update({ status, statusUnconfirmed: false, rechecking: false }, true);
         return true;
       } catch {
-        if (!disposed && epoch === privacyEpoch) update({ statusUnconfirmed: true }, true);
+        if (!disposed && epoch === privacyEpoch) update({ statusUnconfirmed: true, rechecking: false }, true);
         return false;
       } finally { if (epoch === privacyEpoch) background = undefined; }
     })();
@@ -155,12 +170,18 @@ export function createMemberSession(
     if (!exiting && (background || current.statusUnconfirmed) && !await revalidate()) return;
     if (disposed || current.busy || current.socialPending) return;
     update({ busy: true, error: null, notice: null, noticeCode: null, failure: null, pendingAction });
+    let settleStatusRead: (() => void) | undefined;
+    if (pendingAction === "status") {
+      const done = new Promise<void>((resolve) => { settleStatusRead = resolve; });
+      statusRead = { epoch: privacyEpoch, done };
+    }
     try {
       await action();
     } catch (error) {
       reportFailure(error);
     } finally {
       update({ busy: false, pendingAction: null });
+      if (settleStatusRead) { statusRead = undefined; settleStatusRead(); }
       if (recheckAfterAction) { recheckAfterAction = false; void revalidate(); }
     }
   }
@@ -220,7 +241,7 @@ export function createMemberSession(
       privacyEpoch++;
       background = undefined;
       privateState = "hidden";
-      update({}, true);
+      update({ rechecking: false }, true);
     },
     async revealPrivateStatus() {
       privateState = "checking";

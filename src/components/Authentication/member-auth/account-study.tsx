@@ -385,6 +385,16 @@ export function MemberSignInPage({
   );
 }
 
+/**
+ * A private status page's concealment (5cde73fb3): hidden and inert while its status is frozen. Only those pages can
+ * freeze it (concealPrivateStatus runs under privateStatusPage), so elsewhere, as the sign-in sheet, no wrapper is
+ * rendered and the account phase stays the measured content's direct child (one entrance owner).
+ */
+function PrivateStatusConcealment({ active, frozen, children }: { active: boolean; frozen?: boolean; children: ReactNode }) {
+  if (!active) return children;
+  return <div className="contents data-concealed:invisible" data-concealed={frozen || undefined} inert={frozen || undefined}>{children}</div>;
+}
+
 export function MemberAccountFlow({
   ref,
   client,
@@ -667,7 +677,7 @@ export function MemberAccountFlow({
     );
   }
   return (
-    <div className="contents data-concealed:invisible" data-concealed={snapshot.frozenPrivateView || undefined} inert={snapshot.frozenPrivateView || undefined}>
+    <PrivateStatusConcealment active={privateStatusPage} frozen={snapshot.frozenPrivateView}>
     <MemberAccountView
       purchaseGate={purchaseGate}
       presentation={presentation}
@@ -810,6 +820,6 @@ export function MemberAccountFlow({
         />
       }
     />
-    </div>
+    </PrivateStatusConcealment>
   );
 }

@@ -31,12 +31,20 @@ test("physical checkout rejects missing shipping before handing work to the offi
   const runtime = getPayloadMemberRuntime();
   assert.ok(runtime);
   t.after(() => runtime.pool.end());
+  const sessionId = randomUUID();
   t.mock.method(runtime.pool, "connect", async () => { throw new Error("No database connection in unit proof"); });
+  // The checkout authority since f5b440b46 is purchaseDecision's canonical user+session read, not
+  // repository.isActiveMember: answer only that read, for this member and this session; nothing else reaches a database.
+  t.mock.method(runtime.pool as unknown as { query: (sql: unknown, values?: unknown[]) => Promise<unknown> }, "query",
+    async (sql: unknown, values?: unknown[]) => {
+      if (typeof sql === "string" && sql.includes("JOIN public.sessions s") && values?.[0] === user.id && values?.[1] === sessionId)
+        return { rows: [{ eligible: true }] };
+      throw new Error("No database connection in unit proof");
+    });
   t.mock.method(runtime, "toMemberPrincipal", async () => ({
-    userId: user.id, sessionId: randomUUID(), email: "fixture@example.invalid", emailVerified: true,
+    userId: user.id, sessionId, email: "fixture@example.invalid", emailVerified: true,
     sessionCreatedAt: new Date(),
   }));
-  t.mock.method(runtime.repository, "isActiveMember", async (id: string) => id === user.id);
   const { commercePlugin } = await import("@/lib/commerce/ecommerce");
   const config = await commercePlugin({ collections: [], endpoints: [], secret: randomUUID(), db: postgresAdapter({ pool: {} }) });
   const endpoint = config.endpoints?.find(({ path }) => path === "/payments/portone/initiate");

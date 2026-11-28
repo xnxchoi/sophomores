@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import type { SiteNotice } from "@/lib/content/site-notices";
 import { setupCartDom } from "../fixtures/commerce/cart-dom";
-import { EnglishMessages } from "../fixtures/english-messages";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../messages/en.json";
+import { EnglishMessages, SiteContexts } from "../fixtures/english-messages";
 
 // The site notices (owner, 28 Nov: the bell fused with Osklen's notifiers): "does it work?" only.
 let env: Awaited<ReturnType<typeof setupCartDom>>;
@@ -122,6 +124,67 @@ test("a slow older re-read never replaces a newer one, even if it ignores the ab
     fetches.restore();
   }
   assert.equal(bell()?.getAttribute("aria-label"), "Show 1 notice");
+});
+
+/** Mounts with a served list and a language that the test can both change later, as a server render would. */
+async function mountServed(list: SiteNotice[], locale: "en" | "ko") {
+  const tree = (served: Promise<SiteNotice[]>, lang: "en" | "ko") => at("/", (
+    <NextIntlClientProvider locale={lang} timeZone="Asia/Seoul" messages={messages}>
+      <SiteContexts><SiteNotices notices={served} /></SiteContexts>
+    </NextIntlClientProvider>
+  ));
+  let view!: ReturnType<typeof env.ui.render>;
+  await env.ui.act(async () => { view = env.ui.render(tree(Promise.resolve(list), locale)); });
+  await settle();
+  return {
+    serve: async (next: SiteNotice[], lang: "en" | "ko") => {
+      await env.ui.act(async () => { view.rerender(tree(Promise.resolve(next), lang)); });
+      await settle();
+    },
+  };
+}
+const card = (id: string, text: string) => ({ id, title: "Notice", text, href: null, publishedAt: "2026-11-28T09:00:00.000Z" });
+
+test("a re-read gives way to a fresher server list", async () => {
+  env.dom.window.localStorage.setItem(SEEN, "2099-01-01T00:00:00.000Z");
+  const page = await mountServed([card("1", "Served first")], "en");
+  const fetches = answers();
+  try {
+    await comeBack();
+    await env.ui.act(async () => { fetches.pending[0]([card("2", "Polled")]); });
+    await settle();
+    await env.ui.act(async () => { (bell() as HTMLButtonElement).click(); });
+    assert.deepEqual(cardTexts(), ["Polled"]);
+    await page.serve([card("3", "Served again")], "en");
+    assert.deepEqual(cardTexts(), ["Served again"]);
+  } finally {
+    fetches.restore();
+  }
+});
+
+test("switching language retires an English re-read, even one still on its way", async () => {
+  env.dom.window.localStorage.setItem(SEEN, "2099-01-01T00:00:00.000Z");
+  const page = await mountServed([card("1", "English served")], "en");
+  const fetches = answers();
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    await comeBack();
+    await env.ui.act(async () => { fetches.pending[0]([card("2", "English polled")]); });
+    await settle();
+    now += 20_000;
+    await comeBack();
+    await page.serve([card("1", "Korean served")], "ko");
+    // The English read that was still out lands after the switch.
+    await env.ui.act(async () => { fetches.pending[1]([card("4", "English late")]); });
+    await settle();
+    await env.ui.act(async () => { (bell() as HTMLButtonElement).click(); });
+    assert.deepEqual(cardTexts(), ["Korean served"]);
+  } finally {
+    Date.now = realNow;
+    fetches.restore();
+  }
 });
 
 test("a stack the visitor opened stays theirs through a new notice and into checkout; an automatic one folds there", async () => {

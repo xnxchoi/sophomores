@@ -92,8 +92,14 @@ export function SiteNotices({ notices }: { notices: Promise<SiteNotice[]> }) {
 function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
   const served = use(pending);
   const locale = useLocale() === "ko" ? "ko" : "en";
-  const [reread, setReread] = useState<SiteNotice[] | null>(null);
-  const notices = reread ?? served;
+  // A re-read counts only for the language it was read in and the server list it followed (Review-B HOLD): a language
+  // switch or a fresh server render brings a newer list, and an older re-read must not hide it.
+  const [reread, setReread] = useState<{ locale: "en" | "ko"; after: SiteNotice[]; notices: SiteNotice[] } | null>(null);
+  const notices = reread && reread.locale === locale && reread.after === served ? reread.notices : served;
+  const servedNow = useRef(served);
+  useEffect(() => {
+    servedNow.current = served;
+  }, [served]);
   const t = useTranslations("Customer.components_shell_site_notices");
   const pathname = usePathname() ?? "/";
   const navIsOpen = useRPStore((state) => state.navIsOpen);
@@ -121,9 +127,14 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
       const controller = new AbortController();
       inflight = controller;
       const mine = ++latest;
+      const after = servedNow.current;
       const next = await rereadNotices(locale, controller.signal);
-      if (stopped || mine !== latest || !next) return;
-      setReread((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+      if (stopped || mine !== latest || !next || after !== servedNow.current) return;
+      setReread((current) =>
+        current && current.locale === locale && current.after === after && JSON.stringify(current.notices) === JSON.stringify(next)
+          ? current
+          : { locale, after, notices: next }
+      );
     };
     const schedule = () => {
       window.clearInterval(timer);
@@ -213,7 +224,7 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
             initial={{ opacity: 0, y: -8, filter: "blur(4px)" }}
             animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, delay: 0.06 + index * 0.04, ease: [0.22, 1, 0.36, 1] } }}
             exit={{ opacity: 0, y: -8, filter: "blur(4px)", transition: { duration: 0.18, ease: "easeOut" } }}
-            className="group relative mb-1.5 max-w-full rounded-[14px] bg-[var(--button-background)] backdrop-blur-xl md:mb-2 pointer-coarse:mb-5"
+            className="group relative mb-1.5 max-w-full rounded-[14px] bg-popover md:mb-2 pointer-coarse:mb-5"
           >
             <NoticeBody notice={notice} />
             <Button
@@ -231,14 +242,18 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
   );
 }
 
-/** One card: a dot, the small title and the line, after Osklen's. The whole card is the link when it has one. */
+/**
+ * One card: a dot, the small title and the line, after Osklen's. The whole card is the link when it has one.
+ * The card sits on the solid raised surface (Titanium, or Gunmetal in dark), not a see-through ground, so its ink is
+ * known (Review-B HOLD): the 9 px title at 65 % reads 6.1:1 in both themes, the line at 80 % 10.2:1 and 8.5:1.
+ */
 function NoticeBody({ notice }: { notice: SiteNotice }) {
   const body = (
     <>
       <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-foreground" />
       <span className="flex min-w-0 flex-col gap-[5px]">
-        <span className="text-[9px] leading-none tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.45)]">{notice.title}</span>
-        <span className="truncate text-xs leading-none tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.7)]">{notice.text}</span>
+        <span className="text-[9px] leading-none tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.65)]">{notice.title}</span>
+        <span className="truncate text-xs leading-none tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.8)]">{notice.text}</span>
       </span>
     </>
   );

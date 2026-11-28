@@ -161,7 +161,8 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
   const visible = open ? notices.filter((notice) => !closed.has(notice.id)) : [];
   const close = (id: string) => {
     const next = new Set(closed).add(id);
-    if (next.size >= notices.length) fold();
+    // Against the notices shown now: a re-read can change the list while the stack is open.
+    if (notices.every((notice) => next.has(notice.id))) fold();
     else setClosed(next);
   };
 

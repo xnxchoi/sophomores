@@ -720,7 +720,7 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     {cartPanel && <CartColumn open={cart.cartMode} shown={cart.panelOpen} back={labels.toShelf} onBack={backToShelf} onLines={setPanelQuantities} onConceal={concealCart}>{cartPanel}</CartColumn>}
     {/* The browse layer: the scene stays mounted, but takes no input while the cart owns it. */}
     <div inert={cart.cartMode} className="contents">
-    <div aria-hidden="true" className="h-(--page-height)" style={{ "--page-height": readingOpen ? "min(" + readingHeight + "px, var(--reading-end, " + readingHeight + "px))" : Math.max(0, nextTop) + "px" } as CSSProperties} />
+    <div aria-hidden="true" className="h-(--page-height)" style={{ "--page-height": readingOpen ? "min(" + readingHeight + "px, var(--reading-flow-end, " + readingHeight + "px))" : Math.max(0, nextTop) + "px" } as CSSProperties} />
     {/* The section after the shelf (their Multimedia's place). A placeholder for now (owner, 26 Nov: "a whole new section
         … For now, make it a placeholder: min 100vh, 100vw section"). At least a screen tall, so the page scrolls on
         until its top passes the window's: their row lift (spineRowLiftForWebsitesTop) only takes the row fully off once

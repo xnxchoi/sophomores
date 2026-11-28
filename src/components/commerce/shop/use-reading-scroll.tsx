@@ -151,14 +151,21 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
     const arrays = ["detailPraiseExitByIndexLiveRef", "detailBgExitByIndexLiveRef", "detailBgExitAtByIndexLiveRef", "detailRotExitByIndexLiveRef",
       "detailRevealByIndexLiveRef"].map((key) => hub[key]?.current as unknown[] | undefined);
     const [praise, card, cardAt, turn, reveal] = arrays;
-    let settle = 0, still = 0, rerun = 0;
+    let settle = 0, still = 0, rerun = 0, pageEnd = -1;
     const run = () => {
       const { layout: L, geometry: G, count: n } = live.current, vh = window.innerHeight || 1, top = base();
       let y = window.scrollY, sceneY = y;
       // Stop at the open product's ends (run-on off): the page at its details' bottom, the scene before the next one rises.
       if (!openNow.current) return;
+      // Moving to another product: the page is the whole stack until it settles, so the move can reach it.
+      if (pending.current != null && pageEnd !== -1) { pageEnd = -1; document.documentElement.style.removeProperty("--reading-end"); }
       if (!READING_RUN_ON && pending.current == null) {
         const range = holdRange(index.current.shown, L, G.height);
+        // The page itself ends where the open product's details end (shop-home reads --reading-end for the spacer and the
+        // details stack), so the browser and Lenis stop there on their own. Clamping a 6,000 px page with scrollTo on
+        // every scroll fought Lenis' target: a dead stop, a pull-back under a trackpad, and a 1 px shake on a phone.
+        const end = Math.ceil(range.max + vh - top);
+        if (end !== pageEnd) { pageEnd = end; document.documentElement.style.setProperty("--reading-end", end + "px"); }
         const held = Math.max(range.min, Math.min(range.max, y));
         if (Math.abs(held - y) > 0.5) { window.scrollTo(0, held); y = held; }
         sceneY = Math.min(y, range.scene);
@@ -229,6 +236,7 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
       window.clearTimeout(settle); window.clearTimeout(still); cancelAnimationFrame(rerun);
       [praise, card, cardAt, turn, reveal].forEach((list) => { if (list) list.length = 0; });
       hub.detailPraiseExitProgressLiveRef.current = 0;
+      document.documentElement.style.removeProperty("--reading-end");
       read.current = () => undefined;
     };
   }, [reading, hub, scroll, source]);   // eslint-disable-line react-hooks/exhaustive-deps

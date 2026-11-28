@@ -439,17 +439,29 @@ test("known member pending refresh and outage retain identity without exposing a
   let checks = 0;
   let retryFails = false;
   let revoked = false;
+  let requests = 0;
   const knownMember = { ...member, capabilities: { ...member.capabilities, google: true } };
-  ui.render(<MemberAuthProviders><Tickets memberClient={{ ...memberActions, status: async () => {
+  ui.render(<MemberAuthProviders><Tickets catalogue={catalogue} quoteAdapter={{ request: async () => { requests++; return quote(); } }} memberClient={{ ...memberActions, status: async () => {
     checks++;
     if (checks === 2) return pending.promise;
     if (retryFails) throw new Error("private refresh detail");
     return revoked ? anonymous : knownMember;
   } }} /></MemberAuthProviders>);
   await ui.screen.findByRole("heading", { name: "Your tickets" });
+  const quantity = ui.screen.getByRole("textbox", { name: "Ticket quantity" }) as HTMLInputElement;
+  ui.fireEvent.change(quantity, { target: { value: "2" } });
+  await ui.waitFor(() => assert.equal((ui.screen.getByRole("button", { name: "Get test quote" }) as HTMLButtonElement).disabled, false));
+  // An ordinary same-session focus rechecks silently (Auth/Courtney ruling (b), 29 Nov): the selection, its quantity and
+  // the step stay in place, with no "Checking" reset, but nothing is quoted or advanced until fresh status confirms it.
   await ui.act(async () => window.dispatchEvent(new Event("focus")));
-  await ui.waitFor(() => assert.equal(ui.screen.getAllByRole("status").some((node) => node.textContent?.includes("Checking your account…")), true));
-  assert.equal(ui.screen.queryByRole("textbox", { name: "Ticket quantity" }) === null, true);
+  await ui.waitFor(() => assert.equal(checks, 2));
+  assert.equal(ui.screen.getByRole("textbox", { name: "Ticket quantity" }) === quantity, true);
+  assert.equal(quantity.value, "2");
+  const pendingQuote = ui.screen.getByRole("button", { name: "Get test quote" }) as HTMLButtonElement;
+  assert.equal(pendingQuote.disabled, true);
+  ui.fireEvent.click(pendingQuote);
+  ui.fireEvent.keyDown(pendingQuote, { key: "Enter" });
+  assert.equal(requests, 0);
   assert.equal(ui.screen.queryByRole("textbox", { name: "Email address" }) === null, true);
   assert.equal(ui.screen.queryByRole("button", { name: "Continue with Google" }) === null, true);
   assert.equal(ui.screen.queryByRole("heading", { name: "Sign in" }) === null, true);
@@ -467,6 +479,13 @@ test("known member pending refresh and outage retain identity without exposing a
   retryFails = false;
   ui.fireEvent.click(ui.screen.getByRole("button", { name: "Refresh account status" }));
   await ui.screen.findByRole("heading", { name: "Your tickets" });
+  // A confirmed eligible response re-enables purchase; the quote then goes out once.
+  const confirmedQuote = await ui.screen.findByRole("button", { name: "Get test quote" }) as HTMLButtonElement;
+  ui.fireEvent.change(ui.screen.getByRole("textbox", { name: "Ticket quantity" }), { target: { value: "2" } });
+  await ui.waitFor(() => assert.equal(confirmedQuote.disabled, false));
+  assert.equal(requests, 0);
+  ui.fireEvent.click(confirmedQuote);
+  await ui.waitFor(() => assert.equal(requests, 1));
   revoked = true;
   await ui.act(async () => window.dispatchEvent(new Event("focus")));
   await ui.screen.findByRole("heading", { name: "Sign in" });

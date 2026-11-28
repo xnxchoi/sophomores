@@ -265,7 +265,7 @@ export function TicketSelection({
           ? t('yourSavedSelectionCouldnTBeRestoredPleaseChoose')
           : null;
   const [membership, setMembership] = useState<
-    { state: "loading" | "error" } | { state: "ready"; value: MemberStatus }
+    { state: "loading" | "error" } | { state: "ready"; value: MemberStatus; confirmed: boolean }
   >({ state: "loading" });
   const summaryHeading = useRef<HTMLHeadingElement>(null);
   const headingHadFocus = useRef(false);
@@ -367,6 +367,9 @@ export function TicketSelection({
   )
     setQuote({ state: "idle" });
   const eligible = membership.state === "ready" && membership.value.member;
+  // A focus recheck keeps the selection and quantity in place (owner, 29 Nov: focus must not reset the step), but until
+  // the fresh same-session status confirms eligibility nothing is quoted or paid (Auth/Courtney ruling (b), 29 Nov).
+  const purchaseConfirmed = eligible && membership.confirmed;
   const quoteMatches =
     eligible &&
     quote.state !== "idle" &&
@@ -391,9 +394,10 @@ export function TicketSelection({
       cancelQuote();
       setQuote({ state: "idle" });
       if (snapshot.busy) setMembership({ state: "loading" });
-      else if (!snapshot.status || snapshot.error)
+      // A failed or malformed recheck (statusUnconfirmed) is an outage: never sign-out, never purchase.
+      else if (!snapshot.status || snapshot.error || snapshot.statusUnconfirmed)
         setMembership({ state: "error" });
-      else setMembership({ state: "ready", value: snapshot.status });
+      else setMembership({ state: "ready", value: snapshot.status, confirmed: !snapshot.rechecking });
     },
     [cancelQuote]
   );
@@ -499,7 +503,7 @@ export function TicketSelection({
 
   async function requestQuote() {
     if (
-      !eligible ||
+      !purchaseConfirmed ||
       !validSelection ||
       !testCatalogue ||
       !quoteAdapter ||
@@ -902,7 +906,7 @@ export function TicketSelection({
                 {eligible &&
                   (testCatalogue && quoteAdapter ? (
                     <TicketAction
-                      disabled={!validSelection || quoting}
+                      disabled={!validSelection || quoting || !purchaseConfirmed}
                       busy={quoting}
                       onClick={() => void requestQuote()}
                     >
@@ -924,7 +928,7 @@ export function TicketSelection({
                     disabled={
                       !checkoutCatalogue ||
                       !checkoutReady ||
-                      !eligible ||
+                      !purchaseConfirmed ||
                       !draftLoaded ||
                       !validSelection
                     }

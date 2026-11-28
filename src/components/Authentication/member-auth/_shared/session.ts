@@ -14,6 +14,8 @@ export type MemberSnapshot = {
   status: MemberStatus | null;
   busy: boolean;
   statusUnconfirmed?: boolean;
+  /** A silent lifecycle read (focus, return) is in flight: the view keeps its state, but nothing may proceed on it yet. */
+  rechecking?: boolean;
   frozenPrivateView?: boolean;
   error: string | null;
   notice: string | null;
@@ -129,6 +131,7 @@ export function createMemberSession(
     }
     if (background) return background;
     const epoch = privacyEpoch;
+    update({ rechecking: true }, true);
     background = (async () => {
       try {
         const previous = current.status;
@@ -148,10 +151,10 @@ export function createMemberSession(
             pendingAction: null, codeRecovery: null, verificationAvailableAt: 0, resendAvailableAt: 0, failure: null, noticeCode: null });
           return false;
         }
-        update({ status, statusUnconfirmed: false }, true);
+        update({ status, statusUnconfirmed: false, rechecking: false }, true);
         return true;
       } catch {
-        if (!disposed && epoch === privacyEpoch) update({ statusUnconfirmed: true }, true);
+        if (!disposed && epoch === privacyEpoch) update({ statusUnconfirmed: true, rechecking: false }, true);
         return false;
       } finally { if (epoch === privacyEpoch) background = undefined; }
     })();
@@ -236,7 +239,7 @@ export function createMemberSession(
       privacyEpoch++;
       background = undefined;
       privateState = "hidden";
-      update({}, true);
+      update({ rechecking: false }, true);
     },
     async revealPrivateStatus() {
       privateState = "checking";

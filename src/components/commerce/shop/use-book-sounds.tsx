@@ -18,8 +18,8 @@ import { useEffect } from "react";
  * | `G` rub | pointer or page friction | band-passed noise (theirs, no file) |
  *
  * Volumes, rates and throttles are theirs. Nothing plays before the first press, key or touch (browsers allow audio
- * only then; theirs waits the same way). Unlike theirs, every file is fetched and decoded while the page is idle after
- * the scene mounts, so the first open or turn after that input isn't late by a fetch and a decode.
+ * only then; theirs waits the same way). Unlike theirs, every file is fetched while the page is idle after the scene
+ * mounts, so the first open or turn after that input isn't late by a fetch.
  *
  * Sounds live only while the working scene is mounted (useBookSounds(active)): leaving it removes the unlock
  * listeners, cancels pending delays and load callbacks (each carries the mount's generation), and stops every voice.
@@ -70,7 +70,13 @@ function start() {
 }
 function unlock(event: Event) {
   if (!event.isTrusted || !mounted) return;
-  unlocked = true; start();
+  if (Howler.ctx) { unlocked = true; start(); return; }
+  // The first input makes the context, but after that input's frame has painted: making it takes 130–190 ms, and the
+  // page has the input's activation by then, so the browser lets it start.
+  if (unlocked) return;
+  unlocked = true;
+  const mount = generation;
+  requestAnimationFrame(() => { window.setTimeout(() => { if (mount === generation && mounted) start(); }, 0); });
 }
 function listen() {
   if (listening || !mounted || (unlocked && Howler.ctx?.state === "running")) return;
@@ -105,8 +111,10 @@ function whenPlayable(mount: number, run: () => void, frame = 0) {
   if (frame < 120) requestAnimationFrame(() => whenPlayable(mount, run, frame + 1));
 }
 
-function play(role: Role, volume: number, rate = 1) {
+function play(role: Role, volume: number, rate = 1, waited = false) {
   if (!ready()) return;
+  // A sound asked for by the first input itself waits (once) for the context that input makes just after it (see unlock).
+  if (!Howler.ctx && !waited) { const mount = generation; requestAnimationFrame(() => { window.setTimeout(() => { if (mount === generation && mounted) play(role, volume, rate, true); }, 0); }); return; }
   const mount = generation, howl = pick(load()[role]);
   const start = () => whenPlayable(mount, () => { const id = howl.play(); howl.volume(volume, id); howl.rate(rate, id); });
   if (howl.state() === "loaded") start(); else howl.once("load", start);
@@ -190,22 +198,25 @@ const exports = {
   X: bookSound.grab, G: bookSound.rub, r: bookSound.shuffle, z: bookSound.turn
 };
 
-// Making Howler's AudioContext takes 130–190 ms on the main thread (G14 profile, 27 Nov). Made on the first input it
-// stalled that input: Escape closing a directly loaded cart started ~200 ms late. So it's made while the page is idle,
-// suspended until an input resumes it; the input itself then only resumes it. Howler.volume() makes the context.
-// Then, in a later idle period, the files are created, fetched and decoded (decoding works on a suspended context).
-// That step also takes the second context build off the first input: a Howl made while Howler's unlock is armed runs
-// `_unlockAudio`, which on an output that isn't 44.1 kHz (a Mac's is 48 kHz) unloads and rebuilds the context. Made at
-// the first input, as before, the Howls threw away the idle context and rebuilt it inside that input, then fetched.
+// Making Howler's AudioContext takes 130–190 ms on the main thread (G14 profile, 27 Nov). Made inside the first input it
+// stalled that input (Escape closing a directly loaded cart started ~200 ms late); made at idle, before any input, Chrome
+// warns that it was not allowed to start. So it's made just after the first input (see unlock), once that frame has
+// painted, and the files are only fetched at idle, so the Howls made then decode cached bytes instead of fetching.
 function idle(run: () => void) {
   // Safari has no requestIdleCallback yet; a second's delay stands in for it there.
   if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 3000 }); else setTimeout(run, 1000);
 }
+// At idle only the files are fetched, into the HTTP cache: no audio context or Howl exists before the first input
+// (Chrome warns about a context made before a gesture), and the Howls made at that input then read the cached bytes.
+let warmed = false;
 function prepare() {
   const mount = generation;
-  const files = () => { if (mount === generation && mounted) load(); };
-  if (Howler.ctx) { idle(files); return; }
-  idle(() => { if (mount !== generation || !mounted) return; if (!Howler.ctx) Howler.volume(Howler.volume()); idle(files); });
+  if (warmed || Howler.ctx) return;
+  idle(() => {
+    if (mount !== generation || !mounted || warmed) return;
+    warmed = true;
+    for (const name of Object.values(FILES).flat()) fetch(DIR + name + ".ogg").catch(() => undefined);
+  });
 }
 /** A visitor who has already pressed something on this page (the click that brought them here) needs no new input:
  * Chrome and Firefox let a page that has had a user activation start audio at any time. */

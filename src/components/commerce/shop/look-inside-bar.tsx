@@ -47,35 +47,23 @@ const INKS = [{ id: "pink", body: "#ff5fa8" }, { id: "yellow", body: "#f4e400" }
  * above it (theirs: "Copy a link to this page spread"), hidden while it shows the check. Ours copies the address the
  * reading address hook computed (theirs copies location.href) and shows the check only once the write succeeded.
  */
-/** Their clipboard write (`nW`, pages/index.tsx near 132418): the Clipboard API, else a hidden textarea and execCommand,
- * which also works off a secure origin (a LAN preview over http), so the click always has an effect to show. */
-async function copyText(text: string) {
-  try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; } } catch { /* falls back */ }
-  try {
-    const area = document.createElement("textarea");
-    area.value = text; area.setAttribute("readonly", "");
-    area.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;padding:0;border:0;";
-    document.body.appendChild(area); area.focus(); area.setSelectionRange(0, area.value.length);
-    const done = document.execCommand("copy");
-    document.body.removeChild(area);
-    return done;
-  } catch { return false; }
-}
-
 function CopySpreadLink({ href, copy, copied: done }: { href: string; copy: string; copied: string }) {
   const [copied, setCopied] = useState(false), timer = useRef(0);
+  // The Clipboard API covers every origin we serve (https, and localhost previews); where it's missing (a page off a
+  // secure origin) the button shows disabled from the start rather than failing after a click (owner, 29 Nov).
+  const [canCopy, setCanCopy] = useState(true);
+  useEffect(() => { setCanCopy(window.isSecureContext && typeof navigator.clipboard?.writeText === "function"); }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  return <Button variant="bare" type="button" aria-label={copied ? done : copy}
+  return <Button variant="bare" type="button" aria-label={copied ? done : copy} disabled={!canCopy}
     onClick={(event) => {
       event.stopPropagation();
       const url = new URL(href, window.location.origin).href;
-      void copyText(url).then((written) => {
-        if (!written) return;
+      navigator.clipboard.writeText(url).then(() => {
         setCopied(true); window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => setCopied(false), 2000);
-      });
+      }, () => undefined);
     }}
-    className="group/focus group/link relative mx-1 flex min-h-9 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 max-[900px]:min-h-11 max-[900px]:min-w-11">
+    className="group/focus group/link relative mx-1 flex min-h-9 items-center justify-center disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11 max-[900px]:min-h-11 max-[900px]:min-w-11">
     {/* The hover fade sits on the glyph, so the tooltip (a child of the button) keeps its full strength. */}
     <FocusShape className="transition-opacity group-hover/link:opacity-70">{copied
       ? <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="relative top-px block size-3"><path d="M2 8.5L6 12.5L14 3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>

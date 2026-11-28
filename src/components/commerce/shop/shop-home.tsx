@@ -720,7 +720,7 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     {cartPanel && <CartColumn open={cart.cartMode} shown={cart.panelOpen} back={labels.toShelf} onBack={backToShelf} onLines={setPanelQuantities} onConceal={concealCart}>{cartPanel}</CartColumn>}
     {/* The browse layer: the scene stays mounted, but takes no input while the cart owns it. */}
     <div inert={cart.cartMode} className="contents">
-    <div aria-hidden="true" className="h-(--page-height)" style={{ "--page-height": (readingOpen ? readingHeight : Math.max(0, nextTop)) + "px" } as CSSProperties} />
+    <div aria-hidden="true" className="h-(--page-height)" style={{ "--page-height": readingOpen ? "min(" + readingHeight + "px, var(--reading-flow-end, " + readingHeight + "px))" : Math.max(0, nextTop) + "px" } as CSSProperties} />
     {/* The section after the shelf (their Multimedia's place). A placeholder for now (owner, 26 Nov: "a whole new section
         … For now, make it a placeholder: min 100vh, 100vw section"). At least a screen tall, so the page scrolls on
         until its top passes the window's: their row lift (spineRowLiftForWebsitesTop) only takes the row fully off once
@@ -970,8 +970,10 @@ function OpenBookPill({ label, shown, onHover, onOpen }: { label: string; shown:
  */
 function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boolean; height: number; toShelf: string; onClose: () => void;
   children: ReactNode }) {
-  return <aside aria-hidden={!shown} inert={!shown} style={{ height }}
-    className={cn("absolute top-0 right-0 z-30 w-[40%] rounded-l-[8px] bg-background text-foreground",
+  // Held to the open product's end (--reading-end, use-reading-scroll), clipped so the other products' panels below it
+  // don't extend the page (overflow: clip keeps the sticky return link working).
+  return <aside data-reading-details="" aria-hidden={!shown} inert={!shown} style={{ height: "min(" + height + "px, var(--reading-end, " + height + "px))" }}
+    className={cn("absolute top-0 right-0 z-30 w-[40%] rounded-l-[8px] bg-background text-foreground [overflow:clip]",
       // A phone (0ckg:125-183): full width, under the card and the book (their slot 10099 < card 10200 < canvas 10300), no slide.
       "max-[900px]:z-[1] max-[900px]:w-full max-[900px]:rounded-none max-[900px]:translate-x-0 max-[900px]:transition-opacity max-[900px]:duration-300",
       shown ? "translate-x-0 transition-transform duration-600 ease-[cubic-bezier(0.16,1,0.3,1)]" : "translate-x-full transition-transform duration-300 ease-[cubic-bezier(0.32,0,0.67,0)] max-[900px]:opacity-0")}>

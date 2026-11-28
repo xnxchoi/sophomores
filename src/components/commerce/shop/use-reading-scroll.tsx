@@ -138,6 +138,13 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
   // (that runs in a later layout effect and dispatches a scroll this listener must not clamp; G9 trace, close landed at
   // the page's bottom).
   const openNow = useRef(reading);
+  /** The document end currently set for the open product (-1: none), and lifting it. */
+  const cap = useRef(-1), pageEnd = useRef(0);
+  const clearCap = () => {
+    if (cap.current === -1) return;
+    cap.current = -1;
+    document.documentElement.style.removeProperty("--reading-end"); document.documentElement.style.removeProperty("--reading-flow-end");
+  };
   useLayoutEffect(() => { openNow.current = reading; });
   useLayoutEffect(() => {
     const offset = base();
@@ -157,9 +164,30 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
       let y = window.scrollY, sceneY = y;
       // Stop at the open product's ends (run-on off): the page at its details' bottom, the scene before the next one rises.
       if (!openNow.current) return;
+      // Moving to another product: the page is the whole stack until it settles, so the move can reach it.
+      if (pending.current != null) clearCap();
       if (!READING_RUN_ON && pending.current == null) {
         const range = holdRange(index.current.shown, L, G.height);
-        const held = Math.max(range.min, Math.min(range.max, y));
+        // The page itself ends where the open product's details end (shop-home reads --reading-end for the spacer and the
+        // details stack), so the browser and Lenis stop there on their own. Clamping a 6,000 px page with scrollTo on
+        // every scroll fought Lenis' target: a dead stop, a pull-back under a trackpad, and a 1 px shake on a phone.
+        // --reading-end holds the details stack; --reading-flow-end the in-flow spacer, less whatever still follows it in
+        // the flow (the shelf's next section), measured: the document's scroll range then ends at range.max exactly.
+        // The details stack sits at its own offset (not the shop's top), so its end is measured from where it starts.
+        const end = Math.ceil(range.max + vh - top);
+        if (end !== cap.current) {
+          cap.current = end;
+          const root = document.documentElement, stack = document.querySelector<HTMLElement>("[data-reading-details]");
+          const stackTop = stack ? stack.getBoundingClientRect().top + window.scrollY : top;
+          root.style.setProperty("--reading-end", Math.max(0, Math.ceil(range.max + vh - stackTop)) + "px");
+          root.style.setProperty("--reading-flow-end", end + "px");
+          const over = root.scrollHeight - vh - range.max;
+          if (Math.abs(over) > 1) root.style.setProperty("--reading-flow-end", Math.max(0, end - Math.round(over)) + "px");
+          // A product shorter than the page's own floor (a screen plus the pinned footer) can't end at its details: the
+          // hold then stops where the page really ends, so it never pulls back against the browser's end.
+          pageEnd.current = Math.max(range.max, root.scrollHeight - vh);
+        }
+        const held = Math.max(range.min, Math.min(pageEnd.current, y));
         if (Math.abs(held - y) > 0.5) { window.scrollTo(0, held); y = held; }
         sceneY = Math.min(y, range.scene);
       }
@@ -229,6 +257,7 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
       window.clearTimeout(settle); window.clearTimeout(still); cancelAnimationFrame(rerun);
       [praise, card, cardAt, turn, reveal].forEach((list) => { if (list) list.length = 0; });
       hub.detailPraiseExitProgressLiveRef.current = 0;
+      clearCap();
       read.current = () => undefined;
     };
   }, [reading, hub, scroll, source]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -239,6 +268,8 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
     const at = pending.current;
     if (!reading || at == null) return;
     const target = landingY(at, layout);
+    // Lift the previous product's end first, or the jump to this one stops at it.
+    clearCap();
     window.scrollTo(0, target);
     guard.current = { index: at, until: performance.now() + 2000 };
     const progress = scroll.m(target - base(), layout.extents);

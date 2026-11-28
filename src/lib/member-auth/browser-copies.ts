@@ -50,9 +50,10 @@ export async function leaveAfterSignOut(navigate: (url: string) => void = (url) 
  * malformed answer) keeps the copies, since the session and its pending payment may live on. Returns whether it
  * signed out; a thrown request is left to the caller.
  */
-export async function signOutAndLeave(signOut: () => Promise<unknown>, navigate?: (url: string) => void, stores?: Stores): Promise<boolean> {
+export async function signOutAndLeave(signOut: () => Promise<unknown>, navigate?: (url: string) => void, stores?: Stores, onConfirmed?: () => void): Promise<boolean> {
   const result = (await signOut()) as { data?: { success?: unknown } | null; error?: unknown } | null | undefined;
   if (!result || result.error || result.data?.success !== true) return false;
+  onConfirmed?.();
   await leaveAfterSignOut(navigate, stores);
   return true;
 }

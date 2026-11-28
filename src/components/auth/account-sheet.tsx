@@ -9,6 +9,7 @@ import type { MemberSnapshot } from "@/components/Authentication/member-auth/_sh
 import { createMemberClient, type MemberClient } from "@/lib/member-auth/client";
 import { memberSignInNext } from "@/lib/member-auth/paths";
 import { ActivePrivatePortal } from "./private-page-guard";
+import { useHeaderCartRefresh } from "./header-cart-refresh";
 import { AccountSheet, type AccountSheetFlow as Flow, type AccountSheetOpen as Open } from "./use-account-sheet";
 
 type Sheet = { open: boolean; flow?: Flow; generation: number };
@@ -31,6 +32,7 @@ export function AccountSheetProvider({ children, client: clientOverride, initial
   children: ReactNode; client?: MemberClient; initialCapabilities?: Readonly<MemberCapabilities>;
 }) {
   const router = useRouter();
+  const refreshHeader = useHeaderCartRefresh();
   const pathname = usePathname();
   const [sheet, setSheet] = useState<Sheet>({ open: false, generation: 0 });
   const [openedAt, setOpenedAt] = useState(pathname);
@@ -99,9 +101,11 @@ export function AccountSheetProvider({ children, client: clientOverride, initial
         !(snapshot.status.registrationStep === "complete" || (snapshot.status.registrationStep === undefined && snapshot.status.member))) return;
     confirmed.current = true;
     setSheet((current) => ({ ...current, open: false }));
+    // The sheet can also discover a sign-in completed elsewhere during initialization.
+    refreshHeader?.("viewer");
     if (onMember.current && snapshot.status.member) onMember.current();
     else router.refresh();
-  }, [router]);
+  }, [refreshHeader, router]);
   return (
     <AccountSheet.Provider value={open}>
       {children}

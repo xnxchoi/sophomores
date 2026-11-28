@@ -228,9 +228,11 @@ export function createMemberSession(
     });
   }
   async function authenticatedStatus() {
-    if (disposed) return;
+    // An auth request already sent can change the site session after this flow closes.
+    if (disposed && !onViewerChanged) return;
     const status = await client.status();
     if (!status.authenticated) throw new Error("Session was not confirmed");
+    onViewerChanged?.();
     update({ status, codeRequested: false });
   }
   return {
@@ -253,6 +255,8 @@ export function createMemberSession(
       await run(async () => {
         const status = await client.status();
         if (disposed) return;
+        if (current.status && (current.status.authenticated !== status.authenticated ||
+            current.status.member !== status.member)) onViewerChanged?.();
         update({ status });
         if (!status.authenticated || !status.emailVerified)
           throw new MemberAuthActionError("unauthenticated");
@@ -317,6 +321,8 @@ export function createMemberSession(
           previousFailure === "expired-code" ||
           previousFailure === "attempts-exhausted" ||
           (previousFailure === "rate-limited" && Date.now() < verificationAvailableAt);
+        if (!disposed && current.status && (current.status.authenticated !== status.authenticated ||
+            current.status.member !== status.member)) onViewerChanged?.();
         update({
           status,
           passkeyPending: Boolean(pendingPasskey),
@@ -406,6 +412,7 @@ export function createMemberSession(
         await client.bindPhone(challengeId, phone);
         const status = await client.status();
         if (!status.member) throw new Error("Membership was not confirmed");
+        onViewerChanged?.();
         update({
           status,
           noticeCode: "binding-confirmed",
@@ -442,6 +449,7 @@ export function createMemberSession(
         await client.signOut();
         const status = await client.status();
         if (status.authenticated) throw new Error("Sign-out was not confirmed");
+        onViewerChanged?.();
         // Signed out: this browser keeps no copy of the account or its purchases.
         await clearMemberBrowserCopies();
         await client.clearPhoneIdentifier();

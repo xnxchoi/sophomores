@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/core/Button";
+import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
 import { useTranslations } from "next-intl";
 
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref, type RefObject } from "react";
@@ -445,6 +446,7 @@ export function MemberAccountFlow({
 }) {
   const t = useTranslations("MemberAuth");
   const [snapshot, setSnapshot] = useState(emptyMemberSnapshot);
+  const refreshHeader = useHeaderCartRefresh();
   const [registrationRequested, setRegistrationRequested] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [phoneRecovery, setPhoneRecovery] = useState(false);
@@ -538,6 +540,7 @@ export function MemberAccountFlow({
         setEmail(""); setPhone(""); setOtp(""); setEmailEntry(undefined); setInvalidEmail(false);
         setPhoneRecovery(false); setReauthenticating(false); setRegistrationRequested(false);
         setIdentifierMode("email"); setRecovering(false); setLookupBlockedUntil(0);
+        refreshHeader?.("viewer");
       }
     );
     session.current = current;
@@ -551,7 +554,7 @@ export function MemberAccountFlow({
       current.dispose();
       session.current = null;
     };
-  }, [resolvedClient]);
+  }, [resolvedClient, refreshHeader]);
   useEffect(() => { onSnapshot?.(snapshot); }, [onSnapshot, snapshot]);
   useEffect(() => {
     if (presentation !== "ticket-checkout") return;

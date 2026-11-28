@@ -3,20 +3,21 @@ import type { Payload } from "payload";
 import { z } from "zod";
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 
+export type HeaderCartSnapshot = { viewer: string | null; count: number | null } | null;
+
 /**
  * How many lines the signed-in member's open cart holds, for the header (Cordy, 26 Nov): a count only, never the cart.
- * Null when there is no verified member session or the read fails, so the header shows no count rather than a wrong
- * one. Request-scoped like readHeaderMemberState: the layout that reads it is dynamic (sent no-store), and nothing here
- * is cached, serialized or kept in the browser.
+ * The viewer tag lets the browser discard an older layout response. A null result is unavailable, not signed out.
+ * The request-scoped layout never sends any cart rows or session credentials.
  */
-export async function readHeaderMemberCartLines(headers: Headers): Promise<number | null> {
+export async function readHeaderMemberCartLines(headers: Headers): Promise<HeaderCartSnapshot> {
   try {
     const runtime = getPayloadMemberRuntime();
     if (!runtime) return null;
     const principal = await runtime.toMemberPrincipal(new Request(runtime.config.origin, { headers }));
-    if (!principal) return null;
+    if (!principal) return { viewer: null, count: null };
     const { getPayload } = await import("@/payload");
-    return await countMemberCartLines(await getPayload(), principal.userId);
+    return { viewer: principal.userId, count: await countMemberCartLines(await getPayload(), principal.userId) };
   } catch {
     console.error("Header cart count could not be loaded.");
     return null;

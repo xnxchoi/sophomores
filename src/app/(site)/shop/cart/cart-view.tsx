@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link } from "@/components/core/Link/Link";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
 import { PageFrame } from "@/components/commerce/page-frame";
 import { CommerceAccountGate, CommerceProvider } from "@/components/commerce/checkout";
 import { CommerceCart } from "@/components/commerce/cart";
@@ -87,6 +88,7 @@ function SignedIn({ onReady }: { onReady: () => void }) {
  * stored with the lines (browser-cart.ts), so a reload or a later visit can't move them to another member either.
  */
 function GuestCartWriteThrough({ running, onRunning }: { running: boolean; onRunning: (memberID?: string) => void }) {
+  const refreshHeader = useHeaderCartRefresh();
   const t = useTranslations("Customer.components_commerce_cart");
   const { user, clearSession, onLogin } = useEcommerce();
   const memberID = user?.id == null ? undefined : String(user.id);
@@ -114,6 +116,9 @@ function GuestCartWriteThrough({ running, onRunning }: { running: boolean; onRun
     if (attempted === "[]") return;
     onRunning(expected);
     void writeThroughGuestCart({ memberID: expected }).then(async (next) => {
+      // The layout outlives this panel: deliver the receipt even if the cart was closed.
+      if (next.outcome === "written" || ("changed" in next && next.changed)) refreshHeader?.("cart", expected);
+      if (next.outcome === "account-changed") refreshHeader?.("viewer");
       if (!mounted.current) return;
       onRunning();
       if (latest.current !== expected) return;
@@ -124,7 +129,7 @@ function GuestCartWriteThrough({ running, onRunning }: { running: boolean; onRun
         clearSession(); await onLogin();
       }
     });
-  }, [memberID, attempt, clearSession, onLogin, onRunning]);
+  }, [memberID, attempt, clearSession, onLogin, onRunning, refreshHeader]);
   // Nothing left on this browser: nothing to report or retry.
   if (!result || !memberID || memberID !== pinned || retained.length === 0) return null;
   const attempted: [string, string, string][] = JSON.parse(attemptedKey);

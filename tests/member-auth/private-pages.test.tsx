@@ -179,12 +179,16 @@ test("settings sign-out clears and leaves only when Better Auth confirms it", as
   const stores = () => ({ session: fakeStore({ [`${commercePaymentIntentPrefix}member-a`]: "{}" }), local: fakeStore({ [GUEST_CART_STORAGE_KEY]: "{}" }) });
   const confirmed = stores();
   const visited: string[] = [];
-  assert.equal(await signOutAndLeave(async () => ({ data: { success: true }, error: null }), (url) => visited.push(url), confirmed), true);
+  let hidden = 0;
+  const hide = () => { hidden += 1; assert.deepEqual(visited, []); };
+  assert.equal(await signOutAndLeave(async () => ({ data: { success: true }, error: null }), (url) => visited.push(url), confirmed, hide), true);
+  assert.equal(hidden, 1);
   assert.equal(confirmed.session.data.size + confirmed.local.data.size, 0);
   assert.deepEqual(visited, ["/"]);
   // Better Auth's client resolves (does not throw) with { error } when the server refuses: the session lives on.
   const refused = stores();
-  assert.equal(await signOutAndLeave(async () => ({ data: null, error: { status: 500, message: "Failed" } }), (url) => visited.push(url), refused), false);
+  assert.equal(await signOutAndLeave(async () => ({ data: null, error: { status: 500, message: "Failed" } }), (url) => visited.push(url), refused, hide), false);
+  assert.equal(hidden, 1);
   assert.equal(refused.session.data.size + refused.local.data.size, 2, "nothing cleared while the session lives");
   assert.deepEqual(visited, ["/"], "and no navigation");
   // A missing or malformed acknowledgement is not a sign-out.
@@ -199,7 +203,7 @@ test("settings sign-out clears and leaves only when Better Auth confirms it", as
   assert.equal(thrown.session.data.size + thrown.local.data.size, 2);
   // The page uses it (and no longer a client-side push home).
   const settings = read(`${site}/me/settings/account/page.client.tsx`);
-  assert.match(settings, /signOutAndLeave\(\(\) => authClient\.signOut\(\)\)/);
+  assert.match(settings, /signOutAndLeave\(\(\) => authClient\.signOut\(\)/);
   assert.doesNotMatch(settings, /router\.push/);
   // The payment record's key comes from the one place sign-out clears by.
   assert.match(read("src/components/commerce/payment.tsx"), /commercePaymentIntentPrefix \+ user\.id/);
@@ -433,13 +437,27 @@ test("the member-auth session clears the copies only after the server confirms t
   assert.equal(dom.window.sessionStorage.getItem(`${commercePaymentIntentPrefix}member-a`), null, "confirmed: cleared");
   assert.equal(dom.window.localStorage.getItem(GUEST_CART_STORAGE_KEY), null);
   seed();
-  const refused = createMemberSession(client(signedIn), () => {});
+  let refusedNotifications = 0;
+  const refused = createMemberSession(client(signedIn), () => {}, () => { refusedNotifications += 1; });
   await refused.signOut();
+  assert.equal(refusedNotifications, 0);
   assert.equal(refused.snapshot().failure !== null, true, "the session reports the refused sign-out");
   assert.equal(dom.window.sessionStorage.getItem(`${commercePaymentIntentPrefix}member-a`), "{}", "refused: kept");
   assert.equal(dom.window.localStorage.getItem(GUEST_CART_STORAGE_KEY), "{}");
   dom.window.sessionStorage.clear();
   dom.window.localStorage.clear();
+});
+
+test("confirmed in-place sign-out invalidates the header before optional cleanup can fail", async () => {
+  const steps: string[] = [];
+  const client = {
+    signOut: async () => {},
+    status: async () => ({ authenticated: false }),
+    clearPhoneIdentifier: async () => { steps.push("cleanup"); throw new Error("offline"); },
+  } as unknown as MemberClient;
+  const session = createMemberSession(client, () => {}, () => steps.push("confirmed"));
+  await session.signOut();
+  assert.deepEqual(steps, ["confirmed", "cleanup"]);
 });
 
 test("one private-view mechanism: the receipt's delivery address uses the shared watcher, with no listeners of its own", () => {

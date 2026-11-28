@@ -43,6 +43,18 @@ export function useCartRoute({ enabled, cart, detailOpen, open, close }: {
     if (push && window.location.pathname === CART_PATH) window.history.pushState(null, "", from.current);
     return true;
   }, []);
+  /** The cart key (theirs, C: their cart toggle `c5`): on, it closes as Escape does; off, it opens in place and takes the
+   * cart's address, as a cart link does. False when refused (a motion under way) or when a book is open, where the
+   * site's cart links load the cart's page instead. */
+  const toggleCart = useCallback((): boolean => {
+    if (live.current.cart.modeRef.current) return closeCart();
+    if (!live.current.enabled || live.current.detailOpen) return false;
+    const origin = window.location.pathname + window.location.search;
+    if (!openCart()) return false;
+    from.current = origin;
+    window.history.pushState(null, "", CART_PATH);
+    return true;
+  }, [openCart, closeCart]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -84,5 +96,5 @@ export function useCartRoute({ enabled, cart, detailOpen, open, close }: {
     else if (cart.cartMode && !onCart) closeCart(false);
   }, [enabled, cart.phase, cart.cartMode, openCart, closeCart]);
 
-  return { openCart, closeCart };
+  return { openCart, closeCart, toggleCart };
 }

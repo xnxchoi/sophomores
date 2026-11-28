@@ -579,6 +579,61 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
     window.addEventListener("keydown", key, { passive: false });
     return () => window.removeEventListener("keydown", key);
   }, [noWebgl, detail.open, look, onShelf, active, hub, hold]);
+  // Their bookmark keys C (the cart, their toggle `c5`) and ~ (home, their `pP`): one bubble listener with their guard
+  // (pages/index.tsx:3816-3872): no Cmd, Ctrl or Alt (Shift is fine), nothing already handled, not in a field; a held
+  // key does nothing more. C over an open book's details loads the cart's page, as the site's cart links do there
+  // (theirs slides the cart over the details). ~ closes the reading, the details and the cart, waits for them to settle
+  // (at most 2.5 s, as theirs; a wheel or touch gives up), then glides to the first featured book.
+  const commandKeys = useRef<{ cart: () => void; home: () => void } | null>(null);
+  const homeWait = useRef({ frame: 0 }), detailUp = useRef(false);
+  useEffect(() => {
+    detailUp.current = detail.open != null;
+    commandKeys.current = {
+      cart: () => {
+        if (cart.modeRef.current) { route.toggleCart(); return; }
+        if (look.open && look.home) look.close();
+        if (!cartPanel || detail.open != null) { navigate.push("/shop/cart"); return; }
+        route.toggleCart();
+      },
+      home: () => {
+        if (look.open && look.home) look.close();
+        if (detail.open != null) detail.closeBook();
+        if (cart.modeRef.current) closeCart();
+        cancelAnimationFrame(homeWait.current.frame);
+        const since = performance.now();
+        const wait = () => {
+          const settling = detailUp.current || cart.modeRef.current || cart.phaseRef.current !== "idle";
+          if (settling && performance.now() - since < 2500) { homeWait.current.frame = requestAnimationFrame(wait); return; }
+          homeWait.current.frame = 0;
+          const { scrollTo: glide, bookY: top } = motion.current;
+          glide(top(0), stepMs(top(0)));
+        };
+        homeWait.current.frame = requestAnimationFrame(wait);
+      },
+    };
+  });
+  useEffect(() => {
+    const wait = homeWait.current;
+    const key = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null, tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+      const name = event.key.toLowerCase();
+      if (name !== "c" && name !== "~") return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (name === "c") commandKeys.current?.cart(); else commandKeys.current?.home();
+    };
+    const giveUp = () => { cancelAnimationFrame(wait.frame); wait.frame = 0; };
+    window.addEventListener("keydown", key);
+    window.addEventListener("wheel", giveUp, { passive: true });
+    window.addEventListener("touchstart", giveUp, { passive: true });
+    return () => {
+      giveUp();
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("wheel", giveUp); window.removeEventListener("touchstart", giveUp);
+    };
+  }, []);
   // A phone's rail fades as an open starts, not when the details arrive (their `dO`: `ah && ds != null`, 06w9:13545).
   useEffect(() => { openRef.current = (index: number) => {
     if (items[index]?.details && detail.openBook(index)) return;

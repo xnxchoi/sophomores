@@ -16,7 +16,10 @@ const COMMERCE_PATHS: ReadonlyArray<RegExp> = [
   /^\/tickets(\/|$)/,
   /^\/me\/orders(\/|$)/,
   /^\/help\/shipping(\/|$)/,
-  /^\/(terms|privacy|refund)(\/|$)/
+  /^\/(terms|privacy|refund)(\/|$)/,
+  // Sign-in (owner, 29 Nov: "we should display the commerce information [underneath sign-in]"; NFC lane fits the page,
+  // block and footer in one screen).
+  /^\/sign-in(\/|$)/
 ];
 
 export function pathShowsSellerFacts(pathname: string | null): boolean {

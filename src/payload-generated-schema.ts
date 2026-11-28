@@ -1957,6 +1957,62 @@ export const notifications = pgTable(
   ]
 );
 
+export const site_notices = pgTable(
+  "site_notices",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    href: varchar("href"),
+    active: boolean("active").default(true),
+    publishedAt: timestamp("published_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }).notNull(),
+    updatedAt: timestamp("updated_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull()
+  },
+  (columns) => [
+    index("site_notices_published_at_idx").on(columns.publishedAt),
+    index("site_notices_updated_at_idx").on(columns.updatedAt),
+    index("site_notices_created_at_idx").on(columns.createdAt)
+  ]
+);
+
+export const site_notices_locales = pgTable(
+  "site_notices_locales",
+  {
+    title: varchar("title").notNull(),
+    text: varchar("text").notNull(),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("site_notices_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("site_notices_locales_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [site_notices.id],
+      name: "site_notices_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const team_members = pgTable(
   "team_members",
   {
@@ -4260,6 +4316,7 @@ export const payload_locked_documents_rels = pgTable(
     setlistsID: uuid("setlists_id"),
     "setlist-positionsID": uuid("setlist_positions_id"),
     notificationsID: uuid("notifications_id"),
+    "site-noticesID": uuid("site_notices_id"),
     "team-membersID": uuid("team_members_id"),
     addressesID: uuid("addresses_id"),
     productsID: uuid("products_id"),
@@ -4332,6 +4389,9 @@ export const payload_locked_documents_rels = pgTable(
     ),
     index("payload_locked_documents_rels_notifications_id_idx").on(
       columns.notificationsID
+    ),
+    index("payload_locked_documents_rels_site_notices_id_idx").on(
+      columns["site-noticesID"]
     ),
     index("payload_locked_documents_rels_team_members_id_idx").on(
       columns["team-membersID"]
@@ -4491,6 +4551,11 @@ export const payload_locked_documents_rels = pgTable(
       columns: [columns["notificationsID"]],
       foreignColumns: [notifications.id],
       name: "payload_locked_documents_rels_notifications_fk"
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [columns["site-noticesID"]],
+      foreignColumns: [site_notices.id],
+      name: "payload_locked_documents_rels_site_notices_fk"
     }).onDelete("cascade"),
     foreignKey({
       columns: [columns["team-membersID"]],
@@ -5459,6 +5524,21 @@ export const relations_notifications = relations(notifications, ({ one }) => ({
     relationName: "recipient"
   })
 }));
+export const relations_site_notices_locales = relations(
+  site_notices_locales,
+  ({ one }) => ({
+    _parentID: one(site_notices, {
+      fields: [site_notices_locales._parentID],
+      references: [site_notices.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_site_notices = relations(site_notices, ({ many }) => ({
+  _locales: many(site_notices_locales, {
+    relationName: "_locales"
+  })
+}));
 export const relations_team_members = relations(team_members, ({ one }) => ({
   user: one(users, {
     fields: [team_members.user],
@@ -6386,6 +6466,11 @@ export const relations_payload_locked_documents_rels = relations(
       references: [notifications.id],
       relationName: "notifications"
     }),
+    "site-noticesID": one(site_notices, {
+      fields: [payload_locked_documents_rels["site-noticesID"]],
+      references: [site_notices.id],
+      relationName: "site-notices"
+    }),
     "team-membersID": one(team_members, {
       fields: [payload_locked_documents_rels["team-membersID"]],
       references: [team_members.id],
@@ -6726,6 +6811,8 @@ type DatabaseSchema = {
   setlists_rels: typeof setlists_rels;
   setlist_positions: typeof setlist_positions;
   notifications: typeof notifications;
+  site_notices: typeof site_notices;
+  site_notices_locales: typeof site_notices_locales;
   team_members: typeof team_members;
   nfc_cards: typeof nfc_cards;
   nfc_card_epochs: typeof nfc_card_epochs;
@@ -6844,6 +6931,8 @@ type DatabaseSchema = {
   relations_setlists: typeof relations_setlists;
   relations_setlist_positions: typeof relations_setlist_positions;
   relations_notifications: typeof relations_notifications;
+  relations_site_notices_locales: typeof relations_site_notices_locales;
+  relations_site_notices: typeof relations_site_notices;
   relations_team_members: typeof relations_team_members;
   relations_nfc_cards: typeof relations_nfc_cards;
   relations_nfc_card_epochs: typeof relations_nfc_card_epochs;

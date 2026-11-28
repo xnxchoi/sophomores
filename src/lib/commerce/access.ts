@@ -50,8 +50,11 @@ export async function eligibleCommerceCustomer(request: Request | PayloadRequest
  * The signed-in account a cart belongs to (Wave 1, 29 Nov: new sign-ups without a membership or phone could not keep a
  * cart). A fresh canonical session for a verified, unsuspended account; membership and phone stay with checkout.
  */
-export async function signedInCommerceAccount(request: Request | PayloadRequest): Promise<string | null> {
-  const runtime = getPayloadMemberRuntime();
+/** The member runtime parts a cart check reads; the real-PostgreSQL proof supplies its own, everything else the default. */
+export type CartAccountRuntime = Pick<NonNullable<ReturnType<typeof getPayloadMemberRuntime>>, "pool" | "toMemberPrincipal"> & { config: { origin: string } };
+
+export async function signedInCommerceAccount(request: Request | PayloadRequest,
+  runtime: CartAccountRuntime | null = getPayloadMemberRuntime()): Promise<string | null> {
   if (!runtime || !request.url) return null;
   const principal = await runtime.toMemberPrincipal(new Request(request.url, { headers: request.headers }));
   return principal && await activeAccountSession(principal, runtime.pool) ? principal.userId : null;
@@ -96,11 +99,11 @@ export async function assertCommerceBrowserMutation(req: PayloadRequest): Promis
 }
 
 /** Cart writes only: the same origin, session and rate guards as a purchase mutation, for the signed-in account itself. */
-export async function assertCommerceCartMutation(req: PayloadRequest): Promise<string> {
-  const runtime = getPayloadMemberRuntime();
+export async function assertCommerceCartMutation(req: PayloadRequest,
+  runtime: CartAccountRuntime | null = getPayloadMemberRuntime()): Promise<string> {
   if (!runtime) throw new APIError("Commerce unavailable", 503);
   assertCommerceBrowserAuthority(req, runtime.config.origin, "mutation");
-  const customerID = await signedInCommerceAccount(req);
+  const customerID = await signedInCommerceAccount(req, runtime);
   if (!customerID || req.user?.collection !== "users" || String(req.user.id) !== customerID) throw new APIError("Signed-in account required", 403);
   rateCommerceCustomer(customerID);
   return customerID;

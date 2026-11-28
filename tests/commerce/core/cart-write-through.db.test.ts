@@ -274,3 +274,96 @@ test("member cart write-through and saved-cart reload on real PostgreSQL", {
     assert.deepEqual(lines(saved), [{ product: limited.productID, quantity: 3 }]);
   });
 });
+
+// Wave 1, 29 Nov (Courtney msg_cd923df93100, Review-B msg_336af6c97b6c): the same cart writes through the REAL cart
+// authorizer, assertCommerceCartMutation: same-origin mutation authority, the session's own account against req.user,
+// the rate guard, and activeAccountSession's canonical SQL (user, session, email, live expiry, not suspended) on this
+// PostgreSQL. Only the Better Auth cookie decode (toMemberPrincipal) is stood in: a cookie names a session row here.
+test("a signed-in applicant without membership or phone keeps a cart through the real cart authorizer", {
+  skip: process.env.CART_WRITE_THROUGH_DATABASE_TESTS !== "1", timeout: 180_000,
+}, async (t) => {
+  const target = proofTargets.cartWriteThrough;
+  const { openProofDatabase, isolateTransport } = await import("./payment-postgres-fixture");
+  const { editions, seedMember, seedNativeCart } = await import("../editions/native-settlement-fixture");
+  const { assertCommerceCartMutation } = await import("../../../src/lib/commerce/access");
+  const { createLocalReq } = await import("payload");
+  isolateTransport(t, target.port);
+  const origin = "http://localhost:3000";
+  type Principal = { userId: string; sessionId: string; emailVerified: boolean; email: string; sessionCreatedAt: Date };
+  const sessions = new Map<string, Principal>();
+  let pool: import("pg").Pool | undefined;
+  const runtime = { config: { origin }, get pool() { return pool!; },
+    toMemberPrincipal: async (request: Request) => sessions.get(request.headers.get("cookie") ?? "") ?? null };
+  const { payload, control, close } = await openProofDatabase(true, new Set(), target,
+    { cartAuthorizer: (req) => assertCommerceCartMutation(req, runtime as never) });
+  t.after(close);
+  pool = control;
+  // The canonical session table the account check joins; the fixture's users table already carries email,
+  // email_verified and membership_status.
+  await control.query(`CREATE TABLE IF NOT EXISTS public.sessions (id uuid PRIMARY KEY, user_id uuid NOT NULL, expires_at timestamptz NOT NULL)`);
+  // The purchase query names the canonical phone bindings even with the phone requirement off; none exist here, so
+  // every account below is unbound.
+  await control.query(`CREATE SCHEMA IF NOT EXISTS canonical_member`);
+  await control.query(`CREATE TABLE IF NOT EXISTS canonical_member.phone_bindings (user_id uuid NOT NULL, policy_version text NOT NULL)`);
+  const carts = "carts" as CollectionSlug;
+  const signIn = async (user: TypedUser, { expired = false } = {}) => {
+    const sessionId = randomUUID();
+    await control.query(`INSERT INTO public.sessions (id, user_id, expires_at) VALUES ($1, $2, now() + ($3 || ' hours')::interval)`,
+      [sessionId, String(user.id), expired ? "-1" : "1"]);
+    const cookie = `session=${sessionId}`;
+    sessions.set(cookie, { userId: String(user.id), sessionId, emailVerified: true, email: String(user.email), sessionCreatedAt: new Date() });
+    return cookie;
+  };
+  // A browser request on the site's own origin, carrying the session cookie, as the Payload user it resolved to.
+  const as = (user: TypedUser, cookie: string) => createLocalReq({ user, req: { url: `${origin}/api/carts`,
+    headers: new Headers({ origin, host: "localhost:3000", cookie }) } as never }, payload);
+  const create = async (user: TypedUser, cookie: string, product: string) =>
+    payload.create({ collection: carts, data: { items: [{ product, quantity: 1 }], currency: "KRW" } as never, req: await as(user, cookie), overrideAccess: false, depth: 0 });
+  const refusedForAccount = (error: unknown) => {
+    const refused = error as { status?: number; message?: string };
+    assert.equal(refused.status, 403);
+    assert.match(String(refused.message), /Signed-in account required/);
+    return true;
+  };
+  const seller = await seedMember(payload);
+  const book = await seedNativeCart(payload, seller, editions[0], null);
+  const other = await seedNativeCart(payload, seller, editions[0], null);
+
+  await t.test("create, reload through users.cart, and change an existing line", async () => {
+    const applicant = await seedMember(payload); // membershipStatus "applicant", email verified, no phone binding
+    const cookie = await signIn(applicant);
+    const saved = await create(applicant, cookie, book.productID);
+    const me = await payload.findByID({ collection: "users" as CollectionSlug, id: String(applicant.id), depth: 0,
+      select: { id: true, cart: true } as never, req: await as(applicant, cookie), overrideAccess: false }) as { cart?: { docs?: unknown[] } };
+    assert.deepEqual((me.cart?.docs ?? []).map(String), [String(saved.id)], "reload finds the saved cart");
+    const changed = await payload.update({ collection: carts, id: String(saved.id), data: { items: [{ product: other.productID, quantity: 1 }] } as never,
+      req: await as(applicant, cookie), overrideAccess: false, depth: 0 });
+    assert.deepEqual(((changed as { items?: { product: unknown }[] }).items ?? []).map(({ product }) => String(typeof product === "object" && product ? (product as { id: unknown }).id : product)),
+      [other.productID]);
+  });
+
+  await t.test("a suspended account, an expired or missing session, a foreign session and a foreign origin keep no cart", async () => {
+    const suspended = await seedMember(payload);
+    const suspendedCookie = await signIn(suspended);
+    await control.query(`UPDATE public.users SET membership_status='suspended' WHERE id=$1`, [String(suspended.id)]);
+    await assert.rejects(create(suspended, suspendedCookie, book.productID), refusedForAccount);
+
+    const stale = await seedMember(payload);
+    await assert.rejects(create(stale, await signIn(stale, { expired: true }), book.productID), refusedForAccount);
+    await assert.rejects(create(stale, "session=none", book.productID), refusedForAccount);
+
+    const owner = await seedMember(payload);
+    const stranger = await seedMember(payload);
+    // The cookie belongs to the stranger; the Payload user claims the owner. The session's account must be req.user.
+    await assert.rejects(create(owner, await signIn(stranger), book.productID), refusedForAccount);
+
+    const elsewhere = await seedMember(payload);
+    const cookie = await signIn(elsewhere);
+    await assert.rejects(payload.create({ collection: carts, data: { items: [{ product: book.productID, quantity: 1 }], currency: "KRW" } as never,
+      req: await createLocalReq({ user: elsewhere, req: { url: `${origin}/api/carts`, headers: new Headers({ origin: "https://evil.example", host: "localhost:3000", cookie }) } as never }, payload),
+      overrideAccess: false, depth: 0 }), (error: unknown) => (error as { status?: number }).status === 403);
+    const left = await control.query(`SELECT count(*)::int AS n FROM carts WHERE customer_id = ANY($1::uuid[])`,
+      [[suspended, stale, owner, stranger, elsewhere].map((user) => String(user.id))]);
+    assert.equal(left.rows[0].n, 0, "no refused account got a cart row");
+  });
+});

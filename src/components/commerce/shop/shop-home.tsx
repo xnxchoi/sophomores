@@ -972,7 +972,7 @@ function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boo
   children: ReactNode }) {
   // Held to the open product's end (--reading-end, use-reading-scroll), clipped so the other products' panels below it
   // don't extend the page (overflow: clip keeps the sticky return link working).
-  return <aside aria-hidden={!shown} inert={!shown} style={{ height: "min(" + height + "px, var(--reading-end, " + height + "px))" }}
+  return <aside data-reading-details="" aria-hidden={!shown} inert={!shown} style={{ height: "min(" + height + "px, var(--reading-end, " + height + "px))" }}
     className={cn("absolute top-0 right-0 z-30 w-[40%] rounded-l-[8px] bg-background text-foreground [overflow:clip]",
       // A phone (0ckg:125-183): full width, under the card and the book (their slot 10099 < card 10200 < canvas 10300), no slide.
       "max-[900px]:z-[1] max-[900px]:w-full max-[900px]:rounded-none max-[900px]:translate-x-0 max-[900px]:transition-opacity max-[900px]:duration-300",

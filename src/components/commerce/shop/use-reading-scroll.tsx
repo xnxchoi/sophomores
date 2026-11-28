@@ -173,11 +173,14 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
         // every scroll fought Lenis' target: a dead stop, a pull-back under a trackpad, and a 1 px shake on a phone.
         // --reading-end holds the details stack; --reading-flow-end the in-flow spacer, less whatever still follows it in
         // the flow (the shelf's next section), measured: the document's scroll range then ends at range.max exactly.
+        // The details stack sits at its own offset (not the shop's top), so its end is measured from where it starts.
         const end = Math.ceil(range.max + vh - top);
         if (end !== cap.current) {
           cap.current = end;
-          const root = document.documentElement;
-          root.style.setProperty("--reading-end", end + "px"); root.style.setProperty("--reading-flow-end", end + "px");
+          const root = document.documentElement, stack = document.querySelector<HTMLElement>("[data-reading-details]");
+          const stackTop = stack ? stack.getBoundingClientRect().top + window.scrollY : top;
+          root.style.setProperty("--reading-end", Math.max(0, Math.ceil(range.max + vh - stackTop)) + "px");
+          root.style.setProperty("--reading-flow-end", end + "px");
           const over = root.scrollHeight - vh - range.max;
           if (Math.abs(over) > 1) root.style.setProperty("--reading-flow-end", Math.max(0, end - Math.round(over)) + "px");
         }

@@ -129,8 +129,8 @@ export function FooterGate({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
   if (pathHidesFooter(pathname)) return null;
   // In the flow (sign-in): on the page's near-black ground, which also fills the footer's mt-1.5 gap, so the screen
-  // reads as one surface.
-  if (pathFooterInFlow(pathname)) return <div className="bg-carbon-deep [--footer-ground:var(--color-carbon-deep)]">{children}</div>;
+  // reads as one surface. data-footer marks it for the footer's compact phone form (footer-shell, commerce-info).
+  if (pathFooterInFlow(pathname)) return <div data-footer="in-flow" className="bg-carbon-deep [--footer-ground:var(--color-carbon-deep)]">{children}</div>;
   // From md up it tucks the page's corner radius (--page-radius) under the page's end, so the footer itself shows behind
   // the page's rounded bottom corners and no other colour shows in them. Its own top padding (md:pt-12) keeps the links' targets 10 px clear of the page.
   return <div className="md:sticky md:bottom-0 md:z-0 md:mt-[calc(var(--page-radius)*-1)]">{children}</div>;

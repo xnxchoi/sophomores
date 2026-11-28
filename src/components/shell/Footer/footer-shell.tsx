@@ -29,7 +29,10 @@ export function FooterShell({ children }: { children?: ReactNode }) {
     // On touch phones the bottom bar's spacer (client-layout) follows the footer with the page colour
     // and the 36 px bar leaves a sliver of it showing: the after layer carries the footer colour through that spacer, at
     // its exact height. The text sits in the pages' own column (PageInset), at the page text's left edge.
-    <footer className="relative isolate mt-1.5 h-full w-screen bg-[var(--footer-ground,var(--color-gunmetal))] px-page-inset pt-8 pb-10 text-foreground [--foreground:var(--color-footer-ink)] md:pt-12 md:pb-14 phone:after:pointer-events-none phone:after:absolute phone:after:inset-x-0 phone:after:top-full phone:after:h-[calc(max(var(--bar-target),var(--frame-bottom))_+_env(safe-area-inset-bottom))] phone:after:bg-[var(--footer-ground,var(--color-gunmetal))]">
+    // Compact on a phone-width sign-in (NFC lane, 29 Nov: the page, the sign-in step and the footer in one 390 x 844
+    // screen): inside FooterGate's in-flow wrapper and below sm, 16/20 px ends and 12 px either side of the divider; the
+    // links' 44 px targets still start inside the footer and end 9 px above the facts.
+    <footer className="relative isolate mt-1.5 h-full w-screen bg-[var(--footer-ground,var(--color-gunmetal))] px-page-inset pt-8 pb-10 text-foreground [--foreground:var(--color-footer-ink)] max-sm:in-data-[footer=in-flow]:pt-4 max-sm:in-data-[footer=in-flow]:pb-5 md:pt-12 md:pb-14 phone:after:pointer-events-none phone:after:absolute phone:after:inset-x-0 phone:after:top-full phone:after:h-[calc(max(var(--bar-target),var(--frame-bottom))_+_env(safe-area-inset-bottom))] phone:after:bg-[var(--footer-ground,var(--color-gunmetal))]">
       <PageInset>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-8">
           {/* Small, so regular weight (light at 9 px goes faint), with a 1 px full-ink underline. Each link keeps a 44 x 44
@@ -41,7 +44,7 @@ export function FooterShell({ children }: { children?: ReactNode }) {
             <FooterLocaleSwitch />
           </div>
         </div>
-        <div className="mt-5 min-w-0 border-t border-current/50 pt-5 empty:hidden">
+        <div className="mt-5 min-w-0 border-t border-current/50 pt-5 empty:hidden max-sm:in-data-[footer=in-flow]:mt-3 max-sm:in-data-[footer=in-flow]:pt-3">
           {children}
         </div>
       </PageInset>

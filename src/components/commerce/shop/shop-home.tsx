@@ -51,6 +51,8 @@ type Item = { id: string; title: string; price: string; href: string; stageArt: 
   pages?: string[];
   /** The edition's page count, for a blank book's length. */
   pageCount?: number;
+  /** How many front-matter pages carry Roman folios (stripe.press's `romanCount`); none when unset (no field yet). */
+  romanCount?: number;
   /** Its refund rule (RefundTerms), a line under its title wherever the shop lists it. */
   refund?: ReactNode };
 /** The shelf's state the scene can save and restore (their captureSpineView / restoreSpineView, 12s2:1737, 2178). */
@@ -81,7 +83,7 @@ export function ShopHome({ items, labels, initialOpen, cartPanel, cartOpen = fal
   cartPanel?: ReactNode;
   /** The page was loaded on the cart's address: the cart is open from the start. Otherwise the cart opens in place. */
   cartOpen?: boolean }) {
-  const books = useMemo<SceneBook[]>(() => items.map(({ id, title, stageArt, pages, pageCount }) => ({ id, title, stageArt: stageArt?.url ?? null, pages, pageCount })), [items]);
+  const books = useMemo<SceneBook[]>(() => items.map(({ id, title, stageArt, pages, pageCount, romanCount }) => ({ id, title, stageArt: stageArt?.url ?? null, pages, pageCount, romanCount })), [items]);
   const { vendored, failed } = useStripeScene(books, Math.min(FEATURED_MAX, items.length));
   // Sounds only while the working scene is up: not while it loads, nor on the plain list it falls back to.
   useBookSounds(vendored != null && !failed);

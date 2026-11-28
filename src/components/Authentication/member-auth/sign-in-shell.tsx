@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { SignInSurfaceProvider } from "./field-feedback";
 
 /**
  * The /sign-in page (owner, 29 Nov): "background should be much darker", "the layout generally looks ugly", "this
@@ -34,7 +35,7 @@ export function SignInShell({
             <p className="mt-2 mb-0 text-sm leading-5 text-pretty text-muted-foreground">{introduction}</p>
           )}
         </header>
-        {children}
+        <SignInSurfaceProvider value>{children}</SignInSurfaceProvider>
       </div>
     </main>
   );

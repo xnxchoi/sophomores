@@ -1,6 +1,16 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { createContext, useContext, type ReactNode } from "react";
 import { CircleAlert, Info } from "lucide-react";
 import { cn } from "../../../lib/utils";
+
+/**
+ * True inside the /sign-in page (SignInShell provides it). The shared failure slots read it so the page gets the
+ * designed row while the sheet keeps its current treatment (Courtney, 29 Nov: "Sheet stays unchanged").
+ */
+const SignInSurface = createContext(false);
+export const SignInSurfaceProvider = SignInSurface.Provider;
+export const useSignInSurface = () => useContext(SignInSurface);
 
 /**
  * The visible mark of a failure on /sign-in (owner, 29 Nov: "I really hate the way we display the current error

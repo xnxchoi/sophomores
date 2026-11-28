@@ -1,23 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSpeculative, nfcRef, tapMethodResponse, tapOrigin } from "./tap-entry";
+import { classifyNfcTarget, rawRequestTarget } from "./ingress-classifier";
 
 const privateHeaders = ["x-sophomores-nfc-nonce", "x-nonce", "x-sophomores-nfc-proof", "x-sophomores-nfc-post", "x-sophomores-nfc-ingress"];
 const documentPath = /^\/nfc\/confirm\/(?:[A-Za-z0-9_-]{21}[AQgw]|signed-out|stale|unavailable)$/;
-
-// A percent-encoded spelling of /nfc (for example /%6Efc/ or /nfc%2F) misses the checks below and would reach a
-// page that serializes its query into Flight. No card writes such a URL, so it fails closed.
-function encodedNfcPath(pathname: string): boolean {
-  if (!pathname.includes("%")) return false;
-  try { return /^[/\\]+nfc(?:[/\\]|$)/i.test(decodeURIComponent(pathname)); } catch { return false; }
-}
 
 export function nfcProxy(request: NextRequest): NextResponse | Response | undefined {
   const { pathname, search } = request.nextUrl;
   const headers = new Headers(request.headers);
   const hadPrivate = privateHeaders.some(name => headers.has(name));
   for (const name of privateHeaders) headers.delete(name);
-  if (encodedNfcPath(pathname)) return tapMethodResponse(400);
+  // Classified on the raw target, independent of Next's path parsing: encoded, doubled, backslash,
+  // case and dot-segment spellings of /nfc stop here, before any page could serialize the query.
+  if (classifyNfcTarget(rawRequestTarget(request.url)) === "noncanonical") return tapMethodResponse(400);
   if (pathname === "/api/nfc/confirm" || pathname.startsWith("/api/nfc/confirm/")) return tapMethodResponse(404);
   if (!/^\/nfc(?:\/|$)/i.test(pathname)) {
     return hadPrivate ? NextResponse.next({ request: { headers } }) : undefined;

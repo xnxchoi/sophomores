@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import { withPayload } from "@payloadcms/next/withPayload";
 import createNextIntlPlugin from "next-intl/plugin";
 import { essaysEnabled } from "./src/lib/content/essays";
+import { nfcSensitiveTarget } from "./src/lib/nfc/ingress-classifier";
 import { homeEntryGatePath, homeEntryMarker, warpEntryCookie } from "./src/lib/content/home";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
@@ -25,7 +26,8 @@ const nextConfig: NextConfig = {
   // noncanonical paths itself, and the dev server must not log tap URLs.
   skipTrailingSlashRedirect: true,
   // Entry links (/w/<code>) carry a secret code, so they are left out of the request log too.
-  logging: { incomingRequests: { ignore: [/^\/+nfc(?:[/?\\]|$)/i, /^\/+w(?:[/?\\]|$)/i] } },
+  // Dev request log: every spelling of /nfc (raw-target classifier), so a SUN query never reaches it.
+  logging: { incomingRequests: { ignore: [nfcSensitiveTarget, /^\/+w(?:[/?\\]|$)/i] } },
   // Three route groups each own a root layout and none is the app root, so a thrown notFound() has no
   // root not-found to render and is served as Next's bare error shell. Unmatched URLs get
   // src/app/global-not-found.tsx instead, a whole document that holds dark from its first frame.

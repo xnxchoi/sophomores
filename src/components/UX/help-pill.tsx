@@ -282,8 +282,8 @@ function PublishedHelpLinks({
  * Each item is its own small pill (Osklen), on the notice cards' ground (above), so it reads the same over the page and
  * above the bar. They rise in turn from the button upward on the panel curve: the last item (Close, nearest the button)
  * first. Each pill is 36 px tall with the cards' 14 px corners and wide sides; its target reaches 44 px on touch screens,
- * with gaps that keep the targets apart. The rise animation leaves `filter: blur(0)` on each item, which would make it a
- * backdrop root and leave its pill's blur nothing to blur, so the items take no filter.
+ * with gaps that keep the targets apart. The rise fills backwards only: an item still holding its last keyframe
+ * (fill-mode both) kept Chrome from blurring the page behind its pill.
  */
 function StaggeredHelpLinks(props: {
   contactEmail: string | null;
@@ -293,7 +293,7 @@ function StaggeredHelpLinks(props: {
   return (
     <HelpPillLinks
       {...props}
-      className="items-start gap-1.5 pointer-coarse:gap-3 [&>li]:animate-in [&>li]:duration-300 [&>li]:ease-[cubic-bezier(0.32,0.72,0,1)] [&>li]:fade-in-0 [&>li]:fill-mode-both [&>li]:filter-none! [&>li]:slide-in-from-bottom-2 [&>li:nth-last-child(1)]:delay-[60ms] [&>li:nth-last-child(2)]:delay-[100ms] [&>li:nth-last-child(3)]:delay-[140ms] [&>li:nth-last-child(4)]:delay-[180ms] [&>li:nth-last-child(5)]:delay-[220ms] [&>li:nth-last-child(6)]:delay-[260ms] [&>li:nth-last-child(7)]:delay-[300ms] [&>li>*]:relative [&>li>*]:min-h-9 [&>li>*]:w-auto [&>li>*]:rounded-[14px] [&>li>*]:bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] [&>li>*]:px-4 [&>li>*]:text-[oklch(from_var(--foreground)_l_c_h_/_0.8)] [&>li>*]:backdrop-blur-xl [&>li>*]:after:absolute [&>li>*]:after:inset-x-0 [&>li>*]:after:-inset-y-0.5 [&>li>*]:after:content-[''] pointer-coarse:[&>li>*]:after:-inset-y-1.5"
+      className="items-start gap-1.5 pointer-coarse:gap-3 [&>li]:animate-in [&>li]:duration-300 [&>li]:ease-[cubic-bezier(0.32,0.72,0,1)] [&>li]:fade-in-0 [&>li]:fill-mode-backwards [&>li]:slide-in-from-bottom-2 [&>li:nth-last-child(1)]:delay-[60ms] [&>li:nth-last-child(2)]:delay-[100ms] [&>li:nth-last-child(3)]:delay-[140ms] [&>li:nth-last-child(4)]:delay-[180ms] [&>li:nth-last-child(5)]:delay-[220ms] [&>li:nth-last-child(6)]:delay-[260ms] [&>li:nth-last-child(7)]:delay-[300ms] [&>li>*]:relative [&>li>*]:min-h-9 [&>li>*]:w-auto [&>li>*]:rounded-[14px] [&>li>*]:bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] [&>li>*]:px-4 [&>li>*]:text-[oklch(from_var(--foreground)_l_c_h_/_0.8)] [&>li>*]:backdrop-blur-xl [&>li>*]:after:absolute [&>li>*]:after:inset-x-0 [&>li>*]:after:-inset-y-0.5 [&>li>*]:after:content-[''] pointer-coarse:[&>li>*]:after:-inset-y-1.5"
     />
   );
 }

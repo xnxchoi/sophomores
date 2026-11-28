@@ -12,6 +12,7 @@ import { NoWebglSpineRow } from "./no-webgl-spine-row";
 import { lockedProgressFor, sceneFolios, scenePageCount, StripeScene, useStripeScene, type SceneBook, type Vendored } from "./stripe-scene";
 import { useLookInside, type LookInsideSource } from "./use-look-inside";
 import { useReadingAddress } from "./use-reading-address";
+import { shortcutYields } from "./_shared/shortcut-yield";
 import { useShelfCatch, type ShelfCatchSource } from "./use-shelf-catch";
 import { useBookDetail, type BookDetailSource } from "./use-book-detail";
 import { READING_RUN_ON, useReadingScroll, type ReadingSource } from "./use-reading-scroll";
@@ -409,7 +410,7 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
   const look = useLookInside(hub, detail.open, lookSource);
   // The open spread's address, /shop/products/<id>/page/<folio> (use-reading-address.tsx); after useLookInside, so a
   // deep link's spread lands after the look inside has reset to a new book's first spread.
-  const readingAddress = useReadingAddress({ hub, look, detailOpen: detail.open, books: items, initialOpen, initialFolio, noWebgl });
+  const spreadAddress = useReadingAddress({ hub, look, detailOpen: detail.open, books: items, initialOpen, initialFolio, noWebgl });
 
   // The cart mode (stripe.press's /cart, a mode of their home): their cart hook on their clock and curves, its frame
   // written as theirs does (06w9 s_.current): three :root variables the page, the column and the backdrop fade by, and
@@ -538,6 +539,7 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
     setMagnifierOn((value) => !value);
   }, []);
   const magnifying = magnifierOn && (detail.open != null || !onShelf);
+  const lensHidden = (onShelf && detail.open == null) || look.open || cart.cartMode;
   // The highlighter (their module 47525, pink and yellow): the bar's swatches pick a colour (picking the active one puts
   // it down), H takes it up or puts it down; it is put down when the book closes. The scene draws the strokes.
   const pencil = useMemo(() => vendored.module(47525) as { C: (color: string) => void; f: (tool: string) => void;
@@ -547,6 +549,7 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
   useEffect(() => {
     if (!look.open) { if (pencil.s() != null) pencil.e(null); setPen(null); return; }
     const key = (event: KeyboardEvent) => {
+      if (shortcutYields(event)) return;
       if ((event.key !== "h" && event.key !== "H") || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || cartOwnsInput()) return;
@@ -563,6 +566,7 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
   useEffect(() => {
     if (noWebgl || detail.open != null) return;
     const key = (event: KeyboardEvent) => {
+      if (shortcutYields(event)) return;
       if ((event.key !== " " && event.key !== "Spacebar") || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.repeat) { if (spaceHeld.current) event.preventDefault(); return; }
       spaceHeld.current = false;
@@ -591,7 +595,8 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
     commandKeys.current = {
       cart: () => {
         if (cart.modeRef.current) { route.toggleCart(); return; }
-        if (look.open && look.home) look.close();
+        // Closing the reading puts its base address back first, so the cart's way back is /shop, not the spread.
+        if (look.open && look.home) { look.close(); spreadAddress.settle(); }
         if (!cartPanel || detail.open != null) { navigate.push("/shop/cart"); return; }
         route.toggleCart();
       },
@@ -615,6 +620,7 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
   useEffect(() => {
     const wait = homeWait.current;
     const key = (event: KeyboardEvent) => {
+      if (shortcutYields(event)) return;
       if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null, tag = target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
@@ -926,7 +932,7 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
       ]}
       labels={labels.siteMenu} />
     {/* Out of the way while the cart has the page (their cart panel sits over it). */}
-    <LookInsideBar shown={look.open && !cart.cartMode} wide={look.home} page={look.page} link={readingAddress}
+    <LookInsideBar shown={look.open && !cart.cartMode} wide={look.home} page={look.page} link={spreadAddress.address}
       folios={sceneFolios(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount, items[lookHome ?? detail.open ?? 0]?.romanCount)}
       leaves={Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2)} labels={labels}
       onBack={() => look.turnBy(-1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
@@ -939,11 +945,12 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
     {/* The card's corner lens (pages__FloatingMagnifier, the card's cornerControl, 1jyk:117-121): 42 px in from the card's
         right edge and 4 px under its top, following the card as the details narrow it; out of the way on the shelf. */}
     {!noWebgl && <Button variant="bare" type="button" aria-pressed={magnifierOn} aria-label={magnifierOn ? labels.magnifierOff : labels.magnifierOn}
-      tabIndex={onShelf && detail.open == null ? -1 : 0} onClick={(event) => { event.stopPropagation(); toggleMagnifier(); }}
+      // Faded out (the shelf, an open book, the cart) means out of reach too: no focus and no hit (Review-B HOLD).
+      tabIndex={lensHidden ? -1 : 0} aria-hidden={lensHidden || undefined} inert={lensHidden} onClick={(event) => { event.stopPropagation(); toggleMagnifier(); }}
       style={{ top: geometry.top + 4 }}
       className={cn("group/focus group/mag fixed z-20 flex size-9 items-center justify-center text-foreground transition-[right,opacity] duration-300 max-[900px]:hidden pointer-coarse:hidden",
         detail.open != null ? "right-[calc(1rem+6px+0.4*(100vw-2rem))]" : "right-[calc(1rem+6px)]",
-        (onShelf && detail.open == null) || look.open || cart.cartMode ? "pointer-events-none opacity-0" : "opacity-100")}>
+        lensHidden ? "pointer-events-none opacity-0" : "opacity-100")}>
       <FocusShape><MagnifierGlyph active={magnifierOn} className="block size-[17px]" /></FocusShape>
     </Button>}
     <PaperOverlays />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cartOwnsInput } from "./cart-column";
 import type { SceneHub } from "./stripe-scene";
 import { bookSound } from "./use-book-sounds";
+import { shortcutYields } from "./_shared/shortcut-yield";
 
 /**
  * Their "Open book" (look inside), desktop (06w9; mapped in .tmp/stripe-notes/slice-D-look-inside.md). Two modes share
@@ -188,6 +189,7 @@ export function useLookInside(hub: SceneHub, detailIndex: number | null, source:
         Math.max(LEAF_REPEAT_MIN_MS, LEAF_REPEAT_FIRST_MS - (LEAF_REPEAT_FIRST_MS - LEAF_REPEAT_MIN_MS) * k));
     };
     const down = (event: KeyboardEvent) => {
+      if (shortcutYields(event)) return;
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || cartOwnsInput()) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;

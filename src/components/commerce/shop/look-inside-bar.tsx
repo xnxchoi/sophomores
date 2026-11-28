@@ -106,7 +106,7 @@ export function LookInsideBar({ shown, wide, page, leaves, folios, link, labels,
       className="group/focus min-h-9 px-2 transition-opacity hover:opacity-70 disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11 max-[900px]:min-h-11 max-[900px]:min-w-11"><FocusShape>[ &lt; ]</FocusShape></Button>
     <span data-readout="spread" className="flex items-center normal-case tabular-nums">
       {first}{cut && first && second && <span className="sr-only">{cut[0]}</span>}
-      {link && <CopySpreadLink href={link} copy={labels.copySpreadLink} copied={labels.spreadLinkCopied} />}
+      {link && page > 0 && <CopySpreadLink href={link} copy={labels.copySpreadLink} copied={labels.spreadLinkCopied} />}
       {second}
     </span>
     <div className="flex items-center gap-2">
@@ -156,7 +156,7 @@ function useScrollMorph(shown: boolean, measure?: { exit: () => number; canvasHe
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
       last = now;
       const exit = live.current?.exit() ?? 0;
-      if (window.innerWidth < 900) {
+      if (window.innerWidth <= 900) {
         eased = exit;
         if (!scrolled) base = window.scrollY;
         const fade = Math.max(0, 1 - Math.max(0, window.scrollY - base) / 300);

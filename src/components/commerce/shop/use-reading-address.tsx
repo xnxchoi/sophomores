@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import { sceneFolios, type SceneHub } from "./stripe-scene";
 import { isFolio, spreadFolio, spreadOfFolio } from "./_shared/folios";
 
@@ -54,6 +54,14 @@ export function useReadingAddress({ hub, look, detailOpen, books, initialOpen, i
     }, WRITE_MS);
   }, [address]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Puts the reading's base back at once, before a caller that saves the current address (the C key's cart push) reads
+  // it: the effect above would do it only after the closing render, by when the cart had saved the spread's address.
+  const settle = useCallback(() => {
+    window.clearTimeout(timer.current);
+    const was = owner.current;
+    owner.current = null;
+    if (was && window.location.pathname.startsWith(was.prefix)) replace(was.base);
+  }, []);
 
   const live = useRef({ look, detailOpen });
   useEffect(() => { live.current = { look, detailOpen }; });
@@ -89,5 +97,5 @@ export function useReadingAddress({ hub, look, detailOpen, books, initialOpen, i
     return stop;
   }, [detailOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  return address;
+  return { address, settle };
 }

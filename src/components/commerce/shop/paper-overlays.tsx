@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { shortcutYields } from "./_shared/shortcut-yield";
 
 /**
  * stripe.press's two page-wide layers over the shop (pages__FilmGrain and pages__InvertOverlay, 06w9 styles sc-32752341-2/3,
@@ -14,6 +15,7 @@ export function PaperOverlays() {
   const [inverted, setInverted] = useState(false);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
+      if (shortcutYields(event)) return;
       if (event.key !== "i" || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;

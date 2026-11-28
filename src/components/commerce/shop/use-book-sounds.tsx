@@ -61,22 +61,31 @@ const playable = () => howler.state === "running" && Howler.ctx?.state !== "inte
 
 /** Asks the context to run, through Howler (so its own state follows) and directly; stops listening once it does. */
 function start() {
+  unlocked = true;
   load();
   if (howler._autoResume) howler._autoResume();
   resume();
-  const context = Howler.ctx;
+  const context = Howler.ctx, mount = generation;
   if (context?.state === "running") { stopListening(); return; }
-  context?.resume().then(() => { if (Howler.ctx?.state === "running") stopListening(); }, () => undefined);
+  context?.resume().then(() => { if (mount === generation && Howler.ctx?.state === "running") stopListening(); }, () => undefined);
 }
+// The generation whose deferred start is scheduled (-1: none). Local to one mount: a mount that ends before its start
+// runs leaves nothing latched, so the next mount's first activating input schedules its own.
+let starting = -1;
 function unlock(event: Event) {
-  if (!event.isTrusted || !mounted) return;
-  if (Howler.ctx) { unlocked = true; start(); return; }
+  // Only an input that gives the page user activation (a click, tap or ordinary key; not Escape or a touchstart, Review-B
+  // HOLD) may start audio; anything else leaves the listeners armed for the next input.
+  if (!event.isTrusted || !mounted || !activated(event)) return;
+  if (Howler.ctx) { start(); return; }
   // The first input makes the context, but after that input's frame has painted: making it takes 130–190 ms, and the
   // page has the input's activation by then, so the browser lets it start.
-  if (unlocked) return;
-  unlocked = true;
+  if (starting === generation) return;
   const mount = generation;
-  requestAnimationFrame(() => { window.setTimeout(() => { if (mount === generation && mounted) start(); }, 0); });
+  starting = mount;
+  requestAnimationFrame(() => { window.setTimeout(() => {
+    if (starting === mount) starting = -1;
+    if (mount === generation && mounted) start();
+  }, 0); });
 }
 function listen() {
   if (listening || !mounted || (unlocked && Howler.ctx?.state === "running")) return;
@@ -220,15 +229,24 @@ function prepare() {
 }
 /** A visitor who has already pressed something on this page (the click that brought them here) needs no new input:
  * Chrome and Firefox let a page that has had a user activation start audio at any time. */
+/** Whether this input gave the page user activation: the browser's own record where it has one (navigator.userActivation,
+ * set before the event is dispatched); elsewhere, every listened input except Escape and a touchstart, which never do. */
+function activated(event: Event) {
+  const record = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+  if (record) return record.hasBeenActive;
+  return event.type !== "touchstart" && !(event.type === "keydown" && (event as KeyboardEvent).key === "Escape");
+}
 function alreadyActive() {
   return typeof navigator !== "undefined" && (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive === true;
 }
 function mount() {
   mounted = true; generation += 1; listen(); prepare();
-  if (alreadyActive()) { unlocked = true; idle(() => { if (mounted) start(); }); }
+  // A context already running from an earlier mount (a client navigation back to the shop) needs no new input.
+  if (Howler.ctx?.state === "running") unlocked = true;
+  if (alreadyActive()) { const mount = generation; idle(() => { if (mount === generation && mounted) start(); }); }
 }
 function unmount() {
-  mounted = false; generation += 1; stopListening();
+  mounted = false; generation += 1; stopListening(); unlocked = false;
   timers.forEach((id) => window.clearTimeout(id)); timers.clear();
   if (howls) Object.values(howls).flat().forEach((howl) => howl.stop());
   if (rubVoice) { try { rubVoice.source.stop(); } catch { /* already stopped */ } rubVoice.source.disconnect(); rubVoice = null; }

@@ -1,6 +1,8 @@
-// Synthetic NFC privacy check: a real Next server with NFC off, random sentinels and redacted output.
+// Synthetic NFC privacy check: a real Next server with NFC explicitly off, an allowlisted environment and random sentinels.
 // Default-off: it runs only with NFC_PRIVACY_CHECK=1, under scripts/resource-guard.py. It never uses a real
-// card, key, proof, database or provider. NFC_PRIVACY_SERVER=start checks an existing `next build` instead of dev.
+// card, key, proof, database or provider. NFC_PRIVACY_SERVER=start builds with the same isolated environment
+// (`next build`, needs the 8 GiB guard) and then checks `next start`; the default checks `next dev`.
+// Output is fixed counters and case labels only: nothing captured from the server or responses is printed.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -9,7 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { createReadStream, readFileSync, readdirSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 
 if (process.env.NFC_PRIVACY_CHECK !== "1") {
   console.log("NFC privacy check skipped: set NFC_PRIVACY_CHECK=1 to run it (guarded, synthetic).");
@@ -21,50 +23,69 @@ const declared = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "u
 assert.match(declared, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/, "next must be pinned exactly");
 assert.equal(require("next/package.json").version, declared);
 const mode = process.env.NFC_PRIVACY_SERVER === "start" ? "start" : "dev";
-assert.equal(process.env.NFC_TAP_ENABLED, undefined, "check runs with NFC off");
+const fail = label => { console.error("FAIL " + label); process.exit(1); };
+
+// Dotenv isolation: Next loads these from the project directory in dev, build and start. Any of them could
+// carry real values (database, secrets, NFC_TAP_ENABLED), so the check refuses to run beside one.
+const dotenv = readdirSync(process.cwd()).filter(name => /^\.env(?:\..+)?$/.test(name) && name !== ".env.example");
+if (dotenv.length) fail("dotenv files present: " + dotenv.length + " (" + dotenv.join(", ") + "); run in a checkout without them");
+
+// Allowlisted child environment: the platform basics, the guard's heap cap, and explicit synthetic values.
+// Nothing else from this shell (credentials, provider keys, real database URLs) reaches Next.
+const nodeOptions = process.env.NODE_OPTIONS ?? "";
+if (!/^(?:\s*--max-old-space-size=\d+)*\s*$/.test(nodeOptions)) fail("NODE_OPTIONS holds more than the guard heap cap");
+const inherited = Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ"]
+  .filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]]));
+const childEnv = {
+  ...inherited,
+  ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
+  NFC_TAP_ENABLED: "0",
+  PREVIEW_AUTH_MODE: "public",
+  NEXT_TELEMETRY_DISABLED: "1",
+  // Synthetic Payload configuration so shared pages (404) render; nothing listens on this port.
+  DATABASE_URI: "postgres://nfc-check:unused@127.0.0.1:9/none",
+  PAYLOAD_SECRET: randomBytes(32).toString("hex"),
+};
 
 // Fresh synthetic sentinels per run, so no constant in source or cache can satisfy or mask the scan.
 const sentinels = [randomBytes(16).toString("hex").toUpperCase(), randomBytes(8).toString("hex").toUpperCase()];
 const needles = sentinels.map(value => value.toLowerCase());
 const longest = Math.max(...needles.map(value => value.length));
-const redact = text => sentinels.reduce((out, value, index) =>
-  out.replace(new RegExp(value, "gi"), "<SUN-" + index + ">"), String(text));
 const containsSentinel = text => { const lower = String(text).toLowerCase(); return needles.some(n => lower.includes(n)); };
 
 const startedAt = Date.now();
-const reservation = createServer();
-await new Promise(resolve => reservation.listen(0, "127.0.0.1", resolve));
-const { port } = reservation.address();
-await new Promise(resolve => reservation.close(resolve));
-const dev = spawn(process.execPath, [require.resolve("next/dist/bin/next"), mode,
-  ...(mode === "dev" ? ["--turbopack"] : []), "--hostname", "127.0.0.1", "--port", String(port)],
-  // The launched site runs Proxy in public mode; the preview gate is a separate deployment profile.
-  { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PREVIEW_AUTH_MODE: "public",
-    // Synthetic Payload configuration so shared pages (404) render as deployed; nothing here connects to it.
-    DATABASE_URI: process.env.DATABASE_URI ?? "postgres://nfc-check:unused@127.0.0.1:9/none",
-    PAYLOAD_SECRET: process.env.PAYLOAD_SECRET ?? randomBytes(32).toString("hex") } });
-const completed = once(dev, "exit");
-// Complete capture: every byte of server output is scanned as it streams, across chunk boundaries,
-// without a size cap; only a redacted tail is kept for diagnosis.
-const capture = { bytes: 0, leaked: false, tail: [], hits: [] };
-for (const stream of [dev.stdout, dev.stderr]) {
+// Complete capture: every byte of child output is scanned as it streams, across chunk boundaries, without a
+// size cap. Only counters are kept.
+const capture = { bytes: 0, hits: 0 };
+const scanStream = stream => {
   let carry = "";
   stream.setEncoding("utf8");
   stream.on("data", data => {
     capture.bytes += Buffer.byteLength(data);
     const window = carry + data;
-    if (containsSentinel(window)) {
-      capture.leaked = true;
-      // Keep a few redacted lines around each hit, never the value.
-      for (const line of redact(window).split("\n")) {
-        if (line.includes("<SUN-") && capture.hits.length < 8) capture.hits.push(line.slice(0, 240));
-      }
-    }
+    if (containsSentinel(window)) capture.hits++;
     carry = window.slice(-(longest - 1));
-    capture.tail.push(...redact(data).split("\n"));
-    capture.tail.splice(0, Math.max(0, capture.tail.length - 40));
   });
+};
+const nextBin = require.resolve("next/dist/bin/next");
+if (mode === "start") {
+  const build = spawn(process.execPath, ["--no-deprecation", nextBin, "build"], { stdio: ["ignore", "pipe", "pipe"], env: childEnv });
+  scanStream(build.stdout);
+  scanStream(build.stderr);
+  const [code] = await once(build, "exit");
+  if (code !== 0) fail("next build exited " + code);
 }
+const reservation = createServer();
+await new Promise(resolve => reservation.listen(0, "127.0.0.1", resolve));
+const { port } = reservation.address();
+await new Promise(resolve => reservation.close(resolve));
+const dev = spawn(process.execPath, [nextBin, mode,
+  ...(mode === "dev" ? ["--turbopack"] : []), "--hostname", "127.0.0.1", "--port", String(port)],
+  // The launched site runs Proxy in public mode; the preview gate is a separate deployment profile.
+  { stdio: ["ignore", "pipe", "pipe"], env: childEnv });
+const completed = once(dev, "exit");
+scanStream(dev.stdout);
+scanStream(dev.stderr);
 const send = (path, headers = {}, method = "GET", input) => new Promise((resolve, reject) => {
   const outgoing = request({ host: "127.0.0.1", port, path, method, headers: {
     host: "sophomores.co", "x-forwarded-proto": "https", ...headers,
@@ -204,15 +225,15 @@ try {
   }
   // Backslash, dot-segment and case spellings fail closed, or Next first normalizes them back to the exact
   // tap URL with a same-origin 308 to the same client (covered by the cases above).
-  for (const path of ["/\\nfc/" + ref + query, "/nfc\\" + ref + query, "/./nfc/" + ref + query,
-    "/nfc/./" + ref + query, "/x/../nfc/" + ref + query, "/%2e/nfc/" + ref + query, "/NFC/" + ref + query]) {
+  for (const [index, path] of ["/\\nfc/" + ref + query, "/nfc\\" + ref + query, "/./nfc/" + ref + query,
+    "/nfc/./" + ref + query, "/x/../nfc/" + ref + query, "/%2e/nfc/" + ref + query, "/NFC/" + ref + query].entries()) {
     const response = await send(path);
     statuses.push(response.status);
     const normalized = (response.status === 308 && response.headers.location === card + query) ||
       (response.status === 303 && response.headers.location === "/nfc/confirm/unavailable");
-    assert.ok(response.status === 400 || normalized, "noncanonical spelling " + redact(path) + " gave " + response.status);
-    if (response.status === 400) assert.equal(response.body, "");
-    else edgeOnly.push(redact(path).replace(/\?.*/, "") + " -> " + response.status);
+    assert.ok(response.status === 400 || normalized, "noncanonical spelling #" + index + " gave " + response.status);
+    if (response.status === 400) assert.equal(response.body, "", "noncanonical spelling #" + index + " body");
+    else edgeOnly.push("#" + index + " " + response.status);
     assert.equal(response.headers["set-cookie"], undefined);
   }
   // Next normalizes a doubled slash with a same-origin 308 back to the exact tap URL, which the cases above cover.
@@ -238,7 +259,9 @@ try {
   }
   passed = true;
 } catch (error) {
-  console.error(redact(error?.stack ?? error));
+  // Fixed diagnostics only: a custom assertion label, or the failing line, never actual values.
+  const line = /http-privacy-check\.mjs:(\d+)/.exec(String(error?.stack))?.[1] ?? "?";
+  console.error("FAIL " + (error?.code === "ERR_ASSERTION" && !error.generatedMessage ? error.message : (error?.code ?? "error") + " at line " + line));
   process.exitCode = 1;
 } finally {
   if (dev.exitCode === null) dev.kill("SIGTERM");
@@ -266,21 +289,17 @@ const walk = dir => {
 };
 walk(join(process.cwd(), ".next"));
 const leakedFiles = [];
-const devOnly = [];
+let devTraceHit = false;
 for (const path of written) {
   if (!(await scanFile(path))) continue;
-  const relative = path.slice(process.cwd().length + 1);
   // `next dev` records every request URL in its local trace; `next start` must write none.
-  (mode === "dev" && relative === join(".next", "dev", "trace") ? devOnly : leakedFiles).push(relative);
+  if (mode === "dev" && path === join(process.cwd(), ".next", "dev", "trace")) devTraceHit = true;
+  else leakedFiles.push(path);
 }
-if (devOnly.length) console.error("Dev-only sink with SUN values (never tap a real card against next dev): " + devOnly.join(", "));
-if (edgeOnly.length) console.error("Normalized before Proxy, edge must reject: " + edgeOnly.join("; "));
-
-if (capture.leaked || leakedFiles.length || !passed) console.error(capture.tail.join("\n"));
-if (capture.leaked) console.error("Next server output contained a SUN sentinel:\n" + capture.hits.join("\n"));
-if (leakedFiles.length) console.error("Files written during the run contained a SUN sentinel: " + leakedFiles.join(", "));
-if (capture.leaked || leakedFiles.length) process.exitCode = 1;
-else if (passed) {
-  console.log("next " + mode + " " + declared + ": " + statuses.length + " responses, " + capture.bytes +
-    " bytes of server output and " + written.length + " files written under .next scanned; no SUN sentinel with NFC off.");
-}
+const counters = "responses=" + statuses.length + " outputBytes=" + capture.bytes + " outputHits=" + capture.hits +
+  " filesScanned=" + written.length + " fileHits=" + leakedFiles.length + " devTraceHit=" + devTraceHit +
+  " edgeOnly=" + (edgeOnly.join(",") || "none");
+console.log("next " + mode + " " + declared + ": " + counters);
+if (devTraceHit) console.log("note: next dev writes request URLs to .next/dev/trace; never tap a real card against next dev");
+if (capture.hits || leakedFiles.length) process.exitCode = 1;
+else if (passed) console.log("PASS no SUN sentinel with NFC off");

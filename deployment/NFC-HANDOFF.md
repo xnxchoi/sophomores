@@ -99,8 +99,9 @@ map $request_uri $sophomores_nfc_class {
 # that never records client requests, or route it to a redacted sink.
 ```
 
-- **Before enabling.** Run `NFC_PRIVACY_CHECK=1 node tests/nfc/http-privacy-check.mjs`
-  (guarded) against `next start`. Then repeat the same synthetic corpus,
+- **Before enabling.** Run `NFC_PRIVACY_CHECK=1 NFC_PRIVACY_SERVER=start node tests/nfc/http-privacy-check.mjs`
+  under the 8 GiB guard, in a checkout with no `.env*` files. It builds and starts Next with an
+  allowlisted environment, `NFC_TAP_ENABLED=0` and synthetic values, and prints counters only. Then repeat the same synthetic corpus,
   including its "edge must reject" list, through the real edge, and inspect
   every edge, origin and backup log sink. Never tap a real card against
   `next dev`: its local trace (`.next/dev/trace`) records request URLs.

@@ -17,6 +17,11 @@ if (process.env.NFC_PRIVACY_CHECK !== "1") {
   console.log("NFC privacy check skipped: set NFC_PRIVACY_CHECK=1 to run it (guarded, synthetic).");
   process.exit(0);
 }
+// Fixed labels only on every failure path, including setup errors outside the case block.
+const fixed = error => (error?.code === "ERR_ASSERTION" && !error.generatedMessage ? error.message
+  : (error?.code ?? error?.name ?? "error") + " at line " + (/http-privacy-check\.mjs:(\d+)/.exec(String(error?.stack))?.[1] ?? "?"));
+process.on("uncaughtException", error => { console.error("FAIL setup: " + fixed(error)); process.exit(1); });
+process.on("unhandledRejection", error => { console.error("FAIL setup: " + fixed(error)); process.exit(1); });
 const require = createRequire(join(process.cwd(), "package.json"));
 // Pinned to the declared exact Next version, so a Next upgrade re-runs this check on what ships.
 const declared = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")).dependencies.next;
@@ -28,7 +33,7 @@ const fail = label => { console.error("FAIL " + label); process.exit(1); };
 // Dotenv isolation: Next loads these from the project directory in dev, build and start. Any of them could
 // carry real values (database, secrets, NFC_TAP_ENABLED), so the check refuses to run beside one.
 const dotenv = readdirSync(process.cwd()).filter(name => /^\.env(?:\..+)?$/.test(name) && name !== ".env.example");
-if (dotenv.length) fail("dotenv files present: " + dotenv.length + " (" + dotenv.join(", ") + "); run in a checkout without them");
+if (dotenv.length) fail("dotenv files present: count=" + dotenv.length + "; run in a checkout without them");
 
 // Allowlisted child environment: the platform basics, the guard's heap cap, and explicit synthetic values.
 // Nothing else from this shell (credentials, provider keys, real database URLs) reaches Next.
@@ -57,6 +62,7 @@ const startedAt = Date.now();
 // Complete capture: every byte of child output is scanned as it streams, across chunk boundaries, without a
 // size cap. Only counters are kept.
 const capture = { bytes: 0, hits: 0 };
+// Resolves once the stream has ended, so final counts include every byte.
 const scanStream = stream => {
   let carry = "";
   stream.setEncoding("utf8");
@@ -66,13 +72,14 @@ const scanStream = stream => {
     if (containsSentinel(window)) capture.hits++;
     carry = window.slice(-(longest - 1));
   });
+  return once(stream, "end");
 };
 const nextBin = require.resolve("next/dist/bin/next");
 if (mode === "start") {
   const build = spawn(process.execPath, ["--no-deprecation", nextBin, "build"], { stdio: ["ignore", "pipe", "pipe"], env: childEnv });
-  scanStream(build.stdout);
-  scanStream(build.stderr);
-  const [code] = await once(build, "exit");
+  const buildStreams = [scanStream(build.stdout), scanStream(build.stderr)];
+  const [code] = await once(build, "close");
+  await Promise.all(buildStreams);
   if (code !== 0) fail("next build exited " + code);
 }
 const reservation = createServer();
@@ -83,9 +90,9 @@ const dev = spawn(process.execPath, [nextBin, mode,
   ...(mode === "dev" ? ["--turbopack"] : []), "--hostname", "127.0.0.1", "--port", String(port)],
   // The launched site runs Proxy in public mode; the preview gate is a separate deployment profile.
   { stdio: ["ignore", "pipe", "pipe"], env: childEnv });
-const completed = once(dev, "exit");
-scanStream(dev.stdout);
-scanStream(dev.stderr);
+// "close" fires after the process exits and its stdio has closed.
+const completed = once(dev, "close");
+const devStreams = [scanStream(dev.stdout), scanStream(dev.stderr)];
 const send = (path, headers = {}, method = "GET", input) => new Promise((resolve, reject) => {
   const outgoing = request({ host: "127.0.0.1", port, path, method, headers: {
     host: "sophomores.co", "x-forwarded-proto": "https", ...headers,
@@ -104,7 +111,8 @@ const query = "?picc=" + sentinels[0] + "&cmac=" + sentinels[1];
 const lowerQuery = query.toLowerCase();
 const statuses = [];
 // Spellings Node or Next normalizes before Proxy sees them: only the public edge can reject these.
-const edgeOnly = [];
+// Each case is labelled; a 400 means Proxy caught it, a normalized answer is a known pre-Proxy exception.
+const preProxy = [];
 
 // Names where a sentinel appeared, never the value.
 const avoidsQuery = (response) => {
@@ -225,23 +233,18 @@ try {
   }
   // Backslash, dot-segment and case spellings fail closed, or Next first normalizes them back to the exact
   // tap URL with a same-origin 308 to the same client (covered by the cases above).
-  for (const [index, path] of ["/\\nfc/" + ref + query, "/nfc\\" + ref + query, "/./nfc/" + ref + query,
-    "/nfc/./" + ref + query, "/x/../nfc/" + ref + query, "/%2e/nfc/" + ref + query, "/NFC/" + ref + query].entries()) {
+  for (const [label, path] of [["double-slash", "/" + card + query], ["backslash-leading", "/\\nfc/" + ref + query],
+    ["backslash-inner", "/nfc\\" + ref + query], ["dot-leading", "/./nfc/" + ref + query], ["dot-inner", "/nfc/./" + ref + query],
+    ["dotdot", "/x/../nfc/" + ref + query], ["encoded-dot", "/%2e/nfc/" + ref + query], ["uppercase", "/NFC/" + ref + query]]) {
     const response = await send(path);
     statuses.push(response.status);
     const normalized = (response.status === 308 && response.headers.location === card + query) ||
       (response.status === 303 && response.headers.location === "/nfc/confirm/unavailable");
-    assert.ok(response.status === 400 || normalized, "noncanonical spelling #" + index + " gave " + response.status);
-    if (response.status === 400) assert.equal(response.body, "", "noncanonical spelling #" + index + " body");
-    else edgeOnly.push("#" + index + " " + response.status);
-    assert.equal(response.headers["set-cookie"], undefined);
+    assert.ok(response.status === 400 || normalized, "spelling " + label + " gave " + response.status);
+    if (response.status === 400) assert.equal(response.body, "", "spelling " + label + " body");
+    preProxy.push({ label, status: response.status, exception: response.status !== 400 });
+    assert.equal(response.headers["set-cookie"], undefined, "spelling " + label + " cookie");
   }
-  // Next normalizes a doubled slash with a same-origin 308 back to the exact tap URL, which the cases above cover.
-  const doubled = await send("/" + card + query);
-  statuses.push(doubled.status);
-  assert.equal(doubled.status, 308);
-  assert.equal(doubled.headers.location, card + query);
-  assert.equal(doubled.headers["set-cookie"], undefined);
   // Forged private headers are dropped before the page renders.
   const forged = await send("/nfc/confirm/unavailable", { "x-nonce": "forged", "x-sophomores-nfc-nonce": "forged",
     "x-sophomores-nfc-proof": sentinels[0], "x-sophomores-nfc-ingress": sentinels[1] });
@@ -260,12 +263,12 @@ try {
   passed = true;
 } catch (error) {
   // Fixed diagnostics only: a custom assertion label, or the failing line, never actual values.
-  const line = /http-privacy-check\.mjs:(\d+)/.exec(String(error?.stack))?.[1] ?? "?";
-  console.error("FAIL " + (error?.code === "ERR_ASSERTION" && !error.generatedMessage ? error.message : (error?.code ?? "error") + " at line " + line));
+  console.error("FAIL case: " + fixed(error));
   process.exitCode = 1;
 } finally {
   if (dev.exitCode === null) dev.kill("SIGTERM");
   await completed;
+  await Promise.all(devStreams);
   // The CLI can exit before an owned compiler helper notices shutdown.
   // Leave a bounded grace window, with the outer guard supervising both.
   await sleep(1_500);
@@ -287,19 +290,37 @@ const walk = dir => {
     else if (entry.isFile() && statSync(path).mtimeMs >= startedAt - 1_000) written.push(path);
   }
 };
-walk(join(process.cwd(), ".next"));
 const leakedFiles = [];
 let devTraceHit = false;
+let fileScanErrors = 0;
+try {
+  walk(join(process.cwd(), ".next"));
+} catch (error) {
+  fileScanErrors++;
+  console.error("FAIL file walk: " + (error?.code ?? "error"));
+}
 for (const path of written) {
-  if (!(await scanFile(path))) continue;
+  let found;
+  try { found = await scanFile(path); }
+  catch (error) { fileScanErrors++; console.error("FAIL file scan: " + (error?.code ?? "error")); continue; }
+  if (!found) continue;
   // `next dev` records every request URL in its local trace; `next start` must write none.
   if (mode === "dev" && path === join(process.cwd(), ".next", "dev", "trace")) devTraceHit = true;
   else leakedFiles.push(path);
 }
+const exceptions = preProxy.filter(item => item.exception);
 const counters = "responses=" + statuses.length + " outputBytes=" + capture.bytes + " outputHits=" + capture.hits +
-  " filesScanned=" + written.length + " fileHits=" + leakedFiles.length + " devTraceHit=" + devTraceHit +
-  " edgeOnly=" + (edgeOnly.join(",") || "none");
+  " filesScanned=" + written.length + " fileHits=" + leakedFiles.length + " fileScanErrors=" + fileScanErrors +
+  " devTraceHit=" + devTraceHit + " preProxyCases=" + preProxy.length + " preProxyExceptions=" + exceptions.length;
 console.log("next " + mode + " " + declared + ": " + counters);
-if (devTraceHit) console.log("note: next dev writes request URLs to .next/dev/trace; never tap a real card against next dev");
-if (capture.hits || leakedFiles.length) process.exitCode = 1;
-else if (passed) console.log("PASS no SUN sentinel with NFC off");
+// Every known pre-Proxy exception on its own line: Node or Next answered before Proxy saw the raw target,
+// so only the public edge can reject it. These are outside what this local check proves.
+for (const item of preProxy) {
+  console.log((item.exception ? "pre-Proxy exception " : "caught by Proxy ") + item.label + " status=" + item.status);
+}
+if (devTraceHit) console.log("known dev-only sink: .next/dev/trace records request URLs; never tap a real card against next dev");
+if (capture.hits || leakedFiles.length || fileScanErrors) process.exitCode = 1;
+else if (passed) {
+  console.log("PASS local synthetic subset: no SUN sentinel in responses, child output or files under .next with NFC off. " +
+    "Not proof for the " + exceptions.length + " pre-Proxy exceptions above, the edge, origin, backups or the NFC-on path.");
+}

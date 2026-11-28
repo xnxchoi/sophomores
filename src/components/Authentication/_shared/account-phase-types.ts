@@ -58,7 +58,7 @@ export type AccountPhaseViewProps = {
   /** Visual progress only; busy still locks inputs and actions. */
   showBusyFeedback?: boolean;
   pendingAction?:
-    "send-code" | "verify-code" | MemberSocialProvider | "passkey" | "magic-link" | "other" | null;
+    "status" | "send-code" | "verify-code" | MemberSocialProvider | "passkey" | "magic-link" | "other" | null;
   failure?: MemberAuthFailureKind | null;
   reserveFeedback?: boolean;
   feedbackMessage?: ReactNode;
@@ -73,6 +73,7 @@ export type AccountPhaseViewProps = {
   submitHidden?: boolean;
   /** False for social-only sign-up: the entry step shows its heading without an email form. */
   emailForm?: boolean;
+  emailFieldDisabled?: boolean;
   googleDisabled?: boolean;
   resendDisabled?: boolean;
   onEditEmail?: () => void;

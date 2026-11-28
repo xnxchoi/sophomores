@@ -156,10 +156,10 @@ test("passwordless actions have pinned callbacks and no password or phone-only a
   ]);
   assert.deepEqual(calls[1], [{ email: "member@example.com", otp: "A1B2C3" }]);
   assert.deepEqual(calls[2], [
-    { email: "member@example.com", callbackURL: "/account/continue" }
+    { email: "member@example.com", callbackURL: "/account" }
   ]);
   assert.deepEqual(calls[3], [
-    { provider: "google", callbackURL: "/account/continue" }
+    { provider: "google", callbackURL: "/account", errorCallbackURL: "/account", newUserCallbackURL: "/account" }
   ]);
   assert.deepEqual(calls[4], [{}]);
   assert.deepEqual(calls[5], [{ name: "My passkey", context: ACCOUNT_TRAY_PASSKEY }]);
@@ -593,7 +593,7 @@ test("malformed responses never pass as success or expose validation/provider de
   assert.equal(input.errorCallbackURL, "/tickets");
   assert.equal(input.newUserCallbackURL, "/tickets");
   await client.sendMagicLink("person@example.com");
-  assert.equal((f.calls[1] as [{callbackURL: string}])[0].callbackURL, "/account/continue");
+  assert.equal((f.calls[1] as [{callbackURL: string}])[0].callbackURL, "/account");
 });
 
 test("shop cart pins every social continuation to /shop/cart", async () => {
@@ -606,7 +606,7 @@ test("shop cart pins every social continuation to /shop/cart", async () => {
   assert.equal(input.errorCallbackURL, "/shop/cart");
   assert.equal(input.newUserCallbackURL, "/shop/cart");
   await client.sendMagicLink("person@example.com");
-  assert.equal((f.calls[1] as [{callbackURL: string}])[0].callbackURL, "/account/continue");
+  assert.equal((f.calls[1] as [{callbackURL: string}])[0].callbackURL, "/account");
 });
 
 test("shop checkout pins every social continuation to /shop/checkout", async () => {
@@ -614,4 +614,15 @@ test("shop checkout pins every social continuation to /shop/checkout", async () 
   await createMemberClient(f.auth, fetch, "shop-checkout").signInSocial("google");
   const input = (f.calls[0] as [Record<string, unknown>])[0];
   assert.deepEqual([input.callbackURL, input.errorCallbackURL, input.newUserCallbackURL], ["/shop/checkout", "/shop/checkout", "/shop/checkout"]);
+});
+
+
+test("the sheet pins OAuth to its exact caller; unknown or sensitive paths use only a safe fallback", async () => {
+  for (const [caller, expected] of [["/", "/"], ["/shop/cart", "/shop/cart"], ["/shop/checkout", "/shop/checkout"],
+    ["/me/orders/private-order", "/me/orders"], ["/account/continue", "/shop"], ["//outside.invalid", "/shop"]]) {
+    const f = fixture();
+    await createMemberClient(f.auth, fetch, "sheet", caller).signInSocial("google");
+    const [body] = f.calls[0] as [Record<string, unknown>];
+    assert.deepEqual([body.callbackURL, body.errorCallbackURL, body.newUserCallbackURL], [expected, expected, expected]);
+  }
 });

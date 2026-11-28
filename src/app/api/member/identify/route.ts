@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 async function handle(request: Request, operation: "start" | "clear"): Promise<Response> {
   try {
     const active = getPayloadMemberRuntime();
-    if (!active) return identifierUnavailable();
+    if (!active?.identifier) return identifierUnavailable();
     return await createPhoneIdentifierHandlers({ origin: active.config.origin, identifier: active.identifier })[operation](request);
   } catch { return identifierUnavailable(); }
 }

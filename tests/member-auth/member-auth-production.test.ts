@@ -4,6 +4,8 @@ import { Pool } from "pg";
 import { getCookies } from "better-auth/cookies";
 import { loadMemberAuthConfig } from "@/lib/member-auth/config";
 import { loadPayloadMemberConfig } from "@/lib/member-auth/payload-config";
+import { createPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
+import { bindablePhonePolicies, recognisedPhonePolicies } from "@/lib/member-auth/phone-policies";
 import { createMemberAuth } from "@/lib/member-auth/server";
 import { createMemberHandlers } from "@/lib/member-auth/http";
 import { createPhoneIdentifierHandlers } from "@/lib/member-auth/identifier-http";
@@ -200,6 +202,37 @@ test("local member auth cannot borrow production origins or databases", () => {
       }),
     memberError
   );
+});
+
+test("production-origin canonical member runtime starts with phone explicitly disabled and no carrier profile", async () => {
+  // Reserved names and synthetic values only. This constructs the runtime; no database or provider connection.
+  const publicOrigin = "https://members.example.test";
+  const env = { NODE_ENV: "production", MEMBER_AUTH_MODE: "production", MEMBER_AUTH_ORIGIN: publicOrigin,
+    NEXT_PUBLIC_SERVER_URL: publicOrigin, DATABASE_URI: "postgresql://app@db.internal/member?sslmode=require",
+    BETTER_AUTH_SECRET: "synthetic-test-secret-".repeat(3), MEMBER_AUTH_MAIL_MODE: "disabled",
+    PHONE_VERIFICATION_MODE: "disabled", PURCHASE_REQUIRES_PHONE: "false" };
+  const config = loadPayloadMemberConfig(env);
+  assert.ok(config);
+  assert.equal(config.origin, publicOrigin);
+  assert.equal(config.verificationSecret, null);
+  assert.equal(loadPhoneVerificationConfig(env), null);
+  assert.deepEqual(bindablePhonePolicies(env), []);
+  assert.deepEqual(recognisedPhonePolicies(env), []);
+  const runtime = createPayloadMemberRuntime(config);
+  try {
+    assert.equal(runtime.identifier, null);
+    assert.equal((await runtime.service.status(null)).member, false);
+    await assert.rejects(runtime.service.bind({ principal: {
+      userId: "6d6482f3-78c2-49ef-a041-b29e207a409e", emailVerified: true, sessionCreatedAt: new Date(),
+    }, challengeId: "", phone: "", verificationSessionToken: "" }), { code: "UNAVAILABLE" });
+    assert.equal(runtime.pool.totalCount, 0);
+  } finally { await runtime.pool.end(); }
+  for (const change of [
+    { PHONE_VERIFICATION_MODE: undefined }, { PHONE_VERIFICATION_MODE: "typo" },
+    { MEMBER_AUTH_MODE: "local" }, { NEXT_PUBLIC_SERVER_URL: "https://other.example.test" },
+    { MEMBER_AUTH_ORIGIN: "http://localhost:3000" }, { DATABASE_URI: "not-a-database" },
+    { BETTER_AUTH_SECRET: "short" },
+  ]) assert.throws(() => loadPayloadMemberConfig({ ...env, ...change }));
 });
 
 test("production canonical membership requires the resolved site URL to be the configured origin", () => {

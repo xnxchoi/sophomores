@@ -163,6 +163,32 @@ test('explicit review mode renders a settled notice without mounting the commerc
   assert.deepEqual(calls, [])
 })
 
+test('an email-verified buyer without a phone passes the purchase step, not member-only gates', async () => {
+  membership = { ...activeMember, phoneBound: false, member: false, purchaseEligible: true }
+  ui.render(<EnglishMessages><AccountGate initialCapabilities={capabilities} returnTo="shop-cart">
+    <span>Eligible to purchase</span>
+  </AccountGate></EnglishMessages>)
+  await ui.screen.findByText('Eligible to purchase')
+  assert.equal(calls.some(({ path }) => path.includes('/phone-verification/')), false)
+
+  ui.cleanup()
+  calls = []
+  ui.render(<EnglishMessages><AccountGate initialCapabilities={capabilities} access="member">
+    <span>Invitation claim</span>
+  </AccountGate></EnglishMessages>)
+  await ui.waitFor(() => assert.equal(calls.some(({ path }) => path === '/api/member/status'), true))
+  assert.equal(ui.screen.queryByText('Invitation claim') === null, true)
+})
+
+test('an explicit purchase denial takes precedence over the historical member flag', async () => {
+  membership = { ...activeMember, purchaseEligible: false }
+  ui.render(<EnglishMessages><AccountGate initialCapabilities={capabilities} returnTo="shop-checkout">
+    <span>Eligible to purchase</span>
+  </AccountGate></EnglishMessages>)
+  await ui.screen.findByText('Checkout unavailable')
+  assert.equal(ui.screen.queryByText('Eligible to purchase') === null, true)
+})
+
 test('the standalone checkout route shows no account, delivery, or Pay controls', async () => {
   const { default: CheckoutPage } = await import('@/app/(site)/shop/checkout/page')
   ui.render(<EnglishMessages>{await CheckoutPage()}</EnglishMessages>)

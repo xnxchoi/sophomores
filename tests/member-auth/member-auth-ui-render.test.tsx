@@ -123,9 +123,23 @@ test("a pending authenticated login offers explicit setup without mounting phone
   assert.match(html, /<button[^>]*class="[^"]*\[font-family:system-ui\][^"]*"[^>]*>(?:<span[^>]*>)?Switch account(?:<\/span>)?<\/button>/);
   assert.match(html, /Verify your phone to finish\./);
   assert.doesNotMatch(html, /Existing phone verification view/);
-  assert.match(html, /Add a passkey/);
+  assert.doesNotMatch(html, /Add a passkey/);
   assert.doesNotMatch(html, /Account ready/);
   assert.doesNotMatch(html, /Local account study|Refresh account status/);
+});
+
+test("verified-email completion does not claim a phone; passkeys are absent from pending registration", () => {
+  const status = { ...anonymous, authenticated: true, emailVerified: true, phoneBindingAuth: "ready" as const };
+  const html = render({ ...status, email: "buyer@fixture.invalid", purchaseEligible: true, registrationStep: "complete" }, {}, "email", "signup", { completionAction: <button>Continue</button> });
+  assert.match(html, /Account ready/);
+  assert.match(html, /buyer@fixture\.invalid/);
+  assert.doesNotMatch(html, /phone confirmed|Verify your phone|Continue registration/);
+  const blocked = render({ ...status, purchaseEligible: false, registrationStep: "unavailable" }, {}, "email", "signup");
+  assert.match(blocked, /This account is unavailable/);
+  assert.doesNotMatch(blocked, /Existing phone verification view|Add a passkey|Account ready/);
+  const pending = render({ ...status, purchaseEligible: false, registrationStep: "phone" }, {}, "email", "signup");
+  assert.match(pending, /Existing phone verification view/);
+  assert.doesNotMatch(pending, /Add a passkey/);
 });
 
 test("an active member may optionally add a passkey without identity or production claims", () => {
@@ -138,7 +152,7 @@ test("an active member may optionally add a passkey without identity or producti
   });
   assert.match(html, /Account ready/);
   assert.match(html, /Add a passkey/);
-  assert.match(html, /optional/);
+  assert.doesNotMatch(html, /local passkey won’t transfer/);
   assert.match(html, /Sign out/);
   assert.doesNotMatch(html, /Local account study|identity or age verification/);
   assert.doesNotMatch(html, /Existing phone verification view/);
@@ -254,18 +268,19 @@ test("OTP recipient has its own line rather than sharing a wrapping lead-in", ()
   assert.match(html, /<span class="(?=[^"]*\bblock\b)[^"]*break-all/);
 });
 
-test("completed customer account uses one monochrome confirmation and the shared typeface", () => {
-  const member = { ...anonymous, authenticated: true, phoneBindingAuth: "ready" as const, emailVerified: true, phoneBound: true, member: true };
+test("completed account shows the confirmed identity and neutral passkey feedback", () => {
+  const member = { ...anonymous, email: "owner@example.com", authenticated: true, phoneBindingAuth: "ready" as const, emailVerified: true, phoneBound: true, member: true };
   const html = render(member, { notice: "Email and phone binding confirmed for this local account." });
   assert.match(html, /<section[^>]*class="[^"]*\[font-family:system-ui\]/);
   assert.match(html, /data-account-confirmed=""/);
   assert.match(html, /Account ready/);
-  assert.equal((html.match(/Email and phone confirmed\./g) ?? []).length, 1);
+  assert.match(html, /data-account-ready-identity=""[\s\S]*owner@example\.com/);
+  assert.doesNotMatch(html, /Email and phone confirmed\./);
   assert.doesNotMatch(html, /Email and phone binding confirmed/);
-  assert.match(html, /Passkeys are optional/);
-  assert.match(html, /local passkey won’t transfer/);
+  assert.doesNotMatch(html, /Passkeys are optional/);
+  assert.doesNotMatch(html, /local passkey won’t transfer/);
   for (const [feedback, expectedMessage] of [
-    [{ notice: "Passkey added to this local account.", noticeCode: "passkey-added" }, messages.MemberAuth.notices["passkey-added"]],
+    [{ notice: "Passkey added to this local account.", noticeCode: "passkey-added" }, messages.MemberAuth.passkeyAdded],
     [{ notice: "Passkey request cancelled.", failure: "passkey-cancelled" }, messages.MemberAuth.passkeyRegistrationInterrupted],
     [{ error: "Passkey was not added.", failure: "unavailable" }, messages.MemberAuth.failures.unavailable]
   ] as const) {

@@ -11,6 +11,7 @@ import { cn } from "../../../lib/utils";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { VerificationPresentation, VerificationTrayTitle } from "../phone-verification/verification-tray";
 import { Heading, Panel } from "../phone-verification/verification-ui";
+import { AccountReady } from "./account-ready";
 import type { MemberSnapshot } from "./_shared/session";
 import type { MemberCapabilities, MemberSocialProvider } from "../../../lib/member-auth/contracts";
 import { AccountPhaseViews } from "@/components/Authentication/account-phase-views";
@@ -28,6 +29,7 @@ import {
 export type MemberAccountViewProps = {
   /** "page": the sign-in page lays the flow out itself (no panel padding, no sheet indents; its h1 names the step). */
   presentation?: "ticket-checkout" | "page";
+  purchaseGate?: boolean;
   noAccountMessage?: string;
   /** The server read a session for this request: with no status yet (pending or failed), show the account, not sign-in. */
   signedIn?: boolean;
@@ -120,7 +122,7 @@ export function MemberAccountView(props: MemberAccountViewProps) {
     panel.current = node;
   }, [props.onVerifiedFocus]);
   const capabilities = status?.capabilities ?? props.initialCapabilities;
-  const locked = snapshot.busy || !status;
+  const locked = snapshot.busy || !status || Boolean(snapshot.socialPending);
   // Owner, 26 Nov: "Account page shoulda fucking should show the account page when logged in". The server already
   // read the session; a status read that is pending or failed (the preview's was refused) is not a sign-out.
   const accountPending = Boolean(props.signedIn && !status);
@@ -137,7 +139,7 @@ export function MemberAccountView(props: MemberAccountViewProps) {
       : snapshot.noticeCode ? t(`notices.${snapshot.noticeCode}`) : snapshot.notice
     : null;
   const needsStatusRetry = Boolean(
-    props.refreshingStatus ||
+    props.refreshingStatus || snapshot.statusUnconfirmed ||
     (snapshot.error &&
       (!snapshot.failure ||
         snapshot.failure === "passkey-sign-in-unconfirmed" ||
@@ -148,20 +150,22 @@ export function MemberAccountView(props: MemberAccountViewProps) {
         (!status && snapshot.failure === "rate-limited"))) ||
     (status && !status.authenticated && !capabilities?.emailOtp)
   );
+  const complete = status?.registrationStep === undefined ? status?.member : status.registrationStep === "complete";
+  const denied = status?.registrationStep === "unavailable";
   const pendingSetup = Boolean(
-    status?.authenticated && status.emailVerified && !status.member
+    status?.authenticated && status.emailVerified && !complete && !denied
   );
   const embeddedPhone =
-    !status?.member && (props.registrationContext || (pendingSetup &&
+    !complete && !denied && (props.registrationContext || (pendingSetup &&
     (props.flow === "signup" || props.registrationRequested === true)));
-  const phase = accountPending ? "account" : embeddedPhone ? "phone" : status?.member
+  const phase = accountPending ? "account" : embeddedPhone ? "phone" : complete
     ? "member"
     : status?.authenticated
       ? embeddedPhone
         ? "phone"
         : "setup"
       : "identity";
-  const heading = accountPending ? t("yourAccount") : status?.member
+  const heading = accountPending ? t("yourAccount") : denied ? t("yourAccount") : complete
     ? t("accountReady")
     : status?.authenticated
       ? status.emailVerified
@@ -217,21 +221,18 @@ export function MemberAccountView(props: MemberAccountViewProps) {
       <span role="status" className="sr-only">{props.refreshingStatus ? t("checkingSignInOptions") : null}</span>
     </>
   ) : null;
-  const passkeyAction = props.presentation !== "ticket-checkout" && status?.authenticated &&
-    status.emailVerified && (capabilities?.passkey || snapshot.passkeyPending) ? (
-      <AccountPasskeyAction
-        primary={status.member && !props.completionAction}
-        snapshot={snapshot}
-        onAdd={props.onAddPasskey}
-        onCheck={props.onCheckPasskey}
-      />
-    ) : null;
-  if (props.presentation === "ticket-checkout" && status?.member) {
-    if (!snapshot.busy && !snapshot.error) return null;
+  const offerPasskey = props.presentation !== "ticket-checkout" && !props.reauthenticating &&
+    !snapshot.statusUnconfirmed && !props.refreshingStatus && (capabilities?.passkey || snapshot.passkeyPending);
+  if (props.presentation === "ticket-checkout" && (status?.member ||
+    (props.purchaseGate && status?.authenticated && status.emailVerified && status.purchaseEligible !== undefined && status.registrationStep !== "phone"))) {
+    if (!snapshot.busy && !snapshot.error && !snapshot.statusUnconfirmed) {
+      if (props.purchaseGate && status?.purchaseEligible === false) return <p role="status">{t("checkoutUnavailable")}</p>;
+      return null;
+    }
     return <Panel ref={capturePanel} data-member-account-check="" className="px-0! pt-0! pb-0!">
       {/* One row: what happened, and the refresh beside it. */}
       <div className="flex min-h-11 flex-wrap items-center gap-x-4">
-        {snapshot.busy ? <p role="status" className="m-0 flex items-center gap-2 text-sm leading-6 text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />  {t("checkingYourAccount")}</p> : snapshot.error && <p role="alert" className="m-0 text-sm leading-6 text-foreground">{error}</p>}
+        {snapshot.busy ? <p role="status" className="m-0 flex items-center gap-2 text-sm leading-6 text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />  {t("checkingYourAccount")}</p> : (snapshot.error || snapshot.statusUnconfirmed) && <p role="alert" className="m-0 text-sm leading-6 text-foreground">{error || t("weCouldntLoadYourAccountTryAgain")}</p>}
         {statusRetry}
       </div>
     </Panel>;
@@ -254,19 +255,18 @@ export function MemberAccountView(props: MemberAccountViewProps) {
           <Heading
             id={props.headingId ?? "member-account-heading"}
             tabIndex={-1}
-            className={cn("!text-[24px] !leading-[30px] !font-medium", mobileTray || props.presentation ? "!mt-0" : "pl-14", pendingSetup && !embeddedPhone && "mt-0! mb-2!", status?.member && "!mt-0 !mb-4 flex items-center gap-2.5", embeddedPhone && "sr-only")}
+            className={cn("!text-[24px] !leading-[30px] !font-medium", mobileTray || props.presentation ? "!mt-0" : "pl-14", pendingSetup && !embeddedPhone && "mt-0! mb-2!", complete && "!mt-0 !mb-4 flex items-center gap-2.5", embeddedPhone && "sr-only")}
           >
-            {status?.member && <Check aria-hidden="true" data-account-confirmed="" className="size-5 shrink-0 text-foreground" strokeWidth={1.5} />}
+            {complete && <Check aria-hidden="true" data-account-confirmed="" className="size-5 shrink-0 text-foreground" strokeWidth={1.5} />}
             {heading}
           </Heading>
         </VerificationTrayTitle>
       )}
-        <div className={cn(!sharedEmail && (status?.member ? "space-y-4" : "space-y-5"), !mobileTray && !props.presentation && "[&>p:first-child]:pl-14")}>
+        <div className={cn(!sharedEmail && (complete ? "space-y-4" : "space-y-5"), !mobileTray && !props.presentation && "[&>p:first-child]:pl-14")}>
           {embeddedPhone ? (
             <>
               <div hidden={props.reauthenticating} inert={props.reauthenticating}>
                 {props.phoneStep}
-                {passkeyAction}
                 {props.presentation !== "ticket-checkout" && snapshot.failure === "passkey-session-changed" && (
                   <div className="space-y-2">
                     <p role="alert" className="text-[13px] leading-5">{error}</p>
@@ -288,24 +288,19 @@ export function MemberAccountView(props: MemberAccountViewProps) {
               reserveFeedback={needsStatusRetry}
               feedbackAction={statusRetry}
             />
-          ) : status.member ? (
+          ) : denied ? (
             <>
-              <p role={bindingConfirmed ? "status" : undefined} className="text-sm leading-5 text-muted-foreground">
-                {t("emailAndPhoneConfirmed")}
-              </p>
-              {props.completionAction}
-              {passkeyAction}
-              <p className="text-sm leading-6 text-muted-foreground">
-                {t("passkeysAreOptionalThisLocalPasskeyWontTransferToTheHostedSite")}
-              </p>
-              <AccountButton
-                type="button"
-                disabled={locked}
-                onClick={props.onSignOut}
-              >
-                {t("signOut")}
-              </AccountButton>
+              <p role="status">{t("accountUnavailable")}</p>
+              <AccountTextButton type="button" disabled={locked} onClick={props.onSignOut}>{t("switchAccount")}</AccountTextButton>
             </>
+          ) : complete ? (
+            <AccountReady email={status.emailVerified && !snapshot.statusUnconfirmed ? status.email : undefined}
+              completionAction={props.completionAction} busy={locked} onSignOut={props.onSignOut}
+              passkey={offerPasskey && status.emailVerified ? {
+                pending: Boolean(snapshot.passkeyPending), checking: snapshot.busy && snapshot.pendingAction === "passkey",
+                disabled: false, notice: snapshot.noticeCode === "passkey-added" ? "added" : snapshot.failure === "passkey-cancelled" ? "interrupted" : null,
+                onClick: snapshot.passkeyPending ? props.onCheckPasskey : props.onAddPasskey
+              } : undefined} />
           ) : status.emailVerified ? (
             <>
               {embeddedPhone ? (
@@ -324,7 +319,6 @@ export function MemberAccountView(props: MemberAccountViewProps) {
                   </AccountPrimaryButton>
                 </>
               )}
-              {passkeyAction}
               <AccountTextButton
                 className={cn("min-h-11 px-1 text-xs no-underline hover:underline [font-family:system-ui]", !embeddedPhone && "w-full")}
                 type="button"
@@ -429,11 +423,14 @@ function TicketEmailEntry(props: MemberAccountViewProps & { locked: boolean; vis
   };
   // One row under the line: a mistake in the field, or what failed with its refresh beside it.
   const invalid = Boolean(props.invalidEmail);
-  const message = invalid ? t("enterAValidEmailAddress")
+  // Report the action that failed first. Mail availability does not explain an OAuth failure.
+  const actionError = props.visibleFailure ? t(`failures.${props.visibleFailure}`) : props.visibleError;
+  const message = actionError || (capabilities?.emailOtp === false ? t("emailSignInIsUnavailableTryAgainShortly")
+    : invalid ? t("enterAValidEmailAddress")
     : (props.resendRemaining ?? 0) > 0 ? t("retryAfterSeconds", { seconds: props.resendRemaining ?? 0 })
     : lookupFailed ? lookupBlocked ? t("tooManyAttemptsWaitBeforeTryingAgain") : t("couldntCheckThisEmail")
     : noAccount ? props.noAccountMessage ?? <NoAccountMessage capabilities={capabilities} />
-    : props.visibleError && props.visibleFailure ? t(`failures.${props.visibleFailure}`) : props.visibleError;
+    : null);
   const action = lookupFailed && !lookupBlocked ? (
     <RetryAction aria-label={t("tryEmailAgain")} disabled={locked} onClick={retryLookup}>{t("retry")}</RetryAction>
   ) : props.feedbackAction;
@@ -478,7 +475,7 @@ function TicketEmailEntry(props: MemberAccountViewProps & { locked: boolean; vis
               </motion.div>
             ) : (
               <motion.div key="field" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fadeMotion}>
-                <DrawnField steady ref={emailInput} label={t("emailAddress")} id={fieldId} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={props.email} disabled={snapshot.busy} aria-invalid={props.invalidEmail} aria-describedby={fieldId + "-feedback"} onChange={(event) => props.onEmail(event.target.value)} />
+                <DrawnField steady ref={emailInput} label={t("emailAddress")} id={fieldId} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={props.email} disabled={locked || !capabilities?.emailOtp} aria-invalid={props.invalidEmail} aria-describedby={fieldId + "-feedback"} onChange={(event) => props.onEmail(event.target.value)} />
               </motion.div>
             )}
           </AnimatePresence>
@@ -509,36 +506,6 @@ function RetryAction({ pending = false, pendingLabel, children, className, ...pr
       </Button>
       {pendingLabel && <span role="status" className="sr-only">{pending ? pendingLabel : null}</span>}
     </>
-  );
-}
-
-function AccountPasskeyAction({ primary, snapshot, onAdd, onCheck }: {
-  primary: boolean;
-  snapshot: MemberSnapshot;
-  onAdd: () => void;
-  onCheck?: () => void;
-}) {
-  const t = useTranslations("MemberAuth");
-  const Button = primary ? AccountPrimaryButton : AccountButton;
-  const pending = snapshot.passkeyPending === true;
-  const checking = snapshot.busy && snapshot.pendingAction === "passkey";
-  return (
-    <div className="grid gap-2">
-      <Button
-        type="button"
-        disabled={snapshot.busy || (pending && !onCheck)}
-        aria-busy={checking}
-        onClick={pending ? onCheck : onAdd}
-      >
-        {checking && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
-        {t(pending ? "checkPasskeySession" : "addAPasskey")}
-      </Button>
-      <div role="status" className="text-[13px] leading-5 text-muted-foreground [&:empty]:sr-only">
-        {pending ? t("passkeyRegistrationUnconfirmed") :
-          snapshot.noticeCode === "passkey-added" ? t("notices.passkey-added") :
-          snapshot.failure === "passkey-cancelled" ? t("passkeyRegistrationInterrupted") : null}
-      </div>
-    </div>
   );
 }
 
@@ -616,8 +583,8 @@ function AccountEntryAlternatives(props: Pick<MemberAccountViewProps, "snapshot"
             <ProviderButton
               provider={provider}
               compact={props.compact}
-              disabled={props.locked}
-              busy={props.snapshot.pendingAction === provider && props.snapshot.busy}
+              disabled={Boolean(props.snapshot.socialPending) || (props.snapshot.busy && props.snapshot.pendingAction !== "status")}
+              busy={props.snapshot.socialPending === provider}
               onClick={() => props.onSocial(provider)}
             />
           </motion.div>
@@ -763,6 +730,7 @@ function IdentityStep(props: MemberAccountViewProps & { locked: boolean; reserve
         feedbackPending={props.refreshingStatus}
         feedbackMessage={
           signupUnavailable ? t("signUpIsUnavailableTryAgainShortly")
+          : !socialSignup && capabilities?.emailOtp === false && !visibleError ? t("emailSignInIsUnavailableTryAgainShortly")
           : entry?.state === "new" ? props.noAccountMessage ?? <NoAccountMessage capabilities={capabilities} />
           : lookupFailed ? lookupBlocked ? t("tooManyAttemptsWaitBeforeTryingAgain") : t("weCouldntCheckThisEmailTryAgain")
           : props.reserveFeedback
@@ -778,6 +746,7 @@ function IdentityStep(props: MemberAccountViewProps & { locked: boolean; reserve
         resendRemaining={props.resendRemaining ?? 0}
         googleDisabled
         emailForm={!socialSignup}
+        emailFieldDisabled={locked || !capabilities?.emailOtp}
         submitHidden={entry?.state === "new"}
         submitLabel={entry?.state === "existing" ? t("sendSignInCode") : undefined}
         resendDisabled={!capabilities?.emailOtp}

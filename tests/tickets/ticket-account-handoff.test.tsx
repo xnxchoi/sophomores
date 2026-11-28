@@ -41,20 +41,21 @@ test("an optional completion action appears only after authoritative membership 
     const passkey = [...view.window.document.querySelectorAll("button")].find(e => e.textContent === "Add a passkey");
     assert.ok(passkey);
     assert.equal(passkey.classList.contains("bg-foreground"), false);
-    assert.match(view.window.document.body.textContent ?? "", /Passkeys are optional/);
+    assert.doesNotMatch(view.window.document.body.textContent ?? "", /won’t transfer/);
   } finally { view.window.close(); }
   for (const status of [null, anonymous, { ...anonymous, authenticated: true, phoneBindingAuth: "ready" as const, emailVerified: true }]) {
     assert.doesNotMatch(account(status, <a href="/shop">Return to shop</a>), /Return to shop/);
   }
 });
 
-test("without a completion action the accepted member confirmation and primary passkey action stay unchanged", () => {
+test("completed accounts use the account-ready panel and a secondary passkey control", () => {
   const html = account(active);
   const view = new JSDOM(html);
   try {
     const passkey = [...view.window.document.querySelectorAll("button")].find(e => e.textContent === "Add a passkey");
-    assert.ok(passkey?.classList.contains("bg-foreground"));
-    assert.match(html, /Email and phone confirmed/);
+    assert.ok(passkey);
+    assert.equal(passkey.classList.contains("bg-foreground"), false);
+    assert.ok(view.window.document.querySelector("[data-account-ready]"));
     assert.doesNotMatch(html, /Return to shop|Back to tickets/);
   } finally { view.window.close(); }
 });
@@ -169,10 +170,10 @@ test("returning to the inline chooser never navigates or mutates a retained tick
 
 test("a provider return offers a fixed completed-member continuation and clears only return intent", async () => {
   await loadEntry(); const saved = saveIntent();
-  ui.render(<Entry client={client(active)} initialFlow="login" showAccountNavigation />, { wrapper: MemberAuthProviders });
+  ui.render(<Entry client={client(active)} initialFlow="login" returnPath="/shop" />, { wrapper: MemberAuthProviders });
   const link = await ui.screen.findByRole("link", { name: "Return to shop" });
   assert.equal(link.getAttribute("href"), "/shop");
-  assert.equal(ui.screen.getByRole("link", { name: "Return to account details" }).getAttribute("href"), "/me/settings/account");
+  assert.equal(ui.screen.queryByRole("link", { name: "Return to account details" }) === null, true);
   assert.equal(ui.screen.queryByRole("link", { name: "Back to tickets" }) === null, true);
   assert.ok(ui.screen.getByRole("heading", { name: "Account ready" }));
   assert.equal(ui.screen.getByRole("button", { name: "Add a passkey" }).classList.contains("bg-foreground"), false);
@@ -281,11 +282,11 @@ test("cross-tab clearing removes a completed-member continuation without changin
   await ui.act(async () => { window.dispatchEvent(new dom.window.StorageEvent("storage", { key: null })); });
   assert.equal(ui.screen.queryByRole("link", { name: "Return to shop" }) === null, true);
   assert.ok(ui.screen.getByRole("heading", { name: "Account ready" }));
-  assert.ok(ui.screen.getByRole("button", { name: "Add a passkey" }).classList.contains("bg-foreground"));
+  assert.equal(ui.screen.getByRole("button", { name: "Add a passkey" }).classList.contains("bg-foreground"), false);
 });
 
-test("both account pages use ticket-aware composition and provider callback policy stays pinned", async () => {
-  for (const path of ["../../src/app/(site)/account/page.tsx", "../../src/app/(site)/account/continue/page.tsx"]) {
+test("account stays ticket-aware; legacy continuation is a redirect, not another registration surface", async () => {
+  for (const path of ["../../src/app/(site)/account/page.tsx"]) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
     assert.match(source, /TicketAccountEntry/);
     assert.doesNotMatch(source, /returnTo/);
@@ -293,7 +294,8 @@ test("both account pages use ticket-aware composition and provider callback poli
     assert.equal((source.match(/redirect\(/g) ?? []).length, (source.match(/redirect\((?:memberSignInHref\(|cleaned\))/g) ?? []).length, path);
   }
   const continuation = await readFile(new URL("../../src/app/(site)/account/continue/page.tsx", import.meta.url), "utf8");
-  assert.match(continuation, /initialFlow="login"/);
+  assert.doesNotMatch(continuation, /TicketAccountEntry|initialFlow/);
+  assert.match(continuation, /redirect\(memberSignInHref\(undefined, error\)\)/);
   const policy = await readFile(new URL("../../src/lib/member-auth/payload-policy.ts", import.meta.url), "utf8");
   assert.match(policy, /MEMBER_ACCOUNT_CONTINUATION_PATH/);
   assert.equal(MEMBER_ACCOUNT_CONTINUATION_PATH, "/account/continue");

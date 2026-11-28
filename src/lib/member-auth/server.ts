@@ -141,9 +141,9 @@ function beforeMemberAuth(config: MemberAuthConfig, active: (id: string) => Prom
       return { context: { body: { ...context.body, otp: context.body.otp.toUpperCase() } } };
     if (["/sign-in/social", "/link-social", "/sign-in/magic-link"].includes(path))
       return { context: { body: { ...context.body,
-        callbackURL: socialReturn ?? MEMBER_ACCOUNT_CONTINUATION_PATH,
+        callbackURL: socialReturn ?? MEMBER_ACCOUNT_PATH,
         errorCallbackURL: socialReturn ?? MEMBER_ACCOUNT_PATH,
-        newUserCallbackURL: socialReturn ?? MEMBER_ACCOUNT_CONTINUATION_PATH } } };
+        newUserCallbackURL: socialReturn ?? MEMBER_ACCOUNT_PATH } } };
   });
 }
 

@@ -275,7 +275,7 @@ test("provider return defaults to an explicit setup gate, not automatic phone ve
     new URL("../../src/app/(site)/account/continue/page.tsx", import.meta.url),
     "utf8"
   );
-  assert.match(route, /initialFlow="login"/);
+  assert.match(route, /redirect\(memberSignInHref/);
   ui.render(<Study client={c.value} initialFlow="login" />, { wrapper: MemberAuthProviders });
   await untilAsserted(ui, () =>
     assert.ok(
@@ -463,6 +463,34 @@ test("a sign-in button opens the in-place sheet on a plain click and keeps its s
   ui.act(() => { ui.screen.getByRole("button", { name: "Sign in here" }).closest("form")!.dispatchEvent(submitted); });
   assert.equal(submitted.defaultPrevented, true, "the NFC form opens the sheet instead of leaving");
   await untilAsserted(ui, () => assert.ok(document.querySelector("[data-vaul-drawer][data-state=open]")));
+});
+
+test("an OAuth sheet return rechecks its own task; completion stays put and cancellation reopens there", async () => {
+  const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
+  const c = client(), caller = "/shop/cart";
+  c.setStatus({ ...active, phoneBound: false, member: false, purchaseEligible: true, registrationStep: "complete" });
+  const origin = window.location.href;
+  const mount = () => ui.render(<PathnameContext.Provider value={caller}>
+    <Sheet.AccountSheetProvider client={c.value}><span>Caller</span></Sheet.AccountSheetProvider>
+  </PathnameContext.Provider>, { wrapper: MemberAuthProviders });
+  try {
+    window.history.replaceState(null, "", caller);
+    window.sessionStorage.setItem("sphmrs:auth-sheet-return", caller);
+    const ready = mount();
+    await untilAsserted(ui, () => assert.equal(window.sessionStorage.getItem("sphmrs:auth-sheet-return"), null));
+    assert.equal(document.querySelector("[data-vaul-drawer]") === null, true);
+    ready.unmount();
+
+    c.setStatus(anonymous);
+    window.history.replaceState(null, "", caller + "?error=access_denied");
+    window.sessionStorage.setItem("sphmrs:auth-sheet-return", caller);
+    mount();
+    await untilAsserted(ui, () => assert.equal(document.querySelector("[data-vaul-drawer][data-state=open]") !== null, true));
+    assert.equal(window.location.pathname, caller);
+  } finally {
+    window.sessionStorage.removeItem("sphmrs:auth-sheet-return");
+    window.history.replaceState(null, "", origin);
+  }
 });
 
 test("the in-place sheet closes and refreshes the page once the member is confirmed", async () => {
@@ -1146,7 +1174,7 @@ test("returning passkey member can add passkey and sign out without routine refr
   );
   ui.fireEvent.click(ui.screen.getByRole("button", { name: "Add a passkey" }));
   await untilAsserted(ui, () =>
-    assert.ok(ui.screen.queryByText("Passkey added to this local account."))
+    assert.ok(ui.screen.queryByText("Passkey added."))
   );
   assert.ok(ui.screen.queryByRole("button", { name: "Refresh account status" }) === null);
   await untilAsserted(ui, () =>
@@ -1412,7 +1440,7 @@ test("pending account completes phone verification then refreshes server-confirm
     ui.screen.getByRole("button", { name: "Finish registration" })
   );
   await untilAsserted(ui, () =>
-    assert.ok(ui.screen.queryByRole("button", { name: "Add a passkey" }))
+    assert.ok(ui.screen.queryByRole("heading", { name: "Account ready" }))
   );
   assert.ok(
     c.calls.some(
@@ -1539,7 +1567,7 @@ test("account phase commits destination heading and body in one immediate replac
   rendered.rerender(<View {...props} snapshot={{ ...props.snapshot, status: active }} />);
   assert.equal(input.isConnected, false);
   assert.ok(ui.screen.getByRole("heading", { name: "Account ready" }));
-  assert.ok(ui.screen.getByText("Email and phone confirmed."));
+  assert.ok(ui.screen.getByRole("button", { name: "Sign out" }).closest("[data-account-ready]"));
   assert.ok(ui.screen.queryByRole("button", { name: "Continue registration" }) === null);
 });
 

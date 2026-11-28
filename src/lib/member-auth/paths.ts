@@ -21,6 +21,8 @@ export const MEMBER_SIGN_IN_PATH = "/sign-in";
 export const MEMBER_SIGN_IN_DEFAULT_RETURN = "/shop";
 export const MEMBER_SIGN_IN_RETURNS = [
   MEMBER_SIGN_IN_DEFAULT_RETURN,
+  "/",
+  ...MEMBER_PURCHASE_RETURN_PATHS,
   MEMBER_ACCOUNT_PATH,
   "/me",
   "/me/orders",
@@ -93,9 +95,9 @@ export function memberSignInReturn(origin: string, value: unknown): string | und
   if ([...query.keys()].some((key) => key !== "next") || query.getAll("next").length > 1) return undefined;
   return memberSignInHref(query.get("next"));
 }
-/** The pinned social return: a purchase step, else the sign-in page, else undefined (the account continuation). */
+/** Only a closed-list caller or the sign-in page with a validated next; never a caller-provided URL. */
 export function memberSocialReturn(origin: string, value: unknown): string | undefined {
-  return memberPurchaseReturnPath(origin, value) ?? memberSignInReturn(origin, value);
+  return MEMBER_SIGN_IN_RETURNS.find(path => value === path || value === origin + path) ?? memberSignInReturn(origin, value);
 }
 export const MEMBER_EMAIL_ENTRY_PATH = "/member-email-entry/check";
 

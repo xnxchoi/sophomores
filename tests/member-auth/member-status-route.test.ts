@@ -78,7 +78,7 @@ test("member status distinguishes runtime and read failures without turning them
   setRuntime(() => workingRuntime);
   const guest = await check();
   assert.equal(guest.status, 200);
-  assert.deepEqual(await guest.json(), { success: true, data: { ...anonymous, capabilities } });
+  assert.deepEqual(await guest.json(), { success: true, data: { ...anonymous, purchaseEligible: false, capabilities } });
   assert.equal(warn.mock.callCount(), 1);
   assert.equal(error.mock.callCount(), 2);
 });

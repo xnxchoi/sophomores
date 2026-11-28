@@ -29,6 +29,8 @@ type CommerceAccountGateProps = {
   initialCapabilities: Readonly<MemberCapabilities>;
   children?: ReactNode;
   inlineEmailOnly?: boolean;
+  /** Purchase uses the server's commerce decision; claims and other member-only steps retain their own gate. */
+  access?: "purchase" | "member";
   accountIntroduction?: ReactNode;
   identityCheckDetails?: ReactNode;
   noAccountMessage?: string;
@@ -45,7 +47,8 @@ export function CommerceAccountGate({ signInOffInReview, ...props }: CommerceAcc
 }
 
 /** Account flow stays mounted; only fresh authoritative membership reveals commerce. */
-function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmailOnly = false, accountIntroduction, identityCheckDetails, noAccountMessage, progress = false, returnTo = "ticket-checkout" }: CommerceAccountGateProps) {
+function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmailOnly = false, accountIntroduction, identityCheckDetails, noAccountMessage, progress = false, returnTo = "ticket-checkout",
+  access = returnTo === "shop-cart" || returnTo === "shop-checkout" ? "purchase" : "member" }: CommerceAccountGateProps) {
   const headingID = useId();
   const client = useMemo(() => {
     const source = createMemberClient(undefined, undefined, returnTo);
@@ -58,13 +61,15 @@ function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmail
   const [started, setStarted] = useState(false);
   const [accountGeneration, setAccountGeneration] = useState(0);
   const onSnapshot = useCallback((snapshot: MemberSnapshot) => {
-    const ready = !snapshot.busy && !snapshot.error && snapshot.status?.authenticated === true && snapshot.status.member;
+    const status = snapshot.status;
+    const ready = !snapshot.busy && !snapshot.error && !snapshot.statusUnconfirmed && status?.authenticated === true &&
+      (access === "purchase" ? (status.purchaseEligible ?? status.member) : status.member);
     if (ready) setStarted(true);
     setEligible(ready);
-  }, []);
+  }, [access]);
   const onSessionExpired = useCallback(() => { setEligible(false); setAccountGeneration((value) => value + 1); }, []);
   const account = <MemberAccountFlow key={accountGeneration} client={client} initialCapabilities={inlineEmailOnly ? { ...initialCapabilities, apple: false, google: false, kakao: false, magicLink: false } : initialCapabilities}
-    headingId={headingID} flow="signup" presentation="ticket-checkout" noAccountMessage={noAccountMessage} onSnapshot={onSnapshot} />;
+    headingId={headingID} flow="signup" presentation="ticket-checkout" purchaseGate={access === "purchase"} noAccountMessage={noAccountMessage} onSnapshot={onSnapshot} />;
   const content = <>
     {progress ? <div hidden={eligible} inert={eligible} className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:grid-cols-[minmax(0,1fr)_28rem] lg:gap-x-16 xl:gap-x-24">
       {accountIntroduction != null && <div className="min-w-0 lg:sticky lg:top-28 lg:col-start-2 lg:row-start-1 lg:self-start">{accountIntroduction}</div>}

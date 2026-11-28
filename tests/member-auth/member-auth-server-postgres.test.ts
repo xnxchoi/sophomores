@@ -65,15 +65,15 @@ test("actual email OTP verifies email but does not unlock passkey enrollment for
   assert.notEqual(replay.status, 200);
 });
 
-test("actual magic links are hashed, pinned to the account continuation and single-use", { skip: !auth }, async () => {
+test("actual magic links are hashed, pinned to the account and single-use", { skip: !auth }, async () => {
   const email = "magic-link@fixture.invalid";
   const sent = await auth!.handler(request("/sign-in/magic-link", { email, callbackURL: "/account" }));
   assert.equal(sent.status, 200);
   const mail = notifications.find((value) => value.email === email && value.type === "magic-link");
   assert.ok(mail?.type === "magic-link");
   const url = new URL(mail.url);
-  assert.equal(new URL(url.searchParams.get("callbackURL")!, config.origin).pathname, "/account/continue");
-  assert.equal(new URL(url.searchParams.get("newUserCallbackURL")!, config.origin).pathname, "/account/continue");
+  assert.equal(new URL(url.searchParams.get("callbackURL")!, config.origin).pathname, "/account");
+  assert.equal(new URL(url.searchParams.get("newUserCallbackURL")!, config.origin).pathname, "/account");
   assert.equal(new URL(url.searchParams.get("errorCallbackURL")!, config.origin).pathname, "/account");
   const secret = url.searchParams.get("token");
   assert.ok(secret);
@@ -82,7 +82,7 @@ test("actual magic links are hashed, pinned to the account continuation and sing
   assert.ok(stored.rows.every((row) => !String(row.value).includes(secret) && !String(row.identifier).includes(secret)));
   const accepted = await auth!.handler(new Request(mail.url, { headers: { host: "localhost:3240" } }));
   assert.equal(accepted.status, 302);
-  assert.equal(accepted.headers.get("location"), `${config.origin}/account/continue`);
+  assert.equal(accepted.headers.get("location"), `${config.origin}/account`);
   const session = await auth!.api.getSession({ headers: new Headers({ cookie: cookies(accepted) }), query: { disableCookieCache: true } });
   assert.equal(session?.user.email, email);
   assert.equal(session?.user.emailVerified, true);
@@ -92,7 +92,7 @@ test("actual magic links are hashed, pinned to the account continuation and sing
   assert.ok(returningMail?.type === "magic-link");
   const returningAccepted = await auth!.handler(new Request(returningMail.url, { headers: { host: "localhost:3240" } }));
   assert.equal(returningAccepted.status, 302);
-  assert.equal(returningAccepted.headers.get("location"), `${config.origin}/account/continue`);
+  assert.equal(returningAccepted.headers.get("location"), `${config.origin}/account`);
   const replay = await auth!.handler(new Request(mail.url, { headers: { host: "localhost:3240" } }));
   assert.equal(replay.headers.getSetCookie().some((value) => value.startsWith("sophomores-member.session_token=")), false);
 });

@@ -13,6 +13,8 @@ import { clearMemberBrowserCopies } from "../../../../lib/member-auth/browser-co
 export type MemberSnapshot = {
   status: MemberStatus | null;
   busy: boolean;
+  statusUnconfirmed?: boolean;
+  frozenPrivateView?: boolean;
   error: string | null;
   notice: string | null;
   noticeCode?: "magic-link-sent" | "phone-selected" | "binding-confirmed" | "passkey-added" | "signed-out" | null;
@@ -21,7 +23,8 @@ export type MemberSnapshot = {
   phoneIdentified: boolean;
   failure?: MemberAuthFailureKind | null;
   resendAvailableAt?: number | null;
-  pendingAction?: "send-code" | "verify-code" | MemberSocialProvider | "passkey" | "magic-link" | "other" | null;
+  socialPending?: MemberSocialProvider | null;
+  pendingAction?: "status" | "send-code" | "verify-code" | MemberSocialProvider | "passkey" | "magic-link" | "other" | null;
   codeRecovery?: "expired-code" | "attempts-exhausted" | null;
   verificationAvailableAt?: number | null;
 };
@@ -84,10 +87,16 @@ export function isPhoneProofReady(
 /** Serializes browser actions; only a fresh server status can activate the member view. */
 export function createMemberSession(
   client: MemberClient,
-  onChange: (snapshot: MemberSnapshot) => void
+  onChange: (snapshot: MemberSnapshot, backgroundRead?: boolean) => void,
+  onViewerChanged?: () => void
 ) {
   let current: MemberSnapshot = { ...emptyMemberSnapshot };
   let disposed = false;
+  let background: Promise<boolean> | undefined;
+  let recheckAfterAction = false;
+  let privacyEpoch = 0;
+  let frozenPrivateView = false;
+  let privateState: "open" | "hidden" | "checking" = "open";
   let pendingPasskey: PendingPasskey | undefined;
   let codeNeedsReplacement = false;
   let verificationAvailableAt = 0;
@@ -98,63 +107,104 @@ export function createMemberSession(
     const key = normalizeLoginEmail(email)?.toLowerCase();
     return Math.max(verificationAvailableAt, key ? emailResendDeadlines.get(key) ?? 0 : 0);
   }
-  const update = (change: Partial<MemberSnapshot>) => {
+  const update = (change: Partial<MemberSnapshot>, backgroundRead = false) => {
     if (disposed) return;
     current = { ...current, ...change };
-    onChange(current);
+    onChange(privateState === "open" ? current : { ...current, statusUnconfirmed: true, frozenPrivateView,
+      status: current.status && { ...current.status, email: undefined } }, backgroundRead);
   };
+  // Lifecycle reads are not form actions: don't clear notices, disable the field or restart its step.
+  function revalidate(): Promise<boolean> {
+    if (disposed) return Promise.resolve(false);
+    if (current.busy) { recheckAfterAction = true; return Promise.resolve(false); }
+    if (background) return background;
+    const epoch = privacyEpoch;
+    background = (async () => {
+      try {
+        const previous = current.status;
+        const status = await client.status();
+        if (disposed || epoch !== privacyEpoch || privateState === "hidden") return false;
+        privateState = "open";
+        frozenPrivateView = false;
+        const changed = previous && (previous.authenticated !== status.authenticated ||
+          (previous.authenticated && previous.sessionRevision !== status.sessionRevision));
+        if (changed) {
+          pendingPasskey = undefined;
+          codeNeedsReplacement = false;
+          verificationAvailableAt = 0;
+          emailResendDeadlines.clear();
+          onViewerChanged?.();
+          update({ ...emptyMemberSnapshot, status, statusUnconfirmed: false, passkeyPending: false,
+            pendingAction: null, codeRecovery: null, verificationAvailableAt: 0, resendAvailableAt: 0, failure: null, noticeCode: null });
+          return false;
+        }
+        update({ status, statusUnconfirmed: false }, true);
+        return true;
+      } catch {
+        if (!disposed && epoch === privacyEpoch) update({ statusUnconfirmed: true }, true);
+        return false;
+      } finally { if (epoch === privacyEpoch) background = undefined; }
+    })();
+    return background;
+  }
   async function run(
     action: () => Promise<void>,
-    pendingAction: NonNullable<MemberSnapshot["pendingAction"]> = "other"
+    pendingAction: NonNullable<MemberSnapshot["pendingAction"]> = "other",
+    exiting = false
   ) {
-    if (disposed || current.busy) return;
+    if (!exiting && (background || current.statusUnconfirmed) && !await revalidate()) return;
+    if (disposed || current.busy || current.socialPending) return;
     update({ busy: true, error: null, notice: null, noticeCode: null, failure: null, pendingAction });
     try {
       await action();
     } catch (error) {
-      const failure =
-        error instanceof MemberAuthActionError &&
-        typeof error.kind === "string" &&
-        Object.hasOwn(failureMessages, error.kind)
-          ? error.kind
-          : "unavailable";
-      const isNotice =
-        failure === "passkey-cancelled" || failure === "provider-denied";
-      const retry =
-        error instanceof MemberAuthActionError ? error.retryAfterSeconds : undefined;
-      if (failure === "expired-code" || failure === "attempts-exhausted")
-        codeNeedsReplacement = true;
-      if (failure === "rate-limited") {
-        verificationAvailableAt = Math.max(
-          verificationAvailableAt,
-          Date.now() +
-            (typeof retry === "number" && Number.isFinite(retry) && retry > 0
-              ? Math.min(Math.ceil(retry), 86400)
-              : 60) * 1000
-        );
-      }
-      if (failure === "passkey-session-changed") pendingPasskey = undefined;
-      update({
-        ...(failure === "passkey-session-changed" ? { status: null, passkeyPending: false } : {}),
-        failure,
-        error: isNotice ? null : failureMessages[failure],
-        notice: isNotice ? failureMessages[failure] : null,
-        ...(failure === "expired-code" || failure === "attempts-exhausted"
-          ? { codeRecovery: failure }
-          : {}),
-        ...(failure === "rate-limited"
-          ? {
-              verificationAvailableAt,
-              resendAvailableAt: Math.max(
-                current.resendAvailableAt ?? 0,
-                verificationAvailableAt
-              )
-            }
-          : {})
-      });
+      reportFailure(error);
     } finally {
       update({ busy: false, pendingAction: null });
+      if (recheckAfterAction) { recheckAfterAction = false; void revalidate(); }
     }
+  }
+  function reportFailure(error: unknown) {
+    const failure =
+      error instanceof MemberAuthActionError &&
+      typeof error.kind === "string" &&
+      Object.hasOwn(failureMessages, error.kind)
+        ? error.kind
+        : "unavailable";
+    const isNotice =
+      failure === "passkey-cancelled" || failure === "provider-denied";
+    const retry =
+      error instanceof MemberAuthActionError ? error.retryAfterSeconds : undefined;
+    if (failure === "expired-code" || failure === "attempts-exhausted")
+      codeNeedsReplacement = true;
+    if (failure === "rate-limited") {
+      verificationAvailableAt = Math.max(
+        verificationAvailableAt,
+        Date.now() +
+          (typeof retry === "number" && Number.isFinite(retry) && retry > 0
+            ? Math.min(Math.ceil(retry), 86400)
+            : 60) * 1000
+      );
+    }
+    if (failure === "passkey-session-changed") pendingPasskey = undefined;
+    update({
+      ...(failure === "passkey-session-changed" ? { status: null, passkeyPending: false } : {}),
+      failure,
+      error: isNotice ? null : failureMessages[failure],
+      notice: isNotice ? failureMessages[failure] : null,
+      ...(failure === "expired-code" || failure === "attempts-exhausted"
+        ? { codeRecovery: failure }
+        : {}),
+      ...(failure === "rate-limited"
+        ? {
+            verificationAvailableAt,
+            resendAvailableAt: Math.max(
+              current.resendAvailableAt ?? 0,
+              verificationAvailableAt
+            )
+          }
+        : {})
+    });
   }
   async function authenticatedStatus() {
     if (disposed) return;
@@ -164,6 +214,18 @@ export function createMemberSession(
   }
   return {
     snapshot: () => current,
+    revalidate,
+    concealPrivateStatus(freeze = false) {
+      frozenPrivateView ||= freeze;
+      privacyEpoch++;
+      background = undefined;
+      privateState = "hidden";
+      update({}, true);
+    },
+    async revealPrivateStatus() {
+      privateState = "checking";
+      return revalidate();
+    },
     resendAvailableAtFor,
     preparePhoneVerification: async (): Promise<boolean> => {
       let ready = false;
@@ -211,7 +273,7 @@ export function createMemberSession(
             notice: denied ? failureMessages["provider-denied"] : null
           });
         }
-      }),
+      }, "status"),
     refresh: () => {
       const previousFailure = current.failure;
       return run(async () => {
@@ -241,7 +303,7 @@ export function createMemberSession(
             ? { failure: previousFailure, error: failureMessages[previousFailure] }
             : {})
         });
-      });
+      }, "status");
     },
     editEmail: () => {
       if (!disposed && !current.busy)
@@ -289,11 +351,15 @@ export function createMemberSession(
           notice: "Check your inbox for a sign-in link. Open it to continue."
         });
       }, "magic-link"),
-    signInSocial: (provider: MemberSocialProvider) =>
-      run(async () => {
-        update({ codeRequested: false });
-        await client.signInSocial(provider);
-      }, provider),
+    // OAuth initiation does not consume an email, grant access, or confirm a session. Only
+    // the initial/status read may overlap it; conflicting credential actions remain serialized.
+    signInSocial: async (provider: MemberSocialProvider) => {
+      if (disposed || current.socialPending || (current.busy && current.pendingAction !== "status")) return;
+      update({ socialPending: provider, codeRequested: false, error: null, notice: null, noticeCode: null, failure: null });
+      try { await client.signInSocial(provider); }
+      catch (error) { reportFailure(error); }
+      finally { update({ socialPending: null }); }
+    },
     signInPasskey: () =>
       run(async () => {
         update({ codeRequested: false });
@@ -367,7 +433,7 @@ export function createMemberSession(
           noticeCode: "signed-out",
           notice: "Signed out."
         });
-      }),
+      }, "other", true),
     dispose: () => {
       disposed = true;
     }

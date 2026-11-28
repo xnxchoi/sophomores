@@ -482,7 +482,7 @@ function EmailEntry(props: Props) {
             inputMode="email"
             autoComplete="email"
             value={props.email}
-            disabled={props.busy}
+            disabled={props.busy || props.emailFieldDisabled}
             aria-invalid={invalid}
             aria-describedby={`${props.headingId}-feedback`}
             onChange={(event) => props.onField("email", event.target.value)}

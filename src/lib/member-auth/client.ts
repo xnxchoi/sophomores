@@ -8,7 +8,7 @@ import { z } from "zod";
 import { normalizeLoginEmail } from "../passwordless-login";
 import type { MemberEmailEntry } from "./contracts";
 import { normalizeKoreanMobile } from "../phone-verification/model";
-import { ACCOUNT_TRAY_PASSKEY, ACCOUNT_TRAY_PASSKEY_SESSION, ACCOUNT_TRAY_PASSKEY_CONFIRMED, MEMBER_ACCOUNT_CONTINUATION_PATH, MEMBER_SHOP_CART_PATH, MEMBER_SHOP_CHECKOUT_PATH, MEMBER_TICKET_CHECKOUT_PATH, memberSignInHref } from "./paths";
+import { ACCOUNT_TRAY_PASSKEY, ACCOUNT_TRAY_PASSKEY_SESSION, ACCOUNT_TRAY_PASSKEY_CONFIRMED, MEMBER_ACCOUNT_PATH, MEMBER_SHOP_CART_PATH, MEMBER_SHOP_CHECKOUT_PATH, MEMBER_TICKET_CHECKOUT_PATH, memberSignInHref, memberSignInNext } from "./paths";
 import type { MemberSocialProvider } from "./contracts";
 
 const capabilitiesSchema = z.object({
@@ -25,8 +25,12 @@ const statusSchema = z
     authenticated: z.boolean(),
     phoneBindingAuth: z.enum(["anonymous", "reauth-required", "ready"]).optional(),
     emailVerified: z.boolean(),
+    email: z.email().optional(),
     phoneBound: z.boolean(),
     member: z.boolean(),
+    purchaseEligible: z.boolean().optional(),
+    sessionRevision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    registrationStep: z.enum(["complete", "phone", "unavailable"]).optional(),
     capabilities: capabilitiesSchema
   })
   .transform((value) => ({
@@ -38,7 +42,11 @@ const statusSchema = z
     (value) =>
       (value.authenticated ? value.phoneBindingAuth !== "anonymous" : value.phoneBindingAuth === "anonymous") &&
       (!value.emailVerified || value.authenticated) &&
+      (!value.email || (value.authenticated && value.emailVerified)) &&
       (!value.phoneBound || value.authenticated) &&
+      (!value.registrationStep || (value.authenticated && value.emailVerified &&
+        (value.registrationStep === "complete") === value.purchaseEligible)) &&
+      (!value.purchaseEligible || (value.authenticated && value.emailVerified)) &&
       (!value.member ||
         (value.authenticated && value.emailVerified && value.phoneBound))
   );
@@ -300,14 +308,15 @@ async function accepted(
 export function createMemberClient(
   authOverride?: MemberAuthBrowserApi,
   fetcher: typeof fetch = fetch,
-  context: "account" | "ticket-checkout" | "shop-cart" | "shop-checkout" | "sign-in" = "account",
+  context: "account" | "ticket-checkout" | "shop-cart" | "shop-checkout" | "sign-in" | "sheet" = "account",
   signInNext?: string
 ) {
   const auth = authOverride ?? getBrowserClient();
   // Social sign-in from a purchase step returns to that step, and from the sign-in page to that page with its validated
-  // next (the server pins all three callbacks to the same value); everything else continues the account.
-  const purchaseReturn = context === "ticket-checkout" ? MEMBER_TICKET_CHECKOUT_PATH : context === "shop-cart" ? MEMBER_SHOP_CART_PATH
-    : context === "shop-checkout" ? MEMBER_SHOP_CHECKOUT_PATH : context === "sign-in" ? memberSignInHref(signInNext) : undefined;
+  // next. The sheet pins its allowlisted caller; default account actions stay on the account.
+  const socialReturn = context === "ticket-checkout" ? MEMBER_TICKET_CHECKOUT_PATH : context === "shop-cart" ? MEMBER_SHOP_CART_PATH
+    : context === "shop-checkout" ? MEMBER_SHOP_CHECKOUT_PATH : context === "sign-in" ? memberSignInHref(signInNext)
+    : context === "sheet" ? memberSignInNext(signInNext) : MEMBER_ACCOUNT_PATH;
   async function request(path: string, init: RequestInit = {}) {
     try {
       const response = await fetcher(path, {
@@ -470,7 +479,7 @@ export function createMemberClient(
         (fetchOptions) =>
           auth.signIn.magicLink({
             email: email(value),
-            callbackURL: MEMBER_ACCOUNT_CONTINUATION_PATH,
+            callbackURL: MEMBER_ACCOUNT_PATH,
             fetchOptions
           }),
         "magic-link"
@@ -481,11 +490,9 @@ export function createMemberClient(
         (fetchOptions) =>
           auth.signIn.social({
             provider,
-            callbackURL: purchaseReturn ?? MEMBER_ACCOUNT_CONTINUATION_PATH,
-            ...(purchaseReturn ? {
-              errorCallbackURL: purchaseReturn,
-              newUserCallbackURL: purchaseReturn
-            } : {}),
+            callbackURL: socialReturn,
+            errorCallbackURL: socialReturn,
+            newUserCallbackURL: socialReturn,
             fetchOptions
           }),
         "social"

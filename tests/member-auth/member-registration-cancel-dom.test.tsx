@@ -9,6 +9,8 @@ import { MemberAuthActionError, type MemberClient, type MemberStatus } from "@/l
 let dom: JSDOM;
 let stopExitAnimations: (() => void) | undefined;
 let ui: typeof import("@testing-library/react/pure");
+let AccountFlow: typeof import("@/components/Authentication/member-auth/account-study").MemberAccountFlow;
+let SignIn: typeof import("@/components/Authentication/member-auth/account-study").MemberSignInPage;
 let Study: typeof import("@/components/Authentication/member-auth/account-study").MemberAccountStudy;
 let Dialog: typeof import("@/components/Authentication/member-auth/account-study").MemberAccountDialog;
 const previous = new Map<string, PropertyDescriptor | undefined>();
@@ -37,6 +39,8 @@ before(async () => {
   stopExitAnimations = finishExitAnimations(dom.window as never);
   ui = await import("@testing-library/react/pure");
   const account = await import("@/components/Authentication/member-auth/account-study");
+  AccountFlow = account.MemberAccountFlow;
+  SignIn = account.MemberSignInPage;
   Study = account.MemberAccountStudy;
   Dialog = account.MemberAccountDialog;
 });
@@ -258,3 +262,117 @@ for (const [name, status, heading] of [
     assert.equal(c.calls.includes("sign-out"), false);
   });
 }
+
+const identityA = "a".repeat(64);
+const requiredPhone: MemberStatus = { ...pending, purchaseEligible: false, registrationStep: "phone", sessionRevision: identityA };
+
+async function lifecycle() {
+  await ui.act(async () => {
+    dom.window.dispatchEvent(new dom.window.Event("blur"));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    dom.window.dispatchEvent(new dom.window.Event("focus"));
+  });
+}
+for (const surface of ["ticket", "sheet", "sign-in"] as const) {
+  test(`background return keeps the typed phone, active MMS and focus in ${surface}`, async (t) => {
+    const c = client(requiredPhone);
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    let starts = 0;
+    t.mock.method(globalThis, "fetch", async (_path: RequestInfo | URL, init: RequestInit = {}) => {
+      if (init.method === "DELETE") return new Response(null, { status: 204 });
+      if (init.method === "POST") starts++;
+      return Response.json({ success: true, data: init.method === "POST"
+        ? { id: "return-fixture", recipient: "verify@example.invalid", body: "RETURN FIXTURE", expiresAt, mode: "trial" }
+        : { id: "return-fixture", expiresAt, mode: "trial", state: "pending" } });
+    });
+    if (surface === "sheet") await registration(c);
+    else if (surface === "sign-in") {
+      ui.render(<SignIn next="/shop" client={c.value} />, { wrapper: MemberAuthProviders });
+      ui.fireEvent.click(await ui.screen.findByRole("button", { name: "Continue registration" }));
+    } else ui.render(<AccountFlow client={c.value} headingId="phone-step" presentation="ticket-checkout" purchaseGate flow="signup" />,
+      { wrapper: MemberAuthProviders });
+    const phone = await ui.screen.findByRole("textbox", { name: "Phone number" }) as HTMLInputElement;
+    ui.fireEvent.change(phone, { target: { value: "01012345678" } });
+    phone.focus();
+    const slow = deferred<MemberStatus>();
+    const status = c.value.status;
+    c.value.status = () => slow.promise;
+    await lifecycle();
+    assert.equal(document.activeElement === phone, true);
+    assert.equal(phone.disabled, false);
+    assert.equal(phone.value, "01012345678");
+    await ui.act(async () => slow.resolve({ ...requiredPhone }));
+    c.value.status = status;
+    ui.fireEvent.submit(phone.closest("form")!);
+    const check = await ui.screen.findByRole("button", { name: "Check status" });
+    check.focus();
+    await lifecycle();
+    assert.equal(document.activeElement === check, true);
+    assert.equal(ui.screen.getByRole("button", { name: "Check status" }) === check, true);
+    assert.equal(starts, 1);
+  });
+}
+
+test("ticket refresh preserves the draft through an outage but clears it after a confirmed viewer change", async () => {
+  const c = client(requiredPhone);
+  ui.render(<AccountFlow client={c.value} headingId="ticket-change" flow="signup" presentation="ticket-checkout" purchaseGate />,
+    { wrapper: MemberAuthProviders });
+  const phone = await ui.screen.findByRole("textbox", { name: "Phone number" }) as HTMLInputElement;
+  ui.fireEvent.change(phone, { target: { value: "01012345678" } });
+  const status = c.value.status;
+  c.value.status = async () => { throw new Error("offline"); };
+  await lifecycle();
+  assert.equal(phone.isConnected, true);
+  assert.equal(phone.value, "01012345678");
+  c.value.status = status;
+  c.setStatus({ ...requiredPhone, sessionRevision: "b".repeat(64) });
+  await lifecycle();
+  assert.equal(phone.isConnected, false);
+  assert.equal((ui.screen.getByRole("textbox", { name: "Phone number" }) as HTMLInputElement).value, "");
+  c.setStatus(anonymous);
+  await lifecycle();
+  assert.equal(ui.screen.queryByRole("textbox", { name: "Phone number" }) === null, true);
+});
+
+test("private status consumer drops email synchronously on pagehide, ignores pre-freeze reads, and confirms the restored session", async () => {
+  const a = { ...requiredPhone, email: "a@example.invalid" };
+  const b = { ...requiredPhone, sessionRevision: "b".repeat(64), email: "b@example.invalid" };
+  const c = client(a);
+  function PrivateHarness() {
+    const [email, setEmail] = useState("");
+    return <><output data-own-email="">{email}</output><AccountFlow client={c.value} headingId="private-fixture"
+      privateStatusPage flow="signup" presentation="page" onSnapshot={value => setEmail(value.status?.email ?? "")} /></>;
+  }
+  ui.render(<PrivateHarness />, { wrapper: MemberAuthProviders });
+  const email = document.querySelector("[data-own-email]")!;
+  await ui.waitFor(() => assert.equal(email.textContent, a.email));
+  const beforeFreeze = deferred<MemberStatus>();
+  const afterRestore = deferred<MemberStatus>();
+  let reads = 0;
+  c.value.status = () => ++reads === 1 ? beforeFreeze.promise : afterRestore.promise;
+  ui.act(() => dom.window.dispatchEvent(new dom.window.Event("focus")));
+  const show = new dom.window.Event("pageshow");
+  Object.defineProperty(show, "persisted", { value: true });
+  ui.act(() => {
+    dom.window.dispatchEvent(new dom.window.Event("pagehide"));
+    assert.equal(email.textContent, "");
+    assert.equal(Boolean(document.querySelector("[data-concealed][inert]")), true);
+    dom.window.dispatchEvent(show);
+    assert.equal(email.textContent, "");
+  });
+  await ui.act(async () => beforeFreeze.resolve(a));
+  assert.equal(email.textContent, "");
+  await ui.act(async () => afterRestore.resolve(b));
+  await ui.waitFor(() => assert.equal(email.textContent, b.email));
+  assert.equal(document.querySelector("[data-concealed]") === null, true);
+  const logout = deferred<void>();
+  c.value.signOut = async () => { await logout.promise; };
+  c.value.status = async () => anonymous;
+  ui.fireEvent.click(ui.screen.getByRole("button", { name: "Switch account" }));
+  assert.equal(email.textContent, "", "before logout resolves");
+  await ui.act(async () => logout.resolve());
+  assert.equal(email.textContent, "");
+});

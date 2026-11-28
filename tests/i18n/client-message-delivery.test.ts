@@ -239,3 +239,12 @@ test("no other client bundle under the site imports a whole catalogue", () => {
     knownClientCatalogueImports
   );
 });
+
+
+test("standalone registration never looks up a checkout-only catalogue namespace", () => {
+  const view = fs.readFileSync("src/components/Authentication/member-auth/account-view.tsx", "utf8");
+  assert.doesNotMatch(view, /useTranslations\("Customer\.components_tickets_ticket_selection"\)/);
+  for (const locale of ["en", "ko"] as const) {
+    assert.ok(messagesByLocale[locale].MemberAuth.checkoutUnavailable);
+  }
+});

@@ -5,12 +5,15 @@ import { test } from "node:test";
 import { assertMemberAuthRequest } from "@/lib/member-auth/server";
 import type { MemberAuthConfig } from "@/lib/member-auth/config";
 import { assertPayloadAuthRequest, createPayloadAuthBefore } from "@/lib/member-auth/payload-policy";
-import { MEMBER_PROVIDER_ERROR_CODES, MEMBER_SIGN_IN_RETURNS, memberCleanCallbackQuery, memberSignInHref, memberSignInNext, memberSignInReturn, memberSocialReturn } from "@/lib/member-auth/paths";
+import { MEMBER_PROVIDER_ERROR_CODES, MEMBER_PURCHASE_RETURN_PATHS, MEMBER_SIGN_IN_RETURNS, memberCleanCallbackQuery, memberSignInHref, memberSignInNext, memberSignInReturn, memberSocialReturn } from "@/lib/member-auth/paths";
 import { isNoStorePagePath, isPrivatePagePath } from "@/lib/member-auth/private-pages";
 
 // Owner, 24 Nov: a signed-out /account redirects to /sign-in (no modal), and sign-in returns to where they were.
 // next is a closed list of shop home and the real account pages; anything else is shop home (owner, Review-A, 24 Nov).
 const origin = "http://localhost:3000";
+const config: MemberAuthConfig = { mode: "local", origin, databaseUrl: "postgres://localhost/sophomores_verification_test_auth",
+    secret: "b".repeat(64), verificationSecret: "a".repeat(64), rpId: "localhost",
+    google: { clientId: "fixture", clientSecret: "fixture" }, mail: {} as NonNullable<MemberAuthConfig["mail"]> };
 const hostile = [
   "//evil.invalid", "//evil.invalid/me", "/\\evil.invalid", "\\\\evil.invalid", "https://evil.invalid/me", "http:evil.invalid",
   "javascript:alert(1)", "%2F%2Fevil.invalid", "/%2F%2Fevil.invalid", "/me/%2e%2e/admin", "/me/../admin", "/me/./orders", "/me//orders",
@@ -43,7 +46,7 @@ test("the return list is exactly the account page and the /me pages on disk (an 
   });
   const routes = pages("src/app/(site)/me").map((file) => file.slice("src/app/(site)".length, -"/page.tsx".length) || "/me")
     .filter((route) => !route.includes("[")).sort();
-  assert.deepEqual([...MEMBER_SIGN_IN_RETURNS].filter((route) => route !== "/account" && route !== "/shop").sort(), routes);
+  assert.deepEqual([...MEMBER_SIGN_IN_RETURNS].filter((route) => route === "/me" || route.startsWith("/me/")).sort(), routes);
   assert.equal(memberSignInNext(undefined), "/shop", "no next: shop home (owner, 24 Nov)");
 });
 
@@ -81,9 +84,6 @@ test("a social return to /sign-in is rebuilt from its validated next; anything e
 });
 
 test("both callback policies accept /sign-in as a pinned social return and reject mixed or hostile ones", async () => {
-  const config: MemberAuthConfig = { mode: "local", origin, databaseUrl: "postgres://localhost/sophomores_verification_test_auth",
-    secret: "b".repeat(64), verificationSecret: "a".repeat(64), rpId: "localhost",
-    google: { clientId: "fixture", clientSecret: "fixture" }, mail: {} as NonNullable<MemberAuthConfig["mail"]> };
   const checks = [
     (body: Record<string, unknown>, query?: URLSearchParams) => assertPayloadAuthRequest(origin, "/sign-in/social", body, query),
     (body: Record<string, unknown>, query?: URLSearchParams) => assertMemberAuthRequest(config, "/sign-in/social", body, query)
@@ -114,7 +114,7 @@ test("/sign-in is a private page; /account and every /me page send a signed-out 
   const page = readFileSync("src/app/(site)/sign-in/page.tsx", "utf8");
   assert.match(page, /isReviewCopyRequest\(\)\) return <ReviewCustomerNoticePage/);
   assert.match(page, /const next = memberSignInNext\(/);
-  assert.match(page, /if \(state\.state === "signed-in" && state\.member\) redirect\(next\)/);
+  assert.match(page, /if \(complete\) redirect\(next\)/);
   assert.match(readFileSync("src/app/(site)/sign-in/layout.tsx", "utf8"), /<PrivateRoute>/);
   const account = readFileSync("src/app/(site)/account/page.tsx", "utf8");
   assert.match(account, /if \(!\(await currentUser\(\)\)\) redirect\(memberSignInHref\(query\?\.next, query\?\.error\)\)/);
@@ -167,12 +167,26 @@ test("both policies' pinned error return, as Better Auth's failure redirect buil
 });
 
 test("each callback page cleans its query before it renders or reads the session", () => {
-  for (const [file, before] of [["src/app/(site)/sign-in/page.tsx", "isReviewCopyRequest()"], ["src/app/(site)/account/page.tsx", "currentUser()"],
-    ["src/app/(site)/account/continue/page.tsx", "isReviewCopyRequest()"]] as const) {
+  for (const [file, before] of [["src/app/(site)/sign-in/page.tsx", "isReviewCopyRequest()"], ["src/app/(site)/account/page.tsx", "currentUser()"]] as const) {
     const source = readFileSync(file, "utf8");
     const clean = source.indexOf("memberCleanCallbackQuery(");
     assert.ok(clean > 0, file);
     assert.match(source.slice(clean), /^memberCleanCallbackQuery\([^)]*\);\s*if \(cleaned\) redirect\(cleaned\);/, file);
     assert.ok(clean < source.indexOf(before), `${file} cleans before ${before}`);
+  }
+});
+
+
+test("both auth policies pin all callback fields to the caller, without dynamic IDs or free URLs", async () => {
+  const before = createPayloadAuthBefore(origin);
+  for (const caller of ["/", "/shop", "/me/orders", ...MEMBER_PURCHASE_RETURN_PATHS]) {
+    const body = { provider: "google", callbackURL: caller };
+    assert.doesNotThrow(() => assertMemberAuthRequest(config, "/sign-in/social", body));
+    assert.deepEqual(await before({ path: "/sign-in/social", body, headers: new Headers(), context: {} } as never),
+      { context: { body: { ...body, newUserCallbackURL: caller, errorCallbackURL: caller } } });
+  }
+  for (const caller of ["https://outside.invalid/", "/shop/cart?code=x", "/me/orders/private-order", "/#fragment"]) {
+    assert.equal(memberSocialReturn(origin, caller), undefined);
+    assert.throws(() => assertPayloadAuthRequest(origin, "/sign-in/social", { provider: "google", callbackURL: caller }));
   }
 });

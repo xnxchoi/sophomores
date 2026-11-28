@@ -3,6 +3,10 @@ import { createMemberHandlers, memberUnavailable } from "@/lib/member-auth/http"
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 import { configurationVariables } from "@/lib/phone-verification/server/config";
 
+import { purchaseDecision } from "@/lib/commerce/purchase-eligibility";
+
+import { digest } from "@/lib/phone-verification/server/crypto";
+
 export const runtime = "nodejs";
 
 export async function GET(request: Request): Promise<Response> {
@@ -16,6 +20,9 @@ export async function GET(request: Request): Promise<Response> {
       origin: active.config.origin,
       production: active.config.origin.startsWith("https:"),
       service: active.service,
+      sessionRevision: principal => principal.sessionId
+        ? digest(active.config.secret, "member-form-session", principal.sessionId) : undefined,
+      purchaseDecision: principal => purchaseDecision(principal, active.pool),
       capabilities: await resolveMemberCapabilities(active.config),
       resolvePrincipal: active.toMemberPrincipal
     }).status(request);

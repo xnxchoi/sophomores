@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { cn } from "@/lib/utils";
 import { pick } from "lodash-es";
+import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { AccountSheetProvider } from "@/components/auth/account-sheet";
 import { VerificationMessages } from "@/components/Authentication/phone-verification/verification-messages";
 import { verificationCatalogues } from "@/lib/phone-verification/messages.server";
@@ -26,7 +27,7 @@ export default async function NfcRootLayout({ children }: { children: ReactNode 
           {/* The tap's sign-in button opens the in-place sheet; without JavaScript its form goes to /sign-in. */}
           <DeviceProvider><HAStoreProvider><CursorProvider>
             <VerificationMessages messages={verificationCatalogues()}>
-              <AccountSheetProvider>{children}</AccountSheetProvider>
+              <AccountSheetProvider initialCapabilities={await loadPublicMemberCapabilities()}>{children}</AccountSheetProvider>
             </VerificationMessages>
           </CursorProvider></HAStoreProvider></DeviceProvider>
         </NextIntlClientProvider>

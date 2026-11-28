@@ -5,7 +5,8 @@ import { connection } from "next/server";
 import { MemberSignInPage } from "@/components/Authentication/member-auth/account-study";
 import { ReviewCustomerNoticePage } from "@/components/commerce/review-customer-notice";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
-import { readHeaderMemberState } from "@/lib/member-auth/header-state.server";
+import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
+import { purchaseDecision } from "@/lib/commerce/purchase-eligibility";
 import { MEMBER_SIGN_IN_PATH, memberCleanCallbackQuery, memberSignInNext } from "@/lib/member-auth/paths";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 
@@ -27,8 +28,17 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   if (cleaned) redirect(cleaned);
   if (isReviewCopyRequest()) return <ReviewCustomerNoticePage kind="account" />;
   const next = memberSignInNext(query?.next);
-  const state = await readHeaderMemberState(await headers());
-  if (state.state === "signed-in" && state.member) redirect(next);
+  let complete = false;
+  if (query.error === undefined) {
+    try {
+      const runtime = getPayloadMemberRuntime();
+      if (runtime) {
+        const principal = await runtime.toMemberPrincipal(new Request(runtime.config.origin, { headers: await headers() }));
+        complete = await purchaseDecision(principal, runtime.pool) === "eligible";
+      }
+    } catch { /* The inline flow rechecks status and can report an unavailable service. */ }
+  }
+  if (complete) redirect(next);
   // Signed in but still in setup (a new social member back from the provider): the flow resumes at the setup step.
   return <MemberSignInPage next={next} initialCapabilities={await loadPublicMemberCapabilities()} />;
 }

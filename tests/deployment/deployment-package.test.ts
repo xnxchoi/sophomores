@@ -490,9 +490,11 @@ test("snapshot includes the authentication gate and exact ingress fixtures, not 
   fs.mkdirSync(ops);
   for (const name of [
     "sophomores-preview.conf",
-    "certbot-reload-sophomores-preview.sh"
+    "certbot-reload-sophomores-preview.sh",
+    "kj-guard.sh"
   ])
     fs.writeFileSync(path.join(ops, name), "fixture");
+  fs.writeFileSync(path.join(root, "deployment/NFC-HANDOFF.md"), "fixture");
   fs.writeFileSync(path.join(ops, "auth-config.json"), "excluded");
   const destination = path.join(root, ".deployment/runs/release/source");
   snapshotSource(root, destination);
@@ -517,6 +519,9 @@ test("snapshot includes the authentication gate and exact ingress fixtures, not 
     fs.existsSync(path.join(destination, "deployment/ops/auth-config.json")),
     false
   );
+  for (const relative of ["deployment/ops/kj-guard.sh", "deployment/NFC-HANDOFF.md"]) {
+    assert.equal(fs.readFileSync(path.join(destination, relative), "utf8"), "fixture");
+  }
 });
 
 

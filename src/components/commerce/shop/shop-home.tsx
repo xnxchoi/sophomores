@@ -870,13 +870,16 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
         { id: "cart", label: labels.siteMenu.cart, href: "/shop/cart", onSelect: cartPanel ? () => { route.openCart(); } : undefined },
       ]}
       labels={labels.siteMenu} />
-    <LookInsideBar shown={look.open} wide={look.home} page={look.page} link={readingAddress}
+    {/* Out of the way while the cart has the page (their cart panel sits over it). */}
+    <LookInsideBar shown={look.open && !cart.cartMode} wide={look.home} page={look.page} link={readingAddress}
       folios={sceneFolios(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount, items[lookHome ?? detail.open ?? 0]?.romanCount)}
       leaves={Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2)} labels={labels}
       onBack={() => look.turnBy(-1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
       onForward={() => look.turnBy(1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
       highlighter={noWebgl ? undefined : { active: pen, onPick: (color) => { pencil.C(color); readPen(); } }}
       magnifier={noWebgl ? undefined : { active: magnifierOn, onToggle: toggleMagnifier, on: labels.magnifierOn, off: labels.magnifierOff }}
+      measure={{ exit: () => look.home ? 0 : Number(hub.detailPraiseExitProgressLiveRef.current) || 0,
+        canvasHeight: () => scroll.$(window.innerHeight, scroll.p(window.innerWidth)) }}
       onClose={look.close} />
     {/* The card's corner lens (pages__FloatingMagnifier, the card's cornerControl, 1jyk:117-121): 42 px in from the card's
         right edge and 4 px under its top, following the card as the details narrow it; out of the way on the shelf. */}

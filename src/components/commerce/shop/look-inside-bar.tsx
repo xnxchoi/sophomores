@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { GeistMono } from "geist/font/mono";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,12 @@ import { spreadLabel, type Folios } from "./_shared/folios";
  * 26 Nov: "The book's page turn bar should use Geist Mono"). It stands 16 px above the site frame's foot (--frame-bottom, or the
  * phone bar's row) and starts right of the floating Help pill, which sits in that corner (owner, 27 Nov: the bar had gone
  * under the frame).
+ *
+ * While it is up, their measurement loop (LookInsideControlBar, 06w9:8685-8710, `detail.controlBar`) moves it with the
+ * page each frame. From 900 px it follows the details' praise as that scrolls in: their eased praise exit (rate 24/s,
+ * steps capped at 50 ms), smoothstepped, lifts the bar by up to (2.6 + 32 / canvas) / 2 × the canvas height, and the bar
+ * leaves once that is a third of the way. Below 900 px it stays put and fades over the first 300 px the visitor scrolls
+ * down (counted from where their own wheel or touch scrolling began), and leaves at nothing.
  */
 /**
  * Their magnifier glyph (pages__FloatingMagnifier and LookInsideControlBar__MagnifierGlyph): on, the lens grows 1.35×,
@@ -83,7 +89,7 @@ function CopySpreadLink({ href, copy, copied: done }: { href: string; copy: stri
   </Button>;
 }
 
-export function LookInsideBar({ shown, wide, page, leaves, folios, link, labels, highlighter, magnifier, onBack, onForward, onClose }: { shown: boolean; wide: boolean; page: number; leaves: number;
+export function LookInsideBar({ shown, wide, page, leaves, folios, link, labels, highlighter, magnifier, measure, onBack, onForward, onClose }: { shown: boolean; wide: boolean; page: number; leaves: number;
   /** The open book's folios (sceneFolios): the readout prints them, Roman for the front matter, as theirs (`x`). */
   folios: Folios;
   /** The open spread's address (use-reading-address.tsx), which the copy link writes; null while none is open. */
@@ -94,13 +100,20 @@ export function LookInsideBar({ shown, wide, page, leaves, folios, link, labels,
   highlighter?: { active: string | null; onPick: (color: string) => void };
   /** The magnifier toggle (theirs, before the swatches): its state, its toggle and its two names. */
   magnifier?: { active: boolean; onToggle: () => void; on: string; off: string };
+  /** What the scroll loop reads each frame: the details' praise exit (their detailPraiseExitProgressLiveRef; 0 on the
+   * home) and the scene canvas's height in px (their viewportScroll `$`). */
+  measure?: { exit: () => number; canvasHeight: () => number };
   onBack: () => void; onForward: () => void; onClose: () => void }) {
   // Their readout split (oM: /–|, /): the first folio, the separator (read, not shown), the link, the second.
   const spread = page <= 0 ? "" : spreadLabel(folios, page), cut = /–|, /.exec(spread);
   const first = cut ? spread.slice(0, cut.index) : spread, second = cut ? spread.slice(cut.index + cut[0].length) : "";
-  return <div data-look-inside-bar aria-hidden={!shown} inert={!shown}
-    className={cn(GeistMono.className, "fixed bottom-[calc(var(--frame-bottom,0px)+1rem)] left-[calc(1rem+2.75rem+0.5rem)] z-30 flex h-9 items-center justify-between text-xs uppercase tracking-[-0.02em] transition-opacity duration-300 pointer-coarse:h-11 max-[900px]:bottom-[calc(max(var(--bar-target,42px),var(--frame-bottom,0px))+env(safe-area-inset-bottom)+0.75rem)] max-[900px]:h-11",
-      wide ? "right-4" : "right-[calc(40%+16px)] max-[900px]:right-4", shown ? "opacity-100" : "pointer-events-none opacity-0")}>
+  const morph = useScrollMorph(shown, measure);
+  const up = shown && !morph.hidden;
+  return <div ref={morph.bar} data-look-inside-bar aria-hidden={!up} inert={!up}
+    className={cn(GeistMono.className, "fixed bottom-[calc(var(--frame-bottom,0px)+1rem)] left-[calc(1rem+2.75rem+0.5rem)] z-30 h-9 text-xs uppercase tracking-[-0.02em] transition-opacity duration-300 pointer-coarse:h-11 max-[900px]:bottom-[calc(max(var(--bar-target,42px),var(--frame-bottom,0px))+env(safe-area-inset-bottom)+0.75rem)] max-[900px]:h-11",
+      wide ? "right-4" : "right-[calc(40%+16px)] max-[900px]:right-4", up ? "opacity-100" : "pointer-events-none opacity-0")}>
+    {/* The row carries the phone's scroll fade (their BarInner opacity); the bar's own fade is the 300 ms one above. */}
+    <div ref={morph.row} className="flex size-full items-center justify-between">
     <Button variant="bare" type="button" aria-label={labels.previousPage} disabled={page <= 0} onClick={(event) => { event.stopPropagation(); onBack(); }}
       className="group/focus min-h-9 px-2 transition-opacity hover:opacity-70 disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11 max-[900px]:min-h-11 max-[900px]:min-w-11"><FocusShape>[ &lt; ]</FocusShape></Button>
     <span data-readout="spread" className="flex items-center normal-case tabular-nums">
@@ -135,5 +148,50 @@ export function LookInsideBar({ shown, wide, page, leaves, folios, link, labels,
       <Button variant="bare" type="button" aria-label={labels.closeBook} onClick={(event) => { event.stopPropagation(); onClose(); }}
         className="group/focus min-h-9 px-2 transition-opacity hover:opacity-70 pointer-coarse:min-h-11 pointer-coarse:min-w-11 max-[900px]:min-h-11 max-[900px]:min-w-11"><FocusShape>[ X ]</FocusShape></Button>
     </div>
+    </div>
   </div>;
+}
+
+/** Their bar's rAF loop (see LookInsideBar): writes the lift and the phone fade straight to the bar and its row, and
+ * reports only whether the bar has left (their `S > 0 && E > 0`), so React renders once per change, not per frame. */
+function useScrollMorph(shown: boolean, measure?: { exit: () => number; canvasHeight: () => number }) {
+  const bar = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null), live = useRef(measure);
+  const [hidden, setHidden] = useState(false);
+  useLayoutEffect(() => { live.current = measure; });
+  useEffect(() => {
+    const outer = bar.current, inner = row.current;
+    if (!shown || !outer || !inner) return;
+    let frame = 0, last = 0, eased = 0, base = window.scrollY, scrolled = false, gone: boolean | null = null;
+    const own = () => { scrolled = true; };
+    const leave = (next: boolean) => { if (next !== gone) { gone = next; setHidden(next); } };
+    const tick = (now: number) => {
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
+      last = now;
+      const exit = live.current?.exit() ?? 0;
+      if (window.innerWidth < 900) {
+        eased = exit;
+        if (!scrolled) base = window.scrollY;
+        const fade = Math.max(0, 1 - Math.max(0, window.scrollY - base) / 300);
+        outer.style.transform = ""; inner.style.opacity = String(fade);
+        leave(fade <= 0);
+      } else {
+        inner.style.opacity = "";
+        eased += (exit - eased) * (1 - Math.exp(-24 * dt));
+        const a = Math.min(1, Math.max(0, eased)), lift = a * a * (3 - 2 * a);
+        const height = live.current?.canvasHeight() || window.innerHeight, travel = (2 + 32 / height + 0.6) / 2 * height;
+        outer.style.transform = lift > 0 ? "translateY(" + -lift * travel + "px)" : "";
+        leave(1 - 3 * lift <= 0);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    window.addEventListener("wheel", own, { passive: true });
+    window.addEventListener("touchmove", own, { passive: true });
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("wheel", own); window.removeEventListener("touchmove", own);
+      outer.style.transform = ""; inner.style.opacity = "";
+    };
+  }, [shown]);
+  return { bar, row, hidden: shown && hidden };
 }

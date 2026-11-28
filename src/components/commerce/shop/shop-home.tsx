@@ -58,9 +58,8 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   openTitle: string; showOnShelf: string;
   /** The phone pager's buttons on the shelf. */
   previousProduct: string; nextProduct: string;
-  /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, the cart row, and the site's other pages. */
-  siteMenu: { menu: string; toggle: string; products: string; sections: string; pages: string; cart: string;
-    links: { href: string; label: string }[] } };
+  /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, and the cart row. */
+  siteMenu: { menu: string; toggle: string; products: string; sections: string; pages: string; cart: string } };
 type Geometry = { lvh: number; mobile: boolean; top: number;
   /** How far our header pushes theirs down (px): see `measure`. */
   shift: number;
@@ -813,7 +812,6 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
         { id: "shelf", label: labels.shelf, href: "/shop", onSelect: () => { if (detail.open != null) detail.closeBook(); else scrollTo(shelfY(), 1833); } },
         { id: "cart", label: labels.siteMenu.cart, href: "/shop/cart", onSelect: cartPanel ? () => { route.openCart(); } : undefined },
       ]}
-      pages={labels.siteMenu.links.map((link) => ({ id: link.href, label: link.label, href: link.href }))}
       labels={labels.siteMenu} />
     <LookInsideBar shown={look.open} wide={look.home} page={look.page}
       leaves={Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2)} labels={labels}

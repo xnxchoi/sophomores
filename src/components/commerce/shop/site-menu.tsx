@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { DISCOVER } from "@/components/shell/header-panels";
 
 /**
  * The bottom-left site menu, ported from stripe.press's BookmarkPanel (capture 06w9880t9_kp9.js, factory 43181, component
@@ -21,12 +23,15 @@ const plainClick = (event: ReactMouseEvent) => !(event.metaKey || event.ctrlKey 
 /** Library order (their oP): A–Z ignoring a leading "The", "An" or "A". */
 const sortKey = (label: string) => label.replace(/^(the|an|a)\s+/i, "");
 
-export function SiteMenu({ hidden, products, sections, pages, labels }: {
+export function SiteMenu({ hidden, products, sections, labels }: {
   hidden: boolean;
-  products: SiteMenuEntry[]; sections: SiteMenuEntry[]; pages: SiteMenuEntry[];
+  products: SiteMenuEntry[]; sections: SiteMenuEntry[];
   labels: { menu: string; toggle: string; products: string; sections: string; pages: string };
 }) {
   const [open, setOpen] = useState(false);
+  // The site's other pages: the header's Discover rows (header-panels.tsx), in the header's own words.
+  const rowT = useTranslations("Customer.panelRows");
+  const pages: SiteMenuEntry[] = DISCOVER.map((row) => ({ id: row.href, label: rowT(row.title), href: row.href }));
   const frame = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   /** The element that opened the menu from the keyboard; Escape returns focus there. */

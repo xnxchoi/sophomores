@@ -997,11 +997,52 @@ test('guest tickets state the event refund cutoff before Pay, or plainly that re
     [{ kind: 'closed', cutoffAt: null }, /^Refunds for this event have closed\.$/]] as const
   for (const [refundTerms, text] of cases) {
     ui.render(<EnglishMessages><GuestTicketPurchase customerID="customer-1" productID="product-1" title="Guest ticket" priceKRW={10000}
-      available={1} limit={1} locale="en" refundTerms={refundTerms} /></EnglishMessages>)
+      available={1} limit={1} locale="en" refundTerms={refundTerms} payReady /></EnglishMessages>)
     const line = await ui.screen.findByText(text)
     const pay = await ui.screen.findByRole('button', { name: 'Pay by card' })
     assert.equal(line.compareDocumentPosition(pay) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, dom.window.Node.DOCUMENT_POSITION_FOLLOWING)
     assert.match(line.className, /\btext-sm\b/); assert.match(line.className, /\btext-foreground\b/)
     ui.cleanup()
   }
+})
+
+async function renderDirectGuest(payReady: boolean) {
+  const { GuestTicketPurchase } = await import('@/components/commerce/guest-ticket-purchase')
+  ui.render(<EnglishMessages><GuestTicketPurchase customerID="customer-1" productID="product-1" title="Guest ticket" priceKRW={10000}
+    available={2} limit={2} locale="en" refundTerms={{ kind: 'until', cutoffAt: '2026-12-08T01:00:00.000Z' }} payReady={payReady} /></EnglishMessages>)
+}
+
+test('direct Guest with fresh sales closed disables selection and Pay and explains why', async () => {
+  await renderDirectGuest(false)
+  await ui.screen.findByText('Guest tickets are not available right now.')
+  assert.equal(ui.screen.getByRole<HTMLSelectElement>('combobox').disabled, true)
+  assert.equal(ui.screen.getByRole<HTMLButtonElement>('button', { name: 'Save ticket selection' }).disabled, true)
+  const pay = ui.screen.getByRole<HTMLButtonElement>('button', { name: 'Pay by card' })
+  assert.equal(pay.disabled, true)
+  ui.fireEvent.click(pay)
+  assert.equal(ui.screen.queryByRole('textbox', { name: 'Recipient name' }) === null, true)
+  assert.equal(calls.some(({ path }) => path.endsWith('/initiate')), false)
+})
+
+test('direct Guest with fresh sales open enables Pay for the saved ticket and a complete address without consent', async () => {
+  await renderDirectGuest(true)
+  for (const [name, value] of [['Recipient name', address.recipientName], ['Phone number for delivery', address.phone],
+    ['Postcode', address.postalCode], ['Address', address.addressLine1]]) {
+    ui.fireEvent.change(await ui.screen.findByRole('textbox', { name }), { target: { value } })
+  }
+  const pay = ui.screen.getByRole<HTMLButtonElement>('button', { name: 'Pay by card' })
+  await ui.waitFor(() => assert.equal(pay.disabled, false))
+  assert.equal(ui.screen.queryByRole('checkbox') === null, true)
+  assert.equal(ui.screen.queryByText('Guest tickets are not available right now.') === null, true)
+})
+
+test('direct Guest with fresh sales closed can still recover the retained payment', async () => {
+  dom.window.sessionStorage.setItem(storageKey, JSON.stringify(intent))
+  discovered = [discoveredIntent()]
+  await renderDirectGuest(false)
+  await enabledResume()
+  ui.fireEvent.click(ui.screen.getByRole('button', { name: 'Check payment' }))
+  await ui.screen.findByText('Payment confirmed. Your order has been received.')
+  assert.equal(calls.some(({ path }) => path.endsWith('/confirm-order')), true)
+  assert.equal(calls.some(({ path }) => path.endsWith('/initiate')), false)
 })

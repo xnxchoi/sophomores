@@ -13,7 +13,7 @@ import { ShippingAddressForm } from "./shipping-address";
 import { RefundTerms } from "./refund-terms";
 import type { RefundTerms as Terms } from "@/lib/commerce/refund-policy";
 
-type GuestOffer = { customerID: string; productID: string; title: string; priceKRW: number; available: number; limit: number; locale: string; offerTicketEmailConsent?: boolean;
+type GuestOffer = { customerID: string; productID: string; title: string; priceKRW: number; available: number; limit: number; locale: string; payReady: boolean;
   /** From the server, for this event now: until the cutoff, or closed (Review-B r2). */
   refundTerms: Terms };
 
@@ -25,7 +25,7 @@ export function GuestTicketPurchase(props: GuestOffer) {
   </CommerceProvider>;
 }
 
-function PurchaseForm({ customerID, productID, title, priceKRW, available, limit, locale, offerTicketEmailConsent, refundTerms: servedTerms }: GuestOffer) {
+function PurchaseForm({ customerID, productID, title, priceKRW, available, limit, locale, payReady, refundTerms: servedTerms }: GuestOffer) {
   // The server may find newer terms at Pay (the cutoff passed, the event moved): they replace these, and Pay waits for a new press.
   const [refundTerms, setRefundTerms] = useState(servedTerms);
   const t = useTranslations("Customer.app_site_shop_invitations_page");
@@ -44,7 +44,7 @@ function PurchaseForm({ customerID, productID, title, priceKRW, available, limit
   const savedQuantity = compatible ? line?.quantity ?? 0 : 0;
   const typedLine = line?.ticketKind === "shared-event-guest";
   const quantity = selection ?? (savedQuantity || 1);
-  const disabled = isLoading || saving || paymentBusy || paymentLocked || !compatible || String(user?.id ?? "") !== customerID;
+  const disabled = !payReady || isLoading || saving || paymentBusy || paymentLocked || !compatible || String(user?.id ?? "") !== customerID;
   const price = new Intl.NumberFormat(locale, { style: "currency", currency: "KRW", maximumFractionDigits: 0 });
 
   async function save() {
@@ -70,7 +70,7 @@ function PurchaseForm({ customerID, productID, title, priceKRW, available, limit
     }
   }
 
-  const orderReady = Boolean(compatible && savedQuantity > 0 && savedQuantity <= available && savedQuantity === quantity && (typedLine || savedQuantity === 1));
+  const orderReady = Boolean(payReady && compatible && savedQuantity > 0 && savedQuantity <= available && savedQuantity === quantity && (typedLine || savedQuantity === 1));
   return <section className="min-w-0 space-y-6">
     <h2 className="text-xl">{title}</h2>
     <p>{t("memberLimit", { limit })}</p>
@@ -88,7 +88,7 @@ function PurchaseForm({ customerID, productID, title, priceKRW, available, limit
         <Button type="button" disabled={disabled || quantity > available || quantity === savedQuantity && (typedLine || savedQuantity === 1)} onClick={() => void save()}>{t("saveSelection")}</Button>
       </div>
     )}
-    <p role="status">{notice ? t(notice) : available === 0 ? t("unavailable") : null}</p>
+    <p role="status">{!payReady ? t("unavailable") : notice ? t(notice) : available === 0 ? t("unavailable") : null}</p>
     {orderReady && <>
       <p>{t("checkoutAddress")}</p>
       <ShippingAddressForm value={address} onChange={setAddress} disabled={disabled} />
@@ -96,7 +96,6 @@ function PurchaseForm({ customerID, productID, title, priceKRW, available, limit
     </>}
     <RefundTerms terms={refundTerms} />
     <CommercePayment productID={productID} shippingAddress={address}
-      offerTicketEmailConsent={offerTicketEmailConsent && orderReady}
       guestQuote={orderReady ? { productID, quantity: savedQuantity, totalAmount: priceKRW * savedQuantity, refundTerms } : undefined}
       onRefundTermsChanged={setRefundTerms}
       disabled={disabled || !orderReady || !shippingAddressSchema.safeParse(address).success}

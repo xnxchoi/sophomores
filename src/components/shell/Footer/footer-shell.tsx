@@ -13,6 +13,7 @@ import { PageInset } from "@/components/core/PageInset/PageInset";
  */
 export function FooterShell({ children }: { children?: ReactNode }) {
   return (
+    // The ground is Gunmetal unless a page sets --footer-ground (sign-in's in-flow footer: near-black, FooterGate).
     // The owner's ground (faa7c4277, 27 Nov): w-screen, h-full, mt-1.5 and bg-gunmetal, carried by the phone after layer
     // too. His mix-blend-overlay is off (Courtney, 28 Nov, after the owner's "It's fucking illegible"): blended, the
     // gunmetal read as a pale band under the light ink; solid, Titanium ink is 12.5:1 and Singer Stone 10.4:1 on the flat
@@ -28,7 +29,7 @@ export function FooterShell({ children }: { children?: ReactNode }) {
     // On touch phones the bottom bar's spacer (client-layout) follows the footer with the page colour
     // and the 36 px bar leaves a sliver of it showing: the after layer carries the footer colour through that spacer, at
     // its exact height. The text sits in the pages' own column (PageInset), at the page text's left edge.
-    <footer className="relative isolate mt-1.5 h-full w-screen bg-gunmetal px-page-inset pt-8 pb-10 text-foreground [--foreground:var(--color-footer-ink)] md:pt-12 md:pb-14 phone:after:pointer-events-none phone:after:absolute phone:after:inset-x-0 phone:after:top-full phone:after:h-[calc(max(var(--bar-target),var(--frame-bottom))_+_env(safe-area-inset-bottom))] phone:after:bg-gunmetal">
+    <footer className="relative isolate mt-1.5 h-full w-screen bg-[var(--footer-ground,var(--color-gunmetal))] px-page-inset pt-8 pb-10 text-foreground [--foreground:var(--color-footer-ink)] md:pt-12 md:pb-14 phone:after:pointer-events-none phone:after:absolute phone:after:inset-x-0 phone:after:top-full phone:after:h-[calc(max(var(--bar-target),var(--frame-bottom))_+_env(safe-area-inset-bottom))] phone:after:bg-[var(--footer-ground,var(--color-gunmetal))]">
       <PageInset>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-8">
           {/* Small, so regular weight (light at 9 px goes faint), with a 1 px full-ink underline. Each link keeps a 44 x 44

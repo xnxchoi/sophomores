@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useInView, useIsPresent } from "motion/react";
 import { create } from "zustand";
@@ -25,6 +25,17 @@ export const FOOTER_HIDDEN_PATTERNS: ReadonlyArray<RegExp> = [
   // A single essay; the archive and the paged listing (/essays/in, /essays/in/N) keep it.
   /^\/essays\/(?!in$)[^/]+$/
 ];
+
+/**
+ * Where the footer sits in the page's flow, straight after it: no pinned footer, no cover sliding off it, no tuck under
+ * the page's end. Sign-in (owner, 29 Nov: "this should all be visible, even in the mobile, without having to scroll
+ * down. So no scrolls"): the header, the sign-in and the footer with the seller facts fill one screen together.
+ */
+export const FOOTER_IN_FLOW_PATTERNS: ReadonlyArray<RegExp> = [/^\/sign-in(\/|$)/];
+
+export function pathFooterInFlow(pathname: string): boolean {
+  return FOOTER_IN_FLOW_PATTERNS.some((pattern) => pattern.test(pathname));
+}
 
 export function pathHidesFooter(pathname: string): boolean {
   return FOOTER_HIDDEN_PATTERNS.some((pattern) => pattern.test(pathname));
@@ -117,6 +128,9 @@ export function FXFrameOff() {
 export function FooterGate({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
   if (pathHidesFooter(pathname)) return null;
+  // In the flow (sign-in): on the page's near-black ground, which also fills the footer's mt-1.5 gap, so the screen
+  // reads as one surface.
+  if (pathFooterInFlow(pathname)) return <div className="bg-carbon-deep [--footer-ground:var(--color-carbon-deep)]">{children}</div>;
   // From md up it tucks the page's corner radius (--page-radius) under the page's end, so the footer itself shows behind
   // the page's rounded bottom corners and no other colour shows in them. Its own top padding (md:pt-12) keeps the links' targets 10 px clear of the page.
   return <div className="md:sticky md:bottom-0 md:z-0 md:mt-[calc(var(--page-radius)*-1)]">{children}</div>;
@@ -141,7 +155,57 @@ export function PageCover({ children }: { children: ReactNode }) {
     document.documentElement.toggleAttribute("data-frame-fullscreen", fullscreen);
   }, [fullscreen]);
   if (pathHidesFooter(pathname)) return <FooterlessPage>{children}</FooterlessPage>;
+  if (pathFooterInFlow(pathname)) return <InFlowPage>{children}</InFlowPage>;
   return <CoveredPage>{children}</CoveredPage>;
+}
+
+/**
+ * A page with the footer in its flow (sign-in). The footer is always on screen, so the band stays off and the pill steps
+ * aside, as on a covered page with its footer revealed. The page takes the screen's height less everything else in
+ * the document (the footer, the bottom bar's room), measured, so the page and the footer fill one screen exactly and
+ * nothing scrolls. It is a flex column, so the page's own main can grow into the space (flex-1) and centre its block.
+ */
+function InFlowPage({ children }: { children: ReactNode }) {
+  const isPresent = useIsPresent();
+  const setFXFrameVisibility = useRPStore((state) => state.setFXFrameVisibility);
+  const setRevealed = useFooterReveal((state) => state.setRevealed);
+  const setPageEnd = useFooterReveal((state) => state.setPageEnd);
+  useEffect(() => {
+    if (!isPresent) return;
+    setFXFrameVisibility(false);
+    setRevealed(true);
+    setPageEnd(Number.POSITIVE_INFINITY);
+  }, [isPresent, setFXFrameVisibility, setRevealed, setPageEnd]);
+  const page = useRef<HTMLDivElement>(null);
+  const [rest, setRest] = useState(0);
+  useEffect(() => {
+    const node = page.current;
+    if (!isPresent || !node) return;
+    // Everything but this page: the document's height less the page's own. Stable once the page fills the rest, since
+    // the document is then exactly one screen and the difference stays the same.
+    const measure = () => {
+      const others = Math.max(0, document.documentElement.scrollHeight - node.offsetHeight);
+      setRest((current) => (current === others ? current : others));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [isPresent]);
+  return (
+    <div
+      ref={page}
+      data-themed="background-color"
+      className="relative z-1 mx-page-inset flex flex-col bg-carbon-deep"
+      style={{ minHeight: `calc(100svh - ${rest}px)` }}
+    >
+      {children}
+    </div>
+  );
 }
 
 /** No footer here: the band stays on and the pill may show. */

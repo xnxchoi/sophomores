@@ -727,6 +727,12 @@ Same columns as above. Quotes come from the coordinator's relay of the owner's w
 | Our own Apple pass, built with passkit-generator | "if the Apple Wallet Pass can be customized, I would actually like to ... not have to do too much extra" and "And the passkit generator please" | Apple passes are our own, customised, and built with the `passkit-generator` library (approved), keeping extra work small. Replaces the 23 Nov "Unlock-hosted passes" row for Apple. |
 | Desk recheck after an amber scan | "They can obviously go to desk and ask for a recheck." | Amber still refuses entry at the scanner; the guest can ask the desk for a name and ID recheck against the guest list (ADR-0045). |
 
+### 29 Nov owner ruling
+
+| Ruling | Owner, verbatim | Follow-through |
+| --- | --- | --- |
+| Ship the vendored stripe.press assets | "I have the rights, ship them" | Courtney relayed the decision in `msg_f9e9b707f7ca`. It supersedes the 26 Nov redistribution hold for `public/vendor/stripe-press`; Wave 1 uses the normal artifact. TLS and public cutover still need separate approval. |
+
 ### 25 Nov coordinator decisions (under the owner's delegation)
 
 These are the coordinator's decisions, not owner rulings. The owner delegated them; his own words are quoted where given.

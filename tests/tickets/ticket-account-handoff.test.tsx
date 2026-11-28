@@ -48,14 +48,14 @@ test("an optional completion action appears only after authoritative membership 
   }
 });
 
-test("completed accounts retain confirmation and use a secondary passkey control", () => {
+test("completed accounts use the account-ready panel and a secondary passkey control", () => {
   const html = account(active);
   const view = new JSDOM(html);
   try {
     const passkey = [...view.window.document.querySelectorAll("button")].find(e => e.textContent === "Add a passkey");
     assert.ok(passkey);
     assert.equal(passkey.classList.contains("bg-foreground"), false);
-    assert.match(html, /Email and phone confirmed/);
+    assert.ok(view.window.document.querySelector("[data-account-ready]"));
     assert.doesNotMatch(html, /Return to shop|Back to tickets/);
   } finally { view.window.close(); }
 });

@@ -130,9 +130,9 @@ test("a pending authenticated login offers explicit setup without mounting phone
 
 test("verified-email completion does not claim a phone; passkeys are absent from pending registration", () => {
   const status = { ...anonymous, authenticated: true, emailVerified: true, phoneBindingAuth: "ready" as const };
-  const html = render({ ...status, purchaseEligible: true, registrationStep: "complete" }, {}, "email", "signup", { completionAction: <button>Continue</button> });
+  const html = render({ ...status, email: "buyer@fixture.invalid", purchaseEligible: true, registrationStep: "complete" }, {}, "email", "signup", { completionAction: <button>Continue</button> });
   assert.match(html, /Account ready/);
-  assert.match(html, /Email confirmed/);
+  assert.match(html, /buyer@fixture\.invalid/);
   assert.doesNotMatch(html, /phone confirmed|Verify your phone|Continue registration/);
   const blocked = render({ ...status, purchaseEligible: false, registrationStep: "unavailable" }, {}, "email", "signup");
   assert.match(blocked, /This account is unavailable/);

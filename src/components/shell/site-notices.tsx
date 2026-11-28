@@ -53,6 +53,9 @@ export function isNewerNotice(newest: string, seen: string | null) {
  * A card's × hides it; closing every card, pressing the bell again, or scrolling 300 px folds the stack back into the
  * bell and marks the newest as seen. No notices, no bell.
  *
+ * On touch the × always shows with a 44 px reach, and the cards and bell are spaced so no two reaches overlap; with a
+ * mouse the × takes clicks only while it shows (hover or focus).
+ *
  * Mounted once in the site layout, outside the keyed page, so it neither remounts per page nor sits under a
  * transformed wrapper. Server render and first paint are folded; the seen mark is read after hydration.
  * Arc's toast-stack was checked: transient bottom toasts on a timer with no links, not persistent linked notices.
@@ -120,7 +123,7 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
         aria-expanded={open}
         aria-label={open ? t("hideNotices") : t("showNotices", { count: notices.length })}
         onClick={() => (open ? fold() : setOpen(true))}
-        className="relative mb-1.5 flex h-7 w-fit items-center gap-1.5 rounded-lg bg-[var(--button-background)] pr-2 pl-1 text-[10px] font-medium leading-[110%] tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] backdrop-blur-xl transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] md:h-[22px]"
+        className="relative mb-1.5 flex h-7 w-fit pointer-coarse:mb-7 items-center gap-1.5 rounded-lg bg-[var(--button-background)] pr-2 pl-1 text-[10px] font-medium leading-[110%] tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] backdrop-blur-xl transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] md:h-[22px] pointer-coarse:h-7"
       >
         <span aria-hidden="true" className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-[oklch(from_var(--foreground)_l_c_h_/_0.14)] md:size-[15px]">
           <BellGlyph className="size-2.5" />
@@ -134,14 +137,14 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
             initial={{ opacity: 0, y: -8, filter: "blur(4px)" }}
             animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, delay: 0.06 + index * 0.04, ease: [0.22, 1, 0.36, 1] } }}
             exit={{ opacity: 0, y: -8, filter: "blur(4px)", transition: { duration: 0.18, ease: "easeOut" } }}
-            className="group relative mb-1.5 max-w-full rounded-[14px] bg-[var(--button-background)] backdrop-blur-xl md:mb-2"
+            className="group relative mb-1.5 max-w-full rounded-[14px] bg-[var(--button-background)] backdrop-blur-xl md:mb-2 pointer-coarse:mb-5"
           >
             <NoticeBody notice={notice} />
             <Button
               variant="bare"
               aria-label={t("closeNotice")}
               onClick={() => close(notice.id)}
-              className="absolute top-0 left-0 flex size-[18px] -translate-x-1/3 -translate-y-1/3 items-center justify-center rounded-full bg-foreground text-background opacity-0 transition-opacity duration-200 group-hover:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground after:absolute after:-inset-[13px] after:content-['']"
+              className="absolute top-0 left-0 flex size-[18px] -translate-x-1/3 -translate-y-1/3 items-center justify-center rounded-full bg-foreground text-background pointer-events-none opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-[13px] pointer-coarse:after:content-['']"
             >
               <XIcon aria-hidden="true" className="size-2.5" weight="bold" />
             </Button>

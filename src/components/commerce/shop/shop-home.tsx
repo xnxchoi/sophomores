@@ -11,6 +11,7 @@ import { NoWebglBookLayer } from "./no-webgl-book-layer";
 import { NoWebglSpineRow } from "./no-webgl-spine-row";
 import { lockedProgressFor, scenePageCount, StripeScene, useStripeScene, type SceneBook, type Vendored } from "./stripe-scene";
 import { useLookInside, type LookInsideSource } from "./use-look-inside";
+import { useReadingAddress } from "./use-reading-address";
 import { useShelfCatch, type ShelfCatchSource } from "./use-shelf-catch";
 import { useBookDetail, type BookDetailSource } from "./use-book-detail";
 import { READING_RUN_ON, useReadingScroll, type ReadingSource } from "./use-reading-scroll";
@@ -76,9 +77,11 @@ type Geometry = { lvh: number; mobile: boolean; top: number;
   drop: number; height: number; offset: number; extents: number[];
   starts: number[]; lock: number[]; total: number };
 
-export function ShopHome({ items, labels, initialOpen, cartPanel, cartOpen = false }: { items: Item[]; labels: Labels;
+export function ShopHome({ items, labels, initialOpen, initialFolio, cartPanel, cartOpen = false }: { items: Item[]; labels: Labels;
   /** The product whose address the page was loaded on: it opens in place once the scene is ready. */
   initialOpen?: string;
+  /** Loaded on a reading address (/shop/products/<id>/page/<folio>): that product's pages open on this folio's spread. */
+  initialFolio?: string;
   /** Loaded on the cart's address: the cart's steps, shown in the cart mode's column (stripe.press's /cart). */
   cartPanel?: ReactNode;
   /** The page was loaded on the cart's address: the cart is open from the start. Otherwise the cart opens in place. */
@@ -95,7 +98,7 @@ export function ShopHome({ items, labels, initialOpen, cartPanel, cartOpen = fal
   // Native wheel scrolling here, as on stripe.press: their scroll mapping, holds and shelf catch read the browser's own
   // scroll, and the site's Lenis smoothing would keep driving the page through the shelf's catch.
   return <section data-lenis-prevent-wheel aria-label={labels.featured} className="relative min-h-svh">
-    {vendored && items.length > 0 ? <Home vendored={vendored} items={items} labels={labels} initialOpen={initialOpen} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} /> : first && (
+    {vendored && items.length > 0 ? <Home vendored={vendored} items={items} labels={labels} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} /> : first && (
       // The first card where theirs lands (162 px down, 16 px in, 24 px off the bottom) until their code is running.
       <div className="pointer-events-none fixed inset-x-4 top-[162px] bottom-6 z-0 overflow-hidden rounded-[8px] bg-muted max-[900px]:top-[140px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -132,7 +135,8 @@ function ShopFallback({ items, labels, initialOpen, cartPanel }: { items: Item[]
   </PageInset>;
 }
 
-function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCartOwns }: { vendored: Vendored; items: Item[]; labels: Labels; initialOpen?: string; cartPanel?: ReactNode;
+function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, cartOpen, onCartOwns }: { vendored: Vendored; items: Item[]; labels: Labels; initialOpen?: string;
+  initialFolio?: string; cartPanel?: ReactNode;
   cartOpen: boolean; onCartOwns: (owns: boolean) => void }) {
   const { hub, scroll, catalogue, router, seats, motion: tokens } = vendored;
   // Without WebGL their page shows the 2D layers (no-webgl-book-layer.tsx, no-webgl-spine-row.tsx), and the 2D row
@@ -401,6 +405,9 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     place: (index) => window.scrollTo({ top: Math.max(0, index < catalogue.t ? bookY(index) : (seatY() ?? shelfY())), behavior: "smooth" }),
     book: (index) => (items[index] ? { pageCount: scenePageCount(items[index].pages, items[index].pageCount), startPage: 1 } : null) }; });
   const look = useLookInside(hub, detail.open, lookSource);
+  // The open spread's address, /shop/products/<id>/page/<folio> (use-reading-address.tsx); after useLookInside, so a
+  // deep link's spread lands after the look inside has reset to a new book's first spread.
+  const readingAddress = useReadingAddress({ hub, look, detailOpen: detail.open, books: items, initialOpen, initialFolio, noWebgl });
 
   // The cart mode (stripe.press's /cart, a mode of their home): their cart hook on their clock and curves, its frame
   // written as theirs does (06w9 s_.current): three :root variables the page, the column and the backdrop fade by, and

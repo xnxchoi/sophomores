@@ -26,6 +26,7 @@ export function FieldFeedback({
   children,
   detail,
   action,
+  markHidden = false,
   className
 }: {
   tone?: "alert" | "neutral";
@@ -35,12 +36,14 @@ export function FieldFeedback({
   detail?: ReactNode;
   /** A control that answers the failure in place (for example, Retry), kept on the message's row. */
   action?: ReactNode;
+  /** Keeps the row mounted while it has nothing to show (the caller's live region stays the same node). */
+  markHidden?: boolean;
   className?: string;
 }) {
   const Mark = tone === "alert" ? CircleAlert : Info;
   return (
     <div data-field-feedback={tone} className={cn("mt-2 flex min-h-5 items-start gap-2 text-[13px] leading-5 text-foreground", className)}>
-      <Mark aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", tone === "neutral" && "text-muted-foreground")} strokeWidth={1.5} />
+      <Mark aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", tone === "neutral" && "text-muted-foreground", markHidden && "hidden")} strokeWidth={1.5} />
       <div className="min-w-0 flex-1 text-pretty">
         {children}
         {detail && <div className="text-muted-foreground tabular-nums">{detail}</div>}

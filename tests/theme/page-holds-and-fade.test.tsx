@@ -17,10 +17,23 @@ import {
 const read = (path: string) =>
   readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
-test("pages that hold dark: home (owner) and the team page (The Hideaway's the-team)", () => {
+test("pages that hold dark: home (owner), the team page (The Hideaway's the-team) and /sign-in", () => {
   assert.equal(pageThemeFor("/"), "dark");
   assert.equal(pageThemeFor("/team"), "dark");
+  assert.equal(pageThemeFor("/sign-in"), "dark");
   assert.equal(pageThemeFor("/shop"), null);
+});
+
+test("/sign-in paints dark from its first frame over a saved light pick, and the pick is kept", () => {
+  const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>",
+    { url: "http://localhost/sign-in?next=%2Fshop", runScripts: "outside-only" });
+  dom.window.localStorage.setItem(themeStorageKey, "light");
+  dom.window.matchMedia = (() => ({ matches: true })) as unknown as typeof dom.window.matchMedia;
+  dom.window.eval(themeBoot);
+  assert.equal(dom.window.document.documentElement.getAttribute("data-theme"), "dark");
+  assert.equal(dom.window.document.documentElement.classList.contains("dark"), true);
+  assert.equal(dom.window.localStorage.getItem(themeStorageKey), "light", "the visitor's pick is not changed");
+  dom.window.close();
 });
 
 test("a 404 paints dark from its first frame, over a saved light pick", () => {

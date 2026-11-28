@@ -5,8 +5,9 @@ export const themeStorageKey = "sophomores-theme";
 // Pages that hold their own theme while open (owner, 2026-11-16; ADR 0002). A page theme wins over
 // the global theme and is never saved; leaving the page releases it. The boot script reads this too,
 // so a locked page paints in its own theme from the first frame.
-// Home (owner); /team is The Hideaway's the-team, which holds dark there (RPage theme="dark").
-export const pageThemes: Readonly<Record<string, PortTheme>> = { "/": "dark", "/team": "dark" };
+// Home (owner); /team is The Hideaway's the-team, which holds dark there (RPage theme="dark"); /sign-in stands on
+// Carbon Darker (owner, 29 Nov: "background should be much darker"), so its ink must be the dark theme's.
+export const pageThemes: Readonly<Record<string, PortTheme>> = { "/": "dark", "/team": "dark", "/sign-in": "dark" };
 
 export function pageThemeFor(pathname: string | null): PortTheme | null {
   return (pathname && pageThemes[pathname]) || null;

@@ -369,7 +369,7 @@ function Feedback({
         reserve && !action && "min-h-10",
         action && "my-0 min-w-0 flex-1",
         className,
-        surface && hasFeedback && "my-0"
+        surface && "my-0"
       )}
     >
       <span
@@ -419,15 +419,18 @@ function Feedback({
       )}
     </p>
   );
-  if (surface && hasFeedback)
+  // On the page the row is always this one tree, message or not (Review-B, 29 Nov): the described paragraph and its
+  // live spans are never remounted when a failure arrives or clears; only the mark and spacing change in place. The
+  // heights match the plain line's: 8px either side when it shows or reserves room, a 44px row with an action, nothing
+  // when it is empty.
+  if (surface)
     return (
       <div data-account-feedback-row="">
         <FieldFeedback
           tone={neutral ? "neutral" : "alert"}
           action={action}
-          // The same height as the plain line in every case, so the row never jumps when a message arrives: 8px under
-          // it without an action, a 44px row with one.
-          className={cn(action ? "min-h-11 items-center" : "mb-2", reserve && !action && "min-h-10")}
+          markHidden={!hasFeedback}
+          className={cn(action ? "min-h-11 items-center" : hasFeedback || reserve ? "mb-2" : "mt-0 min-h-0", reserve && !action && "min-h-10")}
         >
           {feedback}
         </FieldFeedback>

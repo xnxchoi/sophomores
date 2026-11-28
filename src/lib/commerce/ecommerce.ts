@@ -9,9 +9,9 @@ import { CommerceEditionCollections, CommerceEditionProductFields } from "../../
 import { ProductPageFields } from "../../payload/collections/product-page-fields";
 import { commerceEditionProductSchema } from "./editions";
 import { Orders } from "../../payload/collections/orders";
-import { assertCommerceBrowserMutation, commerceAdmin, commerceAdminField, commerceAttemptCreate, commerceOwnerRead, commerceServerField, commerceServerWrite } from "./access";
+import { assertCommerceBrowserMutation, assertCommerceCartMutation, commerceAdmin, commerceAdminField, commerceAttemptCreate, commerceOwnerRead, commerceServerField, commerceServerWrite } from "./access";
 import { commerceProductSchema, commercePublicationSchema, loadCommerceCatalogue } from "./catalogue";
-import { guestCheckoutQuoteSchema, productMaximumPerPersonSchema, shippingAddressSchema, ticketEmailConsentSchema } from "./contracts";
+import { guestCheckoutQuoteSchema, NO_ADDRESS_BOOK_PATH, productMaximumPerPersonSchema, shippingAddressSchema, ticketEmailConsentSchema } from "./contracts";
 import { CART_EXPECTED_MEMBER_HEADER, CART_MERGE_BROWSER_HEADER, cartRefusalData, cartRefusalMessage, type CartRefusal } from "./cart-refusal";
 import { cartQuantityError, SHARED_GUEST_CART_KIND } from "./cart-quantity";
 import { sharedTicketMode } from "./event-tickets";
@@ -51,7 +51,7 @@ const immutableFields = (fields: Field[]): Field[] => fields.map((field): Field 
 });
 
 /** The cart guard; the authorizer is a seam for tests (as in secureCommerceEndpoint), never a caller override. */
-export const createSecureCart = (authorizeMutation: (req: PayloadRequest) => Promise<string> = assertCommerceBrowserMutation): CollectionBeforeChangeHook => async ({ req, data, originalDoc, operation }) => {
+export const createSecureCart = (authorizeMutation: (req: PayloadRequest) => Promise<string> = assertCommerceCartMutation): CollectionBeforeChangeHook => async ({ req, data, originalDoc, operation }) => {
   const internal = commerceServerWrite(req);
   const owner = internal ? req.user?.id : await authorizeMutation(req);
   if (!owner || req.user?.collection !== "users") throw new APIError("Cart ownership required", 403);
@@ -389,6 +389,15 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
   }
 } });
 const secureEndpoint = (endpoint: Endpoint): Endpoint => secureCommerceEndpoint(endpoint);
+/**
+ * Address books are closed (the addresses collection denies every action). The installed plugin client (3.94.2) still
+ * fetches one for every signed-in user and has no switch to stop it, so its provider points here (addressesSlug): one
+ * constant empty list, no reads, no personal data, instead of a refused request that throws in the browser.
+ */
+const noAddressBook: Endpoint = { path: `/${NO_ADDRESS_BOOK_PATH}`, method: "get", handler: () =>
+  Response.json({ docs: [], totalDocs: 0 }, { headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } }) };
+/** The cart's own item endpoints answer to the signed-in account, as its write hook does; payment endpoints keep the purchase check. */
+const secureCartEndpoint = (endpoint: Endpoint): Endpoint => secureCommerceEndpoint(endpoint, assertCommerceCartMutation);
 
 /**
  * The plugin's client finds a signed-in member's saved cart through users.cart (GET /users/me, select cart, first doc).
@@ -428,12 +437,13 @@ export const commercePlugin: Plugin = async (config) => {
         : (field.type === "text" || field.type === "date" || field.type === "relationship")
         && ["secret", "purchasedAt", "customer"].includes(field.name) ? { ...field, access: { ...field.access,
           create: field.name === "secret" ? deny : commerceServerField, update: field.name === "secret" ? deny : commerceServerField } } : field),
-      endpoints: (Array.isArray(defaultCollection.endpoints) ? defaultCollection.endpoints : []).filter((endpoint) => !endpoint.path.includes("merge")).map(secureEndpoint),
+      endpoints: (Array.isArray(defaultCollection.endpoints) ? defaultCollection.endpoints : []).filter((endpoint) => !endpoint.path.includes("merge")).map(secureCartEndpoint),
       hooks: { ...defaultCollection.hooks, beforeChange: [createSecureCart()] } }) },
     orders: { ordersCollectionOverride: ({ defaultCollection }) => ordersOverride(defaultCollection) },
     transactions: { transactionsCollectionOverride: ({ defaultCollection }) => transactionsOverride(defaultCollection) },
     payments: { paymentMethods: [portonePaymentAdapter] },
   });
   const result = await plugin({ ...config, collections: [...(config.collections ?? [])], endpoints: [...(config.endpoints ?? [])] });
-  return { ...result, collections: [...(result.collections ?? []).map(withMemberCartJoin), ...CommerceEditionCollections], endpoints: (result.endpoints ?? []).map((endpoint) => endpoint.path.startsWith("/payments/") ? secureEndpoint(endpoint) : endpoint) };
+  return { ...result, collections: [...(result.collections ?? []).map(withMemberCartJoin), ...CommerceEditionCollections],
+    endpoints: [...(result.endpoints ?? []).map((endpoint) => endpoint.path.startsWith("/payments/") ? secureEndpoint(endpoint) : endpoint), noAddressBook] };
 };

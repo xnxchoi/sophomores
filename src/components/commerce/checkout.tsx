@@ -5,12 +5,13 @@ import { cn } from "@/lib/utils";
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { EcommerceProvider, useCart, useEcommerce } from "@payloadcms/plugin-ecommerce/client/react";
+import type { CollectionSlug } from "payload";
 import { MemberAccountFlow } from "@/components/Authentication/member-auth/account-study";
 import type { MemberSnapshot } from "@/components/Authentication/member-auth/_shared/session";
 import { createMemberClient, parseMemberStatus } from "@/lib/member-auth/client";
 import type { MemberCapabilities } from "@/lib/member-auth/contracts";
 import type { CommerceOffer } from "@/lib/commerce/catalogue";
-import { shippingAddressSchema, type ShippingAddress } from "@/lib/commerce/contracts";
+import { NO_ADDRESS_BOOK_PATH, shippingAddressSchema, type ShippingAddress } from "@/lib/commerce/contracts";
 import { z } from "zod";
 import { CommercePayment } from "./payment";
 import { RefundTerms } from "./refund-terms";
@@ -29,8 +30,9 @@ type CommerceAccountGateProps = {
   initialCapabilities: Readonly<MemberCapabilities>;
   children?: ReactNode;
   inlineEmailOnly?: boolean;
-  /** Purchase uses the server's commerce decision; claims and other member-only steps retain their own gate. */
-  access?: "purchase" | "member";
+  /** Purchase uses the server's commerce decision; claims and other member-only steps retain their own gate. "account"
+   * (the cart) needs only a signed-in, verified, unsuspended account: keeping a cart never waits on membership or phone. */
+  access?: "purchase" | "member" | "account";
   accountIntroduction?: ReactNode;
   identityCheckDetails?: ReactNode;
   noAccountMessage?: string;
@@ -48,7 +50,7 @@ export function CommerceAccountGate({ signInOffInReview, ...props }: CommerceAcc
 
 /** Account flow stays mounted; only fresh authoritative membership reveals commerce. */
 function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmailOnly = false, accountIntroduction, identityCheckDetails, noAccountMessage, progress = false, returnTo = "ticket-checkout",
-  access = returnTo === "shop-cart" || returnTo === "shop-checkout" ? "purchase" : "member" }: CommerceAccountGateProps) {
+  access = returnTo === "shop-cart" ? "account" : returnTo === "shop-checkout" ? "purchase" : "member" }: CommerceAccountGateProps) {
   const headingID = useId();
   const client = useMemo(() => {
     const source = createMemberClient(undefined, undefined, returnTo);
@@ -63,7 +65,8 @@ function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmail
   const onSnapshot = useCallback((snapshot: MemberSnapshot) => {
     const status = snapshot.status;
     const ready = !snapshot.busy && !snapshot.error && !snapshot.statusUnconfirmed && status?.authenticated === true &&
-      (access === "purchase" ? (status.purchaseEligible ?? status.member) : status.member);
+      (access === "purchase" ? (status.purchaseEligible ?? status.member)
+        : access === "account" ? status.emailVerified && status.registrationStep !== "unavailable" : status.member);
     if (ready) setStarted(true);
     setEligible(ready);
   }, [access]);
@@ -94,7 +97,10 @@ function CommerceSession({ children, verified, onSessionExpired, identityCheckDe
 
 /** The one cart/payment provider configuration, shared by checkout and the cart page (which shows the cart to everyone). */
 export function CommerceProvider({ children }: { children: ReactNode }) {
-  return <EcommerceProvider customersSlug="users" debug={false} enableVariants={false} syncLocalStorage={false}
+  // Address books are closed; the plugin client fetches one for every signed-in user regardless, so it reads the
+  // constant empty list (ecommerce.ts noAddressBook) instead of a refused collection that throws in the browser. The
+  // prop is typed as a collection slug; the provider only joins it into a REST path.
+  return <EcommerceProvider customersSlug="users" addressesSlug={NO_ADDRESS_BOOK_PATH as CollectionSlug} debug={false} enableVariants={false} syncLocalStorage={false}
     currenciesConfig={{ defaultCurrency: "KRW", supportedCurrencies: [{ code: "KRW", decimals: 0, label: "Korean Won", symbol: "₩" }] }}
     paymentMethods={[{ name: "portone", label: "Card", initiatePayment: true, confirmOrder: true }]}>
     {children}

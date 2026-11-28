@@ -83,3 +83,6 @@ export const commerceSnapshotSchema = z.strictObject({
 }).refine((value) => value.quantity <= value.accountLimit, { message: "Quantity exceeds the recorded account limit" })
   .refine(matchesPurchaseCharge, { message: "Charge snapshot arithmetic mismatch" });
 export type CommerceSnapshot = Readonly<Omit<z.infer<typeof commerceSnapshotSchema>, "shippingAddress"> & { shippingAddress: ShippingAddress }>;
+
+/** Where the plugin client's unused address-book fetch is answered with an empty list (ecommerce.ts noAddressBook). */
+export const NO_ADDRESS_BOOK_PATH = "commerce/no-address-book";

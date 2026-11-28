@@ -27,3 +27,11 @@ export async function purchaseDecision(principal: MemberPrincipal | null, pool: 
 export async function purchaseEligible(...args: Parameters<typeof purchaseDecision>): Promise<boolean> {
   return await purchaseDecision(...args) === "eligible";
 }
+
+/**
+ * The account behind this session, for keeping a cart (Wave 1, 29 Nov): the same canonical session, verified email and
+ * not-suspended recheck as a purchase, without the phone requirement. Buying still goes through purchaseDecision.
+ */
+export async function activeAccountSession(principal: MemberPrincipal | null, pool: Pick<Pool, "query">): Promise<boolean> {
+  return await purchaseDecision(principal, pool, { PURCHASE_REQUIRES_PHONE: "false" }) === "eligible";
+}

@@ -66,7 +66,9 @@ test("repository idempotency accepts only identical binding and never consumes a
 });
 
 test("repository refuses unavailable principal or ineligible proof without insertion", async () => {
-  for (const options of [{ noUser: true }, { verified: false }, { challenge: null }, ...["pending", "review", "expired", "cancelled", "consumed"].map(state => ({ challenge: { ...challenge, state } })), { challenge: { ...challenge, policy_version: "arbitrary" } }, { challenge: { ...challenge, expires_at: new Date(now.getTime() - 1) } }, { challenge: { ...challenge, created_at: new Date(now.getTime() + 1) } }, { challenge: { ...challenge, created_at: new Date(input.sessionCreatedAt.getTime() - 1) } }]) {
+  // bind() reads an advancing clock (input.now plus real elapsed ms), so a future-dated challenge needs a margin no test
+  // run's elapsed time can reach: 1 ms stopped being "future" on the slower emulated AMD64 image (Wave 1, 29 Nov).
+  for (const options of [{ noUser: true }, { verified: false }, { challenge: null }, ...["pending", "review", "expired", "cancelled", "consumed"].map(state => ({ challenge: { ...challenge, state } })), { challenge: { ...challenge, policy_version: "arbitrary" } }, { challenge: { ...challenge, expires_at: new Date(now.getTime() - 1) } }, { challenge: { ...challenge, created_at: new Date(now.getTime() + 60_000) } }, { challenge: { ...challenge, created_at: new Date(input.sessionCreatedAt.getTime() - 1) } }]) {
     const db = database(options);
     await assert.rejects(new PgMemberRepository(db.pool).bind(input), MemberError);
     assert.equal(db.calls.some(c => c.sql.includes("INSERT INTO member_auth.phone_bindings")), false);

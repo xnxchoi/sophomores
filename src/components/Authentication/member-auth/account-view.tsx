@@ -111,7 +111,6 @@ export function useSignUpProvidersNote(capabilities?: Readonly<Partial<Pick<Memb
 
 export function MemberAccountView(props: MemberAccountViewProps) {
   const t = useTranslations("MemberAuth");
-  const checkoutCopy = useTranslations("Customer.components_tickets_ticket_selection");
   const presentation = useContext(VerificationPresentation);
   const mobileTray = presentation === "tray";
   const { snapshot } = props;
@@ -139,7 +138,7 @@ export function MemberAccountView(props: MemberAccountViewProps) {
       : snapshot.noticeCode ? t(`notices.${snapshot.noticeCode}`) : snapshot.notice
     : null;
   const needsStatusRetry = Boolean(
-    props.refreshingStatus ||
+    props.refreshingStatus || snapshot.statusUnconfirmed ||
     (snapshot.error &&
       (!snapshot.failure ||
         snapshot.failure === "passkey-sign-in-unconfirmed" ||
@@ -150,20 +149,22 @@ export function MemberAccountView(props: MemberAccountViewProps) {
         (!status && snapshot.failure === "rate-limited"))) ||
     (status && !status.authenticated && !capabilities?.emailOtp)
   );
+  const complete = status?.registrationStep === undefined ? status?.member : status.registrationStep === "complete";
+  const denied = status?.registrationStep === "unavailable";
   const pendingSetup = Boolean(
-    status?.authenticated && status.emailVerified && !status.member
+    status?.authenticated && status.emailVerified && !complete && !denied
   );
   const embeddedPhone =
-    !status?.member && (props.registrationContext || (pendingSetup &&
+    !complete && !denied && (props.registrationContext || (pendingSetup &&
     (props.flow === "signup" || props.registrationRequested === true)));
-  const phase = accountPending ? "account" : embeddedPhone ? "phone" : status?.member
+  const phase = accountPending ? "account" : embeddedPhone ? "phone" : complete
     ? "member"
     : status?.authenticated
       ? embeddedPhone
         ? "phone"
         : "setup"
       : "identity";
-  const heading = accountPending ? t("yourAccount") : status?.member
+  const heading = accountPending ? t("yourAccount") : denied ? t("yourAccount") : complete
     ? t("accountReady")
     : status?.authenticated
       ? status.emailVerified
@@ -219,7 +220,8 @@ export function MemberAccountView(props: MemberAccountViewProps) {
       <span role="status" className="sr-only">{props.refreshingStatus ? t("checkingSignInOptions") : null}</span>
     </>
   ) : null;
-  const passkeyAction = props.presentation !== "ticket-checkout" && status?.authenticated &&
+  const passkeyAction = props.presentation !== "ticket-checkout" && complete && !props.completionAction && !props.reauthenticating &&
+    !snapshot.busy && !snapshot.statusUnconfirmed && !props.refreshingStatus && status?.authenticated &&
     status.emailVerified && (capabilities?.passkey || snapshot.passkeyPending) ? (
       <AccountPasskeyAction
         primary={status.member && !props.completionAction}
@@ -229,15 +231,15 @@ export function MemberAccountView(props: MemberAccountViewProps) {
       />
     ) : null;
   if (props.presentation === "ticket-checkout" && (status?.member ||
-    (props.purchaseGate && status?.authenticated && status.emailVerified && status.purchaseEligible !== undefined))) {
-    if (!snapshot.busy && !snapshot.error) {
-      if (props.purchaseGate && status?.purchaseEligible === false) return <p role="status">{checkoutCopy("checkoutUnavailable")}</p>;
+    (props.purchaseGate && status?.authenticated && status.emailVerified && status.purchaseEligible !== undefined && status.registrationStep !== "phone"))) {
+    if (!snapshot.busy && !snapshot.error && !snapshot.statusUnconfirmed) {
+      if (props.purchaseGate && status?.purchaseEligible === false) return <p role="status">{t("checkoutUnavailable")}</p>;
       return null;
     }
     return <Panel ref={capturePanel} data-member-account-check="" className="px-0! pt-0! pb-0!">
       {/* One row: what happened, and the refresh beside it. */}
       <div className="flex min-h-11 flex-wrap items-center gap-x-4">
-        {snapshot.busy ? <p role="status" className="m-0 flex items-center gap-2 text-sm leading-6 text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />  {t("checkingYourAccount")}</p> : snapshot.error && <p role="alert" className="m-0 text-sm leading-6 text-foreground">{error}</p>}
+        {snapshot.busy ? <p role="status" className="m-0 flex items-center gap-2 text-sm leading-6 text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />  {t("checkingYourAccount")}</p> : (snapshot.error || snapshot.statusUnconfirmed) && <p role="alert" className="m-0 text-sm leading-6 text-foreground">{error || t("weCouldntLoadYourAccountTryAgain")}</p>}
         {statusRetry}
       </div>
     </Panel>;
@@ -260,19 +262,18 @@ export function MemberAccountView(props: MemberAccountViewProps) {
           <Heading
             id={props.headingId ?? "member-account-heading"}
             tabIndex={-1}
-            className={cn("!text-[24px] !leading-[30px] !font-medium", mobileTray || props.presentation ? "!mt-0" : "pl-14", pendingSetup && !embeddedPhone && "mt-0! mb-2!", status?.member && "!mt-0 !mb-4 flex items-center gap-2.5", embeddedPhone && "sr-only")}
+            className={cn("!text-[24px] !leading-[30px] !font-medium", mobileTray || props.presentation ? "!mt-0" : "pl-14", pendingSetup && !embeddedPhone && "mt-0! mb-2!", complete && "!mt-0 !mb-4 flex items-center gap-2.5", embeddedPhone && "sr-only")}
           >
-            {status?.member && <Check aria-hidden="true" data-account-confirmed="" className="size-5 shrink-0 text-foreground" strokeWidth={1.5} />}
+            {complete && <Check aria-hidden="true" data-account-confirmed="" className="size-5 shrink-0 text-foreground" strokeWidth={1.5} />}
             {heading}
           </Heading>
         </VerificationTrayTitle>
       )}
-        <div className={cn(!sharedEmail && (status?.member ? "space-y-4" : "space-y-5"), !mobileTray && !props.presentation && "[&>p:first-child]:pl-14")}>
+        <div className={cn(!sharedEmail && (complete ? "space-y-4" : "space-y-5"), !mobileTray && !props.presentation && "[&>p:first-child]:pl-14")}>
           {embeddedPhone ? (
             <>
               <div hidden={props.reauthenticating} inert={props.reauthenticating}>
                 {props.phoneStep}
-                {passkeyAction}
                 {props.presentation !== "ticket-checkout" && snapshot.failure === "passkey-session-changed" && (
                   <div className="space-y-2">
                     <p role="alert" className="text-[13px] leading-5">{error}</p>
@@ -294,16 +295,19 @@ export function MemberAccountView(props: MemberAccountViewProps) {
               reserveFeedback={needsStatusRetry}
               feedbackAction={statusRetry}
             />
-          ) : status.member ? (
+          ) : denied ? (
+            <>
+              <p role="status">{t("accountUnavailable")}</p>
+              <AccountTextButton type="button" disabled={locked} onClick={props.onSignOut}>{t("switchAccount")}</AccountTextButton>
+            </>
+          ) : complete ? (
             <>
               <p role={bindingConfirmed ? "status" : undefined} className="text-sm leading-5 text-muted-foreground">
-                {t("emailAndPhoneConfirmed")}
+                {status.phoneBound ? t("emailAndPhoneConfirmed") : t("emailConfirmed")}
               </p>
               {props.completionAction}
               {passkeyAction}
-              <p className="text-sm leading-6 text-muted-foreground">
-                {t("passkeysAreOptionalThisLocalPasskeyWontTransferToTheHostedSite")}
-              </p>
+              {passkeyAction && <p className="text-sm leading-6 text-muted-foreground">{t("passkeysAreOptionalThisLocalPasskeyWontTransferToTheHostedSite")}</p>}
               <AccountButton
                 type="button"
                 disabled={locked}
@@ -330,7 +334,6 @@ export function MemberAccountView(props: MemberAccountViewProps) {
                   </AccountPrimaryButton>
                 </>
               )}
-              {passkeyAction}
               <AccountTextButton
                 className={cn("min-h-11 px-1 text-xs no-underline hover:underline [font-family:system-ui]", !embeddedPhone && "w-full")}
                 type="button"

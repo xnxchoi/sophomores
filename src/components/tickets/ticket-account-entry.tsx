@@ -13,6 +13,7 @@ import {
   type TicketDraftResult,
   type TicketSelectionDraft
 } from "../../lib/tickets/selection-draft";
+import { memberSignInNext } from "../../lib/member-auth/paths";
 import { Link } from "@/components/core/Link/Link";
 
 /** A ticket intent offers navigation only; the account view alone owns membership. */
@@ -20,13 +21,13 @@ export function TicketAccountEntry({
   client,
   initialFlow,
   initialCapabilities,
-  showAccountNavigation = false,
+  returnPath,
   signedIn = false
 }: {
   client?: MemberClient;
   initialFlow?: "login" | "signup";
   initialCapabilities?: Readonly<MemberCapabilities>;
-  showAccountNavigation?: boolean;
+  returnPath?: string;
   /** The server read a session for this request (/account): never fall back to the sign-in step. */
   signedIn?: boolean;
 } = {}) {
@@ -93,11 +94,11 @@ export function TicketAccountEntry({
       signedIn={signedIn}
       initialFlow={initialFlow ?? "login"}
       initialCapabilities={initialCapabilities}
-      authenticatedAction={showAccountNavigation ? <AccountNavigation /> : undefined}
       completionAction={
-        draft ? (
+        draft || returnPath ? (
           <TicketReturnAction
-            onReturn={returnToTickets}
+            href={returnPath ? memberSignInNext(returnPath) : "/shop"}
+            onReturn={draft ? returnToTickets : undefined}
             storageIssue={storageIssue}
           />
         ) : undefined
@@ -106,38 +107,23 @@ export function TicketAccountEntry({
   );
 }
 
-/** Fixed navigation only; each destination retains its own access policy. */
-function AccountNavigation() {
-  const t = useTranslations("Customer.components_tickets_ticket_account_entry");
-  const navigation = useTranslations("Customer.navigation");
-  const orders = useTranslations("Customer.app_site_me_orders_page");
-  const settings = useTranslations("Customer.app_site_me_settings_page_client");
-  return <div className="mt-5 grid gap-3 border-t border-gunmetal pt-5">
-    <Link href="/me" prefetch={false} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-titanium px-4 py-3 text-center text-sm font-medium text-carbon-deep transition-colors duration-200 hover:bg-singer-stone focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium">{navigation("account")}</Link>
-    <Link href="/me/orders" prefetch={false} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-titanium px-4 py-3 text-center text-sm font-medium text-carbon-deep transition-colors duration-200 hover:bg-singer-stone focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium">{orders("title")}</Link>
-    <Link href="/me/settings" prefetch={false} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-titanium px-4 py-3 text-center text-sm font-medium text-carbon-deep transition-colors duration-200 hover:bg-singer-stone focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium">{settings("settings")}</Link>
-    <Link href="/me/settings/account" prefetch={false} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-titanium px-4 py-3 text-center text-sm font-medium text-carbon-deep transition-colors duration-200 hover:bg-singer-stone focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium">{t("returnToAccountDetails")}</Link>
-    <Link href="/help" prefetch={false} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-carbon-lighter-2 px-4 py-3 text-center text-sm font-medium text-titanium transition-colors duration-200 hover:bg-gunmetal focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium">{t("returnToHelp")}</Link>
-  </div>;
-}
-
 function TicketReturnAction({
-  onReturn,
+  href, onReturn,
   storageIssue
 }: {
-  onReturn: () => void;
+  href: string; onReturn?: () => void;
   storageIssue: boolean;
 }) {
   const t = useTranslations("Customer.components_tickets_ticket_account_entry");
+  const auth = useTranslations("MemberAuth");
   return (
     <>
-      {/* A fixed ordinary link works across provider returns without widening callbacks. */}
       <Link
-        href="/shop"
+        href={href}
         onClick={onReturn}
         className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-titanium px-4 [font-family:system-ui] text-sm font-medium text-carbon-deep transition-colors duration-200 hover:bg-singer-stone focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium"
       >
-        {t("returnToShop")}
+        {href === "/shop" ? t("returnToShop") : auth("continue")}
       </Link>
       {storageIssue && (
         <p

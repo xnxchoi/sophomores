@@ -7,7 +7,7 @@ import { TicketAccountEntry } from "@/components/tickets/ticket-account-entry";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth/server";
-import { memberCleanCallbackQuery, memberSignInHref } from "@/lib/member-auth/paths";
+import { memberCleanCallbackQuery, memberSignInHref, memberSignInNext } from "@/lib/member-auth/paths";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { ReviewCustomerNoticePage } from "@/components/commerce/review-customer-notice";
@@ -32,19 +32,13 @@ export default async function MemberAccountStudyPage({
   // Owner, 24 Nov: a signed-out visitor is redirected to the sign-in page, never shown the sign-in modal. A listed
   // next and a recognised provider error code carry over; without a next, sign-in ends at shop home (owner, 24 Nov).
   if (!(await currentUser())) redirect(memberSignInHref(query?.next, query?.error));
-  const providerReturn = query?.error !== undefined;
-  const accountReturn =
-    query?.next === "/me" ||
-    query?.next === "/me/settings/account" ||
-    query?.next === "/me/orders" ||
-    query?.next === "/me/settings";
   return (
     // Signed in, the account shows even when its status check fails (owner, 26 Nov: "Account page shoulda fucking
     // should show the account page when logged in"); only a signed-out visitor sees sign-in, by the redirect above.
     <TicketAccountEntry
       signedIn
-      initialFlow={providerReturn || accountReturn ? "login" : undefined}
-      showAccountNavigation={providerReturn || accountReturn}
+      initialFlow="login"
+      returnPath={query?.next === "/account" ? "/shop" : memberSignInNext(query?.next)}
       initialCapabilities={await loadPublicMemberCapabilities()}
     />
   );

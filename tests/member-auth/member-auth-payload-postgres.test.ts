@@ -66,7 +66,7 @@ async function proofState(id: string) {
 }
 
 test("purchase policy admits only a current verified active buyer and can require a recognised phone", { skip: !pool }, async () => {
-  const { purchaseEligible } = await import("@/lib/commerce/purchase-eligibility");
+  const { purchaseEligible, purchaseDecision } = await import("@/lib/commerce/purchase-eligibility");
   const f = await fixture();
   const buyer = { ...f.input, emailVerified: true, email: f.userId + "@fixture.invalid" };
   const local = { PHONE_VERIFICATION_MODE: "local", MEMBER_AUTH_MODE: "local", PURCHASE_REQUIRES_PHONE: "true" };
@@ -76,6 +76,7 @@ test("purchase policy admits only a current verified active buyer and can requir
   assert.equal(await purchaseEligible({ ...buyer, emailVerified: false }, pool!, {}), false);
   assert.equal(await purchaseEligible({ ...buyer, sessionId: randomUUID() }, pool!, {}), false);
   assert.equal(await purchaseEligible(buyer, pool!, { PURCHASE_REQUIRES_PHONE: "typo" }), false);
+  assert.equal(await purchaseDecision(buyer, pool!, local), "phone-required");
   await repository!.bind(f.input);
   assert.equal(await purchaseEligible(buyer, pool!, local), true);
   assert.equal(await purchaseEligible(buyer, pool!, { PURCHASE_REQUIRES_PHONE: "true" }), false);
@@ -84,6 +85,7 @@ test("purchase policy admits only a current verified active buyer and can requir
   await pool!.query("UPDATE public.users SET email_verified=true, membership_status='suspended' WHERE id=$1", [f.userId]);
   assert.equal(await purchaseEligible(buyer, pool!, {}), false);
   assert.equal(await purchaseEligible(buyer, pool!, local), false);
+  assert.equal(await purchaseDecision(buyer, pool!, local), "unavailable");
 });
 
 test("canonical PostgreSQL binding is atomic, idempotent and never trusts mutable membership flags", { skip: !pool }, async () => {

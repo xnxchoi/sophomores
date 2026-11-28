@@ -5,7 +5,7 @@ import type { MemberBindingService } from "./service";
 import { productionOrigin } from "../phone-verification/server/config";
 import { hasConfiguredRequestAuthority } from "../phone-verification/server/local-request";
 import { logAuthFailure } from "../auth/failure-log";
-import { MEMBER_ACCOUNT_CONTINUATION_PATH, MEMBER_ACCOUNT_PATH, MEMBER_PURCHASE_RETURN_PATHS, MEMBER_SIGN_IN_PATH, memberCleanCallbackQuery, memberProviderErrorCode } from "./paths";
+import { MEMBER_ACCOUNT_CONTINUATION_PATH, MEMBER_ACCOUNT_PATH, MEMBER_SIGN_IN_RETURNS, MEMBER_SIGN_IN_PATH, memberCleanCallbackQuery, memberProviderErrorCode } from "./paths";
 
 type Dependencies = {
   origin: string;
@@ -14,7 +14,8 @@ type Dependencies = {
   service: Pick<MemberBindingService, "bind" | "status">;
   capabilities: MemberCapabilities;
   resolvePrincipal: (request: Request) => Promise<MemberPrincipal | null>;
-  purchaseEligible?: (principal: MemberPrincipal | null) => Promise<boolean>;
+  purchaseDecision?: (principal: MemberPrincipal | null) => Promise<"eligible" | "phone-required" | "unavailable">;
+  sessionRevision?: (principal: MemberPrincipal) => string | undefined;
   bodyTimeoutMs?: number;
 };
 class HttpError extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
@@ -23,7 +24,7 @@ const callbackPages: Readonly<Record<string, boolean>> = {
   [MEMBER_SIGN_IN_PATH]: true,
   [MEMBER_ACCOUNT_PATH]: true,
   [MEMBER_ACCOUNT_CONTINUATION_PATH]: false,
-  ...Object.fromEntries(MEMBER_PURCHASE_RETURN_PATHS.map((path) => [path, false]))
+  ...Object.fromEntries(MEMBER_SIGN_IN_RETURNS.filter(path => path !== MEMBER_ACCOUNT_PATH).map((path) => [path, false]))
 };
 /**
  * Better Auth's own redirect, made safe before it leaves the server (Review-A, 24 Nov). Its OAuth failure redirect
@@ -169,8 +170,13 @@ export function createMemberHandlers(deps: Dependencies) {
         accept(request, deps.origin, "GET");
         const principal = await deps.resolvePrincipal(request);
         const state = await deps.service.status(principal);
-        const purchase = deps.purchaseEligible ? { purchaseEligible: await deps.purchaseEligible(principal) } : {};
-        return memberJson(200, { success: true, data: { ...state, ...purchase, capabilities: deps.capabilities } });
+        const decision = await deps.purchaseDecision?.(principal);
+        const purchase = decision === undefined ? {} : { purchaseEligible: decision === "eligible",
+          ...(principal?.emailVerified ? { registrationStep: decision === "eligible" ? "complete"
+            : decision === "phone-required" ? "phone" : "unavailable" } : {}) };
+        const ownEmail = state.authenticated && state.emailVerified && principal?.emailVerified && z.email().safeParse(principal.email).success
+          ? { email: principal.email } : {};
+        return memberJson(200, { success: true, data: { ...state, ...purchase, ...ownEmail, ...(principal && deps.sessionRevision ? { sessionRevision: deps.sessionRevision(principal) } : {}), capabilities: deps.capabilities } });
       } catch (error) { return memberRequestFailure(error); }
     }
   };

@@ -112,9 +112,9 @@ export function createPayloadAuthBefore(origin: string,
     if (["/sign-in/social", "/link-social", "/sign-in/magic-link"].includes(path)
       && context.body?.callbackURL !== cmsAdminCallbackPath && context.body?.callbackURL !== `${origin}${cmsAdminCallbackPath}`) {
       return { context: { body: { ...context.body,
-        callbackURL: socialReturn ?? MEMBER_ACCOUNT_CONTINUATION_PATH,
+        callbackURL: socialReturn ?? MEMBER_ACCOUNT_PATH,
         errorCallbackURL: socialReturn ?? MEMBER_ACCOUNT_PATH,
-        newUserCallbackURL: socialReturn ?? MEMBER_ACCOUNT_CONTINUATION_PATH } } };
+        newUserCallbackURL: socialReturn ?? MEMBER_ACCOUNT_PATH } } };
     }
   });
 }

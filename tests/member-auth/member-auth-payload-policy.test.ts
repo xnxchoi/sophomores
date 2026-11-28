@@ -70,7 +70,7 @@ test("middleware normalizes OTP, pins member callbacks and preserves the approve
   for (const path of ["/sign-in/magic-link", "/sign-in/social"]) {
     const body = { provider: "google", callbackURL: "/account" };
     assert.deepEqual(await before({ path, body, headers: new Headers(), context: {}, query: { ignored: [] } } as never),
-      { context: { body: { ...body, callbackURL: "/account/continue", errorCallbackURL: "/account", newUserCallbackURL: "/account/continue" } } });
+      { context: { body: { ...body, callbackURL: "/account", errorCallbackURL: "/account", newUserCallbackURL: "/account" } } });
   }
   for (const callbackURL of ["/vault", `${origin}/vault`]) {
     assert.equal(await before({ path: "/sign-in/magic-link", body: { callbackURL }, headers: new Headers(), context: {} } as never), undefined);

@@ -465,6 +465,34 @@ test("a sign-in button opens the in-place sheet on a plain click and keeps its s
   await untilAsserted(ui, () => assert.ok(document.querySelector("[data-vaul-drawer][data-state=open]")));
 });
 
+test("an OAuth sheet return rechecks its own task; completion stays put and cancellation reopens there", async () => {
+  const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
+  const c = client(), caller = "/shop/cart";
+  c.setStatus({ ...active, phoneBound: false, member: false, purchaseEligible: true, registrationStep: "complete" });
+  const origin = window.location.href;
+  const mount = () => ui.render(<PathnameContext.Provider value={caller}>
+    <Sheet.AccountSheetProvider client={c.value}><span>Caller</span></Sheet.AccountSheetProvider>
+  </PathnameContext.Provider>, { wrapper: MemberAuthProviders });
+  try {
+    window.history.replaceState(null, "", caller);
+    window.sessionStorage.setItem("sphmrs:auth-sheet-return", caller);
+    const ready = mount();
+    await untilAsserted(ui, () => assert.equal(window.sessionStorage.getItem("sphmrs:auth-sheet-return"), null));
+    assert.equal(document.querySelector("[data-vaul-drawer]") === null, true);
+    ready.unmount();
+
+    c.setStatus(anonymous);
+    window.history.replaceState(null, "", caller + "?error=access_denied");
+    window.sessionStorage.setItem("sphmrs:auth-sheet-return", caller);
+    mount();
+    await untilAsserted(ui, () => assert.equal(document.querySelector("[data-vaul-drawer][data-state=open]") !== null, true));
+    assert.equal(window.location.pathname, caller);
+  } finally {
+    window.sessionStorage.removeItem("sphmrs:auth-sheet-return");
+    window.history.replaceState(null, "", origin);
+  }
+});
+
 test("the in-place sheet closes and refreshes the page once the member is confirmed", async () => {
   const { AccountSheetProvider } = Sheet;
   const { useAccountSheetTrigger } = SheetHooks;
@@ -1412,7 +1440,7 @@ test("pending account completes phone verification then refreshes server-confirm
     ui.screen.getByRole("button", { name: "Finish registration" })
   );
   await untilAsserted(ui, () =>
-    assert.ok(ui.screen.queryByRole("button", { name: "Add a passkey" }))
+    assert.ok(ui.screen.queryByRole("heading", { name: "Account ready" }))
   );
   assert.ok(
     c.calls.some(

@@ -13,6 +13,8 @@ import { clearMemberBrowserCopies } from "../../../../lib/member-auth/browser-co
 export type MemberSnapshot = {
   status: MemberStatus | null;
   busy: boolean;
+  statusUnconfirmed?: boolean;
+  frozenPrivateView?: boolean;
   error: string | null;
   notice: string | null;
   noticeCode?: "magic-link-sent" | "phone-selected" | "binding-confirmed" | "passkey-added" | "signed-out" | null;
@@ -84,10 +86,16 @@ export function isPhoneProofReady(
 /** Serializes browser actions; only a fresh server status can activate the member view. */
 export function createMemberSession(
   client: MemberClient,
-  onChange: (snapshot: MemberSnapshot) => void
+  onChange: (snapshot: MemberSnapshot, backgroundRead?: boolean) => void,
+  onViewerChanged?: () => void
 ) {
   let current: MemberSnapshot = { ...emptyMemberSnapshot };
   let disposed = false;
+  let background: Promise<boolean> | undefined;
+  let recheckAfterAction = false;
+  let privacyEpoch = 0;
+  let frozenPrivateView = false;
+  let privateState: "open" | "hidden" | "checking" = "open";
   let pendingPasskey: PendingPasskey | undefined;
   let codeNeedsReplacement = false;
   let verificationAvailableAt = 0;
@@ -98,15 +106,52 @@ export function createMemberSession(
     const key = normalizeLoginEmail(email)?.toLowerCase();
     return Math.max(verificationAvailableAt, key ? emailResendDeadlines.get(key) ?? 0 : 0);
   }
-  const update = (change: Partial<MemberSnapshot>) => {
+  const update = (change: Partial<MemberSnapshot>, backgroundRead = false) => {
     if (disposed) return;
     current = { ...current, ...change };
-    onChange(current);
+    onChange(privateState === "open" ? current : { ...current, statusUnconfirmed: true, frozenPrivateView,
+      status: current.status && { ...current.status, email: undefined } }, backgroundRead);
   };
+  // Lifecycle reads are not form actions: don't clear notices, disable the field or restart its step.
+  function revalidate(): Promise<boolean> {
+    if (disposed) return Promise.resolve(false);
+    if (current.busy) { recheckAfterAction = true; return Promise.resolve(false); }
+    if (background) return background;
+    const epoch = privacyEpoch;
+    background = (async () => {
+      try {
+        const previous = current.status;
+        const status = await client.status();
+        if (disposed || epoch !== privacyEpoch || privateState === "hidden") return false;
+        privateState = "open";
+        frozenPrivateView = false;
+        const changed = previous && (previous.authenticated !== status.authenticated ||
+          (previous.authenticated && previous.sessionRevision !== status.sessionRevision));
+        if (changed) {
+          pendingPasskey = undefined;
+          codeNeedsReplacement = false;
+          verificationAvailableAt = 0;
+          emailResendDeadlines.clear();
+          onViewerChanged?.();
+          update({ ...emptyMemberSnapshot, status, statusUnconfirmed: false, passkeyPending: false,
+            pendingAction: null, codeRecovery: null, verificationAvailableAt: 0, resendAvailableAt: 0, failure: null, noticeCode: null });
+          return false;
+        }
+        update({ status, statusUnconfirmed: false }, true);
+        return true;
+      } catch {
+        if (!disposed && epoch === privacyEpoch) update({ statusUnconfirmed: true }, true);
+        return false;
+      } finally { if (epoch === privacyEpoch) background = undefined; }
+    })();
+    return background;
+  }
   async function run(
     action: () => Promise<void>,
-    pendingAction: NonNullable<MemberSnapshot["pendingAction"]> = "other"
+    pendingAction: NonNullable<MemberSnapshot["pendingAction"]> = "other",
+    exiting = false
   ) {
+    if (!exiting && (background || current.statusUnconfirmed) && !await revalidate()) return;
     if (disposed || current.busy) return;
     update({ busy: true, error: null, notice: null, noticeCode: null, failure: null, pendingAction });
     try {
@@ -154,6 +199,7 @@ export function createMemberSession(
       });
     } finally {
       update({ busy: false, pendingAction: null });
+      if (recheckAfterAction) { recheckAfterAction = false; void revalidate(); }
     }
   }
   async function authenticatedStatus() {
@@ -164,6 +210,18 @@ export function createMemberSession(
   }
   return {
     snapshot: () => current,
+    revalidate,
+    concealPrivateStatus(freeze = false) {
+      frozenPrivateView ||= freeze;
+      privacyEpoch++;
+      background = undefined;
+      privateState = "hidden";
+      update({}, true);
+    },
+    async revealPrivateStatus() {
+      privateState = "checking";
+      return revalidate();
+    },
     resendAvailableAtFor,
     preparePhoneVerification: async (): Promise<boolean> => {
       let ready = false;
@@ -367,7 +425,7 @@ export function createMemberSession(
           noticeCode: "signed-out",
           notice: "Signed out."
         });
-      }),
+      }, "other", true),
     dispose: () => {
       disposed = true;
     }

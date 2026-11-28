@@ -11,6 +11,8 @@ import {
 } from "../../../lib/member-auth/client";
 import { BrandMark } from "@/components/core/BrandMark";
 import { cn } from "../../../lib/utils";
+import { flushSync } from "react-dom";
+import { watchPrivateView } from "@/lib/member-auth/private-view";
 import { subscribeVisibility } from "@/utils/browser/visibility";
 import { normalizeLoginEmail } from "../../../lib/passwordless-login";
 import type { MemberCapabilities } from "../../../lib/member-auth/contracts";
@@ -260,7 +262,7 @@ export function MemberAccountPage({
     // A failed or pending status read keeps what the server knew; only a status read can end the session here.
     const known = snapshot.status ? snapshot.status.authenticated : serverSignedIn;
     if (known !== signedIn) setSignedIn(known);
-    if (next === undefined || left.current || !snapshot.status?.member) return;
+    if (next === undefined || left.current || !(snapshot.status?.registrationStep === undefined ? snapshot.status?.member : snapshot.status.registrationStep === "complete") || snapshot.busy || snapshot.error || snapshot.failure || snapshot.statusUnconfirmed) return;
     left.current = true;
     navigate(next);
   }
@@ -300,6 +302,7 @@ export function MemberAccountPage({
             flow={step}
             completionAction={completionAction}
             authenticatedAction={authenticatedAction}
+            privateStatusPage
             signedIn={serverSignedIn}
             onSnapshot={leaveWhenMember}
             onChooser={() => setChoice("chooser")}
@@ -350,7 +353,7 @@ export function MemberSignInPage({
     // By the providers' flags, not the object: every status read is a new object, and re-setting it would loop.
     const live = snapshot.status?.capabilities;
     if (live && (["apple", "google", "kakao"] as const).some((provider) => Boolean(live[provider]) !== Boolean(capabilities?.[provider]))) setCapabilities(live);
-    if (left.current || !snapshot.status?.member) return;
+    if (left.current || !(snapshot.status?.registrationStep === undefined ? snapshot.status?.member : snapshot.status.registrationStep === "complete") || snapshot.busy || snapshot.error || snapshot.failure || snapshot.statusUnconfirmed) return;
     left.current = true;
     navigate(next);
   }
@@ -370,6 +373,7 @@ export function MemberSignInPage({
             headingId={headingId}
             flow="login"
             presentation="page"
+            privateStatusPage
             onSnapshot={onSnapshot}
             onTitle={setTitle}
             onChooser={() => setGeneration((value) => value + 1)}
@@ -392,6 +396,7 @@ export function MemberAccountFlow({
   presentation,
   noAccountMessage,
   purchaseGate = false,
+  privateStatusPage = false,
   signedIn,
   onSnapshot,
   onVerifiedFocus,
@@ -410,6 +415,7 @@ export function MemberAccountFlow({
   authenticatedAction?: ReactNode;
   presentation?: "ticket-checkout" | "page";
   purchaseGate?: boolean;
+  privateStatusPage?: boolean;
   noAccountMessage?: string;
   onSnapshot?: (snapshot: MemberSnapshot) => void;
   onVerifiedFocus?: () => void;
@@ -425,6 +431,7 @@ export function MemberAccountFlow({
   const [phoneRecovery, setPhoneRecovery] = useState(false);
   const [reauthenticating, setReauthenticating] = useState(false);
   const [proofResetKey, setProofResetKey] = useState(0);
+  const [viewerGeneration, setViewerGeneration] = useState(0);
   const [phoneProofResetFocus, setPhoneProofResetFocus] = useState(true);
   const phoneContext = useRef(false);
   const reauthPending = useRef(false);
@@ -458,7 +465,7 @@ export function MemberAccountFlow({
         Math.ceil((snapshot.verificationAvailableAt - timerNow) / 1000)
       )
     : 0;
-  if (snapshot.status?.authenticated && snapshot.status.emailVerified && !snapshot.status.member && (flow === "signup" || registrationRequested)) phoneContext.current = true;
+  if (snapshot.status?.authenticated && snapshot.status.emailVerified && (snapshot.status.registrationStep === "phone" || (snapshot.status.registrationStep === undefined && !snapshot.status.member)) && (flow === "signup" || registrationRequested)) phoneContext.current = true;
   useImperativeHandle(ref, () => ({
     requestCancel() {
       if (session.current?.snapshot().status?.authenticated) onExit();
@@ -491,14 +498,27 @@ export function MemberAccountFlow({
     };
   }, [snapshot.resendAvailableAt, snapshot.verificationAvailableAt]);
   useEffect(() => {
+    let lastAuthenticated = false;
     const current = createMemberSession(
       resolvedClient,
-      (next) => {
+      (next, backgroundRead) => {
         setTimerNow(Date.now());
         setSnapshot(next);
         if (!next.status?.authenticated && !phoneContext.current) setRegistrationRequested(false);
-        if (phoneContext.current && (next.failure === "fresh-auth-required" || next.failure === "unauthenticated" || (next.status && next.status.phoneBindingAuth !== "ready"))) setPhoneRecovery(true);
-        if (next.status?.authenticated) setOtp("");
+        if (!backgroundRead && phoneContext.current && (next.failure === "fresh-auth-required" || next.failure === "unauthenticated" || (next.status && next.status.phoneBindingAuth !== "ready"))) setPhoneRecovery(true);
+        const authenticated = next.status?.authenticated === true;
+        if (authenticated && !lastAuthenticated) setOtp("");
+        lastAuthenticated = authenticated;
+      },
+      () => {
+        lookupRequest.current?.abort();
+        lookupRequest.current = null;
+        phoneContext.current = false;
+        restorePhoneFocus.current = false;
+        setViewerGeneration(value => value + 1);
+        setEmail(""); setPhone(""); setOtp(""); setEmailEntry(undefined); setInvalidEmail(false);
+        setPhoneRecovery(false); setReauthenticating(false); setRegistrationRequested(false);
+        setIdentifierMode("email"); setRecovering(false); setLookupBlockedUntil(0);
       }
     );
     session.current = current;
@@ -516,11 +536,18 @@ export function MemberAccountFlow({
   useEffect(() => { onSnapshot?.(snapshot); }, [onSnapshot, snapshot]);
   useEffect(() => {
     if (presentation !== "ticket-checkout") return;
-    const refresh = () => { if (document.visibilityState !== "hidden") void session.current?.refresh(); };
+    const refresh = () => { if (document.visibilityState !== "hidden") void session.current?.revalidate(); };
     window.addEventListener("focus", refresh);
     const unsubscribe = subscribeVisibility(refresh);
     return () => { window.removeEventListener("focus", refresh); unsubscribe(); };
   }, [presentation]);
+  useEffect(() => {
+    if (!privateStatusPage) return;
+    const conceal = (freeze = false) => flushSync(() => session.current?.concealPrivateStatus(freeze));
+    const reveal = () => { void session.current?.revealPrivateStatus(); };
+    return watchPrivateView({ conceal: () => conceal(true), reveal: () => { conceal(); reveal(); },
+      restore: () => { conceal(true); if (document.visibilityState !== "hidden") reveal(); }, recheckOnFocus: true });
+  }, [privateStatusPage]);
   useEffect(() => () => {
     lookupRequest.current?.abort();
     lookupRequest.current = null;
@@ -607,7 +634,10 @@ export function MemberAccountFlow({
   }
   async function signOut() {
     const current = session.current;
+    if (current && privateStatusPage) flushSync(() => current.concealPrivateStatus());
     await current?.signOut();
+    if (current && privateStatusPage && session.current === current && document.visibilityState !== "hidden")
+      void current.revealPrivateStatus();
     if (
       current &&
       session.current === current &&
@@ -636,6 +666,7 @@ export function MemberAccountFlow({
     );
   }
   return (
+    <div className="contents data-concealed:invisible" data-concealed={snapshot.frozenPrivateView || undefined} inert={snapshot.frozenPrivateView || undefined}>
     <MemberAccountView
       purchaseGate={purchaseGate}
       presentation={presentation}
@@ -656,7 +687,7 @@ export function MemberAccountFlow({
         if (
           snapshot.status?.authenticated &&
           snapshot.status.emailVerified &&
-          !snapshot.status.member
+          (snapshot.status.registrationStep === "phone" || (snapshot.status.registrationStep === undefined && !snapshot.status.member))
         )
           setRegistrationRequested(true);
       }}
@@ -762,6 +793,7 @@ export function MemberAccountFlow({
       }}
       phoneStep={
         <MemberPhoneStep
+          key={viewerGeneration}
           busy={snapshot.busy}
           onPrepare={() => session.current?.preparePhoneVerification() ?? Promise.resolve(false)}
           bindingError={snapshot.error && snapshot.failure ? t(`failures.${snapshot.failure}`) : snapshot.error}
@@ -775,5 +807,6 @@ export function MemberAccountFlow({
         />
       }
     />
+    </div>
   );
 }

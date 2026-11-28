@@ -62,7 +62,7 @@ function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmail
   const [accountGeneration, setAccountGeneration] = useState(0);
   const onSnapshot = useCallback((snapshot: MemberSnapshot) => {
     const status = snapshot.status;
-    const ready = !snapshot.busy && !snapshot.error && status?.authenticated === true &&
+    const ready = !snapshot.busy && !snapshot.error && !snapshot.statusUnconfirmed && status?.authenticated === true &&
       (access === "purchase" ? (status.purchaseEligible ?? status.member) : status.member);
     if (ready) setStarted(true);
     setEligible(ready);

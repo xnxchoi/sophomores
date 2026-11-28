@@ -26,3 +26,11 @@ test('optional claim token comes from fragment, is removed from URL and remains 
   assert.equal(source.includes('localStorage'), false)
   assert.equal(source.includes('console.'), false)
 })
+
+
+test("an eligible buyer may view their own order admissions; claiming a guest invitation keeps the member gate", () => {
+  const owner = readFileSync("src/app/(site)/shop/orders/[id]/page.tsx", "utf8");
+  const claim = readFileSync("src/components/commerce/invitation-claim.tsx", "utf8");
+  assert.match(owner, /<CommerceAccountGate access="purchase"/);
+  assert.doesNotMatch(claim, /access="purchase"/);
+});

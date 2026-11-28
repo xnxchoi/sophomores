@@ -16,6 +16,7 @@ import { useBookDetail, type BookDetailSource } from "./use-book-detail";
 import { READING_RUN_ON, useReadingScroll, type ReadingSource } from "./use-reading-scroll";
 import { useBookSounds } from "./use-book-sounds";
 import { LookInsideBar } from "./look-inside-bar";
+import { SiteMenu } from "./site-menu";
 import { ShelfPager, ShelfPills, type ShelfHub } from "./shelf-controls";
 import { useCartMode, type CartConstants, type CartMotion, type CartTiming } from "./use-cart-mode";
 import { useCartRoute } from "./use-cart-route";
@@ -56,7 +57,10 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   /** "Open {title}" and "Show {title} on the bookshelf": the no-WebGL books' names (theirs, 2548 and 27511). */
   openTitle: string; showOnShelf: string;
   /** The phone pager's buttons on the shelf. */
-  previousProduct: string; nextProduct: string };
+  previousProduct: string; nextProduct: string;
+  /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, the cart row, and the site's other pages. */
+  siteMenu: { menu: string; toggle: string; products: string; sections: string; pages: string; cart: string;
+    links: { href: string; label: string }[] } };
 type Geometry = { lvh: number; mobile: boolean; top: number;
   /** How far our header pushes theirs down (px): see `measure`. */
   shift: number;
@@ -776,6 +780,18 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
       onOpenBook={noWebgl ? undefined : (index) => look.openOnHome(index)} />}
     {geometry.mobile && <ShelfPager shown={onShelf && detail.open == null && !look.open} hub={hub as unknown as ShelfHub} rects={bookRects} count={count}
       slotOf={slotOf} sectionTop={sectionTop} labels={{ group: labels.shelf, previous: labels.previousProduct, next: labels.nextProduct }} />}
+    {/* The bottom-left site menu (their BookmarkPanel, 06w9:18197): out of the way while a book is open to read or the
+        cart has the page. */}
+    <SiteMenu hidden={look.open || cart.cartMode}
+      products={items.map((entry, index) => ({ id: entry.id, label: entry.title, href: entry.href, current: index === (detail.open ?? active),
+        onSelect: () => openRef.current(index) }))}
+      sections={[
+        { id: "featured", label: labels.featured, href: "/shop", onSelect: () => { if (detail.open != null) detail.closeBook(); else scrollTo(bookY(0), stepMs(bookY(0))); } },
+        { id: "shelf", label: labels.shelf, href: "/shop", onSelect: () => { if (detail.open != null) detail.closeBook(); else scrollTo(shelfY(), 1833); } },
+        { id: "cart", label: labels.siteMenu.cart, href: "/shop/cart", onSelect: cartPanel ? () => { route.openCart(); } : undefined },
+      ]}
+      pages={labels.siteMenu.links.map((link) => ({ id: link.href, label: link.label, href: link.href }))}
+      labels={labels.siteMenu} />
     <LookInsideBar shown={look.open} wide={look.home} page={look.page}
       leaves={Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2)} labels={labels}
       onBack={() => look.turnBy(-1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}

@@ -886,7 +886,13 @@
       "viewDetails": "",
       "titles": "",
       "sceneFailed": "",
-      "tryAgain": ""
+      "tryAgain": "",
+      "siteMenu": "",
+      "siteMenuToggle": "",
+      "siteMenuProducts": "",
+      "siteMenuSections": "",
+      "siteMenuPages": "",
+      "cart": ""
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "",

@@ -9,6 +9,7 @@ import { Badge } from "@/components/arc/badge/badge";
 import { ArcRoles } from "./arc-roles";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { ShopHome } from "./shop/shop-home";
+import { DISCOVER } from "@/components/shell/header-panels";
 import { firstImage, pageTextures } from "./product-page/product-page";
 import { DetailPanel } from "./shop/detail-panel";
 import { readProductPageContent, type ProductPageContent } from "./product-page/_shared/content";
@@ -26,6 +27,7 @@ export function CommerceShopView({ shop, contents = {}, initialOpen, cartPanel, 
   /** The cart's address (/shop/cart): the shop opens in its cart mode with this in the cart column (stripe.press's /cart). */
   cartPanel?: ReactNode; cartOpen?: boolean }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
+  const rowT = useTranslations("Customer.panelRows");
   const locale = useLocale();
   if (!shop || shop.status === "unavailable" || shop.products.length === 0) return <BookUnavailable />;
   const empty = readProductPageContent(null), money = new Intl.NumberFormat(locale, { style: "currency", currency: "KRW", maximumFractionDigits: 0 });
@@ -44,7 +46,9 @@ export function CommerceShopView({ shop, contents = {}, initialOpen, cartPanel, 
       titles: t("titles"), sceneFailed: t("sceneFailed"), tryAgain: t("tryAgain"),
       // Templates: each book fills in its own title on the client.
       openTitle: t("openTitle", { title: "{title}" }), showOnShelf: t("showOnShelf", { title: "{title}" }),
-      previousProduct: t("previousProduct"), nextProduct: t("nextProduct") }} items={entries.map(({ product, offer, content, title, price, href }) => ({
+      previousProduct: t("previousProduct"), nextProduct: t("nextProduct"),
+      siteMenu: { menu: t("siteMenu"), toggle: t("siteMenuToggle"), products: t("siteMenuProducts"), sections: t("siteMenuSections"),
+        pages: t("siteMenuPages"), cart: t("cart"), links: DISCOVER.map((row) => ({ href: row.href, label: rowT(row.title) })) } }} items={entries.map(({ product, offer, content, title, price, href }) => ({
       id: product.productID, title, price, href, stageArt: content.stageArt ?? firstImage(product), pages: pageTextures(content), pageCount: content.details?.pages ?? undefined,
       // The details for this book, opened in the scene: stripe.press's detail panel on our fields (slice G).
       details: <DetailPanel product={product} offer={offer} content={content} />,

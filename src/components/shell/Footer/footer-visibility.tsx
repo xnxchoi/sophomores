@@ -197,8 +197,12 @@ function InFlowPage({ children }: { children: ReactNode }) {
     };
   }, [isPresent]);
   return (
+    // The same data-footer mark as FooterGate's wrapper, here an ancestor of the page's own main (Review-B, 29 Nov: the
+    // page's in-data-[footer=in-flow] rules never reached through FooterGate, a sibling), so sign-in can drop its own
+    // full-screen height inside this frame.
     <div
       ref={page}
+      data-footer="in-flow"
       data-themed="background-color"
       className="relative z-1 mx-page-inset flex flex-col bg-carbon-deep"
       style={{ minHeight: `calc(100svh - ${rest}px)` }}

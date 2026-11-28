@@ -17,6 +17,7 @@ import { READING_RUN_ON, useReadingScroll, type ReadingSource } from "./use-read
 import { useBookSounds } from "./use-book-sounds";
 import { LookInsideBar } from "./look-inside-bar";
 import { SiteMenu } from "./site-menu";
+import { PaperOverlays } from "./paper-overlays";
 import { ShelfPager, ShelfPills, type ShelfHub } from "./shelf-controls";
 import { useCartMode, type CartConstants, type CartMotion, type CartTiming } from "./use-cart-mode";
 import { useCartRoute } from "./use-cart-route";
@@ -845,6 +846,7 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
       onForward={() => look.turnBy(1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
       highlighter={noWebgl ? undefined : { active: pen, onPick: (color) => { pencil.C(color); readPen(); } }}
       onClose={look.close} />
+    <PaperOverlays />
     <DetailStack shown={readingOpen && !detail.leaving} height={readingOpen ? readingHeight : 0} toShelf={labels.toShelf} onClose={() => detail.closeBook()}>
       {readingOpen && items.map((entry, index) => <DetailSlot key={entry.id} index={index} top={reading.layout.tops[index] ?? 0}
         active={READING_RUN_ON || index === detail.open}

@@ -347,9 +347,14 @@ export function MemberSignInPage({
   const note = useSignUpProvidersNote(capabilities);
   // The page's one heading follows the step: Sign in, Account recovery, or the setup step's own title.
   const [title, setTitle] = useState<string>(() => t("logIn"));
+  // Registration's step list shows only while the status confirms the phone step (Auth, 29 Nov: never for a completed
+  // or unconfirmed session); sign-in itself is one step and shows none.
+  const [phoneStep, setPhoneStep] = useState(false);
   const left = useRef(false);
   function onSnapshot(snapshot: MemberSnapshot) {
     if (Boolean(snapshot.status?.authenticated) !== signedIn) setSignedIn(Boolean(snapshot.status?.authenticated));
+    const confirmedPhoneStep = Boolean(snapshot.status?.authenticated && snapshot.status.registrationStep === "phone" && !snapshot.statusUnconfirmed);
+    if (confirmedPhoneStep !== phoneStep) setPhoneStep(confirmedPhoneStep);
     // By the providers' flags, not the object: every status read is a new object, and re-setting it would loop.
     const live = snapshot.status?.capabilities;
     if (live && (["apple", "google", "kakao"] as const).some((provider) => Boolean(live[provider]) !== Boolean(capabilities?.[provider]))) setCapabilities(live);
@@ -359,7 +364,11 @@ export function MemberSignInPage({
   }
   return (
     // The note is for the entry step only: recovery and an account finishing setup are past choosing how to get in.
-    <SignInShell title={title} introduction={signedIn || title !== t("logIn") ? undefined : note}>
+    <SignInShell
+      title={title}
+      introduction={signedIn || title !== t("logIn") ? undefined : note}
+      progress={phoneStep ? { label: t("signUpSteps"), steps: [t("stepAccount"), t("stepPhone")], current: 1, doneLabel: t("stepDone") } : undefined}
+    >
       {/* One typeface for the whole form: the shared panel's Manrope (loaded at 400 only) and the phase views'
           system-ui give way to the site's sans on this page; the sheet keeps its own. An intro that holds only the
           hidden focus target (the entry step) drops its margin, so the field lines up with the title; the code step's

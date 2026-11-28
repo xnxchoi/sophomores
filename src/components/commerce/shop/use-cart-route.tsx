@@ -17,7 +17,7 @@ const CART_PATH = "/shop/cart";
  * so two intents in one task never restart a motion or add a history entry. When a motion that had to ignore a Back or
  * Forward settles, the address decides: the popstate rule above applied late, with no push of its own.
  */
-export function useCartRoute({ enabled, cart, detailOpen, open, close }: {
+export function useCartRoute({ enabled, cart, detailOpen, open, close, beforeOpen }: {
   /** The shop carries the in-place cart (its panel is mounted). */
   enabled: boolean;
   cart: { cartMode: boolean; phase: CartPhase; modeRef: { current: boolean }; phaseRef: { current: CartPhase } };
@@ -27,13 +27,17 @@ export function useCartRoute({ enabled, cart, detailOpen, open, close }: {
   open: () => boolean;
   /** The cart's close motion; false if the cart refused it (a close already under way). */
   close: () => boolean;
+  /** Runs before every accepted open (a cart link, the C key, a Back or Forward onto the cart's address): the shop
+   * closes a home reading there and puts its base address back, so the cart's way back is never a spread's. */
+  beforeOpen?: () => void;
 }) {
   const from = useRef("/shop");
-  const live = useRef({ enabled, cart, detailOpen, open, close });
-  useLayoutEffect(() => { live.current = { enabled, cart, detailOpen, open, close }; });
+  const live = useRef({ enabled, cart, detailOpen, open, close, beforeOpen });
+  useLayoutEffect(() => { live.current = { enabled, cart, detailOpen, open, close, beforeOpen }; });
 
   const openCart = useCallback((): boolean => {
     if (live.current.cart.modeRef.current) return false;
+    live.current.beforeOpen?.();
     return live.current.open();
   }, []);
   /** Close in place; `push`: put back the address it came from (Escape and the back control, not Back). */
@@ -49,9 +53,9 @@ export function useCartRoute({ enabled, cart, detailOpen, open, close }: {
   const toggleCart = useCallback((): boolean => {
     if (live.current.cart.modeRef.current) return closeCart();
     if (!live.current.enabled || live.current.detailOpen) return false;
-    const origin = window.location.pathname + window.location.search;
+    // Read after openCart: its beforeOpen may have put the reading's base address back.
     if (!openCart()) return false;
-    from.current = origin;
+    from.current = window.location.pathname + window.location.search;
     window.history.pushState(null, "", CART_PATH);
     return true;
   }, [openCart, closeCart]);
@@ -75,9 +79,8 @@ export function useCartRoute({ enabled, cart, detailOpen, open, close }: {
       // A cart link while the cart is on (opening, open or closing) is refused here, never left to the link's own
       // navigation, which would add an entry for the address the cart already holds.
       event.preventDefault(); event.stopPropagation();
-      const origin = window.location.pathname + window.location.search;
       if (!openCart()) return;
-      from.current = origin;
+      from.current = window.location.pathname + window.location.search;
       window.history.pushState(null, "", CART_PATH);
     };
     window.addEventListener("keydown", key); window.addEventListener("popstate", pop);

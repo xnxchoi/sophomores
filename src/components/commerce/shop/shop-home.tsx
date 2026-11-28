@@ -469,6 +469,8 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
   // shift is taken from where it stands, the books not in the cart are veiled, and the cart's books fly into the stack on
   // their entry clock (module 60444 `k`), the shelf's book first.
   const route = useCartRoute({ enabled: Boolean(cartPanel), cart, detailOpen: detail.open != null,
+    // One close-and-settle entry for every cart open: a home reading closes and its base address comes back first.
+    beforeOpen: () => { if (look.open && look.home) { look.close(); spreadAddress.settle(); } },
     open: () => {
       const inCart = items.flatMap((entry, index) => (cartQuantities[entry.id] ?? 0) > 0 ? [index] : []);
       cartShiftFrom.current = Number(hub.detailCanvasShiftVwLiveRef.current) || 0; cartOn.current = true; ownInput(true);
@@ -854,7 +856,7 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
   // While reading, the page is the stack of every book's details (their sections, then half a screen); otherwise the
   // home's own scroll.
   const readingHeight = reading.layout.total + Math.round(geometry.lvh / 2);
-  return <CartFlyContext value={flyFor}><div ref={page} className="group/shop relative overflow-x-clip" style={{ "--shop-shift": geometry.shift + "px", "--shop-drop": geometry.drop + "px" } as CSSProperties}>
+  return <CartFlyContext value={flyFor}><div ref={page} data-shop-root="" className="group/shop relative overflow-x-clip" style={{ "--shop-shift": geometry.shift + "px", "--shop-drop": geometry.drop + "px" } as CSSProperties}>
     <CartBehind open={cart.cartMode} art={items[active]?.stageArt} cardTop={geometry.top} />
     {/* Without WebGL the cart's books are images (theirs: NoWebglCartStack, desktop only). */}
     {cart.cartMode && noWebgl && !geometry.mobile && <div className="contents group-data-[cart-concealed]/shop:invisible">

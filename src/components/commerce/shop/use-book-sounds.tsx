@@ -99,7 +99,9 @@ function stopListening() {
 }
 
 /** Their `d`: true once audio is allowed and the scene is mounted. */
-function ready() { listen(); return mounted && unlocked; }
+// Also true while this mount's first activating input has its start pending, so a sound that same gesture asks for
+// (a grab, a turn, the crackle) isn't dropped: play() holds it until that start has made the context (Review-B).
+function ready() { listen(); return mounted && (unlocked || starting === generation); }
 
 /** A step for later that runs only if the same mount is still live. */
 function later(run: () => void, delayMs: number) {

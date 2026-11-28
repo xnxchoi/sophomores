@@ -26,12 +26,12 @@ test("source-only: checkout no longer links to the seller facts; the footer prin
 
 // Owner, 22 Nov: the seller facts are "always shown in commerce-related pages, which excludes essays and other
 // content-related parts. But policy etc should"; 23 Nov, on the front page: "No, drop it there."
-test("the footer prints the seller facts on the shop, checkout, order history and policy pages only", () => {
+test("the footer prints the seller facts on the shop, checkout, order history, policy and sign-in pages only", () => {
   for (const path of ["/shop", "/shop/products/x", "/shop/cart", "/shop/checkout", "/shop/payment", "/shop/orders/x", "/tickets", "/tickets/payment",
-    "/me/orders", "/me/orders/x", "/help/shipping", "/terms", "/privacy", "/refund"]) {
+    "/me/orders", "/me/orders/x", "/help/shipping", "/terms", "/privacy", "/refund", "/sign-in"]) {
     assert.equal(pathShowsSellerFacts(path), true, path);
   }
-  for (const path of ["/", "/essays", "/essays/in/2", "/essays/x", "/setlists", "/music", "/team", "/welcome", "/help", "/me", "/shopping", null]) {
+  for (const path of ["/", "/essays", "/essays/in/2", "/essays/x", "/setlists", "/music", "/team", "/welcome", "/help", "/me", "/shopping", "/sign-inx", null]) {
     assert.equal(pathShowsSellerFacts(path), false, String(path));
   }
 });

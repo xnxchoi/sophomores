@@ -120,7 +120,12 @@ const send = (path, headers = {}, method = "GET", input) => new Promise((resolve
     response.setEncoding("utf8");
     let body = "";
     response.on("data", data => { body += data; });
-    response.on("end", () => { responses++; resolve({ status: response.statusCode, headers: response.headers, body }); });
+    // Raw header and trailer arrays keep duplicates and original spellings that the normalized object folds.
+    response.on("end", () => {
+      responses++;
+      resolve({ status: response.statusCode, headers: response.headers, rawHeaders: response.rawHeaders,
+        rawTrailers: response.rawTrailers, body });
+    });
   });
   outgoing.on("error", reject);
   outgoing.end(input);
@@ -131,28 +136,56 @@ const query = "?picc=" + sentinels[0] + "&cmac=" + sentinels[1];
 const rscHeaders = { rsc: "1", accept: "text/x-component" };
 const formHeaders = { origin: "https://sophomores.co", "content-type": "application/x-www-form-urlencoded" };
 
-// No server error and no sentinel in the body or any header (optionally except an exact same-origin Location echo).
+// Counters for the PASS line: what was actually inspected.
+const covered = { inspected: 0, privatePolicy: 0, rawHeaderFields: 0, trailerFields: 0 };
+const rawCount = (response, name) => {
+  let count = 0;
+  for (let i = 0; i < response.rawHeaders.length; i += 2) if (response.rawHeaders[i].toLowerCase() === name) count++;
+  return count;
+};
+// No server error and no sentinel in the body, the normalized headers, every raw header name and value, or any
+// trailer (optionally except one exact same-origin Location echo). A redirect never carries duplicate or
+// competing redirect headers.
 const inspect = (response, echoedLocation) => {
+  covered.inspected++;
+  covered.rawHeaderFields += response.rawHeaders.length / 2;
+  covered.trailerFields += response.rawTrailers.length / 2;
   assert.ok(response.status < 500);
   assert.equal(containsSentinel(response.body), false);
   for (const [name, value] of Object.entries(response.headers)) {
     if (name === "location" && echoedLocation !== undefined && value === echoedLocation) continue;
     assert.equal(containsSentinel(value), false);
   }
+  for (const raw of [response.rawHeaders, response.rawTrailers]) {
+    for (let i = 0; i < raw.length; i += 2) {
+      if (raw[i].toLowerCase() === "location" && echoedLocation !== undefined && raw[i + 1] === echoedLocation) continue;
+      assert.equal(containsSentinel(raw[i]) || containsSentinel(raw[i + 1]), false);
+    }
+  }
+  assert.equal(response.rawTrailers.length, 0);
+  assert.ok(rawCount(response, "location") <= 1);
+  assert.equal(rawCount(response, "refresh"), 0);
+  assert.equal(rawCount(response, "content-location"), 0);
 };
-// The full private policy of tapPrivateHeaders, used by every NFC refusal and redirect.
+// The full private policy of tapPrivateHeaders, used by every NFC refusal and redirect; each header exactly once.
 const privatePolicy = response => {
+  covered.privatePolicy++;
   assert.equal(response.body, "");
   assert.equal(response.headers["set-cookie"], undefined);
+  assert.equal(rawCount(response, "set-cookie"), 0);
+  for (const name of ["cache-control", "referrer-policy", "x-robots-tag", "x-content-type-options", "content-security-policy"]) {
+    assert.equal(rawCount(response, name), 1);
+  }
   assert.equal(response.headers["cache-control"], "private, no-store");
   assert.equal(response.headers["referrer-policy"], "no-referrer");
   assert.match(response.headers["x-robots-tag"] ?? "", /noindex/);
   assert.equal(response.headers["x-content-type-options"], "nosniff");
   assert.match(response.headers["content-security-policy"] ?? "", /default-src 'none'/);
 };
-const refusal = (response, status) => { inspect(response); assert.equal(response.status, status); privatePolicy(response); };
+const refusal = (response, status) => { inspect(response); assert.equal(response.status, status);
+  assert.equal(rawCount(response, "location"), 0); privatePolicy(response); };
 const privateRedirect = (response, location) => { inspect(response); assert.equal(response.status, 303);
-  assert.equal(response.headers.location, location); privatePolicy(response); };
+  assert.equal(rawCount(response, "location"), 1); assert.equal(response.headers.location, location); privatePolicy(response); };
 const step = async (label, run) => { caseLabel = label; await run(); };
 
 // Spellings Node or Next normalizes before Proxy sees them: only the public edge can reject these.
@@ -174,7 +207,9 @@ try {
   const ie = { "user-agent": "Mozilla/5.0 Trident/7.0" };
   await step("legacy-ie-site", async () => {
     const legacy = await send("/essays", ie);
+    inspect(legacy);
     assert.equal(legacy.status, 307);
+    assert.equal(rawCount(legacy, "location"), 1);
     assert.equal(legacy.headers.location, "/ie-incompatible.html");
   });
   await step("legacy-ie-tap", async () => privateRedirect(await send(card + query, ie), "/nfc/confirm/unavailable"));
@@ -203,6 +238,7 @@ try {
     let flight = await send("/nfc/confirm/unavailable", rscHeaders);
     if (flight.status === 307) {
       inspect(flight);
+      assert.equal(rawCount(flight, "location"), 1);
       const destination = new URL(flight.headers.location, "https://sophomores.co");
       assert.equal(destination.origin, "https://sophomores.co");
       assert.equal(destination.pathname, "/nfc/confirm/unavailable");
@@ -262,6 +298,7 @@ try {
       else {
         inspect(response, card + query);
         assert.equal(response.status, 308);
+        assert.equal(rawCount(response, "location"), 1);
         assert.equal(response.headers.location, card + query);
         assert.equal(response.headers["set-cookie"], undefined);
       }
@@ -352,6 +389,11 @@ console.log("excluded: files under .next unchanged since the run began count=" +
 console.log("excluded: anything outside .next and the child's stdout/stderr (OS temp, guard logs, other processes): not scanned");
 if (failed) process.exitCode = 1;
 else if (passed) {
-  console.log("PASS local synthetic subset: no SUN sentinel in responses, child output or files under .next with NFC off. " +
-    "Not proof for the " + exceptions.length + " pre-Proxy exceptions above, the edge, origin, backups or the NFC-on path.");
+  console.log("PASS local synthetic subset, NFC off. Covered: " + responses + " responses, " + covered.inspected +
+    " inspected (body, normalized headers, " + covered.rawHeaderFields + " raw header fields, " + covered.trailerFields +
+    " trailer fields), " + covered.privatePolicy + " with the full private refusal/redirect policy. Scanned: child stdout/stderr " +
+    (mode === "start" ? "of next build and next start" : "of next dev") + " (" + capture.bytes + " bytes) and " + written.length +
+    " files written under .next. Excluded: " + (mode === "dev" ? ".next/dev/trace (known dev-only sink, hit=" + devTraceHit + "), " : "") +
+    unchanged + " unchanged .next files, and every sink outside this process tree. Not proof for the " + exceptions.length +
+    " pre-Proxy exceptions above, the edge, origin, backups or the NFC-on path.");
 }

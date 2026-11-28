@@ -513,6 +513,29 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     return () => window.removeEventListener("keydown", key);
   }, [detail.open, look.open, onShelf, active, hub, hold]);
   useEffect(() => { if (detail.open == null) hold.spineSelectionHoldLiveRef.current = false; }, [detail.open, hold]);
+  // Space opens the selected book to read, centred (theirs, 06w9 keydown beside openCenteredReading): the shelf's
+  // selection (held first) or the featured book in view; Space again closes it. A held key does nothing more; a focused
+  // control or field keeps its own Space. Without WebGL there is no book to open.
+  const spaceHeld = useRef(false);
+  useEffect(() => {
+    if (noWebgl || detail.open != null) return;
+    const key = (event: KeyboardEvent) => {
+      if ((event.key !== " " && event.key !== "Spacebar") || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.repeat) { if (spaceHeld.current) event.preventDefault(); return; }
+      spaceHeld.current = false;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("a, button, input, textarea, select, [contenteditable], [role=button], [role=option]") || cartOwnsInput()) return;
+      if (look.open) { if (look.home) { event.preventDefault(); look.close(); } return; }
+      const index = onShelf ? (hub.spineSelectionLiveRef.current as { to?: number } | null)?.to : active;
+      if (index == null || index < 0) return;
+      event.preventDefault();
+      if (onShelf) hold.holdSpineSelection();
+      spaceHeld.current = true;
+      look.openOnHome(index);
+    };
+    window.addEventListener("keydown", key, { passive: false });
+    return () => window.removeEventListener("keydown", key);
+  }, [noWebgl, detail.open, look, onShelf, active, hub, hold]);
   // A phone's rail fades as an open starts, not when the details arrive (their `dO`: `ah && ds != null`, 06w9:13545).
   useEffect(() => { openRef.current = (index: number) => {
     if (items[index]?.details && detail.openBook(index)) return;

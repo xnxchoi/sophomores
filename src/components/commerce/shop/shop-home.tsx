@@ -15,7 +15,7 @@ import { useShelfCatch, type ShelfCatchSource } from "./use-shelf-catch";
 import { useBookDetail, type BookDetailSource } from "./use-book-detail";
 import { READING_RUN_ON, useReadingScroll, type ReadingSource } from "./use-reading-scroll";
 import { useBookSounds } from "./use-book-sounds";
-import { LookInsideBar } from "./look-inside-bar";
+import { LookInsideBar, MagnifierGlyph } from "./look-inside-bar";
 import { SiteMenu } from "./site-menu";
 import { PaperOverlays } from "./paper-overlays";
 import { ShelfPager, ShelfPills, type ShelfHub } from "./shelf-controls";
@@ -61,6 +61,8 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   previousProduct: string; nextProduct: string;
   /** The bar's highlighter swatches: the group and each colour. */
   highlighter: string; pinkHighlighter: string; yellowHighlighter: string;
+  /** The magnifier's two names (their aria labels). */
+  magnifierOn: string; magnifierOff: string;
   /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, and the cart row. */
   siteMenu: { menu: string; toggle: string; products: string; sections: string; cart: string } };
 type Geometry = { lvh: number; mobile: boolean; top: number;
@@ -515,6 +517,14 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     return () => window.removeEventListener("keydown", key);
   }, [detail.open, look.open, onShelf, active, hub, hold]);
   useEffect(() => { if (detail.open == null) hold.spineSelectionHoldLiveRef.current = false; }, [detail.open, hold]);
+  // The magnifier (their e_ / hW, 06w9): toggled by the card's corner lens or the reading bar; it works over the details or
+  // a featured book's card, not the shelf (their `hW = e_ && (tx || !hV)`), and never on touch (their e7.t()).
+  const [magnifierOn, setMagnifierOn] = useState(false);
+  const toggleMagnifier = useCallback(() => {
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    setMagnifierOn((value) => !value);
+  }, []);
+  const magnifying = magnifierOn && (detail.open != null || !onShelf);
   // The highlighter (their module 47525, pink and yellow): the bar's swatches pick a colour (picking the active one puts
   // it down), H takes it up or puts it down; it is put down when the book closes. The scene draws the strokes.
   const pencil = useMemo(() => vendored.module(47525) as { C: (color: string) => void; f: (tool: string) => void;
@@ -680,11 +690,12 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     cartFlyTrigger: flight.trigger, cartFlyBookIndex: flight.index, cartRemoveTrigger: removal.trigger, cartRemoveBookIndex: removal.index,
     // The open book's screen rect for the highlighter (their getPencilBookRect, 06w9: the home's or the details' book,
     // from the live rect map, module 50883); with it the scene draws strokes onto the page it is pointed at.
+    magnifierActive: magnifying,
     getPencilBookRect: () => {
       const rect = bookRects.current.get(lookHome ?? detail.open ?? -1);
       return rect ? { left: rect.leftPx, top: rect.topPx, width: rect.widthPx, height: rect.heightPx } : null;
     },
-  }), [skipIntro, bookRects, lookProps, lookHome, stageIndex, flight, removal, committed, active, detail.open, landing, sceneIndex, cart.cartMode, cart.phase, cart.layoutBlend,
+  }), [skipIntro, bookRects, magnifying, lookProps, lookHome, stageIndex, flight, removal, committed, active, detail.open, landing, sceneIndex, cart.cartMode, cart.phase, cart.layoutBlend,
     cart.nonCartSlide, cart.stackExit, cart.shelfSlide, cart.entry, cart.panelOpen, cart.motion, cart.clock, cart.settle, cartVeil, cartQuantities]);
 
   // The spine row seats against, and lifts out ahead of, the section after the shelf (their #home-section-films, read
@@ -847,7 +858,18 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
       onBack={() => look.turnBy(-1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
       onForward={() => look.turnBy(1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
       highlighter={noWebgl ? undefined : { active: pen, onPick: (color) => { pencil.C(color); readPen(); } }}
+      magnifier={noWebgl ? undefined : { active: magnifierOn, onToggle: toggleMagnifier, on: labels.magnifierOn, off: labels.magnifierOff }}
       onClose={look.close} />
+    {/* The card's corner lens (pages__FloatingMagnifier, the card's cornerControl, 1jyk:117-121): 42 px in from the card's
+        right edge and 4 px under its top, following the card as the details narrow it; out of the way on the shelf. */}
+    {!noWebgl && <Button variant="bare" type="button" aria-pressed={magnifierOn} aria-label={magnifierOn ? labels.magnifierOff : labels.magnifierOn}
+      tabIndex={onShelf && detail.open == null ? -1 : 0} onClick={(event) => { event.stopPropagation(); toggleMagnifier(); }}
+      style={{ top: geometry.top + 4 }}
+      className={cn("group/focus group/mag fixed z-20 flex size-9 items-center justify-center text-foreground transition-[right,opacity] duration-300 max-[900px]:hidden pointer-coarse:hidden",
+        detail.open != null ? "right-[calc(1rem+6px+0.4*(100vw-2rem))]" : "right-[calc(1rem+6px)]",
+        (onShelf && detail.open == null) || look.open || cart.cartMode ? "pointer-events-none opacity-0" : "opacity-100")}>
+      <FocusShape><MagnifierGlyph active={magnifierOn} className="block size-[17px]" /></FocusShape>
+    </Button>}
     <PaperOverlays />
     <DetailStack shown={readingOpen && !detail.leaving} height={readingOpen ? readingHeight : 0} toShelf={labels.toShelf} onClose={() => detail.closeBook()}>
       {readingOpen && items.map((entry, index) => <DetailSlot key={entry.id} index={index} top={reading.layout.tops[index] ?? 0}

@@ -894,7 +894,9 @@
       "cart": "",
       "highlighter": "",
       "pinkHighlighter": "",
-      "yellowHighlighter": ""
+      "yellowHighlighter": "",
+      "magnifierOn": "",
+      "magnifierOff": ""
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "",

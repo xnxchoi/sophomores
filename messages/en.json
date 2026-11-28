@@ -894,7 +894,9 @@
       "cart": "Cart",
       "highlighter": "Highlighter",
       "pinkHighlighter": "Pink highlighter",
-      "yellowHighlighter": "Yellow highlighter"
+      "yellowHighlighter": "Yellow highlighter",
+      "magnifierOn": "Turn on magnifier",
+      "magnifierOff": "Turn off magnifier"
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "Customer sign-in is off in this review copy.",

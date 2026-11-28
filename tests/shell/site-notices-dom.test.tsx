@@ -10,13 +10,14 @@ import { EnglishMessages, SiteContexts } from "../fixtures/english-messages";
 
 // The site notices (owner, 28 Nov: the bell fused with Osklen's notifiers): "does it work?" only.
 let env: Awaited<ReturnType<typeof setupCartDom>>;
-let SiteNotices: typeof import("@/components/shell/site-notices").SiteNotices;
+let SiteNoticesProvider: typeof import("@/components/shell/site-notices").SiteNoticesProvider;
+let SiteNoticesBell: typeof import("@/components/shell/site-notices").SiteNoticesBell;
 let isNewerNotice: typeof import("@/components/shell/site-notices").isNewerNotice;
 let normalizeNoticeHref: typeof import("@/lib/content/site-notices").normalizeNoticeHref;
 let collection: typeof import("@/payload/collections/site-notices");
 before(async () => {
   env = await setupCartDom();
-  ({ SiteNotices, isNewerNotice } = await import("@/components/shell/site-notices"));
+  ({ SiteNoticesProvider, SiteNoticesBell, isNewerNotice } = await import("@/components/shell/site-notices"));
   ({ normalizeNoticeHref } = await import("@/lib/content/site-notices"));
   collection = await import("@/payload/collections/site-notices");
 });
@@ -34,7 +35,7 @@ const at = (pathname: string, children: ReactNode) => <PathnameContext.Provider 
 
 async function mount(list: SiteNotice[], pathname = "/") {
   const served = Promise.resolve(list);
-  const tree = (path: string) => at(path, <EnglishMessages><SiteNotices notices={served} /></EnglishMessages>);
+  const tree = (path: string) => at(path, <EnglishMessages><SiteNoticesProvider notices={served}><SiteNoticesBell /></SiteNoticesProvider></EnglishMessages>);
   let view!: ReturnType<typeof env.ui.render>;
   await env.ui.act(async () => { view = env.ui.render(tree(pathname)); });
   await settle();
@@ -130,7 +131,7 @@ test("a slow older re-read never replaces a newer one, even if it ignores the ab
 async function mountServed(list: SiteNotice[], locale: "en" | "ko") {
   const tree = (served: Promise<SiteNotice[]>, lang: "en" | "ko") => at("/", (
     <NextIntlClientProvider locale={lang} timeZone="Asia/Seoul" messages={messages}>
-      <SiteContexts><SiteNotices notices={served} /></SiteContexts>
+      <SiteContexts><SiteNoticesProvider notices={served}><SiteNoticesBell /></SiteNoticesProvider></SiteContexts>
     </NextIntlClientProvider>
   ));
   let view!: ReturnType<typeof env.ui.render>;

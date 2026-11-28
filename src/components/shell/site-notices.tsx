@@ -1,11 +1,12 @@
 "use client";
 
-import { Suspense, use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { createContext, Suspense, use, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { XIcon } from "@phosphor-icons/react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/core/Button";
 import { Link } from "@/components/core/Link/Link";
 import { siteLayer } from "@/constants/site-layers";
@@ -66,8 +67,9 @@ export function isNewerNotice(newest: string, seen: string | null) {
 /**
  * The site's notices, after Osklen's notifiers (owner, 28 Nov: "fuse the notification bell with Osklen's
  * notification-style notifiers"; "every page - but only if it is activated, or when the newest notification arrives").
- * The bell is the stack folded up: a pill under the header with the count, and the cards drop below it, so the pill
- * stays put while they come and go (one motion each; the site loads domAnimation, so no layout animation). The stack opens when the bell is pressed, or
+ * The bell is the stack folded up: a pill in the header's right group with the count (owner, 29 Nov: "In the header,
+ * right group"), and the cards drop below it, anchored right, so the pill stays put while they come and go (one motion
+ * each; the site loads domAnimation, so no layout animation). The stack opens when the bell is pressed, or
  * by itself once when a notice newer than this browser last saw arrives: on a page load (the site layout reads them),
  * or while a tab stays open, which re-reads them from the collection's live-only endpoint when it comes back and every
  * 3 minutes while visible. A stack that opened by itself folds on entering sign-in, payment or checkout.
@@ -77,11 +79,20 @@ export function isNewerNotice(newest: string, seen: string | null) {
  * On touch the × always shows with a 44 px reach, and the cards and bell are spaced so no two reaches overlap; with a
  * mouse the × takes clicks only while it shows (hover or focus).
  *
- * Mounted once in the site layout, outside the keyed page, so it neither remounts per page nor sits under a
- * transformed wrapper. Server render and first paint are folded; the seen mark is read after hydration.
+ * The site layout reads the notices once (SiteNoticesProvider, outside the keyed page) and the header's site actions
+ * show the bell (SiteNoticesBell), so it neither remounts per page nor re-reads on navigation. The reading view keeps its
+ * own inbox bell. Server render and first paint are folded; the seen mark is read after hydration.
  * Arc's toast-stack was checked: transient bottom toasts on a timer with no links, not persistent linked notices.
  */
-export function SiteNotices({ notices }: { notices: Promise<SiteNotice[]> }) {
+const SiteNoticesSource = createContext<Promise<SiteNotice[]> | null>(null);
+
+export function SiteNoticesProvider({ notices, children }: { notices: Promise<SiteNotice[]>; children: ReactNode }) {
+  return <SiteNoticesSource value={notices}>{children}</SiteNoticesSource>;
+}
+
+export function SiteNoticesBell() {
+  const notices = useContext(SiteNoticesSource);
+  if (!notices) return null;
   return (
     <Suspense fallback={null}>
       <Stack notices={notices} />
@@ -201,22 +212,28 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
   };
 
   return (
-    <div
-      className="fixed top-[60px] left-6 flex w-fit max-w-[calc(100vw-48px)] flex-col items-start font-sans md:left-9 lg:top-[66px]"
-      style={{ zIndex: siteLayer.notices }}
-    >
+    // The bell is a header pill like Cart and Account: the same height, ground, border, 4 px group gap and 2 px sideways
+    // reach (header-actions HeaderLink), 46 px tall with its reach on touch phones. Its count stays in the pill at every
+    // width, so below md it grows from the icon pills' 32/40 px instead of hiding the number.
+    <div className="relative flex font-sans">
       <Button
         variant="bare"
         aria-expanded={open}
         aria-label={open ? t("hideNotices") : t("showNotices", { count: notices.length })}
         onClick={() => (open ? fold() : setOpenedBy("visitor"))}
-        className="relative mb-1.5 flex h-7 w-fit pointer-coarse:mb-7 items-center gap-1.5 rounded-lg bg-[var(--button-background)] pr-2 pl-1 text-[10px] font-medium leading-[110%] tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] backdrop-blur-xl transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] md:h-[22px] pointer-coarse:h-7"
+        className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 gap-1.5 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] tabular-nums backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color] duration-200 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] max-md:min-w-8 max-md:px-2.5 phone:min-w-10 max-md:pointer-coarse:min-w-10", open && "border-current")}
       >
-        <span aria-hidden="true" className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-[oklch(from_var(--foreground)_l_c_h_/_0.14)] md:size-[15px]">
-          <BellGlyph className="size-2.5" />
+        <span aria-hidden="true" className="flex">
+          <BellGlyph className="size-3.5 shrink-0" />
         </span>
-        <span aria-hidden="true" className="whitespace-nowrap tabular-nums">{notices.length}</span>
+        <span aria-hidden="true">{notices.length}</span>
       </Button>
+      {/* The cards drop below the bell, anchored to its right edge (the group's last pill, so the header's right edge).
+          On touch they start 28 px down, so the first card's × reach clears the bell's. */}
+      <div
+        className="absolute top-full right-0 mt-2 flex w-max max-w-[calc(100vw-48px)] flex-col items-end pointer-coarse:mt-7"
+        style={{ zIndex: siteLayer.notices }}
+      >
       <AnimatePresence initial={false}>
         {visible.map((notice, index) => (
           <m.div
@@ -238,6 +255,7 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
           </m.div>
         ))}
       </AnimatePresence>
+      </div>
     </div>
   );
 }

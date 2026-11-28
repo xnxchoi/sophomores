@@ -21,7 +21,7 @@ import config from "@payload-config";
 import { loadSiteEditorial } from "@/payload/globals/site-editorial";
 import { loadSiteNotices } from "@/payload/collections/site-notices";
 import type { SiteNotice } from "@/lib/content/site-notices";
-import { SiteNotices } from "@/components/shell/site-notices";
+import { SiteNoticesProvider } from "@/components/shell/site-notices";
 import { getLocale, getMessages } from "next-intl/server";
 import { pick } from "lodash-es";
 import { shellDelivery } from "@/i18n/client-namespaces";
@@ -120,8 +120,8 @@ export default async function RootLayout({
           messages={pick(messages, shellDelivery)}
         >
           <Providers>
-            {/* The notices' bell, under the header on every page, outside the keyed page (shell/site-notices). */}
-            <SiteNotices notices={siteNotices} />
+            {/* The notices read for the header's bell (owner, 29 Nov: "In the header, right group"; shell/site-notices). */}
+            <SiteNoticesProvider notices={siteNotices}>
             {/* One in-place sign-in sheet for the site's sign-in buttons, with the phone step's bilingual copy. */}
             <VerificationMessages messages={verificationCatalogues()}>
             <AccountSheetProvider initialCapabilities={await loadPublicMemberCapabilities()}>
@@ -138,6 +138,7 @@ export default async function RootLayout({
             </ClientLayout>
             </AccountSheetProvider>
             </VerificationMessages>
+            </SiteNoticesProvider>
           </Providers>
         </NextIntlClientProvider>
       </body>

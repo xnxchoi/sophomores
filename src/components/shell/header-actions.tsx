@@ -7,6 +7,7 @@ import { useNotificationInbox } from "@/components/notifications/notification-in
 import { DarkmodeButton } from "@/components/UX/DarkMode/Darkmode";
 import { AccountPanel, NotificationPanel, SearchPanel } from "./header-panels";
 import { BellGlyph } from "./bell-glyph";
+import { SiteNoticesBell } from "./site-notices";
 import { escapeLayer, readEscape } from "./_shared/escape-layers";
 import { useTourStore } from "@/components/UX/Tour";
 import { useRPStore } from "@/providers/RP_Pro";
@@ -461,7 +462,7 @@ function AccountEntry({ member }: { member: Promise<HeaderMemberState> }) {
  * R-P17a). Search, notifications and the mode switch stay in the reading view until they have real data
  * and a working theme writer. On touch phones Cart stays (owner: "Keep on top") and Account moves to the
  * Controlbar; Shop is already hidden below md, and anywhere in the shop it isn't shown at all (owner: no Shop link
- * to where you already are).
+ * to where you already are). The site notices' bell ends the group whenever there are notices (shell/site-notices).
  */
 export function SiteHeaderActions({ member }: { member?: Promise<HeaderMemberState> }) {
   const nav = useTranslations("Customer.navigation");
@@ -486,6 +487,8 @@ export function SiteHeaderActions({ member }: { member?: Promise<HeaderMemberSta
       ) : (
         <HeaderLink href="/me" label={nav("account")} icon={<UserIcon aria-hidden="true" className="size-3.5 shrink-0" />} />
       )}
+      {/* The site notices' bell, last in the group (owner, 29 Nov: "In the header, right group"); none without notices. */}
+      <SiteNoticesBell />
     </div>
   );
 }

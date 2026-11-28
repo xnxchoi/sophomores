@@ -18,12 +18,12 @@ import { useEffect } from "react";
  * | `G` rub | pointer or page friction | band-passed noise (theirs, no file) |
  *
  * Volumes, rates and throttles are theirs. Nothing plays before the first press, key or touch (browsers allow audio
- * only then; theirs waits the same way). Unlike theirs, every file is created and decoded at that first input rather
- * than at its first use, so the first turn isn't late by a decode.
+ * only then; theirs waits the same way). Unlike theirs, every file is fetched and decoded while the page is idle after
+ * the scene mounts, so the first open or turn after that input isn't late by a fetch and a decode.
  *
  * Sounds live only while the working scene is mounted (useBookSounds(active)): leaving it removes the unlock
  * listeners, cancels pending delays and load callbacks (each carries the mount's generation), and stops every voice.
- * Only a trusted input unlocks. A clip is handed to Howler only once its context is running (see `whenPlayable`).
+ * Only a trusted input unlocks, or a page that has already had one (navigator.userActivation). A clip is handed to Howler only once its context is running (see `whenPlayable`).
  */
 const DIR = "/assets/three/book/audio/";
 const FILES = {
@@ -31,7 +31,10 @@ const FILES = {
   flip: ["bookFlip1", "bookFlip2", "bookFlip3"], place: ["bookPlace1", "bookPlace2", "bookPlace3"]
 } as const;
 type Role = keyof typeof FILES;
-const UNLOCK = ["pointerdown", "keydown", "touchstart"] as const;
+// Theirs listens for the first three. pointerup, touchend and click are added because a browser lets audio start only
+// on some inputs (Chrome: a mouse press, a key other than Escape, a touch's end, a click; not touchstart), and the
+// listeners stay until the context is running, so an input that can't start it doesn't end the wait.
+const UNLOCK = ["pointerdown", "keydown", "touchstart", "pointerup", "touchend", "click"] as const;
 
 let unlocked = false, listening = false, mounted = false, generation = 0;
 let howls: Record<Role, Howl[]> | null = null;
@@ -51,12 +54,26 @@ function load() {
   return howls;
 }
 
+// Howler's own audio state ("running" | "suspending" | "suspended"; it suspends after 30 s of quiet) and its resume,
+// which moves that state on. Neither is in @types/howler.
+const howler = Howler as unknown as { state?: string; _autoResume?: () => void };
+const playable = () => howler.state === "running" && Howler.ctx?.state !== "interrupted";
+
+/** Asks the context to run, through Howler (so its own state follows) and directly; stops listening once it does. */
+function start() {
+  load();
+  if (howler._autoResume) howler._autoResume();
+  resume();
+  const context = Howler.ctx;
+  if (context?.state === "running") { stopListening(); return; }
+  context?.resume().then(() => { if (Howler.ctx?.state === "running") stopListening(); }, () => undefined);
+}
 function unlock(event: Event) {
   if (!event.isTrusted || !mounted) return;
-  unlocked = true; stopListening(); resume(); load();
+  unlocked = true; start();
 }
 function listen() {
-  if (unlocked || listening || !mounted) return;
+  if (listening || !mounted || (unlocked && Howler.ctx?.state === "running")) return;
   listening = true;
   UNLOCK.forEach((type) => window.addEventListener(type, unlock, { capture: true, passive: true }));
 }
@@ -75,11 +92,6 @@ function later(run: () => void, delayMs: number) {
   const id = window.setTimeout(() => { timers.delete(id); if (mount === generation && mounted) run(); }, delayMs);
   timers.add(id);
 }
-
-// Howler's own audio state ("running" | "suspending" | "suspended"; it suspends after 30 s of quiet) and its resume,
-// which moves that state on. Neither is in @types/howler.
-const howler = Howler as unknown as { state?: string; _autoResume?: () => void };
-const playable = () => howler.state === "running" && Howler.ctx?.state !== "interrupted";
 
 /**
  * Runs `run` once Howler can start a clip at once, if the same mount is still live then. Howler's play() on a context
@@ -181,13 +193,29 @@ const exports = {
 // Making Howler's AudioContext takes 130–190 ms on the main thread (G14 profile, 27 Nov). Made on the first input it
 // stalled that input: Escape closing a directly loaded cart started ~200 ms late. So it's made while the page is idle,
 // suspended until an input resumes it; the input itself then only resumes it. Howler.volume() makes the context.
-function prepareContext() {
-  if (Howler.ctx) return;
-  const make = () => { if (mounted && !Howler.ctx) Howler.volume(Howler.volume()); };
+// Then, in a later idle period, the files are created, fetched and decoded (decoding works on a suspended context).
+// That step also takes the second context build off the first input: a Howl made while Howler's unlock is armed runs
+// `_unlockAudio`, which on an output that isn't 44.1 kHz (a Mac's is 48 kHz) unloads and rebuilds the context. Made at
+// the first input, as before, the Howls threw away the idle context and rebuilt it inside that input, then fetched.
+function idle(run: () => void) {
   // Safari has no requestIdleCallback yet; a second's delay stands in for it there.
-  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(make, { timeout: 3000 }); else setTimeout(make, 1000);
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 3000 }); else setTimeout(run, 1000);
 }
-function mount() { mounted = true; generation += 1; listen(); prepareContext(); }
+function prepare() {
+  const mount = generation;
+  const files = () => { if (mount === generation && mounted) load(); };
+  if (Howler.ctx) { idle(files); return; }
+  idle(() => { if (mount !== generation || !mounted) return; if (!Howler.ctx) Howler.volume(Howler.volume()); idle(files); });
+}
+/** A visitor who has already pressed something on this page (the click that brought them here) needs no new input:
+ * Chrome and Firefox let a page that has had a user activation start audio at any time. */
+function alreadyActive() {
+  return typeof navigator !== "undefined" && (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive === true;
+}
+function mount() {
+  mounted = true; generation += 1; listen(); prepare();
+  if (alreadyActive()) { unlocked = true; idle(() => { if (mounted) start(); }); }
+}
 function unmount() {
   mounted = false; generation += 1; stopListening();
   timers.forEach((id) => window.clearTimeout(id)); timers.clear();

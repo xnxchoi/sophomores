@@ -972,13 +972,24 @@ function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boo
   children: ReactNode }) {
   // Held to the open product's end (--reading-end, use-reading-scroll), clipped so the other products' panels below it
   // don't extend the page (overflow: clip keeps the sticky return link working).
-  // The scrim behind the return link shows only once the details have scrolled under it: at rest nothing is there, so it
-  // can't dim the title or the first rule (owner, 29 Nov: the description looked cut under a short, hard-edged band).
+  // The scrim behind the return link shows only once a book's details reach under it: at rest every product parks its
+  // first rule below the link, so nothing is dimmed or cut (owner, 29 Nov: the description looked cut under a short,
+  // hard-edged band). Measured per panel, not from the stack's top, because a later product parks at its own section
+  // offset with the stack's top far above the screen (Review-B HOLD, 29 Nov). Re-read on scroll, on resize, and when the
+  // stack's held height changes (a product opens or the next one takes over).
   const stack = useRef<HTMLElement>(null), [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    const read = () => { const top = stack.current?.getBoundingClientRect().top; setScrolled(top != null && top < 40); };
-    read(); window.addEventListener("scroll", read, { passive: true });
-    return () => window.removeEventListener("scroll", read);
+    const element = stack.current;
+    if (!element) return;
+    // The link's band: under the site header (72 px) down to the link's foot (120 px), where the scrim is opaque.
+    const read = () => setScrolled([...element.querySelectorAll<HTMLElement>("[data-detail-panel-index]")].some((panel) => {
+      const box = panel.getBoundingClientRect(); return box.top < 120 && box.bottom > 72; }));
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    window.addEventListener("resize", read);
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => { window.removeEventListener("scroll", read); window.removeEventListener("resize", read); observer.disconnect(); };
   }, []);
   return <aside ref={stack} data-reading-details="" aria-hidden={!shown} inert={!shown} style={{ height: "min(" + height + "px, var(--reading-end, " + height + "px))" }}
     className={cn("absolute top-0 right-0 z-30 w-[40%] rounded-l-[8px] bg-background text-foreground [overflow:clip]",

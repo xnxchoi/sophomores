@@ -214,19 +214,20 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
   // so a panel inside it could be cut off yet still take Tab (Review-B HOLD). They follow the bell every frame while
   // open, as the reading bell's list does, anchored to its right edge and kept inside the viewport.
   const trigger = useRef<HTMLButtonElement>(null);
-  const [place, setPlace] = useState<{ top: number; right: number; width: number } | null>(null);
+  const [place, setPlace] = useState<{ top: number; right: number; width: number; strip: number } | null>(null);
   const measure = () => {
     const rect = trigger.current?.getBoundingClientRect();
     if (!rect) return;
     // 28 px down on touch, so the first card's × reach clears the bell's; 8 px with a mouse.
     const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
     const right = Math.max(8, window.innerWidth - rect.right);
-    const next = { top: rect.bottom + (coarse ? 28 : 8), right, width: window.innerWidth - right - 24 };
-    setPlace((current) => (current && current.top === next.top && current.right === next.right && current.width === next.width ? current : next));
+    const next = { top: rect.bottom + (coarse ? 28 : 8), right, width: window.innerWidth - right - 24, strip: rect.bottom + 6 };
+    setPlace((current) => (current && current.top === next.top && current.right === next.right && current.width === next.width && current.strip === next.strip ? current : next));
   };
   const follow = useEffectEvent(measure);
+  // Only while the stack is open and the bell shows: a suppressed bell or an open menu leaves no frame loop (Review-B).
   useEffect(() => {
-    if (!open) return;
+    if (!open || !shown) return;
     let frame = 0;
     const step = () => {
       follow();
@@ -234,7 +235,7 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
     };
     step();
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [open, shown]);
 
   if (!shown) return null;
   const visible = open ? notices.filter((notice) => !closed.has(notice.id)) : [];
@@ -270,6 +271,27 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
       </Button>
       {/* The cards drop below the bell on the body, anchored to its right edge (the group's last pill). */}
       <BodyLayer>
+        {/* The cards' ground (owner, 29 Nov: "like part of a sidebar, but don't make the sidebar obvious ... wipe from the
+            right ... with like a progressive blur ... Just subtle enough blur"): a strip from under the header to the
+            screen's foot that wipes in from the right edge with the cards and back out when they fold. No panel, edge or
+            dimming, only two light backdrop blurs masked to fade out leftward, the stronger one nearer the edge; it takes
+            no pointer, so the page stays usable through it. Full width on a phone, fading the same way. */}
+        <AnimatePresence>
+          {open && place ? (
+            <m.div
+              key="strip"
+              aria-hidden="true"
+              initial={{ x: "100%" }}
+              animate={{ x: 0, transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] } }}
+              exit={{ x: "100%", transition: { duration: 0.32, ease: [0.4, 0, 1, 1] } }}
+              className="pointer-events-none fixed right-0 bottom-0 w-[min(28rem,100vw)]"
+              style={{ top: place.strip, zIndex: siteLayer.notices }}
+            >
+              <div className="absolute inset-0 backdrop-blur-[2px] [mask-image:linear-gradient(to_left,#000_45%,transparent)]" />
+              <div className="absolute inset-0 backdrop-blur-[6px] [mask-image:linear-gradient(to_left,#000_8%,transparent_55%)]" />
+            </m.div>
+          ) : null}
+        </AnimatePresence>
         {place ? (
           <div
             className="fixed flex w-max flex-col items-end font-sans"

@@ -8,7 +8,8 @@ let MemberAuthProviders: typeof import("./fixtures/providers").MemberAuthProvide
 let dom: JSDOM;
 let ui: typeof import("@testing-library/react/pure");
 let Study: typeof import("@/components/Authentication/member-auth/account-study").MemberAccountStudy;
-let TicketEntry: typeof import("@/components/tickets/ticket-account-entry").TicketAccountEntry;
+let SignIn: typeof import("@/components/Authentication/member-auth/account-study").MemberSignInPage;
+let Flow: typeof import("@/components/Authentication/member-auth/account-study").MemberAccountFlow;
 let Tickets: typeof import("@/components/tickets/ticket-selection").TicketSelection;
 const previous = new Map<string, PropertyDescriptor | undefined>();
 const configured: MemberStatus["capabilities"] = Object.freeze({ apple: false, kakao: false, emailOtp: true, magicLink: true, google: true, passkey: true });
@@ -33,7 +34,7 @@ before(async () => {
   MemberAuthProviders = (await import("./fixtures/providers")).MemberAuthProviders;
   ui = await import("@testing-library/react/pure");
   Study = (await import("@/components/Authentication/member-auth/account-study")).MemberAccountStudy;
-  TicketEntry = (await import("@/components/tickets/ticket-account-entry")).TicketAccountEntry;
+  ({ MemberSignInPage: SignIn, MemberAccountFlow: Flow } = await import("@/components/Authentication/member-auth/account-study"));
   Tickets = (await import("@/components/tickets/ticket-selection")).TicketSelection;
 });
 afterEach(() => { ui.cleanup(); dom.window.localStorage.clear(); });
@@ -46,68 +47,52 @@ after(async () => {
   }
 });
 
-for (const entry of ["account", "ticket account"] as const) {
-  test(`${entry} keeps configured options mounted and locked through status and identifier cleanup`, async () => {
-    let resolveStatus!: (value: MemberStatus) => void;
-    let resolveCleanup!: () => void;
-    const status = new Promise<MemberStatus>((resolve) => { resolveStatus = resolve; });
-    const cleanup = new Promise<void>((resolve) => { resolveCleanup = resolve; });
-    const calls: string[] = [];
-    const client: MemberClient = {
-      ...actions, status: () => status,
-      clearPhoneIdentifier: async () => { calls.push("cleanup"); await cleanup; },
-      signInPasskey: async () => { calls.push("passkey"); },
-      signInSocial: async () => { calls.push("google"); },
-      sendEmailCode: async () => { calls.push("code"); }
-    };
-    const Entry = entry === "account" ? Study : TicketEntry;
-    ui.render(<Entry client={client} initialFlow="login" initialCapabilities={configured} />, { wrapper: MemberAuthProviders });
-    const passkey = ui.screen.getByRole("button", { name: "Sign in with a passkey" }) as HTMLButtonElement;
-    const google = ui.screen.getByRole("button", { name: "Continue with Google" }) as HTMLButtonElement;
-    const submit = ui.screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement;
-    assert.equal(passkey.disabled, true);
-    assert.equal(google.disabled, true);
-    assert.equal(submit.disabled, true);
-    assert.equal(submit.textContent?.trim(), "Continue");
-    assert.ok(!submit.querySelector("svg"), "initial readiness must not animate the credential action");
-    const announcement = ui.screen.getByRole("status");
-    assert.match(announcement.textContent!, /Checking sign-in options/);
-    assert.ok(announcement.classList.contains("sr-only"), "readiness has one nonvisual announcement");
-    ui.fireEvent.click(passkey);
-    ui.fireEvent.click(google);
-    ui.fireEvent.submit(ui.screen.getByLabelText("Email address").closest("form")!);
-    assert.deepEqual(calls, []);
-    await ui.act(async () => resolveStatus(anonymous));
-    assert.deepEqual(calls, ["cleanup"]);
-    assert.ok(ui.screen.getByRole("button", { name: "Sign in with a passkey" }) === passkey);
-    assert.ok(ui.screen.getByRole("button", { name: "Continue with Google" }) === google);
-    assert.ok(ui.screen.getByRole("button", { name: "Continue" }) === submit);
-    assert.equal(passkey.disabled, true);
-    assert.equal(google.disabled, true);
-    assert.equal(submit.disabled, true);
-    assert.ok(ui.screen.getByRole("status") === announcement);
-    ui.fireEvent.click(passkey);
-    ui.fireEvent.click(google);
-    assert.deepEqual(calls, ["cleanup"], "public options must not bypass identifier cleanup");
-    await ui.act(async () => resolveCleanup());
-    await ui.waitFor(() => assert.equal(passkey.disabled, false));
-    assert.equal(google.disabled, false);
-    assert.equal(submit.disabled, false);
-    assert.ok(ui.screen.getByRole("button", { name: "Sign in with a passkey" }) === passkey);
-    assert.ok(ui.screen.getByRole("button", { name: "Continue" }) === submit);
-    assert.ok(!ui.screen.queryByRole("heading", { name: "Account ready" }));
-    assert.ok(!ui.screen.queryByRole("heading", { name: "Finish setting up your account" }));
-  });
+for (const surface of ["sign-in page", "inline cart", "sheet"] as const) {
+  for (const provider of ["google", "apple", "kakao"] as const) {
+    test(surface + " starts " + provider + " with an empty email before status returns", async () => {
+      const caps = { ...configured, apple: true, kakao: true, emailOtp: false };
+      let finishStatus!: (value: MemberStatus) => void;
+      let finishSocial!: () => void;
+      const status = new Promise<MemberStatus>(resolve => { finishStatus = resolve; });
+      const pending = new Promise<void>(resolve => { finishSocial = resolve; });
+      const calls: string[] = [];
+      const client: MemberClient = { ...actions, status: () => status,
+        lookupEmail: async () => { calls.push("lookup"); return { account: "existing" }; },
+        sendEmailCode: async () => { calls.push("code"); },
+        signInSocial: async selected => { calls.push(selected); await pending; } };
+      ui.render(surface === "sign-in page" ? <SignIn next="/shop" client={client} initialCapabilities={caps} />
+        : surface === "inline cart" ? <Flow headingId="cart-sign-up" presentation="ticket-checkout" flow="signup" client={client} initialCapabilities={caps} />
+        : <Study initialFlow="login" client={client} initialCapabilities={caps} />, { wrapper: MemberAuthProviders });
+      const email = ui.screen.getByRole("textbox", { name: "Email address" }) as HTMLInputElement;
+      assert.equal(email.value, "");
+      assert.equal(email.disabled, true);
+      await ui.screen.findByText("Email sign-in is unavailable. Try again shortly.");
+      const button = ui.screen.getByRole("button", { name: new RegExp((provider === "kakao" ? "Login with " : "Continue with ") + provider, "i") }) as HTMLButtonElement;
+      assert.equal(button.disabled, false);
+      ui.fireEvent.click(button);
+      ui.fireEvent.click(button);
+      assert.deepEqual(calls, [provider]);
+      assert.equal(button.disabled, true);
+      await ui.act(async () => { finishStatus({ ...anonymous, capabilities: caps }); });
+      assert.equal(button.disabled, true, "the status read does not release an in-flight OAuth");
+      ui.fireEvent.submit(email.closest("form")!);
+      await ui.act(async () => { finishSocial(); });
+      assert.deepEqual(calls, [provider]);
+      assert.equal(email.disabled, true);
+      assert.equal(button.disabled, false);
+      assert.equal(ui.screen.queryByRole("heading", { name: "Account ready" }) === null, true);
+    });
+  }
 }
 
 for (const google of [false, true]) {
-test(`a signup seed excludes passkey and keeps Google ${google ? "visible but locked" : "hidden"}`, () => {
+test(`a signup seed excludes passkey and keeps Google ${google ? "available" : "hidden"}`, () => {
   const status = new Promise<MemberStatus>(() => {});
   ui.render(<Study client={{ ...actions, status: () => status }} initialFlow="signup" initialCapabilities={{ ...configured, google }} />, { wrapper: MemberAuthProviders });
   assert.ok(!ui.screen.queryByRole("button", { name: "Sign in with a passkey" }));
   const option = ui.screen.queryByRole("button", { name: "Continue with Google" }) as HTMLButtonElement | null;
   assert.equal(Boolean(option), google);
-  if (option) assert.equal(option.disabled, true);
+  if (option) assert.equal(option.disabled, false);
   assert.equal(ui.screen.queryByRole("button", { name: "Continue" }) === null, true);
 });
 }
@@ -126,11 +111,11 @@ for (const authoritative of [false, true]) {
   });
 }
 
-test("a failed status seed exposes no identity or membership and cannot invoke configured providers", async () => {
+test("a failed status seed exposes no identity and only permits configured social initiation", async () => {
   const calls: string[] = [];
   ui.render(<Study client={{ ...actions, status: async () => { throw new Error("Private readiness failure"); }, signInPasskey: async () => { calls.push("passkey"); }, signInSocial: async () => { calls.push("google"); }, sendEmailCode: async () => { calls.push("code"); } }} initialFlow="login" initialCapabilities={configured} />, { wrapper: MemberAuthProviders });
   await ui.screen.findByRole("button", { name: "Refresh account status" });
-  for (const name of ["Sign in with a passkey", "Continue with Google", "Continue"]) {
+  for (const name of ["Sign in with a passkey", "Continue"]) {
     const button = ui.screen.getByRole("button", { name }) as HTMLButtonElement;
     assert.equal(button.disabled, true);
     ui.fireEvent.click(button);
@@ -138,7 +123,8 @@ test("a failed status seed exposes no identity or membership and cannot invoke c
   const email = ui.screen.getByLabelText("Email address");
   ui.fireEvent.change(email, { target: { value: "member@example.com" } });
   ui.fireEvent.submit(email.closest("form")!);
-  assert.deepEqual(calls, []);
+  await ui.act(async () => { ui.fireEvent.click(ui.screen.getByRole("button", { name: "Continue with Google" })); });
+  assert.deepEqual(calls, ["google"]);
   assert.ok(!ui.screen.queryByRole("heading", { name: "Account ready" }));
   assert.ok(!ui.screen.queryByRole("heading", { name: "Finish setting up your account" }));
   assert.ok(!ui.screen.queryByText("member@example.com"));

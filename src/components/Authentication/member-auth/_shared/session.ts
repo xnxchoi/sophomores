@@ -23,7 +23,8 @@ export type MemberSnapshot = {
   phoneIdentified: boolean;
   failure?: MemberAuthFailureKind | null;
   resendAvailableAt?: number | null;
-  pendingAction?: "send-code" | "verify-code" | MemberSocialProvider | "passkey" | "magic-link" | "other" | null;
+  socialPending?: MemberSocialProvider | null;
+  pendingAction?: "status" | "send-code" | "verify-code" | MemberSocialProvider | "passkey" | "magic-link" | "other" | null;
   codeRecovery?: "expired-code" | "attempts-exhausted" | null;
   verificationAvailableAt?: number | null;
 };
@@ -152,55 +153,58 @@ export function createMemberSession(
     exiting = false
   ) {
     if (!exiting && (background || current.statusUnconfirmed) && !await revalidate()) return;
-    if (disposed || current.busy) return;
+    if (disposed || current.busy || current.socialPending) return;
     update({ busy: true, error: null, notice: null, noticeCode: null, failure: null, pendingAction });
     try {
       await action();
     } catch (error) {
-      const failure =
-        error instanceof MemberAuthActionError &&
-        typeof error.kind === "string" &&
-        Object.hasOwn(failureMessages, error.kind)
-          ? error.kind
-          : "unavailable";
-      const isNotice =
-        failure === "passkey-cancelled" || failure === "provider-denied";
-      const retry =
-        error instanceof MemberAuthActionError ? error.retryAfterSeconds : undefined;
-      if (failure === "expired-code" || failure === "attempts-exhausted")
-        codeNeedsReplacement = true;
-      if (failure === "rate-limited") {
-        verificationAvailableAt = Math.max(
-          verificationAvailableAt,
-          Date.now() +
-            (typeof retry === "number" && Number.isFinite(retry) && retry > 0
-              ? Math.min(Math.ceil(retry), 86400)
-              : 60) * 1000
-        );
-      }
-      if (failure === "passkey-session-changed") pendingPasskey = undefined;
-      update({
-        ...(failure === "passkey-session-changed" ? { status: null, passkeyPending: false } : {}),
-        failure,
-        error: isNotice ? null : failureMessages[failure],
-        notice: isNotice ? failureMessages[failure] : null,
-        ...(failure === "expired-code" || failure === "attempts-exhausted"
-          ? { codeRecovery: failure }
-          : {}),
-        ...(failure === "rate-limited"
-          ? {
-              verificationAvailableAt,
-              resendAvailableAt: Math.max(
-                current.resendAvailableAt ?? 0,
-                verificationAvailableAt
-              )
-            }
-          : {})
-      });
+      reportFailure(error);
     } finally {
       update({ busy: false, pendingAction: null });
       if (recheckAfterAction) { recheckAfterAction = false; void revalidate(); }
     }
+  }
+  function reportFailure(error: unknown) {
+    const failure =
+      error instanceof MemberAuthActionError &&
+      typeof error.kind === "string" &&
+      Object.hasOwn(failureMessages, error.kind)
+        ? error.kind
+        : "unavailable";
+    const isNotice =
+      failure === "passkey-cancelled" || failure === "provider-denied";
+    const retry =
+      error instanceof MemberAuthActionError ? error.retryAfterSeconds : undefined;
+    if (failure === "expired-code" || failure === "attempts-exhausted")
+      codeNeedsReplacement = true;
+    if (failure === "rate-limited") {
+      verificationAvailableAt = Math.max(
+        verificationAvailableAt,
+        Date.now() +
+          (typeof retry === "number" && Number.isFinite(retry) && retry > 0
+            ? Math.min(Math.ceil(retry), 86400)
+            : 60) * 1000
+      );
+    }
+    if (failure === "passkey-session-changed") pendingPasskey = undefined;
+    update({
+      ...(failure === "passkey-session-changed" ? { status: null, passkeyPending: false } : {}),
+      failure,
+      error: isNotice ? null : failureMessages[failure],
+      notice: isNotice ? failureMessages[failure] : null,
+      ...(failure === "expired-code" || failure === "attempts-exhausted"
+        ? { codeRecovery: failure }
+        : {}),
+      ...(failure === "rate-limited"
+        ? {
+            verificationAvailableAt,
+            resendAvailableAt: Math.max(
+              current.resendAvailableAt ?? 0,
+              verificationAvailableAt
+            )
+          }
+        : {})
+    });
   }
   async function authenticatedStatus() {
     if (disposed) return;
@@ -269,7 +273,7 @@ export function createMemberSession(
             notice: denied ? failureMessages["provider-denied"] : null
           });
         }
-      }),
+      }, "status"),
     refresh: () => {
       const previousFailure = current.failure;
       return run(async () => {
@@ -299,7 +303,7 @@ export function createMemberSession(
             ? { failure: previousFailure, error: failureMessages[previousFailure] }
             : {})
         });
-      });
+      }, "status");
     },
     editEmail: () => {
       if (!disposed && !current.busy)
@@ -347,11 +351,15 @@ export function createMemberSession(
           notice: "Check your inbox for a sign-in link. Open it to continue."
         });
       }, "magic-link"),
-    signInSocial: (provider: MemberSocialProvider) =>
-      run(async () => {
-        update({ codeRequested: false });
-        await client.signInSocial(provider);
-      }, provider),
+    // OAuth initiation does not consume an email, grant access, or confirm a session. Only
+    // the initial/status read may overlap it; conflicting credential actions remain serialized.
+    signInSocial: async (provider: MemberSocialProvider) => {
+      if (disposed || current.socialPending || (current.busy && current.pendingAction !== "status")) return;
+      update({ socialPending: provider, codeRequested: false, error: null, notice: null, noticeCode: null, failure: null });
+      try { await client.signInSocial(provider); }
+      catch (error) { reportFailure(error); }
+      finally { update({ socialPending: null }); }
+    },
     signInPasskey: () =>
       run(async () => {
         update({ codeRequested: false });

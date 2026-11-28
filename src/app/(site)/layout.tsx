@@ -6,6 +6,7 @@ import "@/styles/sphmrs.scss";
 import { Suspense, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ClientLayout } from "./client-layout";
+import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { AccountSheetProvider } from "@/components/auth/account-sheet";
 import { VerificationMessages } from "@/components/Authentication/phone-verification/verification-messages";
 import { verificationCatalogues } from "@/lib/phone-verification/messages.server";
@@ -106,7 +107,7 @@ export default async function RootLayout({
           <Providers>
             {/* One in-place sign-in sheet for the site's sign-in buttons, with the phone step's bilingual copy. */}
             <VerificationMessages messages={verificationCatalogues()}>
-            <AccountSheetProvider>
+            <AccountSheetProvider initialCapabilities={await loadPublicMemberCapabilities()}>
             <ClientLayout
               headerMember={headerMember}
               contactEmail={contactEmail}

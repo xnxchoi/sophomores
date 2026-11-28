@@ -560,6 +560,7 @@ export function MemberAccountFlow({
   async function checkEmailEntry() {
     // The purchase step and standalone log in both look an email up before any code is offered.
     if ((presentation !== "ticket-checkout" && (flow !== "login" || reauthenticating)) || !snapshot.status || snapshot.status.authenticated || snapshot.codeRequested || snapshot.busy || lookupRequest.current) return;
+    if (snapshot.status.capabilities.emailOtp !== true || snapshot.socialPending) return;
     if (!normalizedEmail) { setInvalidEmail(true); return; }
     setInvalidEmail(false);
     if (lookupBlockedUntil > Date.now()) {
@@ -725,11 +726,13 @@ export function MemberAccountFlow({
         else void session.current?.signInPasskey();
       }}
       onSocial={(provider) => {
+        if ((session.current?.snapshot().status?.capabilities ?? initialCapabilities)?.[provider] !== true) return;
         setInvalidEmail(false);
         // OAuth initiation is not authentication completion; the callback owns it.
         void session.current?.signInSocial(provider);
       }}
       onCode={() => {
+        if (session.current?.snapshot().status?.capabilities.emailOtp !== true) return;
         // An email code signs in a registered member only; it is never offered for an unknown email.
         if (!reauthenticating && (presentation === "ticket-checkout" || flow === "login") && (!normalizedEmail || emailEntry?.email !== normalizedEmail || emailEntry.state !== "existing")) return;
         const normalized = presentation === "ticket-checkout" ? normalizedEmail : normalizeLoginEmail(email);

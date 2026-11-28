@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { flushSync } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { MemberAccountDialog } from "@/components/Authentication/member-auth/account-study";
+import type { MemberCapabilities } from "@/lib/member-auth/contracts";
 import type { MemberSnapshot } from "@/components/Authentication/member-auth/_shared/session";
 import { createMemberClient, type MemberClient } from "@/lib/member-auth/client";
 import { memberSignInNext } from "@/lib/member-auth/paths";
@@ -26,7 +27,9 @@ const disposed = (current: Sheet): Sheet => ({ open: false, generation: current.
  * the page's concealment hides and blocks it too (left, tab hidden, rechecking, a different member); a navigation or a
  * pagehide disposes it, so a typed email or phone is never shown again on another page or after a back-forward restore.
  */
-export function AccountSheetProvider({ children, client: clientOverride }: { children: ReactNode; client?: MemberClient }) {
+export function AccountSheetProvider({ children, client: clientOverride, initialCapabilities }: {
+  children: ReactNode; client?: MemberClient; initialCapabilities?: Readonly<MemberCapabilities>;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const [sheet, setSheet] = useState<Sheet>({ open: false, generation: 0 });
@@ -109,6 +112,7 @@ export function AccountSheetProvider({ children, client: clientOverride }: { chi
           onOpenChange={(value) => setSheet((current) => ({ ...current, open: value }))}
           returnFocusRef={trigger}
           client={client}
+          initialCapabilities={initialCapabilities}
           initialFlow={sheet.flow}
           onSnapshot={onSnapshot}
         />

@@ -121,7 +121,7 @@ export function MemberAccountView(props: MemberAccountViewProps) {
     panel.current = node;
   }, [props.onVerifiedFocus]);
   const capabilities = status?.capabilities ?? props.initialCapabilities;
-  const locked = snapshot.busy || !status;
+  const locked = snapshot.busy || !status || Boolean(snapshot.socialPending);
   // Owner, 26 Nov: "Account page shoulda fucking should show the account page when logged in". The server already
   // read the session; a status read that is pending or failed (the preview's was refused) is not a sign-out.
   const accountPending = Boolean(props.signedIn && !status);
@@ -438,7 +438,8 @@ function TicketEmailEntry(props: MemberAccountViewProps & { locked: boolean; vis
   };
   // One row under the line: a mistake in the field, or what failed with its refresh beside it.
   const invalid = Boolean(props.invalidEmail);
-  const message = invalid ? t("enterAValidEmailAddress")
+  const message = capabilities?.emailOtp === false ? t("emailSignInIsUnavailableTryAgainShortly")
+    : invalid ? t("enterAValidEmailAddress")
     : (props.resendRemaining ?? 0) > 0 ? t("retryAfterSeconds", { seconds: props.resendRemaining ?? 0 })
     : lookupFailed ? lookupBlocked ? t("tooManyAttemptsWaitBeforeTryingAgain") : t("couldntCheckThisEmail")
     : noAccount ? props.noAccountMessage ?? <NoAccountMessage capabilities={capabilities} />
@@ -487,7 +488,7 @@ function TicketEmailEntry(props: MemberAccountViewProps & { locked: boolean; vis
               </motion.div>
             ) : (
               <motion.div key="field" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fadeMotion}>
-                <DrawnField steady ref={emailInput} label={t("emailAddress")} id={fieldId} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={props.email} disabled={snapshot.busy} aria-invalid={props.invalidEmail} aria-describedby={fieldId + "-feedback"} onChange={(event) => props.onEmail(event.target.value)} />
+                <DrawnField steady ref={emailInput} label={t("emailAddress")} id={fieldId} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={props.email} disabled={locked || !capabilities?.emailOtp} aria-invalid={props.invalidEmail} aria-describedby={fieldId + "-feedback"} onChange={(event) => props.onEmail(event.target.value)} />
               </motion.div>
             )}
           </AnimatePresence>
@@ -625,8 +626,8 @@ function AccountEntryAlternatives(props: Pick<MemberAccountViewProps, "snapshot"
             <ProviderButton
               provider={provider}
               compact={props.compact}
-              disabled={props.locked}
-              busy={props.snapshot.pendingAction === provider && props.snapshot.busy}
+              disabled={Boolean(props.snapshot.socialPending) || (props.snapshot.busy && props.snapshot.pendingAction !== "status")}
+              busy={props.snapshot.socialPending === provider}
               onClick={() => props.onSocial(provider)}
             />
           </motion.div>
@@ -772,6 +773,7 @@ function IdentityStep(props: MemberAccountViewProps & { locked: boolean; reserve
         feedbackPending={props.refreshingStatus}
         feedbackMessage={
           signupUnavailable ? t("signUpIsUnavailableTryAgainShortly")
+          : !socialSignup && capabilities?.emailOtp === false && !visibleError ? t("emailSignInIsUnavailableTryAgainShortly")
           : entry?.state === "new" ? props.noAccountMessage ?? <NoAccountMessage capabilities={capabilities} />
           : lookupFailed ? lookupBlocked ? t("tooManyAttemptsWaitBeforeTryingAgain") : t("weCouldntCheckThisEmailTryAgain")
           : props.reserveFeedback
@@ -787,6 +789,7 @@ function IdentityStep(props: MemberAccountViewProps & { locked: boolean; reserve
         resendRemaining={props.resendRemaining ?? 0}
         googleDisabled
         emailForm={!socialSignup}
+        emailFieldDisabled={locked || !capabilities?.emailOtp}
         submitHidden={entry?.state === "new"}
         submitLabel={entry?.state === "existing" ? t("sendSignInCode") : undefined}
         resendDisabled={!capabilities?.emailOtp}

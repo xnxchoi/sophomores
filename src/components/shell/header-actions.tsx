@@ -17,11 +17,14 @@ import { cn } from "@/lib/utils";
 import { AnimatePresence } from "motion/react";
 import { Link } from "@/components/core/Link/Link";
 import { useAccountSheetTrigger } from "@/components/auth/use-account-sheet";
+import { useHeaderCartViewer, useHideHeaderCartCount, useVerifiedHeaderCart } from "@/components/auth/header-cart-refresh";
 import { usePathname } from "next/navigation";
 import { ShoppingBagIcon, UserIcon } from "@phosphor-icons/react";
 import { Suspense, use, type MouseEvent, type ReactNode } from "react";
 import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import type { HeaderCartSnapshot } from "@/lib/commerce/header-cart-count.server";
+import { readGuestCartCount, subscribeGuestCart, type GuestCartCount } from "@/lib/commerce/browser-cart";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { siteLayer } from "@/constants/site-layers";
 import { Button } from "@/components/core/Button";
 
@@ -422,6 +425,74 @@ function HeaderLink({ href, label, icon, className, onClick }: { href: string; l
   );
 }
 
+/** The guest cart's count from Auth's side-effect-free reader: "unknown" for unreadable storage, never 0 (Review-B). */
+const guestCartCount = (): GuestCartCount => readGuestCartCount();
+const unknownGuestCartCount = (): GuestCartCount => "unknown";
+const noSubscription = () => () => {};
+
+/**
+ * The cart entry, after stripe.press: "[ Cart N ]", where a non-empty count inverts into a small foreground chip and the
+ * link dims on hover (Cordy, 26 Nov, for the owner's cart redesign). The count comes from Auth's readers (d274ca82): a
+ * signed-out visitor's guest cart in this browser, or the signed-in member's open cart lines from the server. Whenever a
+ * count isn't known (still loading, unreadable storage, a failed read) the entry reads "[ Cart ]"; it never guesses.
+ */
+function CartLink({ count, label }: { count: number | null | "loading"; label: string }) {
+  const t = useTranslations("Customer.components_shell_header_actions");
+  const closeMenu = useCloseMenuOnNavigate();
+  const open = useRPStore((state) => state.navIsOpen);
+  const known = typeof count === "number";
+  return (
+    <Link
+      href="/shop/cart"
+      aria-label={count === "loading" ? t("cartLoading") : known ? t("cartCount", { count }) : label}
+      onClick={closeMenu}
+      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] whitespace-nowrap no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[3px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current")}
+    >
+      {/* Below md the bracketed label would reach the logo (about 79px at 390px), so the bag stands for it, as the
+          other header pills' icons do, with a known count above zero as a small chip on its corner. The masked or
+          unknown count shows the bag alone. */}
+      <span aria-hidden="true" className="relative flex md:hidden">
+        <ShoppingBagIcon className="size-3.5 shrink-0" />
+        {typeof count === "number" && count > 0 && <span className="absolute -top-1.5 -right-2 min-w-3.5 rounded-full bg-foreground px-[3px] text-center text-[9px] leading-[14px] text-background tabular-nums">{count}</span>}
+      </span>
+      {/* Spaced as text, as stripe.press sets it: the chip's padding is cancelled by its margin, so the count keeps a
+          word space on each side whether or not it is filled. */}
+      <span className="whitespace-pre max-md:hidden">
+        <span aria-hidden="true">[</span>{" "}{label}{known && <>{" "}<span className={cn("-mx-[3px] -my-px rounded-[2px] px-[3px] py-px tabular-nums transition-[background-color,color] duration-500 ease-out", count > 0 && "bg-foreground text-background")}>{count}</span></>}{" "}<span aria-hidden="true">]</span>
+      </span>
+    </Link>
+  );
+}
+
+/**
+ * A signed-out visitor's count. The server render and the first paint can't read this browser's storage, so they say
+ * "loading"; once hydrated, storage the browser can't read stays "[ Cart ]" with no number rather than loading forever.
+ */
+function GuestCartLink({ label }: { label: string }) {
+  const count = useSyncExternalStore(subscribeGuestCart, guestCartCount, unknownGuestCartCount);
+  const hydrated = useSyncExternalStore(noSubscription, () => true, () => false);
+  return <CartLink count={typeof count === "number" ? count : hydrated ? null : "loading"} label={label} />;
+}
+
+/** A layout response cannot supply a count for a different or unverified viewer. */
+function VerifiedCartLink({ cart, viewer, label }: { cart: Promise<HeaderCartSnapshot>; viewer: string | null; label: string }) {
+  const snapshot = useVerifiedHeaderCart(cart, viewer);
+  if (!snapshot) return <CartLink count={null} label={label} />;
+  return viewer === null ? <GuestCartLink label={label} /> : <CartLink count={snapshot.count} label={label} />;
+}
+
+function CartEntry({ cart }: { cart?: Promise<HeaderCartSnapshot> }) {
+  const t = useTranslations("Customer.components_shell_header_actions");
+  const hide = useHideHeaderCartCount();
+  const viewer = useHeaderCartViewer();
+  if (hide || viewer === undefined || !cart) return <CartLink count={null} label={t("cart")} />;
+  return (
+    <Suspense fallback={<CartLink count="loading" label={t("cart")} />}>
+      <VerifiedCartLink viewer={viewer} cart={cart} label={t("cart")} />
+    </Suspense>
+  );
+}
+
 /**
  * The account entry from the request's member state (R-P17b): a signed-out visitor gets Sign in (/account);
  * a signed-in member, or a state that couldn't be read, gets Account (/me, which itself sends a signed-out
@@ -442,16 +513,14 @@ function AccountEntry({ member }: { member: Promise<HeaderMemberState> }) {
 }
 
 /**
- * The site header's actions: Shop, Cart and Account, each a real page. The cart shows no count: the
- * selected cart lives in the gated commerce session, so a server count would invent authority (Auth,
- * R-P17a). Search, notifications and the mode switch stay in the reading view until they have real data
+ * The site header's actions: Shop, Cart and Account, each a real page. The cart count comes from Auth's readers (see
+ * CartLink). Search, notifications and the mode switch stay in the reading view until they have real data
  * and a working theme writer. On touch phones Cart stays (owner: "Keep on top") and Account moves to the
  * Controlbar; Shop is already hidden below md, and anywhere in the shop it isn't shown at all (owner: no Shop link
  * to where you already are). The site notices' bell ends the group whenever there are notices (shell/site-notices).
  */
-export function SiteHeaderActions({ member }: { member?: Promise<HeaderMemberState> }) {
+export function SiteHeaderActions({ member, cart }: { member?: Promise<HeaderMemberState>; cart?: Promise<HeaderCartSnapshot> }) {
   const nav = useTranslations("Customer.navigation");
-  const t = useTranslations("Customer.components_shell_header_actions");
   const { isMobile, isTouch } = useIsMobile();
   const controlbarOwnsAccount = isMobile && isTouch;
   const pathname = usePathname() ?? "";
@@ -464,7 +533,7 @@ export function SiteHeaderActions({ member }: { member?: Promise<HeaderMemberSta
     // 390px) and 40px for touch, 44px with their reach.
     <div className="flex items-center gap-1">
       {inShop ? null : <HeaderLink href="/shop" label={nav("shop")} className="max-md:hidden" />}
-      <HeaderLink href="/shop/cart" label={t("cart")} icon={<ShoppingBagIcon aria-hidden="true" className="size-3.5 shrink-0" />} />
+      <CartEntry cart={cart} />
       {controlbarOwnsAccount ? null : member ? (
         <Suspense fallback={<HeaderLink href="/me" label={nav("account")} icon={<UserIcon aria-hidden="true" className="size-3.5 shrink-0" />} />}>
           <AccountEntry member={member} />

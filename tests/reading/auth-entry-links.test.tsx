@@ -12,6 +12,7 @@ import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
 
 let ReadingAccountButton: typeof import("@/components/shell/header-actions").ReadingAccountButton;
 let HeaderActions: typeof import("@/components/shell/header-actions").HeaderActions;
+let SiteHeaderActions: typeof import("@/components/shell/header-actions").SiteHeaderActions;
 let RightZone: typeof import("@/components/shell/controlbar").RightZone;
 let AccountView: typeof import("@/components/shell/controlbar/views").AccountView;
 let SearchPanel: typeof import("@/components/shell/header-panels").SearchPanel;
@@ -35,7 +36,7 @@ before(async () => {
     }
   });
   try {
-    ({ ReadingAccountButton, HeaderActions } = await import("@/components/shell/header-actions"));
+    ({ ReadingAccountButton, HeaderActions, SiteHeaderActions } = await import("@/components/shell/header-actions"));
     ({ RightZone } = await import("@/components/shell/controlbar"));
     ({ AccountView } = await import("@/components/shell/controlbar/views"));
     ({ SearchPanel } = await import("@/components/shell/header-panels"));
@@ -141,4 +142,31 @@ test("search Sign in and Create account anchors share the standalone account cho
   } finally {
     dom.window.close();
   }
+});
+
+test("the site header's cart reads [ Cart ] with no number unless the browser holds the count", () => {
+  const cart = (member?: Promise<HeaderMemberState>) => {
+    const dom = new JSDOM(renderToStaticMarkup(<EnglishMessages><AuthEntryFixture><SiteHeaderActions member={member} /></AuthEntryFixture></EnglishMessages>));
+    try {
+      const anchor = [...dom.window.document.querySelectorAll("a")].find((a) => a.getAttribute("href") === "/shop/cart");
+      return [anchor?.getAttribute("aria-label"), anchor?.textContent?.replace(/\s+/g, " ").trim()];
+    } finally {
+      dom.window.close();
+    }
+  };
+  // A member with no count given, or a failed read (null): no number, never a guess.
+  assert.deepEqual(cart(settled({ state: "signed-in", member: true })), ["Cart", "[ Cart ]"]);
+  assert.deepEqual(cart(settled({ state: "unavailable" })), ["Cart", "[ Cart ]"]);
+  assert.deepEqual(cart(undefined), ["Cart", "[ Cart ]"]);
+  // Without a client-verified viewer, neither a stale layout nor guest storage is shown.
+  assert.deepEqual(cart(pending()), ["Cart", "[ Cart ]"]);
+  assert.deepEqual(cart(settled({ state: "signed-out" })), ["Cart", "[ Cart ]"]);
+  const dom = new JSDOM(renderToStaticMarkup(<EnglishMessages><AuthEntryFixture>
+    <SiteHeaderActions member={settled({ state: "signed-in", member: true })} cart={Promise.resolve({ viewer: "u1", count: 2 })} />
+  </AuthEntryFixture></EnglishMessages>));
+  try {
+    const anchor = dom.window.document.querySelector('a[href="/shop/cart"]');
+    assert.equal(anchor?.getAttribute("aria-label"), "Cart");
+    assert.equal(anchor?.textContent?.trim(), "[ Cart ]");
+  } finally { dom.window.close(); }
 });

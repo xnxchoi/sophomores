@@ -1119,6 +1119,8 @@
       "notifications": "알림",
       "account": "계정",
       "cart": "",
+      "cartCount": "",
+      "cartLoading": "",
       "logIn": "",
       "controlbar": ""
     },

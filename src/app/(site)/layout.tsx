@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { ClientLayout } from "./client-layout";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { AccountSheetProvider } from "@/components/auth/account-sheet";
+import { HeaderCartRefresh } from "@/components/auth/header-cart-refresh";
 import { VerificationMessages } from "@/components/Authentication/phone-verification/verification-messages";
 import { verificationCatalogues } from "@/lib/phone-verification/messages.server";
 import { Footer } from "@/components/shell/Footer/footer";
@@ -27,6 +28,7 @@ import { pick } from "lodash-es";
 import { shellDelivery } from "@/i18n/client-namespaces";
 import { headers } from "next/headers";
 import { readHeaderMemberState } from "@/lib/member-auth/header-state.server";
+import { readHeaderMemberCartLines } from "@/lib/commerce/header-cart-count.server";
 import { message, NarcissianNectare, serif, Pretendard } from "../../../fonts";
 
 /**
@@ -85,7 +87,10 @@ export default async function RootLayout({
   const messages = await getMessages();
   // The header's account entry reads signed-in state per request (R-P17b). Not awaited: the header
   // streams it in, and a slow or failed read shows a plain Account link.
-  const headerMember = readHeaderMemberState(await headers());
+  const requestHeaders = await headers();
+  const headerMember = readHeaderMemberState(requestHeaders);
+  // The signed-in member's cart line count for the header (Auth, d274ca82): streamed, never awaited here.
+  const headerCart = readHeaderMemberCartLines(requestHeaders);
   // Not awaited either: the pill shows at once and Contact joins it when the read lands.
   const contactEmail = readContactEmail();
   // Streamed like the two above: the bell joins when its read lands.
@@ -124,9 +129,11 @@ export default async function RootLayout({
             <SiteNoticesProvider notices={siteNotices}>
             {/* One in-place sign-in sheet for the site's sign-in buttons, with the phone step's bilingual copy. */}
             <VerificationMessages messages={verificationCatalogues()}>
+            <HeaderCartRefresh cart={headerCart}>
             <AccountSheetProvider initialCapabilities={await loadPublicMemberCapabilities()}>
             <ClientLayout
               headerMember={headerMember}
+              headerCart={headerCart}
               contactEmail={contactEmail}
             >
               <PageCover>{children}</PageCover>
@@ -137,6 +144,7 @@ export default async function RootLayout({
               </FooterGate>
             </ClientLayout>
             </AccountSheetProvider>
+            </HeaderCartRefresh>
             </VerificationMessages>
             </SiteNoticesProvider>
           </Providers>

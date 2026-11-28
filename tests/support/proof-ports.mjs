@@ -32,6 +32,7 @@ export const proofTargets = Object.freeze({
   walletCatchUp: Object.freeze({ container: "sphmrs-w2-proof-82d38c7c", port: 45522, database: "sphmrs_wallet_w2_proof" }),
   editionSeed: Object.freeze({ container: "sphmrs-edition-seed-proof", port: 45523, database: "sphmrs_edition_seed_proof" }),
   receiptBrowser: Object.freeze({ container: "sphmrs-receipt-browser-", port: 45524, database: "receipt_fixture" }),
+  ticketEmail: Object.freeze({ container: "sphmrs-ticket-email-20261128", port: 45526, database: "ticket_email_proof" }),
   walletRunner: Object.freeze({ container: "sphmrs-wallet-runner-", port: 45525, database: "wallet_runner_proof" }),
 });
 

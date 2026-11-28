@@ -142,3 +142,19 @@ test("Payload field reads preserve the grant audit and expose raw bytes only to 
   const internal = await project("local", true);
   assert.equal(internal.sends[0].raw, fixture.raw, "recovery still has its original signed bytes");
 });
+
+test("ticket email evidence is post-grant; unchanged JSON or null is not an email write", async () => {
+  const claimed = { ...original, state: "submitted", attemptID: "attempt", txHash: null, target: { ...original.target, ticketTier: "guest" } };
+  const granted = { ...claimed, state: "granted", tokenID: "7", settledTxHash: hash("d") };
+  const reserved = { recipient: original.target.recipient, metadata: "unknown", delivery: "unknown", attempts: 1 };
+  const accepted = { ...reserved, metadata: "accepted", delivery: "accepted" };
+  await run({ ticketEmail: null, lastErrorCode: null }, claimed);
+  await run({ ticketEmail: reserved }, granted);
+  await run({ ticketEmail: accepted }, { ...granted, ticketEmail: reserved });
+  await run({ ticketEmail: { ...accepted }, cancelRequested: true }, { ...granted, ticketEmail: accepted });
+  await assert.rejects(run({ ticketEmail: reserved }, claimed), /Invalid ticket email evidence/);
+  await assert.rejects(run({ ticketEmail: { ...reserved, email: "fixture@example.invalid" } }, granted), /Invalid ticket email evidence/);
+  await assert.rejects(run({ ticketEmail: { ...reserved, delivery: "accepted" } }, { ...granted, ticketEmail: reserved }), /Invalid ticket email evidence/);
+  await assert.rejects(run({ ticketEmail: { ...reserved, attempts: 2 } }, { ...granted, ticketEmail: reserved }), /Invalid ticket email evidence/);
+  await assert.rejects(run({ ticketEmail: { ...reserved, attempts: 2 } }, { ...granted, ticketEmail: accepted }), /Invalid ticket email evidence/);
+});

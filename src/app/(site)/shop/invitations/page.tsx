@@ -29,7 +29,6 @@ export default async function GuestInvitationsPage() {
       <GuestTicketPurchase customerID={String(user.id)} productID={offer.productID} title={offer.title}
         priceKRW={offer.priceKRW} available={Math.min(offer.maximumQuantity, offer.availableQuantity)}
         limit={offer.maximumQuantity} locale={await getLocale()}
-        offerTicketEmailConsent={process.env.UNLOCK_TICKET_EMAIL_CONSENT_ENABLED === "1"}
         // The same rule staff refunds apply to a guest ticket for this event, as of now (eventStartsAt is its Part I start).
         refundTerms={refundTerms(refundPolicy({ version: 3, kind: "guest-ticket-v1", eventID: offer.event.id }), offer.event.eventStartsAt)} />
     </PageFrame>;

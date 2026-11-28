@@ -2,9 +2,10 @@ import { randomBytes } from "node:crypto";
 import { closeSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import type { PostgresAdapter } from "@payloadcms/db-postgres";
 import type { CollectionSlug, GlobalSlug, PayloadRequest, Where } from "payload";
-import { PREVIEW_POLICY_MARKER, isPreviewPolicyDocument, previewPolicyDocument } from "./preview/policy-document-fixture";
+import { PREVIEW_POLICY_MARKER, isPreviewPolicyDocument, previewPolicyDocument, previewTicketPrivacyDocument } from "./preview/policy-document-fixture";
 import { ensurePreviewRoster } from "./preview/team-roster-fixture";
 
 const lease = "/tmp/sphmrs-owner-preview-6lse30ag";
@@ -352,6 +353,22 @@ async function seed(leaseIdentity: ReturnType<typeof admit>) {
       await payload.updateGlobal({ ...local, slug: businessSlug, data: { terms: previewPolicyDocument } as never });
       const stored = await payload.findGlobal({ ...local, slug: businessSlug });
       requireFixture(isPreviewPolicyDocument(Reflect.get(stored, "terms")), "The preview Terms document was not retained.");
+    }
+    // Read without fallback and preflight both locales before writing either.
+    const privacy = await Promise.all((["en", "ko"] as const).map(async locale => {
+      const options = { ...local, slug: businessSlug, locale, fallbackLocale: false as const };
+      const business = await payload.findGlobal(options);
+      const current: unknown = Reflect.get(business, "privacy");
+      const expected = previewTicketPrivacyDocument(locale);
+      requireFixture(current == null || isDeepStrictEqual(current, expected),
+        "Refusing to replace an existing Privacy document.");
+      return { options, expected, missing: current == null };
+    }));
+    for (const { options, expected, missing } of privacy) {
+      if (!missing) continue;
+      await payload.updateGlobal({ ...options, data: { privacy: expected } as never });
+      requireFixture(isDeepStrictEqual(Reflect.get(await payload.findGlobal(options), "privacy"), expected),
+        "The localized preview Privacy document was not retained.");
     }
     // A synthetic Team roster for /team, behind the same fixture gate (the business global is the preview
     // fixture, checked above). Idempotent; refuses any roster or account it didn't create.

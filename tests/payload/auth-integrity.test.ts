@@ -228,6 +228,7 @@ test("canonical Payload authentication and member-session integrity", {
     const challengeId = randomUUID();
     const browserToken = randomBytes(32).toString("base64url");
     const verificationSecret = active.config.verificationSecret;
+    assert.ok(verificationSecret, "phone binding integration requires a configured verifier");
     const sessionHash = hashVerificationValue(verificationSecret, "session", browserToken);
     const phoneHash = hashVerificationValue(verificationSecret, "phone", normalizePhone(phone));
     const proof = proofToken(verificationSecret, challengeId, sessionHash);

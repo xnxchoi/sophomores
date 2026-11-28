@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { registerHooks } from "node:module";
-import type { ReactElement, ReactNode } from "react";
-import { Children, isValidElement } from "react";
+import type { ReactElement } from "react";
 import type { MemberCapabilities } from "@/lib/member-auth/contracts";
 import { configuredMemberCapabilities, type PayloadMemberConfig } from "@/lib/member-auth/payload-config";
 
@@ -30,7 +29,8 @@ const previous = Object.getOwnPropertyDescriptor(globalThis, key);
 let hooks: ReturnType<typeof registerHooks>;
 let serverOnlyImports = 0;
 let readPublic: typeof import("@/lib/member-auth/public-capabilities.server").loadPublicMemberCapabilities;
-const pages: Array<{ name: string; render: () => Promise<ReactElement>; component: string; flow?: "login" }> = [];
+let renderAccount: typeof import("@/app/(site)/account/page").default;
+let redirectContinuation: typeof import("@/app/(site)/account/continue/page").default;
 let renderTickets: () => ReactElement;
 let renderLegacyPayment: typeof import("@/app/(site)/tickets/payment/page").default;
 const moduleUrl = (source: string) => `data:text/javascript,${encodeURIComponent(source)}`;
@@ -53,7 +53,7 @@ before(async () => {
         if (specifier === "next/server") return { url: moduleUrl(`export async function connection(){${state}.events.push("connection"); await ${state}.connect();}`), shortCircuit: true };
         // A signed-out /account redirects to /sign-in (owner, 24 Nov); these tests render the signed-in account.
         if (parent.endsWith("/account/page.tsx") && specifier === "@/lib/auth/server") return { url: moduleUrl("export async function currentUser(){return {id:\"member\"};}"), shortCircuit: true };
-        if (/\/account(?:\/continue)?\/page\.tsx$/.test(parent) && specifier === "next/navigation") return { url: moduleUrl("export function redirect(){throw new Error(\"Unexpected redirect\");}"), shortCircuit: true };
+        if (/\/account(?:\/continue)?\/page\.tsx$/.test(parent) && specifier === "next/navigation") return { url: moduleUrl("export function redirect(path){throw new Error(\"redirect:\"+path);}"), shortCircuit: true };
         // Importing the request API is safe; disabled checkout must not call it.
         if (parent.endsWith("/tickets/page.tsx") && specifier === "next/headers") return { url: moduleUrl(`export async function headers(){${state}.events.push("headers"); return new Headers();}`), shortCircuit: true };
         if (specifier.endsWith("public-capabilities.server")) return { url: moduleUrl(`export const loadPublicMemberCapabilities=()=>${state}.loadFlags();`), shortCircuit: true };
@@ -82,15 +82,8 @@ before(async () => {
     }
   });
   readPublic = (await import("@/lib/member-auth/public-capabilities.server")).loadPublicMemberCapabilities;
-  const renderAccount = (await import("@/app/(site)/account/page")).default;
-  pages.push(
-    {
-      name: "account",
-      render: () => renderAccount({ searchParams: Promise.resolve({}) }),
-      component: "TicketAccountEntry"
-    },
-    { name: "continuation", render: ((page) => () => page({ searchParams: Promise.resolve({}) }))((await import("@/app/(site)/account/continue/page")).default), component: "TicketAccountEntry", flow: "login" }
-  );
+  renderAccount = (await import("@/app/(site)/account/page")).default;
+  redirectContinuation = (await import("@/app/(site)/account/continue/page")).default;
   renderTickets = (await import("@/app/(site)/tickets/page")).default;
   renderLegacyPayment = (await import("@/app/(site)/tickets/payment/page")).default;
   assert.deepEqual(harness.events, [], "module loading must not read runtime config");
@@ -102,7 +95,8 @@ test("the review profile selects a settled notice before capabilities or payment
   process.env.NEXT_PUBLIC_SERVER_URL = "https://preview.sophomores.co";
   try {
     const payment = () => renderLegacyPayment({ searchParams: Promise.resolve({ paymentId: "fixture-charge" }) });
-    for (const [render, kind] of [...pages.map(({ render }) => [render, "account"] as const), [payment, "payment"] as const]) {
+    const account = () => renderAccount({ searchParams: Promise.resolve({}) });
+    for (const [render, kind] of [[account, "account"], [payment, "payment"]] as const) {
       harness.events = [];
       const result = await render();
       assert.ok(typeof result.type === "function" && result.type.name === "ReviewCustomerNoticePage");
@@ -157,27 +151,25 @@ test("tickets delegates capabilities and request ownership to the canonical shop
   assert.deepEqual(harness.events, []);
 });
 
-for (const name of ["account", "continuation"]) {
-  test(`${name} awaits the request boundary before projecting props`, async () => {
-    const page = pages.find((candidate) => candidate.name === name)!;
-    harness.events = [];
-    let release!: () => void;
-    harness.connect = () => new Promise<void>((resolve) => { release = resolve; });
-    const rendering = page.render();
-    assert.deepEqual(harness.events, ["connection"]);
-    release();
-    const result = await rendering;
-    assert.deepEqual(harness.events, ["connection", "flags"]);
-    // Ticket selection now shares a fragment with the seller disclosure. Inspect
-    // the actual account/selection element rather than mistaking the wrapper for it.
-    const candidates = [result, ...Children.toArray((result.props as { children?: ReactNode }).children)];
-    const entry = candidates.find((candidate) => isValidElement(candidate)
-      && typeof candidate.type === "function" && candidate.type.name === page.component);
-    assert.ok(isValidElement(entry), `Expected the actual ${page.component} mount`);
-    const props = entry.props as { initialCapabilities: Readonly<MemberCapabilities>; initialFlow?: "login" };
-    assert.ok(props.initialCapabilities === harness.flags);
-    assert.equal(props.initialFlow, page.flow);
-    assert.ok(typeof entry.type === "function" && entry.type.name === page.component);
-    assert.doesNotMatch(JSON.stringify(props), /secret|databaseUrl|verificationSecret|synthetic/);
-  });
-}
+test("account awaits the request boundary before projecting props", async () => {
+  harness.events = [];
+  let release!: () => void;
+  harness.connect = () => new Promise<void>((resolve) => { release = resolve; });
+  const rendering = renderAccount({ searchParams: Promise.resolve({}) });
+  assert.deepEqual(harness.events, ["connection"]);
+  release();
+  const entry = await rendering;
+  assert.deepEqual(harness.events, ["connection", "flags"]);
+  assert.ok(typeof entry.type === "function" && entry.type.name === "TicketAccountEntry");
+  const props = entry.props as { initialCapabilities: Readonly<MemberCapabilities>; initialFlow?: "login" };
+  assert.ok(props.initialCapabilities === harness.flags);
+  assert.equal(props.initialFlow, "login");
+  assert.doesNotMatch(JSON.stringify(props), /secret|databaseUrl|verificationSecret|synthetic/);
+});
+
+test("legacy continuation redirects to sign-in without loading capabilities or trusting a supplied next", async () => {
+  harness.events = [];
+  await assert.rejects(redirectContinuation({ searchParams: Promise.resolve({ next: "/account", error: "access_denied" }) }),
+    { message: "redirect:/sign-in?next=/shop&error=access_denied" });
+  assert.deepEqual(harness.events, []);
+});

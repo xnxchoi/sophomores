@@ -11,6 +11,7 @@ import { Button } from "@/components/core/Button";
 import { Link } from "@/components/core/Link/Link";
 import { siteLayer } from "@/constants/site-layers";
 import { useRPStore } from "@/providers/RP_Pro";
+import { useIsMobile } from "@/providers/MiddleMan";
 import { siteNoticesURL, toSiteNotices, type SiteNotice } from "@/lib/content/site-notices";
 import { BellGlyph } from "./bell-glyph";
 import { BodyLayer } from "./body-layer";
@@ -121,7 +122,13 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const newest = notices[0]?.publishedAt;
   // The reading view has its own inbox bell; one bell per page.
-  const shown = notices.length > 0 && !navIsOpen && !pathname.startsWith("/essays");
+  // A mouse window narrower than 430 px can't hold Cart, Account and the bell beside the wordmark (146 px centred, three
+  // 32 px pills, 4 px gaps, 34 px inset), so the bell is left out there (Courtney for the owner, 29 Nov, option B');
+  // touch phones keep it, with Account in the Controlbar. 0 is the width before the first measure.
+  const { isTouch } = useIsMobile();
+  const viewportWidth = useRPStore((state) => state.viewportWidth);
+  const narrowMouse = !isTouch && viewportWidth > 0 && viewportWidth < 430;
+  const shown = notices.length > 0 && !navIsOpen && !narrowMouse && !pathname.startsWith("/essays");
 
   // Re-read while the tab is open: on coming back (focus or visible again) and every few minutes while visible.
   useEffect(() => {

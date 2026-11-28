@@ -11,6 +11,7 @@ import { cn } from "../../../lib/utils";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { VerificationPresentation, VerificationTrayTitle } from "../phone-verification/verification-tray";
 import { Heading, Panel } from "../phone-verification/verification-ui";
+import { AccountReady } from "./account-ready";
 import type { MemberSnapshot } from "./_shared/session";
 import type { MemberCapabilities, MemberSocialProvider } from "../../../lib/member-auth/contracts";
 import { AccountPhaseViews } from "@/components/Authentication/account-phase-views";
@@ -220,16 +221,8 @@ export function MemberAccountView(props: MemberAccountViewProps) {
       <span role="status" className="sr-only">{props.refreshingStatus ? t("checkingSignInOptions") : null}</span>
     </>
   ) : null;
-  const passkeyAction = props.presentation !== "ticket-checkout" && complete && !props.reauthenticating &&
-    !snapshot.busy && !snapshot.statusUnconfirmed && !props.refreshingStatus && status?.authenticated &&
-    status.emailVerified && (capabilities?.passkey || snapshot.passkeyPending) ? (
-      <AccountPasskeyAction
-        primary={false}
-        snapshot={snapshot}
-        onAdd={props.onAddPasskey}
-        onCheck={props.onCheckPasskey}
-      />
-    ) : null;
+  const offerPasskey = props.presentation !== "ticket-checkout" && !props.reauthenticating &&
+    !snapshot.statusUnconfirmed && !props.refreshingStatus && (capabilities?.passkey || snapshot.passkeyPending);
   if (props.presentation === "ticket-checkout" && (status?.member ||
     (props.purchaseGate && status?.authenticated && status.emailVerified && status.purchaseEligible !== undefined && status.registrationStep !== "phone"))) {
     if (!snapshot.busy && !snapshot.error && !snapshot.statusUnconfirmed) {
@@ -301,20 +294,13 @@ export function MemberAccountView(props: MemberAccountViewProps) {
               <AccountTextButton type="button" disabled={locked} onClick={props.onSignOut}>{t("switchAccount")}</AccountTextButton>
             </>
           ) : complete ? (
-            <>
-              <p role={bindingConfirmed ? "status" : undefined} className="text-sm leading-5 text-muted-foreground">
-                {status.phoneBound ? t("emailAndPhoneConfirmed") : t("emailConfirmed")}
-              </p>
-              {props.completionAction}
-              {passkeyAction}
-              <AccountButton
-                type="button"
-                disabled={locked}
-                onClick={props.onSignOut}
-              >
-                {t("signOut")}
-              </AccountButton>
-            </>
+            <AccountReady email={status.emailVerified && !snapshot.statusUnconfirmed ? status.email : undefined}
+              completionAction={props.completionAction} busy={locked} onSignOut={props.onSignOut}
+              passkey={offerPasskey && status.emailVerified ? {
+                pending: Boolean(snapshot.passkeyPending), checking: snapshot.busy && snapshot.pendingAction === "passkey",
+                disabled: false, notice: snapshot.noticeCode === "passkey-added" ? "added" : snapshot.failure === "passkey-cancelled" ? "interrupted" : null,
+                onClick: snapshot.passkeyPending ? props.onCheckPasskey : props.onAddPasskey
+              } : undefined} />
           ) : status.emailVerified ? (
             <>
               {embeddedPhone ? (
@@ -437,12 +423,14 @@ function TicketEmailEntry(props: MemberAccountViewProps & { locked: boolean; vis
   };
   // One row under the line: a mistake in the field, or what failed with its refresh beside it.
   const invalid = Boolean(props.invalidEmail);
-  const message = capabilities?.emailOtp === false ? t("emailSignInIsUnavailableTryAgainShortly")
+  // Report the action that failed first. Mail availability does not explain an OAuth failure.
+  const actionError = props.visibleFailure ? t(`failures.${props.visibleFailure}`) : props.visibleError;
+  const message = actionError || (capabilities?.emailOtp === false ? t("emailSignInIsUnavailableTryAgainShortly")
     : invalid ? t("enterAValidEmailAddress")
     : (props.resendRemaining ?? 0) > 0 ? t("retryAfterSeconds", { seconds: props.resendRemaining ?? 0 })
     : lookupFailed ? lookupBlocked ? t("tooManyAttemptsWaitBeforeTryingAgain") : t("couldntCheckThisEmail")
     : noAccount ? props.noAccountMessage ?? <NoAccountMessage capabilities={capabilities} />
-    : props.visibleError && props.visibleFailure ? t(`failures.${props.visibleFailure}`) : props.visibleError;
+    : null);
   const action = lookupFailed && !lookupBlocked ? (
     <RetryAction aria-label={t("tryEmailAgain")} disabled={locked} onClick={retryLookup}>{t("retry")}</RetryAction>
   ) : props.feedbackAction;
@@ -518,36 +506,6 @@ function RetryAction({ pending = false, pendingLabel, children, className, ...pr
       </Button>
       {pendingLabel && <span role="status" className="sr-only">{pending ? pendingLabel : null}</span>}
     </>
-  );
-}
-
-function AccountPasskeyAction({ primary, snapshot, onAdd, onCheck }: {
-  primary: boolean;
-  snapshot: MemberSnapshot;
-  onAdd: () => void;
-  onCheck?: () => void;
-}) {
-  const t = useTranslations("MemberAuth");
-  const Button = primary ? AccountPrimaryButton : AccountButton;
-  const pending = snapshot.passkeyPending === true;
-  const checking = snapshot.busy && snapshot.pendingAction === "passkey";
-  return (
-    <div className="grid gap-2">
-      <Button
-        type="button"
-        disabled={snapshot.busy || (pending && !onCheck)}
-        aria-busy={checking}
-        onClick={pending ? onCheck : onAdd}
-      >
-        {checking && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
-        {t(pending ? "checkPasskeySession" : "addAPasskey")}
-      </Button>
-      <div role="status" className="text-[13px] leading-5 text-muted-foreground [&:empty]:sr-only">
-        {pending ? t("passkeyRegistrationUnconfirmed") :
-          snapshot.noticeCode === "passkey-added" ? t("notices.passkey-added") :
-          snapshot.failure === "passkey-cancelled" ? t("passkeyRegistrationInterrupted") : null}
-      </div>
-    </div>
   );
 }
 

@@ -15,9 +15,9 @@ export class MemberBindingService {
   private readonly now: () => Date;
   constructor(
     private readonly repository: MemberBindingRepository,
-    private readonly config: { verificationSecret: string; now?: () => Date }
+    private readonly config: { verificationSecret: string | null; now?: () => Date }
   ) {
-    if (!/^[a-f0-9]{64}$/.test(config.verificationSecret)) throw new Error("Invalid member binding configuration");
+    if (config.verificationSecret !== null && !/^[a-f0-9]{64}$/.test(config.verificationSecret)) throw new Error("Invalid member binding configuration");
     this.now = config.now ?? (() => new Date());
   }
   private principal(value: unknown): MemberPrincipal {
@@ -33,6 +33,8 @@ export class MemberBindingService {
     }
   }
   async bind(input: { principal: MemberPrincipal; challengeId: string; phone: string; verificationSessionToken: string }) {
+    const verificationSecret = this.config.verificationSecret;
+    if (verificationSecret === null) throw new MemberError("UNAVAILABLE");
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new MemberError("INVALID_INPUT");
     const principal = this.principal(input.principal);
     const now = this.now();
@@ -43,14 +45,14 @@ export class MemberBindingService {
     try {
       values = {
         challengeId: requireId(input.challengeId),
-        phoneHash: digest(this.config.verificationSecret, "phone", normalizePhone(input.phone)),
-        sessionHash: digest(this.config.verificationSecret, "session", requireToken(input.verificationSessionToken))
+        phoneHash: digest(verificationSecret, "phone", normalizePhone(input.phone)),
+        sessionHash: digest(verificationSecret, "session", requireToken(input.verificationSessionToken))
       };
     } catch (error) {
       if (error instanceof VerificationError) throw new MemberError("INVALID_INPUT");
       throw error;
     }
-    await this.storage(() => this.repository.enforceBindRate({ keyHash: digest(this.config.verificationSecret, "member-bind-rate", principal.userId), now }));
+    await this.storage(() => this.repository.enforceBindRate({ keyHash: digest(verificationSecret, "member-bind-rate", principal.userId), now }));
     await this.storage(() => this.repository.bind({ ...values, userId: principal.userId,
       ...(principal.sessionId ? { sessionId: principal.sessionId } : {}), sessionCreatedAt: principal.sessionCreatedAt, now }));
     return { phoneBound: true as const, member: true as const };

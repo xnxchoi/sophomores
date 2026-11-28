@@ -317,6 +317,7 @@
     "emailConfirmed": "Email confirmed.",
     "emailAndPhoneConfirmed": "Email and phone confirmed.",
     "addAPasskey": "Add a passkey",
+    "passkeyAdded": "Passkey added.",
     "signOut": "Sign out",
     "verifyYourPhoneToFinishLabel": "Verify your phone to finish.",
     "continueRegistration": "Continue registration",

@@ -85,6 +85,21 @@ for (const surface of ["sign-in page", "inline cart", "sheet"] as const) {
   }
 }
 
+test("inline Google failure is shown instead of unrelated email guidance when mail is off", async () => {
+  const { MemberAuthActionError } = await import("@/lib/member-auth/client");
+  const caps = { ...configured, emailOtp: false };
+  const client: MemberClient = { ...actions, status: async () => ({ ...anonymous, capabilities: caps }),
+    signInSocial: async () => { throw new MemberAuthActionError("provider-denied"); } };
+  const view = ui.render(<Flow headingId="cart-google" presentation="ticket-checkout" flow="signup"
+    initialCapabilities={caps} client={client} />, { wrapper: MemberAuthProviders });
+  const feedback = view.container.querySelector("[data-ticket-email-feedback]")!;
+  await ui.waitFor(() => assert.match(feedback.textContent ?? "", /Email sign-in is unavailable/));
+  ui.fireEvent.click(ui.screen.getByRole("button", { name: "Continue with Google" }));
+  await ui.waitFor(() => assert.match(feedback.textContent ?? "", /Sign-in didn.t finish/));
+  assert.doesNotMatch(feedback.textContent ?? "", /Email sign-in is unavailable/);
+  assert.equal((ui.screen.getByRole("textbox", { name: "Email address" }) as HTMLInputElement).disabled, true);
+});
+
 for (const google of [false, true]) {
 test(`a signup seed excludes passkey and keeps Google ${google ? "available" : "hidden"}`, () => {
   const status = new Promise<MemberStatus>(() => {});

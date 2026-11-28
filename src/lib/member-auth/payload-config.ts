@@ -9,7 +9,7 @@ export type PayloadMemberConfig = Readonly<{
   origin: string;
   databaseUrl: string;
   secret: string;
-  verificationSecret: string;
+  verificationSecret: string | null;
   emailDelivery: boolean;
   google: boolean;
   apple?: boolean;
@@ -56,24 +56,26 @@ export function loadPayloadMemberConfig(env: Environment = process.env): Payload
     try { verifier = loadPhoneVerificationConfig(env); }
     catch (error) { variables = configurationVariables(error); throw error; }
     variables = ["PHONE_VERIFICATION_MODE"];
-    if (!verifier) throw new Error();
+    // Only an explicitly disabled verifier on the production member profile can omit phone credentials.
+    const phoneOff = production && env.PHONE_VERIFICATION_MODE === "disabled";
+    if (!verifier && !phoneOff) throw new Error();
     variables = ["MEMBER_AUTH_ORIGIN"];
     const origin = new URL(production ? productionOrigin(env.MEMBER_AUTH_ORIGIN) ?? "" : env.MEMBER_AUTH_ORIGIN ?? "");
     variables = ["DATABASE_URI"];
     const database = production ? productionDatabaseUrl(env.DATABASE_URI) : new URL(env.DATABASE_URI ?? "");
     if (!database) throw new Error();
     variables = ["MEMBER_AUTH_ORIGIN", "PHONE_VERIFICATION_ORIGIN"];
-    if (origin.origin !== verifier.origin) throw new Error();
+    if (verifier && origin.origin !== verifier.origin) throw new Error();
     variables = ["DATABASE_URI", "PHONE_VERIFICATION_DATABASE_URL"];
-    if (database.href !== verifier.databaseUrl) throw new Error();
+    if (verifier && database.href !== verifier.databaseUrl) throw new Error();
     variables = [env.BETTER_AUTH_SECRET !== undefined ? "BETTER_AUTH_SECRET" : "PAYLOAD_SECRET"];
     const secret = env.BETTER_AUTH_SECRET ?? env.PAYLOAD_SECRET ?? "";
-    if (secret.length < 32 || secret === verifier.secret) throw new Error();
+    if (secret.length < 32 || secret === verifier?.secret) throw new Error();
     variables = production ? ["PHONE_VERIFICATION_MODE", "NEXT_PUBLIC_SERVER_URL"]
       : ["PHONE_VERIFICATION_MODE", "MEMBER_AUTH_ORIGIN", "DATABASE_URI"];
     if (production) {
       // Better Auth's base URL, trusted origins and passkey relying party come from the site URL.
-      if (env.PHONE_VERIFICATION_MODE !== "production" || canonicalSiteUrl(env) !== origin.origin) throw new Error();
+      if ((!phoneOff && env.PHONE_VERIFICATION_MODE !== "production") || canonicalSiteUrl(env) !== origin.origin) throw new Error();
     } else if (env.PHONE_VERIFICATION_MODE !== "local" || origin.protocol !== "http:" || origin.hostname !== "localhost"
       || origin.pathname !== "/" || origin.search || origin.hash
       || origin.username || origin.password || !origin.port
@@ -88,7 +90,7 @@ export function loadPayloadMemberConfig(env: Environment = process.env): Payload
       "MEMBER_AUTH_SMTP_USERNAME", "MEMBER_AUTH_SMTP_PASSWORD", "MEMBER_AUTH_SMTP_FROM"];
     const emailDelivery = Boolean(loadMemberMailConfig(env));
     return Object.freeze({ origin: origin.origin, databaseUrl: database.href, secret,
-      verificationSecret: verifier.secret, emailDelivery,
+      verificationSecret: verifier?.secret ?? null, emailDelivery,
       google: providers.includes("google"), apple: providers.includes("apple"), kakao: providers.includes("kakao") });
   } catch { throw configurationError("Canonical membership requires matching private local database and verification settings.", variables); }
 }

@@ -1174,7 +1174,7 @@ test("returning passkey member can add passkey and sign out without routine refr
   );
   ui.fireEvent.click(ui.screen.getByRole("button", { name: "Add a passkey" }));
   await untilAsserted(ui, () =>
-    assert.ok(ui.screen.queryByText("Passkey added to this local account."))
+    assert.ok(ui.screen.queryByText("Passkey added."))
   );
   assert.ok(ui.screen.queryByRole("button", { name: "Refresh account status" }) === null);
   await untilAsserted(ui, () =>
@@ -1567,7 +1567,7 @@ test("account phase commits destination heading and body in one immediate replac
   rendered.rerender(<View {...props} snapshot={{ ...props.snapshot, status: active }} />);
   assert.equal(input.isConnected, false);
   assert.ok(ui.screen.getByRole("heading", { name: "Account ready" }));
-  assert.ok(ui.screen.getByText("Email and phone confirmed."));
+  assert.ok(ui.screen.getByRole("button", { name: "Sign out" }).closest("[data-account-ready]"));
   assert.ok(ui.screen.queryByRole("button", { name: "Continue registration" }) === null);
 });
 

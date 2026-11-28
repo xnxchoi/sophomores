@@ -268,18 +268,19 @@ test("OTP recipient has its own line rather than sharing a wrapping lead-in", ()
   assert.match(html, /<span class="(?=[^"]*\bblock\b)[^"]*break-all/);
 });
 
-test("completed customer account uses one monochrome confirmation and the shared typeface", () => {
-  const member = { ...anonymous, authenticated: true, phoneBindingAuth: "ready" as const, emailVerified: true, phoneBound: true, member: true };
+test("completed account shows the confirmed identity and neutral passkey feedback", () => {
+  const member = { ...anonymous, email: "owner@example.com", authenticated: true, phoneBindingAuth: "ready" as const, emailVerified: true, phoneBound: true, member: true };
   const html = render(member, { notice: "Email and phone binding confirmed for this local account." });
   assert.match(html, /<section[^>]*class="[^"]*\[font-family:system-ui\]/);
   assert.match(html, /data-account-confirmed=""/);
   assert.match(html, /Account ready/);
-  assert.equal((html.match(/Email and phone confirmed\./g) ?? []).length, 1);
+  assert.match(html, /data-account-ready-identity=""[\s\S]*owner@example\.com/);
+  assert.doesNotMatch(html, /Email and phone confirmed\./);
   assert.doesNotMatch(html, /Email and phone binding confirmed/);
   assert.doesNotMatch(html, /Passkeys are optional/);
   assert.doesNotMatch(html, /local passkey won’t transfer/);
   for (const [feedback, expectedMessage] of [
-    [{ notice: "Passkey added to this local account.", noticeCode: "passkey-added" }, messages.MemberAuth.notices["passkey-added"]],
+    [{ notice: "Passkey added to this local account.", noticeCode: "passkey-added" }, messages.MemberAuth.passkeyAdded],
     [{ notice: "Passkey request cancelled.", failure: "passkey-cancelled" }, messages.MemberAuth.passkeyRegistrationInterrupted],
     [{ error: "Passkey was not added.", failure: "unavailable" }, messages.MemberAuth.failures.unavailable]
   ] as const) {

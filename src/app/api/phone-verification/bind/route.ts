@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request): Promise<Response> {
   try {
     const active = getPayloadMemberRuntime();
-    if (!active) return memberUnavailable();
+    if (!active || active.config.verificationSecret === null) return memberUnavailable();
     return await createMemberHandlers({
       origin: active.config.origin,
       production: active.config.origin.startsWith("https:"),

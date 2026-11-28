@@ -21,7 +21,7 @@ export function createPayloadMemberRuntime(config: PayloadMemberConfig, dependen
   pool.on("error", () => { console.error("Canonical member storage is unavailable."); });
   const repository = new PgPayloadMemberRepository(pool);
   const service = new MemberBindingService(repository, { verificationSecret: config.verificationSecret });
-  const identifier = new PgPhoneIdentifier(pool, { origin: config.origin, secret: config.secret,
+  const identifier = config.verificationSecret === null ? null : new PgPhoneIdentifier(pool, { origin: config.origin, secret: config.secret,
     verificationSecret: config.verificationSecret, schema: "canonical_member",
     // Loading already proved production (https) or local (http) mode and the matching origin.
     production: config.origin.startsWith("https:") });
@@ -58,7 +58,7 @@ export async function assertPayloadPhoneIdentifier(headers: Headers, userId: str
   // selection constraint must never silently disappear when storage is offline.
   if (!identifierCookieToken(headers)) return;
   const runtime = getPayloadMemberRuntime();
-  if (!runtime) throw new IdentifierError("UNAVAILABLE");
+  if (!runtime?.identifier) throw new IdentifierError("UNAVAILABLE");
   await runtime.identifier.assert(headers, userId);
 }
 

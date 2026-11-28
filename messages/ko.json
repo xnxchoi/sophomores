@@ -317,6 +317,7 @@
     "emailConfirmed": "이메일을 확인했어요.",
     "emailAndPhoneConfirmed": "이메일과 휴대폰 인증이 확인되었어요.",
     "addAPasskey": "패스키 등록하기",
+    "passkeyAdded": "",
     "signOut": "로그아웃",
     "verifyYourPhoneToFinishLabel": "가입을 마치려면 휴대폰을 인증해 주세요.",
     "continueRegistration": "가입 계속하기",

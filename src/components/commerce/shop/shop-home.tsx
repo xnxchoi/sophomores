@@ -972,7 +972,15 @@ function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boo
   children: ReactNode }) {
   // Held to the open product's end (--reading-end, use-reading-scroll), clipped so the other products' panels below it
   // don't extend the page (overflow: clip keeps the sticky return link working).
-  return <aside data-reading-details="" aria-hidden={!shown} inert={!shown} style={{ height: "min(" + height + "px, var(--reading-end, " + height + "px))" }}
+  // The scrim behind the return link shows only once the details have scrolled under it: at rest nothing is there, so it
+  // can't dim the title or the first rule (owner, 29 Nov: the description looked cut under a short, hard-edged band).
+  const stack = useRef<HTMLElement>(null), [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const read = () => { const top = stack.current?.getBoundingClientRect().top; setScrolled(top != null && top < 40); };
+    read(); window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, []);
+  return <aside ref={stack} data-reading-details="" aria-hidden={!shown} inert={!shown} style={{ height: "min(" + height + "px, var(--reading-end, " + height + "px))" }}
     className={cn("absolute top-0 right-0 z-30 w-[40%] rounded-l-[8px] bg-background text-foreground [overflow:clip]",
       // A phone (0ckg:125-183): full width, under the card and the book (their slot 10099 < card 10200 < canvas 10300), no slide.
       "max-[900px]:z-[1] max-[900px]:w-full max-[900px]:rounded-none max-[900px]:translate-x-0 max-[900px]:transition-opacity max-[900px]:duration-300",
@@ -981,11 +989,14 @@ function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boo
       {/* Under the site header (which overlays the top 72 px), where their 46 px under their own nav would be covered. On a
           phone the link sits in the label's slot instead. Behind it, their DetailSlotTopAbyss (46831:34): the page's ground,
           opaque to 11 px past the nav and fading over 70 px; ours is opaque to the link's foot (120 px, the column starts 72 px
-          down, so the link rests where it did) and fades over 8 px, to the first rule at rest (128 px); the details scroll under the link and the header
-          instead of through them. */}
-      <div className="pointer-events-none sticky top-0 z-10 -mt-[72px] bg-background px-6 pt-[88px] pb-2 [mask-image:linear-gradient(#000_calc(100%-8px),transparent)] max-[900px]:hidden">
+          down, so the link rests where it did); the details scroll under the link and the header instead of through them. */}
+      <div className="pointer-events-none sticky top-0 z-10 -mt-[72px] px-6 pt-[88px] max-[900px]:hidden">
+        {/* Their DetailSlotTopAbyss shape: opaque to the link's foot (120 px), then a long fade (56 px), so text passes
+            under it softly instead of being sliced at a hard edge. */}
+        <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-[176px] bg-background [mask-image:linear-gradient(#000_120px,transparent)] transition-opacity duration-300 ease-[ease]",
+          scrolled ? "opacity-100" : "opacity-0")} />
         <Button variant="bare" type="button" onClick={onClose}
-          className="group/focus pointer-events-auto inline-flex min-h-8 items-center bg-background text-[11px] uppercase pointer-coarse:min-h-11 pointer-coarse:min-w-11 tracking-[0.04em] text-muted-foreground transition-colors hover:text-foreground">
+          className="group/focus pointer-events-auto relative inline-flex min-h-8 items-center bg-background text-[11px] uppercase pointer-coarse:min-h-11 pointer-coarse:min-w-11 tracking-[0.04em] text-muted-foreground transition-colors hover:text-foreground">
           <FocusShape className="inline-flex items-center"><ArrowLeftIcon aria-hidden="true" className="mr-1.5 size-3.5" />{toShelf}</FocusShape>
         </Button>
       </div>

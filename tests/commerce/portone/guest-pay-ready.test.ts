@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { guestPayReady, type GuestPayReadinessSources } from "../../../src/lib/commerce/portone/guest-pay-ready";
+import { guestPayReady, guestPayState, type GuestPayReadinessSources } from "../../../src/lib/commerce/portone/guest-pay-ready";
 import type { PortOneConfig } from "../../../src/lib/tickets/portone/config";
 
 // Guest Pay readiness (Wave 2, Auth msg_031db119ff7a): the mounted adapter's own configuration read, served from the
@@ -42,4 +42,14 @@ test("localhost is ready only for the local KPN test checkout", () => {
   assert.equal(at({ localKpnTestCheckout: true }), true);
   assert.equal(at({ localKpnTestCheckout: false }), false);
   assert.equal(at({ mode: "live", localKpnTestCheckout: true }), false);
+});
+
+test("the state separates closed sales from an unreachable adapter", () => {
+  const state = (over: GuestPayReadinessSources = {}) => guestPayState({ ...open, ...over });
+  assert.equal(state(), "ready");
+  // Configured adapter, fresh sales off: recovery can still reach PortOne.
+  assert.equal(state({ reviewCopy: () => true }), "closed");
+  assert.equal(state({ memberOrigin: () => "https://other.example" }), "closed");
+  // The adapter's own read refuses (disabled, invalid, unpinned preview): recovery would be refused too.
+  assert.equal(state({ config: () => { throw new Error("Payment channel unavailable"); } }), "unavailable");
 });

@@ -21,6 +21,20 @@ export type GuestPayReadinessSources = {
  * disabled or invalid configuration, a preview that isn't the pinned sandbox, the review copy, or an origin that isn't
  * both the member and the site origin. Advisory only: initiation re-reads all of it. Never pass keys or provider errors on.
  */
+/**
+ * ready: a fresh Guest payment can start. closed: fresh sales are off but the adapter is configured, so an existing
+ * attempt can still be checked, resumed or retired. unavailable: the adapter's own configuration can't be read
+ * (disabled, invalid, or a preview that isn't the pinned sandbox), so recovery would be refused too (Review-B, 29 Nov).
+ */
+export type GuestPayState = "ready" | "closed" | "unavailable";
+
+export function guestPayState(sources: GuestPayReadinessSources = {}): GuestPayState {
+  let read: () => PortOneConfig = () => adapterConfig({});
+  if (sources.config) read = sources.config;
+  try { read(); } catch { return "unavailable"; }
+  return guestPayReady(sources) ? "ready" : "closed";
+}
+
 export function guestPayReady(sources: GuestPayReadinessSources = {}): boolean {
   const {
     config = () => adapterConfig({}),

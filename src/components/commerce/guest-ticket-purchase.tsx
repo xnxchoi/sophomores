@@ -13,7 +13,9 @@ import { ShippingAddressForm } from "./shipping-address";
 import { RefundTerms } from "./refund-terms";
 import type { RefundTerms as Terms } from "@/lib/commerce/refund-policy";
 
-type GuestOffer = { customerID: string; productID: string; title: string; priceKRW: number; available: number; limit: number; locale: string; payReady: boolean;
+type GuestOffer = { customerID: string; productID: string; title: string; priceKRW: number; available: number; limit: number; locale: string;
+  /** Server readiness (guestPayState): ready, closed (fresh sales off, recovery configured) or unavailable (no adapter). */
+  payState: "ready" | "closed" | "unavailable";
   /** From the server, for this event now: until the cutoff, or closed (Review-B r2). */
   refundTerms: Terms };
 
@@ -25,7 +27,8 @@ export function GuestTicketPurchase(props: GuestOffer) {
   </CommerceProvider>;
 }
 
-function PurchaseForm({ customerID, productID, title, priceKRW, available, limit, locale, payReady, refundTerms: servedTerms }: GuestOffer) {
+function PurchaseForm({ customerID, productID, title, priceKRW, available, limit, locale, payState, refundTerms: servedTerms }: GuestOffer) {
+  const payReady = payState === "ready";
   // The server may find newer terms at Pay (the cutoff passed, the event moved): they replace these, and Pay waits for a new press.
   const [refundTerms, setRefundTerms] = useState(servedTerms);
   const t = useTranslations("Customer.app_site_shop_invitations_page");
@@ -99,6 +102,7 @@ function PurchaseForm({ customerID, productID, title, priceKRW, available, limit
       guestQuote={orderReady ? { productID, quantity: savedQuantity, totalAmount: priceKRW * savedQuantity, refundTerms } : undefined}
       onRefundTermsChanged={setRefundTerms}
       disabled={disabled || !orderReady || !shippingAddressSchema.safeParse(address).success}
+      providerUnavailable={payState === "unavailable"}
       onBusyChange={setPaymentBusy} onAttemptChange={setPaymentLocked} />
   </section>;
 }

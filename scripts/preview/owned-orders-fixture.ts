@@ -287,11 +287,20 @@ async function main() {
   const [command] = process.argv.slice(2);
   assert.ok(process.argv.length === 3 &&
     (command === "--prepare-owned-preview" || command === "--issue-email-code" ||
-      command === "--issue-seed-owner-email-code"));
-  // Only the pinned seed-owner issuance may target the admitted browser origin.
-  const origin = command === "--issue-seed-owner-email-code" && process.env.BETTER_AUTH_URL === browserOrigin
-    ? browserOrigin : exitCheckOrigin;
+      command === "--issue-seed-owner-email-code" || command === "--issue-applicant-email-code"));
+  // Only the pinned seed-owner and fixed-applicant issuances may target the admitted browser origin.
+  const browserIssuance = command === "--issue-seed-owner-email-code" || command === "--issue-applicant-email-code";
+  const origin = browserIssuance && process.env.BETTER_AUTH_URL === browserOrigin ? browserOrigin : exitCheckOrigin;
   await withOwnedDatabase(origin, (pool) => usingCanonicalPayload(pool, async (payload) => {
+    if (command === "--issue-applicant-email-code") {
+      // The fixed verified applicant (no phone, exactly ['user']) for the browser walk, only at the literal admitted
+      // browser origin, never a fallback origin or another recipient (Auth, 29 Nov). A malformed account is refused.
+      assert.equal(origin, browserOrigin, "Applicant browser issuance needs the admitted localhost origin");
+      assert.ok(await findFixtureMember(payload), "Prepare the fixture before requesting a code");
+      await issueEmailCode(payload, email, browserOrigin);
+      console.info("Fresh applicant sign-in code captured locally; use once before expiry.");
+      return;
+    }
     if (command === "--issue-seed-owner-email-code") {
       await requireSeedOwner(payload);
       await issueEmailCode(payload, seedOwner.email, origin);
@@ -308,7 +317,7 @@ async function main() {
     const hasOrder = await readExistingOrder(payload, member);
     if (!member) {
       await payload.create({ collection: "users", overrideAccess: true, disableVerificationEmail: true,
-        data: { email, name, emailVerified: true, membershipStatus: "applicant", localePreference: "en" } });
+        data: { email, name, emailVerified: true, role: ["user"], membershipStatus: "applicant", localePreference: "en" } });
     }
     console.info(hasOrder ? "Synthetic account ready; existing processing history row found (settlement not proved)." :
       "Synthetic account ready; no processing history row for this account.");

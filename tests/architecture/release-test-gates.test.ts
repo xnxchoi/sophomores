@@ -12,7 +12,7 @@ test("release entrypoints select the functional gate; the UI quality tier is opt
     assert.match(scripts[name], /scripts\/resource-guard\.py/);
     assert.ok(scripts[name].endsWith(`tests/run-unit.mjs ${flag}`));
   }
-  assert.match(readFileSync("deployment/Dockerfile", "utf8"), /&& pnpm test:functional && pnpm exec next typegen && pnpm typecheck && pnpm build/);
+  assert.match(readFileSync("deployment/Dockerfile", "utf8"), /&& pnpm test:functional && pnpm exec next typegen && NODE_OPTIONS=--max-old-space-size=3072 pnpm typecheck && pnpm build(?:\r?\n|$)/);
 });
 
 test("the default run excludes tests/quality, and --quality runs only it", () => {

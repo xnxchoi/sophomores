@@ -1,14 +1,41 @@
 import { isReviewCopyRequest, isSandboxRuntime, staffAuthOrigin } from "../../auth/review-editor-policy";
+import { getPayloadMemberRuntime } from "../../member-auth/payload-runtime";
+import type { PortOneConfig } from "../../tickets/portone/config";
 import { adapterConfig } from "./adapter";
 
-/** Advisory only. Initiation re-reads its configuration. Never pass keys or provider errors to the client. */
-export function guestPayReady(): boolean {
+/** The parts of the server a readiness answer reads; tests stand them in, production uses the defaults. */
+export type GuestPayReadinessSources = {
+  /** The mounted adapter's own configuration read: throws when payments are disabled, a preview isn't the pinned sandbox, or it is invalid. */
+  config?: () => PortOneConfig;
+  /** The origin browser commerce mutations are checked against (assertCommerceBrowserMutation). */
+  memberOrigin?: () => string | null | undefined;
+  siteOrigin?: () => string;
+  reviewCopy?: () => boolean;
+  previewRuntime?: () => string | undefined;
+  sandbox?: () => boolean;
+};
+
+/**
+ * Whether a Guest purchase can start a fresh payment now: the same configuration the mounted PortOne adapter reads at
+ * initiation, served from the origin that commerce mutations are held to. Fails closed: any read that throws, a
+ * disabled or invalid configuration, a preview that isn't the pinned sandbox, the review copy, or an origin that isn't
+ * both the member and the site origin. Advisory only: initiation re-reads all of it. Never pass keys or provider errors on.
+ */
+export function guestPayReady(sources: GuestPayReadinessSources = {}): boolean {
+  const {
+    config = () => adapterConfig({}),
+    memberOrigin = () => getPayloadMemberRuntime()?.config.origin,
+    siteOrigin = staffAuthOrigin,
+    reviewCopy = () => isReviewCopyRequest(),
+    previewRuntime = () => process.env.PREVIEW_RUNTIME,
+    sandbox = () => isSandboxRuntime()
+  } = sources;
   try {
-    if (isReviewCopyRequest() || (process.env.PREVIEW_RUNTIME !== undefined && !isSandboxRuntime())) return false;
-    const config = adapterConfig({});
-    if (config.origin !== staffAuthOrigin()) return false;
-    const origin = new URL(config.origin);
-    if (["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)) return config.mode === "test" && config.localKpnTestCheckout;
+    if (reviewCopy() || (previewRuntime() !== undefined && !sandbox())) return false;
+    const current = config();
+    if (current.origin !== siteOrigin() || current.origin !== memberOrigin()) return false;
+    const origin = new URL(current.origin);
+    if (["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)) return current.mode === "test" && current.localKpnTestCheckout;
     return origin.protocol === "https:";
   } catch { return false; }
 }

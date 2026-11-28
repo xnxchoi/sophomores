@@ -1387,6 +1387,7 @@
     "app_site_shop_invitations_page": {
       "title": "",
       "unavailable": "",
+      "paymentsClosed": "",
       "membersOnly": "",
       "memberLimit": "",
       "selectQuantity": "",

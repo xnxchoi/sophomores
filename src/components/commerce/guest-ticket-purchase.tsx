@@ -88,7 +88,7 @@ function PurchaseForm({ customerID, productID, title, priceKRW, available, limit
         <Button type="button" disabled={disabled || quantity > available || quantity === savedQuantity && (typedLine || savedQuantity === 1)} onClick={() => void save()}>{t("saveSelection")}</Button>
       </div>
     )}
-    <p role="status">{!payReady ? t("unavailable") : notice ? t(notice) : available === 0 ? t("unavailable") : null}</p>
+    <p role="status">{!payReady ? t("paymentsClosed") : notice ? t(notice) : available === 0 ? t("unavailable") : null}</p>
     {orderReady && <>
       <p>{t("checkoutAddress")}</p>
       <ShippingAddressForm value={address} onChange={setAddress} disabled={disabled} />

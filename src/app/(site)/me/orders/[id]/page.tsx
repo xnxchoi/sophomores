@@ -48,7 +48,12 @@ export default async function OrderDetailPage({
     {detail?.kind === "receipt" ? <InvoiceCertificate receipt={receiptWithoutDelivery(detail.receipt)} principal={receiptPrincipal(user)} /> :
       detail?.kind === "record" ? <OrderRecordView record={detail.record} /> :
         <p role="status" className="py-8 text-sm text-muted-foreground">{orders("orderUnavailable")}</p>}
-    {detail?.kind === "receipt" && detail.guestTickets && <Link href="/shop/invitations" prefetch={false} className="group/focus mt-6 inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-2">{invitations("title")}</FocusShape></Link>}
+    {detail?.kind === "receipt" && detail.guestTickets === "ready" && <Link href="/shop/invitations" prefetch={false} className="group/focus mt-6 inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-2">{invitations("title")}</FocusShape></Link>}
+    {/* Eligible, but Guest Pay can't start now: the same entry, shown disabled with the reason (owner: never fail after a click). */}
+    {detail?.kind === "receipt" && detail.guestTickets === "closed" && <div data-receipt-guest-tickets="closed" className="mt-6 grid gap-1">
+      <span aria-disabled="true" aria-describedby="receipt-guest-tickets-closed" className="inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 opacity-60">{invitations("title")}</span>
+      <p id="receipt-guest-tickets-closed" className="m-0 text-xs leading-5 text-muted-foreground">{invitations("paymentsClosed")}</p>
+    </div>}
     <section className="mt-10 border-t border-border pt-8">
       <h2 className="text-xl">{orders("support")}</h2>
       <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground">{orders("requestHelpDetail")}</p>

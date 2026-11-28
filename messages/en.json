@@ -1387,6 +1387,7 @@
     "app_site_shop_invitations_page": {
       "title": "Guest tickets",
       "unavailable": "Guest tickets are not available right now.",
+      "paymentsClosed": "Guest ticket payments aren’t open right now.",
       "membersOnly": "Guest tickets are available to approved members.",
       "memberLimit": "You can buy up to {limit} guest tickets for this event. Each guest needs their own QR.",
       "selectQuantity": "Guest tickets",

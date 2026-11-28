@@ -291,11 +291,16 @@ try {
   });
   // A 400 must carry the full refusal policy; a 303 the full private redirect; a 308 is Next's same-origin
   // echo of the exact tap URL. The latter two are known pre-Proxy exceptions.
-  for (const [label, path] of [["double-slash", "/" + card + query], ["backslash-leading", "/\\nfc/" + ref + query],
-    ["backslash-inner", "/nfc\\" + ref + query], ["dot-leading", "/./nfc/" + ref + query], ["dot-inner", "/nfc/./" + ref + query],
-    ["dotdot", "/x/../nfc/" + ref + query], ["encoded-dot", "/%2e/nfc/" + ref + query], ["uppercase", "/NFC/" + ref + query]]) {
+  // Each spelling is pinned to the one answer observed on this Next pin, so a regression fails instead of
+  // silently moving into another bucket.
+  for (const [label, path, expected] of [["double-slash", "/" + card + query, 308],
+    ["backslash-leading", "/\\nfc/" + ref + query, 308], ["backslash-inner", "/nfc\\" + ref + query, 308],
+    ["dot-leading", "/./nfc/" + ref + query, 303], ["dot-inner", "/nfc/./" + ref + query, 303],
+    ["dotdot", "/x/../nfc/" + ref + query, 303], ["encoded-dot", "/%2e/nfc/" + ref + query, 303],
+    ["uppercase", "/NFC/" + ref + query, 400]]) {
     await step("spelling-" + label, async () => {
       const response = await send(path);
+      assert.equal(response.status, expected);
       if (response.status === 400) refusal(response, 400);
       else if (response.status === 303) privateRedirect(response, "/nfc/confirm/unavailable");
       else {

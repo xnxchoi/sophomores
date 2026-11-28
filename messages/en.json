@@ -892,7 +892,10 @@
       "siteMenuProducts": "Products",
       "siteMenuSections": "Sections",
       "siteMenuPages": "Pages",
-      "cart": "Cart"
+      "cart": "Cart",
+      "highlighter": "Highlighter",
+      "pinkHighlighter": "Pink highlighter",
+      "yellowHighlighter": "Yellow highlighter"
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "Customer sign-in is off in this review copy.",

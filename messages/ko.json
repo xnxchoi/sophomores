@@ -892,7 +892,10 @@
       "siteMenuProducts": "",
       "siteMenuSections": "",
       "siteMenuPages": "",
-      "cart": ""
+      "cart": "",
+      "highlighter": "",
+      "pinkHighlighter": "",
+      "yellowHighlighter": ""
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "",

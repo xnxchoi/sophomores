@@ -58,6 +58,8 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   openTitle: string; showOnShelf: string;
   /** The phone pager's buttons on the shelf. */
   previousProduct: string; nextProduct: string;
+  /** The bar's highlighter swatches: the group and each colour. */
+  highlighter: string; pinkHighlighter: string; yellowHighlighter: string;
   /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, and the cart row. */
   siteMenu: { menu: string; toggle: string; products: string; sections: string; pages: string; cart: string } };
 type Geometry = { lvh: number; mobile: boolean; top: number;
@@ -512,6 +514,24 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     return () => window.removeEventListener("keydown", key);
   }, [detail.open, look.open, onShelf, active, hub, hold]);
   useEffect(() => { if (detail.open == null) hold.spineSelectionHoldLiveRef.current = false; }, [detail.open, hold]);
+  // The highlighter (their module 47525, pink and yellow): the bar's swatches pick a colour (picking the active one puts
+  // it down), H takes it up or puts it down; it is put down when the book closes. The scene draws the strokes.
+  const pencil = useMemo(() => vendored.module(47525) as { C: (color: string) => void; f: (tool: string) => void;
+    e: (tool: string | null) => void; s: () => string | null; z: () => string }, [vendored]);
+  const [pen, setPen] = useState<string | null>(null);
+  const readPen = useCallback(() => setPen(pencil.s() === "highlighter" ? pencil.z() : null), [pencil]);
+  useEffect(() => {
+    if (!look.open) { if (pencil.s() != null) pencil.e(null); setPen(null); return; }
+    const key = (event: KeyboardEvent) => {
+      if ((event.key !== "h" && event.key !== "H") || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || cartOwnsInput()) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      pencil.f("highlighter"); readPen();
+    };
+    window.addEventListener("keydown", key, { capture: true });
+    return () => window.removeEventListener("keydown", key, { capture: true });
+  }, [look.open, pencil, readPen]);
   // Space opens the selected book to read, centred (theirs, 06w9 keydown beside openCenteredReading): the shelf's
   // selection (held first) or the featured book in view; Space again closes it. A held key does nothing more; a focused
   // control or field keeps its own Space. Without WebGL there is no book to open.
@@ -657,7 +677,13 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     cartMotionRef: cart.motion, cartEntryClockRef: cart.clock, onCartMotionRest: cart.settle,
     cartQuantitiesByBookId: cartQuantities, quantities: cartQuantities,
     cartFlyTrigger: flight.trigger, cartFlyBookIndex: flight.index, cartRemoveTrigger: removal.trigger, cartRemoveBookIndex: removal.index,
-  }), [skipIntro, lookProps, lookHome, stageIndex, flight, removal, committed, active, detail.open, landing, sceneIndex, cart.cartMode, cart.phase, cart.layoutBlend,
+    // The open book's screen rect for the highlighter (their getPencilBookRect, 06w9: the home's or the details' book,
+    // from the live rect map, module 50883); with it the scene draws strokes onto the page it is pointed at.
+    getPencilBookRect: () => {
+      const rect = bookRects.current.get(lookHome ?? detail.open ?? -1);
+      return rect ? { left: rect.leftPx, top: rect.topPx, width: rect.widthPx, height: rect.heightPx } : null;
+    },
+  }), [skipIntro, bookRects, lookProps, lookHome, stageIndex, flight, removal, committed, active, detail.open, landing, sceneIndex, cart.cartMode, cart.phase, cart.layoutBlend,
     cart.nonCartSlide, cart.stackExit, cart.shelfSlide, cart.entry, cart.panelOpen, cart.motion, cart.clock, cart.settle, cartVeil, cartQuantities]);
 
   // The spine row seats against, and lifts out ahead of, the section after the shelf (their #home-section-films, read
@@ -817,6 +843,7 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
       leaves={Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2)} labels={labels}
       onBack={() => look.turnBy(-1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
       onForward={() => look.turnBy(1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
+      highlighter={noWebgl ? undefined : { active: pen, onPick: (color) => { pencil.C(color); readPen(); } }}
       onClose={look.close} />
     <DetailStack shown={readingOpen && !detail.leaving} height={readingOpen ? readingHeight : 0} toShelf={labels.toShelf} onClose={() => detail.closeBook()}>
       {readingOpen && items.map((entry, index) => <DetailSlot key={entry.id} index={index} top={reading.layout.tops[index] ?? 0}

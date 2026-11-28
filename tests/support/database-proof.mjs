@@ -70,6 +70,13 @@ const proofs = [
     ...proofTargets.productPageDisplay,
   },
   {
+    // NFC storage and the R7 tap handoff: registration, single welcome under contention, rotation,
+    // binding change, fixture buyers and the cold handoff GET through the real Route Module.
+    file: "tests/nfc/storage.db.test.ts",
+    flag: "NFC_STORAGE_DATABASE_TESTS",
+    ...proofTargets.nfcStorage,
+  },
+  {
     file: "tests/commerce/editions/native-settlement.db.test.ts",
     flag: "NATIVE_EDITION_DATABASE_TESTS", explicit: true,
     ...proofTargets.nativeEdition, container: `${proofTargets.nativeEdition.container}${randomUUID()}`,

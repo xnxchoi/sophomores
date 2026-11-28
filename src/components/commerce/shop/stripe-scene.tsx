@@ -165,7 +165,8 @@ export function useStripeScene(books: SceneBook[], featured: number) {
 }
 
 /** Their BookStack, rendered into our element: their canvas container is fixed over the window (100vw × 100lvh), and
- * `isolate` on our element keeps their z-indexes (10050–20200) inside this layer, under the site header. */
+ * `isolate` on our element keeps their z-indexes (10050–20200) inside this layer, under the site header. The shop lifts
+ * the layer itself over its own chrome while the footer shows (their `$footerInView`, 20100). */
 export function StripeScene({ vendored, props, className }: { vendored: Vendored; props: Props; className?: string }) {
   const host = useRef<HTMLDivElement>(null), scene = useRef<ReturnType<Vendored["mount"]> | null>(null);
   useEffect(() => {

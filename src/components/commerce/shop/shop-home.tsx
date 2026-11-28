@@ -18,6 +18,7 @@ import { useBookSounds } from "./use-book-sounds";
 import { LookInsideBar, MagnifierGlyph } from "./look-inside-bar";
 import { SiteMenu } from "./site-menu";
 import { PaperOverlays } from "./paper-overlays";
+import { useFooterReveal } from "@/components/shell/Footer/footer-visibility";
 import { ShelfPager, ShelfPills, type ShelfHub } from "./shelf-controls";
 import { useCartMode, type CartConstants, type CartMotion, type CartTiming } from "./use-cart-mode";
 import { useCartRoute } from "./use-cart-route";
@@ -657,6 +658,10 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
   const skipIntro = useRef(Boolean(initialOpen)).current;
   // Once the detail state itself is open, the landing has done its job (closing must not fall back to it).
   useEffect(() => { if (detail.open != null) setLanding(null); }, [detail.open]);
+  // The site footer is showing (their `l4`, footer progress past 0.001; ours, the page's end marker in the window,
+  // footer-visibility.tsx): their canvas lifts from 10300 to 20100, over the page's own chrome, and the scene gets it as
+  // `footerInView` (recovered/factory-10174.tsx:22). The page cover already stacks the scene over the footer itself.
+  const footerInView = useFooterReveal((state) => state.revealed);
   const lookProps = look.sceneProps, lookHome = look.home && look.homeIndex != null ? look.homeIndex : null;
   const stageIndex = lookHome ?? (detail.open != null ? (sceneIndex ?? detail.open) : active);
   // The cart's add and remove motion (their cart-motion hook, 06w9:621355-622500): the add row starts a fly of its book
@@ -690,12 +695,12 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     cartFlyTrigger: flight.trigger, cartFlyBookIndex: flight.index, cartRemoveTrigger: removal.trigger, cartRemoveBookIndex: removal.index,
     // The open book's screen rect for the highlighter (their getPencilBookRect, 06w9: the home's or the details' book,
     // from the live rect map, module 50883); with it the scene draws strokes onto the page it is pointed at.
-    magnifierActive: magnifying,
+    magnifierActive: magnifying, footerInView,
     getPencilBookRect: () => {
       const rect = bookRects.current.get(lookHome ?? detail.open ?? -1);
       return rect ? { left: rect.leftPx, top: rect.topPx, width: rect.widthPx, height: rect.heightPx } : null;
     },
-  }), [skipIntro, bookRects, magnifying, lookProps, lookHome, stageIndex, flight, removal, committed, active, detail.open, landing, sceneIndex, cart.cartMode, cart.phase, cart.layoutBlend,
+  }), [skipIntro, bookRects, magnifying, footerInView, lookProps, lookHome, stageIndex, flight, removal, committed, active, detail.open, landing, sceneIndex, cart.cartMode, cart.phase, cart.layoutBlend,
     cart.nonCartSlide, cart.stackExit, cart.shelfSlide, cart.entry, cart.panelOpen, cart.motion, cart.clock, cart.settle, cartVeil, cartQuantities]);
 
   // The spine row seats against, and lifts out ahead of, the section after the shelf (their #home-section-films, read
@@ -796,17 +801,17 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     {noWebgl ? (
       // Without WebGL their page draws the books as pre-rendered images (06w9:17921-17935): the hero layer instead of
       // BookStack, the 2D spine row instead of the 3D shelf. In their own stacking layer, as the scene is.
-      <div className="relative isolate z-10">
+      <div className={cn("relative isolate", footerInView ? "z-[20100]" : "z-10")}>
         <NoWebglBookLayer vendored={vendored} books={flatBooks} detailOpen={detail.open != null}
           detailBookIndex={detail.open != null ? (sceneIndex ?? detail.open) : null} stackDetailOpen={detail.open != null || look.open}
-          hidden={look.open} isMobile={geometry.mobile} raised={false} onBookOpen={(index) => openRef.current(index)}
+          hidden={look.open} isMobile={geometry.mobile} raised={footerInView} onBookOpen={(index) => openRef.current(index)}
           onFirstBookReady={() => undefined} onBookDragStart={() => { idleOff.current = true; }} onBookDragEnd={() => undefined}
           openLabel={(title) => labels.openTitle.replace("{title}", title)} />
         <NoWebglSpineRow vendored={vendored} books={flatBooks} hidden={detail.open != null || look.open}
           onBookOpen={(index) => openRef.current(index)} labels={{ open: labels.openTitle, show: labels.showOnShelf }} />
       </div>
     ) : <StripeScene vendored={vendored} props={sceneProps}
-      className={cn("pointer-events-none fixed inset-0 isolate z-10", cart.cartMode && "group-data-[cart-concealed]/shop:invisible")} />}
+      className={cn("pointer-events-none fixed inset-0 isolate", footerInView ? "z-[20100]" : "z-10", cart.cartMode && "group-data-[cart-concealed]/shop:invisible")} />}
     {/* On a phone the return link takes the label's place while a book is open (their Nav__FeaturedSlot: the label slides
         −10 px and fades, the link comes in from +10 px 100 ms later, 300 ms each). */}
     <div style={{ opacity: "var(--cart-page-opacity, 1)" }} className="fixed top-[calc(53px+var(--shop-shift,0px))] left-4 z-20 grid text-[11px] uppercase leading-4 tracking-[0.06em] text-muted-foreground">

@@ -1,9 +1,9 @@
 import english from "../../../../messages/en.json";
-import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, Payload, TextFieldSingleValidation } from "payload";
+import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, Endpoint, FieldHook, Payload, TextFieldSingleValidation } from "payload";
 import { revalidatePath } from "next/cache";
 import { isCmsStaff } from "@/lib/auth/access";
 import { staffWrite } from "../access";
-import { isNoticeHref, SITE_NOTICES_LIMIT, toSiteNotices, type SiteNotice } from "@/lib/content/site-notices";
+import { normalizeNoticeHref, SITE_NOTICES_LIMIT, toSiteNotices, type SiteNotice } from "@/lib/content/site-notices";
 
 const label = english.Staff.schema;
 
@@ -14,7 +14,29 @@ const activeOrStaff: Access = ({ req }) => {
 };
 
 const validateHref: TextFieldSingleValidation = (value) =>
-  value == null || value === "" || isNoticeHref(value.trim()) ? true : label.siteNoticeLinkInvalid;
+  value == null || value.trim() === "" || normalizeNoticeHref(value.trim()) !== null ? true : label.siteNoticeLinkInvalid;
+
+/** Stored in the parsed, canonical form the site shows (the same policy as the bell's projection). */
+const normalizeHref: FieldHook = ({ value }) =>
+  typeof value === "string" && value.trim() !== "" ? normalizeNoticeHref(value.trim()) : null;
+
+/**
+ * The bell's re-read in open tabs (GET /api/site-notices/live): the same anonymous visitor read as the layout, whoever
+ * asks, so a signed-in staff member never gets switched-off or scheduled notices, and the active and time filter runs on
+ * the server. Same-origin, so it passes the preview gate with the preview session; public notices only, never cached.
+ */
+const liveEndpoint: Endpoint = {
+  path: "/live",
+  method: "get",
+  handler: async (req) => {
+    const locale = req.searchParams.get("locale") === "ko" ? "ko" : "en";
+    try {
+      return Response.json({ notices: await loadSiteNotices(req.payload, locale) }, { headers: { "Cache-Control": "no-store" } });
+    } catch {
+      return Response.json({ notices: null }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+  }
+};
 
 /** The notices sit in the site layout: a change shows on the next page load, and open tabs re-read them (the bell). */
 const revalidateSite = () => {
@@ -50,6 +72,7 @@ export const SiteNotices: CollectionConfig = {
   },
   access: { read: activeOrStaff, create: staffWrite, update: staffWrite, delete: staffWrite },
   hooks: { afterChange: [afterChange], afterDelete: [afterDelete] },
+  endpoints: [liveEndpoint],
   fields: [
     { name: "title", label: label.siteNoticeTitle, type: "text", required: true, localized: true, maxLength: 40 },
     { name: "text", label: label.siteNoticeText, type: "text", required: true, localized: true, maxLength: 120 },
@@ -58,6 +81,7 @@ export const SiteNotices: CollectionConfig = {
       label: label.siteNoticeLink,
       type: "text",
       validate: validateHref,
+      hooks: { beforeChange: [normalizeHref] },
       admin: { description: label.siteNoticeLinkDescription }
     },
     { name: "active", label: label.siteNoticeActive, type: "checkbox", defaultValue: true, admin: { position: "sidebar" } },
@@ -73,7 +97,10 @@ export const SiteNotices: CollectionConfig = {
   ]
 };
 
-/** The newest visible notices in one locale, read with visitor access. A failed read throws; the layout shows none. */
+/**
+ * The newest visible notices in one locale, as an anonymous visitor: no user is passed, so the collection's visitor
+ * access (active, and published by the server's clock) applies to every caller. A failed read throws.
+ */
 export async function loadSiteNotices(payload: Payload, locale: "en" | "ko"): Promise<SiteNotice[]> {
   const { docs } = await payload.find({
     collection: "site-notices",

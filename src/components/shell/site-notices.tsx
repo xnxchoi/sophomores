@@ -24,13 +24,16 @@ const REREAD_GAP = 15_000;
 /** Steps where the stack never opens by itself: sign-in, payment and checkout. The bell still opens it. */
 const QUIET = /^\/(?:sign-in|account\/continue|tickets\/payment|shop\/(?:payment|checkout))(?:\/|$)/;
 
-/** Payload's REST read as a visitor (no cookies, so a signed-in staff member still sees only live notices). */
-async function rereadNotices(locale: "en" | "ko"): Promise<SiteNotice[] | null> {
+/**
+ * The collection's live-only endpoint: the server reads as an anonymous visitor for every caller (so staff never see
+ * switched-off notices). Same-origin, so the preview session passes the preview gate. Null when it can't be read.
+ */
+async function rereadNotices(locale: "en" | "ko", signal: AbortSignal): Promise<SiteNotice[] | null> {
   try {
-    const response = await fetch(siteNoticesURL(locale), { credentials: "omit", cache: "no-store" });
+    const response = await fetch(siteNoticesURL(locale), { credentials: "same-origin", cache: "no-store", signal });
     if (!response.ok) return null;
-    const body = (await response.json()) as { docs?: unknown };
-    return Array.isArray(body?.docs) ? toSiteNotices(body.docs) : null;
+    const body = (await response.json()) as { notices?: unknown };
+    return Array.isArray(body?.notices) ? toSiteNotices(body.notices) : null;
   } catch {
     return null;
   }
@@ -66,8 +69,8 @@ export function isNewerNotice(newest: string, seen: string | null) {
  * The bell is the stack folded up: a pill under the header with the count, and the cards drop below it, so the pill
  * stays put while they come and go (one motion each; the site loads domAnimation, so no layout animation). The stack opens when the bell is pressed, or
  * by itself once when a notice newer than this browser last saw arrives: on a page load (the site layout reads them),
- * or while a tab stays open, which re-reads them through Payload's REST route when it comes back and every 3 minutes
- * while visible.
+ * or while a tab stays open, which re-reads them from the collection's live-only endpoint when it comes back and every
+ * 3 minutes while visible. A stack that opened by itself folds on entering sign-in, payment or checkout.
  * A card's × hides it; closing every card, pressing the bell again, or scrolling 300 px folds the stack back into the
  * bell and marks the newest as seen. No notices, no bell.
  *
@@ -94,7 +97,9 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
   const t = useTranslations("Customer.components_shell_site_notices");
   const pathname = usePathname() ?? "/";
   const navIsOpen = useRPStore((state) => state.navIsOpen);
-  const [open, setOpen] = useState(false);
+  // Who opened it: the visitor (the bell) or a newer notice. Only an automatic opening gives way to a quiet step.
+  const [openedBy, setOpenedBy] = useState<"visitor" | "notice" | null>(null);
+  const open = openedBy !== null;
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const newest = notices[0]?.publishedAt;
   // The reading view has its own inbox bell; one bell per page.
@@ -105,11 +110,20 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
     let stopped = false;
     let last = 0;
     let timer: number | undefined;
+    // Latest read wins (Review-B HOLD): a new read aborts the one before, and only the newest answer is applied, so a
+    // slow older answer can never bring back a notice that has since been switched off.
+    let latest = 0;
+    let inflight: AbortController | null = null;
     const reread = async () => {
       if (document.visibilityState !== "visible" || Date.now() - last < REREAD_GAP) return;
       last = Date.now();
-      const next = await rereadNotices(locale);
-      if (!stopped && next) setReread((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+      inflight?.abort();
+      const controller = new AbortController();
+      inflight = controller;
+      const mine = ++latest;
+      const next = await rereadNotices(locale, controller.signal);
+      if (stopped || mine !== latest || !next) return;
+      setReread((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     };
     const schedule = () => {
       window.clearInterval(timer);
@@ -124,6 +138,7 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
     window.addEventListener("focus", comeBack);
     return () => {
       stopped = true;
+      inflight?.abort();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", comeBack);
       window.removeEventListener("focus", comeBack);
@@ -136,15 +151,22 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
   useEffect(() => {
     if (!newest || checked.current === newest || QUIET.test(pathname)) return;
     checked.current = newest;
-    if (isNewerNotice(newest, readSeen())) setOpen(true);
+    if (isNewerNotice(newest, readSeen())) setOpenedBy("notice");
   }, [newest, pathname]);
 
   const fold = () => {
-    setOpen(false);
+    setOpenedBy(null);
     setClosed(new Set());
     if (newest) writeSeen(newest);
   };
   const foldOnScroll = useEffectEvent(fold);
+  const foldForQuiet = useEffectEvent(fold);
+
+  // A stack that opened by itself folds on entering sign-in, payment or checkout (and counts as seen); one the visitor
+  // opened stays theirs.
+  useEffect(() => {
+    if (openedBy === "notice" && QUIET.test(pathname)) foldForQuiet();
+  }, [openedBy, pathname]);
 
   // Scrolling away from where it opened folds it, as Osklen's does past 300 px.
   useEffect(() => {
@@ -175,7 +197,7 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
         variant="bare"
         aria-expanded={open}
         aria-label={open ? t("hideNotices") : t("showNotices", { count: notices.length })}
-        onClick={() => (open ? fold() : setOpen(true))}
+        onClick={() => (open ? fold() : setOpenedBy("visitor"))}
         className="relative mb-1.5 flex h-7 w-fit pointer-coarse:mb-7 items-center gap-1.5 rounded-lg bg-[var(--button-background)] pr-2 pl-1 text-[10px] font-medium leading-[110%] tracking-[-0.02em] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] backdrop-blur-xl transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] md:h-[22px] pointer-coarse:h-7"
       >
         <span aria-hidden="true" className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-[oklch(from_var(--foreground)_l_c_h_/_0.14)] md:size-[15px]">

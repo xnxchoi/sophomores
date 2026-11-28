@@ -8,11 +8,11 @@ import { EnglishMessages } from "../fixtures/english-messages";
 let env: Awaited<ReturnType<typeof setupCartDom>>;
 let SiteNotices: typeof import("@/components/shell/site-notices").SiteNotices;
 let isNewerNotice: typeof import("@/components/shell/site-notices").isNewerNotice;
-let isNoticeHref: typeof import("@/lib/content/site-notices").isNoticeHref;
+let normalizeNoticeHref: typeof import("@/lib/content/site-notices").normalizeNoticeHref;
 before(async () => {
   env = await setupCartDom();
   ({ SiteNotices, isNewerNotice } = await import("@/components/shell/site-notices"));
-  ({ isNoticeHref } = await import("@/lib/content/site-notices"));
+  ({ normalizeNoticeHref } = await import("@/lib/content/site-notices"));
 });
 afterEach(() => { env.ui.cleanup(); env.dom.window.localStorage.clear(); });
 after(async () => { await env.restore(); });
@@ -65,7 +65,7 @@ test("an open tab re-reads the notices when it comes back, and a newer one opens
   const fresh = { id: "3", title: "Tonight", text: "Doors at 9", href: null, publishedAt: "2026-11-28T12:00:00.000Z" };
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     asked.push({ url: String(url), credentials: init?.credentials });
-    return Response.json({ docs: [fresh, ...notices] });
+    return Response.json({ notices: [fresh, ...notices] });
   }) as typeof fetch;
   try {
     await env.ui.act(async () => { env.dom.window.dispatchEvent(new env.dom.window.Event("focus")); });
@@ -74,8 +74,8 @@ test("an open tab re-reads the notices when it comes back, and a newer one opens
     globalThis.fetch = realFetch;
   }
   assert.equal(asked.length, 1);
-  assert.match(asked[0].url, /^\/api\/site-notices\?/);
-  assert.equal(asked[0].credentials, "omit");
+  assert.match(asked[0].url, /^\/api\/site-notices\/live\?locale=en$/);
+  assert.equal(asked[0].credentials, "same-origin");
   assert.equal(bell()?.getAttribute("aria-expanded"), "true");
   assert.equal(cardTexts()[0], "Doors at 9");
 });
@@ -85,10 +85,17 @@ test("no notices, no bell", async () => {
   assert.equal(bell() === null, true);
 });
 
-test("newer is by time, and links are site paths or https only", () => {
+test("newer is by time, and links pass one parsed policy: a site path or https, canonical, no credentials", () => {
   assert.equal(isNewerNotice("2026-11-28T09:00:00.000Z", null), true);
   assert.equal(isNewerNotice("2026-11-28T09:00:00.000Z", "2026-11-28T09:00:00.000Z"), false);
   assert.equal(isNewerNotice("2026-11-28T09:00:00.000Z", "2026-11-20T09:00:00.000Z"), true);
-  for (const ok of ["/shop", "/tickets?x=1", "https://example.com/a"]) assert.equal(isNoticeHref(ok), true, ok);
-  for (const bad of ["//evil.test", "/\\evil.test", "javascript:alert(1)", "http://example.com", "shop"]) assert.equal(isNoticeHref(bad), false, bad);
+  const kept: [string, string][] = [
+    ["/shop", "/shop"], ["/tickets?x=1#top", "/tickets?x=1#top"], ["/a/../shop", "/shop"],
+    ["https://example.com/a", "https://example.com/a"], ["HTTPS://EXAMPLE.COM", "https://example.com/"],
+  ];
+  for (const [input, out] of kept) assert.equal(normalizeNoticeHref(input), out, input);
+  for (const bad of ["//evil.test", "/\\evil.test", "/\\/evil.test", "javascript:alert(1)", "http://example.com", "shop", "",
+    "https://user:pw@example.com", "https://user@example.com", "/sh op", " /shop", "/shop\n", "/shop\t", "https://exa mple.com"]) {
+    assert.equal(normalizeNoticeHref(bad), null, JSON.stringify(bad));
+  }
 });

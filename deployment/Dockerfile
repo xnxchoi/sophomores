@@ -15,7 +15,7 @@ COPY . .
 # Owner-deferred CSS has a separate visible report; default pnpm test is unchanged.
 RUN --network=none export DATABASE_URI=postgresql://packaging:synthetic@127.0.0.1:1/packaging_only \
     PAYLOAD_SECRET=build-validation-only-not-a-runtime-secret \
-    && pnpm test:functional && pnpm exec next typegen && pnpm typecheck && pnpm build
+    && pnpm test:functional && pnpm exec next typegen && NODE_OPTIONS=--max-old-space-size=3072 pnpm typecheck && pnpm build
 
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app

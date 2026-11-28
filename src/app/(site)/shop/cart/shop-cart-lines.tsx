@@ -23,7 +23,7 @@ import { Button } from "@/components/core/Button";
  * Their mono becomes our sans. The state is Auth's useCommerceCartState; Checkout is exactly CommerceCart's (signed out,
  * it asks for sign-in first). There is no quantity control: one per account, and the hook has no setter.
  */
-export function ShopCartLines({ products, signedIn, onSignIn, localPendingFor, resolveProducts, editionCheckoutHref }: {
+export function ShopCartLines({ products, signedIn, onSignIn, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
   products: readonly CartProduct[]; signedIn: boolean; onSignIn?: () => void;
   /** The browser's lines are being added to the account now (CartContents' transfer after sign-in). */
   localPendingFor?: string;
@@ -31,8 +31,11 @@ export function ShopCartLines({ products, signedIn, onSignIn, localPendingFor, r
   resolveProducts?: (productIDs: string[]) => Promise<readonly CartProduct[]>;
   /** See CartProps.editionCheckoutHref. */
   editionCheckoutHref?: string;
+  /** See CartProps.salesClosed. */
+  salesClosed?: boolean;
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
+  const offer = useTranslations("Customer.components_commerce_book_offer");
   const column = useCartColumn();
   const { lines, waiting, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref,
     checkoutReason, removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
@@ -133,7 +136,13 @@ export function ShopCartLines({ products, signedIn, onSignIn, localPendingFor, r
         (Auth-editions HOLD, 28 Nov). Checkout shows only when the cart state allows it. */}
     {!signedIn && onSignIn
       ? <Button variant="bare" type="button" onClick={onSignIn} className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:min-h-11">{t("signInToSave")}</Button>
-      : checkoutAvailable && checkoutHref && <Link href={checkoutHref} className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:min-h-11">{t("continueToCheckout")}</Link>}
+      : signedIn && salesClosed && !purchased && !checkoutAvailable
+        /* Payments off: Checkout shows, disabled, with the shop's own word for it (owner: "Release pending"). */
+        ? <>
+          <Button variant="bare" type="button" disabled aria-describedby="shop-cart-checkout-closed" className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 focus-visible:outline-2 pointer-coarse:min-h-11 disabled:opacity-60">{t("continueToCheckout")}</Button>
+          <p id="shop-cart-checkout-closed" className="mt-2 pl-3.5 text-[12px] leading-[1.5] text-muted-foreground">{offer("purchaseNotOpen")}</p>
+        </>
+        : checkoutAvailable && checkoutHref && <Link href={checkoutHref} className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:min-h-11">{t("continueToCheckout")}</Link>}
     {totalKRW !== null && <p className="mt-3 text-[12px] leading-[1.5] text-muted-foreground">{t("estimateDetail")}</p>}
     {status}
   </section>;

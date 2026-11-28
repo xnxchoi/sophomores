@@ -3,22 +3,22 @@ import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'
 export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
    CREATE TABLE "site_notices" (
-  	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-  	"href" varchar,
-  	"active" boolean DEFAULT true,
-  	"published_at" timestamp(3) with time zone NOT NULL,
-  	"updated_at" timestamp(3) with time zone DEFAULT now() NOT NULL,
-  	"created_at" timestamp(3) with time zone DEFAULT now() NOT NULL
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "href" varchar,
+    "active" boolean DEFAULT true,
+    "published_at" timestamp(3) with time zone NOT NULL,
+    "updated_at" timestamp(3) with time zone DEFAULT now() NOT NULL,
+    "created_at" timestamp(3) with time zone DEFAULT now() NOT NULL
   );
-  
+
   CREATE TABLE "site_notices_locales" (
-  	"title" varchar NOT NULL,
-  	"text" varchar NOT NULL,
-  	"id" serial PRIMARY KEY NOT NULL,
-  	"_locale" "_locales" NOT NULL,
-  	"_parent_id" uuid NOT NULL
+    "title" varchar NOT NULL,
+    "text" varchar NOT NULL,
+    "id" serial PRIMARY KEY NOT NULL,
+    "_locale" "_locales" NOT NULL,
+    "_parent_id" uuid NOT NULL
   );
-  
+
   ALTER TABLE "payload_locked_documents_rels" ADD COLUMN "site_notices_id" uuid;
   ALTER TABLE "site_notices_locales" ADD CONSTRAINT "site_notices_locales_parent_id_fk" FOREIGN KEY ("_parent_id") REFERENCES "public"."site_notices"("id") ON DELETE cascade ON UPDATE no action;
   CREATE INDEX "site_notices_published_at_idx" ON "site_notices" USING btree ("published_at");

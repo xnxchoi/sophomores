@@ -381,6 +381,12 @@ export function SiteHeader({ member: memberProp }: { member?: Promise<HeaderMemb
   };
 
   const track = (scrolled: number) => {
+    // The shop holds the header in its full state while it scrolls (owner, 29 Nov: "stay fixed like full page state
+    // we're in commerce section"), as stripe.press keeps its header still.
+    if (holdsFullHeader(window.location.pathname)) {
+      tweenNumber.current = 0;
+      return;
+    }
     const c = capHeaderScroll(scrolled, {
       pageEnd: useFooterReveal.getState().pageEnd,
       innerHeight: window.innerHeight,
@@ -615,4 +621,9 @@ export function headerRingShadow({ progress, dark, shown, shadow }: { progress: 
 
 export function hidesHeader(pathname: string) {
   return pathname === "/";
+}
+
+// Commerce routes: the header keeps its full (unscrolled) state.
+export function holdsFullHeader(pathname: string) {
+  return pathname === "/shop" || pathname.startsWith("/shop/");
 }

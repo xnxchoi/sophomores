@@ -12,9 +12,11 @@ export const SITE_NOTICES_LIMIT = 5;
 const SITE = "https://site.invalid";
 
 /**
- * The one link policy (Review-B HOLD on 506958145): a link stays only as a path on this site, or as an https address
- * with no credentials, and comes back in its parsed, canonical form. Whitespace or control characters anywhere,
- * credentials, any other scheme, or a "path" that parses to another host are refused (null).
+ * The one link policy (Review-B HOLDs on 506958145 and a2e39848): a link stays only as a path on this site, or as an
+ * https address written with its authority ("https://host"), with no credentials, and comes back in its parsed,
+ * canonical form. Whitespace or control characters anywhere, credentials, any other scheme, "https:host" without the
+ * slashes, or a "path" that parses to another host are refused (null). A canonical path must start with exactly one
+ * slash and parse back to this site unchanged: dot segments can leave "//host", which would leave the site next time.
  */
 export function normalizeNoticeHref(value: string): string | null {
   // eslint-disable-next-line no-control-regex
@@ -22,8 +24,13 @@ export function normalizeNoticeHref(value: string): string | null {
   try {
     if (value.startsWith("/")) {
       const url = new URL(value, SITE);
-      return url.origin === SITE && !url.username && !url.password ? `${url.pathname}${url.search}${url.hash}` : null;
+      if (url.origin !== SITE || url.username || url.password) return null;
+      const path = `${url.pathname}${url.search}${url.hash}`;
+      if (!path.startsWith("/") || path.startsWith("//") || path.startsWith("/\\")) return null;
+      const again = new URL(path, SITE);
+      return again.origin === SITE && `${again.pathname}${again.search}${again.hash}` === path ? path : null;
     }
+    if (!/^https:\/\/[^/\\]/i.test(value)) return null;
     const url = new URL(value);
     return url.protocol === "https:" && url.hostname !== "" && !url.username && !url.password ? url.href : null;
   } catch {

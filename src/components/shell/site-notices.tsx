@@ -151,7 +151,8 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
   useEffect(() => {
     if (!newest || checked.current === newest || QUIET.test(pathname)) return;
     checked.current = newest;
-    if (isNewerNotice(newest, readSeen())) setOpenedBy("notice");
+    // A stack the visitor opened stays theirs when a newer notice arrives (it is already open).
+    if (isNewerNotice(newest, readSeen())) setOpenedBy((current) => current ?? "notice");
   }, [newest, pathname]);
 
   const fold = () => {

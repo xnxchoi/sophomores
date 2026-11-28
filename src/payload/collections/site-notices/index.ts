@@ -13,12 +13,19 @@ const activeOrStaff: Access = ({ req }) => {
   return { and: [{ active: { equals: true } }, { publishedAt: { less_than_equal: new Date().toISOString() } }] };
 };
 
-const validateHref: TextFieldSingleValidation = (value) =>
+export const validateNoticeHref: TextFieldSingleValidation = (value) =>
   value == null || value.trim() === "" || normalizeNoticeHref(value.trim()) !== null ? true : label.siteNoticeLinkInvalid;
 
-/** Stored in the parsed, canonical form the site shows (the same policy as the bell's projection). */
-const normalizeHref: FieldHook = ({ value }) =>
-  typeof value === "string" && value.trim() !== "" ? normalizeNoticeHref(value.trim()) : null;
+/**
+ * Stores a valid link in the parsed, canonical form the site shows (the same policy as the bell's projection). Payload
+ * runs this before validation, so an invalid link is left exactly as the editor typed it, and validation refuses it
+ * with its message instead of the link vanishing. Blank stores nothing.
+ */
+export const normalizeNoticeHrefOnSave: FieldHook = ({ value }) => {
+  if (typeof value !== "string") return value;
+  if (value.trim() === "") return null;
+  return normalizeNoticeHref(value.trim()) ?? value;
+};
 
 /**
  * The bell's re-read in open tabs (GET /api/site-notices/live): the same anonymous visitor read as the layout, whoever
@@ -80,8 +87,8 @@ export const SiteNotices: CollectionConfig = {
       name: "href",
       label: label.siteNoticeLink,
       type: "text",
-      validate: validateHref,
-      hooks: { beforeChange: [normalizeHref] },
+      validate: validateNoticeHref,
+      hooks: { beforeChange: [normalizeNoticeHrefOnSave] },
       admin: { description: label.siteNoticeLinkDescription }
     },
     { name: "active", label: label.siteNoticeActive, type: "checkbox", defaultValue: true, admin: { position: "sidebar" } },

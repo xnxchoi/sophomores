@@ -1014,8 +1014,10 @@ async function renderDirectGuest(payReady: boolean) {
 
 test('direct Guest with fresh sales closed disables selection and Pay and explains why', async () => {
   await renderDirectGuest(false)
-  await ui.screen.findByText('Guest tickets are not available right now.')
-  assert.equal(ui.screen.getByRole<HTMLSelectElement>('combobox').disabled, true)
+  // The form shows once the identity boundary confirms the account; the reason is in its status line.
+  const select = await ui.screen.findByRole<HTMLSelectElement>('combobox')
+  ui.screen.getByText('Guest ticket payments aren’t open right now.')
+  assert.equal(select.disabled, true)
   assert.equal(ui.screen.getByRole<HTMLButtonElement>('button', { name: 'Save ticket selection' }).disabled, true)
   const pay = ui.screen.getByRole<HTMLButtonElement>('button', { name: 'Pay by card' })
   assert.equal(pay.disabled, true)
@@ -1033,7 +1035,7 @@ test('direct Guest with fresh sales open enables Pay for the saved ticket and a 
   const pay = ui.screen.getByRole<HTMLButtonElement>('button', { name: 'Pay by card' })
   await ui.waitFor(() => assert.equal(pay.disabled, false))
   assert.equal(ui.screen.queryByRole('checkbox') === null, true)
-  assert.equal(ui.screen.queryByText('Guest tickets are not available right now.') === null, true)
+  assert.equal(ui.screen.queryByText('Guest ticket payments aren’t open right now.') === null, true)
 })
 
 test('direct Guest with fresh sales closed can still recover the retained payment', async () => {
@@ -1045,4 +1047,6 @@ test('direct Guest with fresh sales closed can still recover the retained paymen
   await ui.screen.findByText('Payment confirmed. Your order has been received.')
   assert.equal(calls.some(({ path }) => path.endsWith('/confirm-order')), true)
   assert.equal(calls.some(({ path }) => path.endsWith('/initiate')), false)
+  // Confirmation refreshes the cart after the message shows; let that finish before the file's window is torn down.
+  await new Promise((resolve) => setTimeout(resolve, 100))
 })

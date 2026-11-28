@@ -82,8 +82,27 @@ test("a readable receipt does not grant purchase eligibility to an absent or dif
     const detail = await readOrderDetail({ payload, user: buyer }, orderID, async () => { verified = true; return eligible; });
     assert.equal(verified, true);
     assert.equal(detail?.kind, "receipt");
-    assert.equal(detail?.kind === "receipt" && detail.guestTickets, false);
+    assert.equal(detail?.kind === "receipt" && detail.guestTickets, "hidden");
   }
+});
+
+test("the receipt's Guest tickets entry follows Guest Pay readiness only for an otherwise eligible buyer", async () => {
+  // Courtney msg_ad28604949a0: a settled, eligible receipt with a configured sale but payments off is the negative
+  // control (shown, disabled, with the reason); the same receipt with Pay ready is the positive case.
+  const payload = { findByID: async ({ collection }: { collection: string }) => {
+    assert.equal(collection, "orders"); return order;
+  } } as unknown as Payload;
+  const read = async (eligible: boolean, payReady: boolean) => {
+    let readinessAsked = false;
+    const detail = await readOrderDetail({ payload, user: buyer }, orderID, async () => String(buyer.id), {
+      eligible: async () => eligible, payReady: () => { readinessAsked = true; return payReady; },
+      localReq: (async () => ({})) as never });
+    assert.equal(detail?.kind, "receipt");
+    return { tickets: detail?.kind === "receipt" ? detail.guestTickets : null, readinessAsked };
+  };
+  assert.deepEqual(await read(true, false), { tickets: "closed", readinessAsked: true }, "negative control: eligible receipt, payments off");
+  assert.deepEqual(await read(true, true), { tickets: "ready", readinessAsked: true });
+  assert.deepEqual(await read(false, true), { tickets: "hidden", readinessAsked: false }, "readiness never reveals an ineligible offer");
 });
 
 test("Guest tickets navigation requires the buyer's settled Personal, active matching sale and sponsor allowance", async t => {

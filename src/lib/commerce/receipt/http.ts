@@ -21,7 +21,8 @@ export const receiptPrincipal = (user: TypedUser) => `${user.collection}:${user.
 export type ReceiptGuestTickets = "hidden" | "closed" | "ready";
 
 export async function readOrderDetail({ payload, user }: Principal, id: string, currentBuyer?: () => Promise<string | null>,
-  guest: { eligible: typeof canBuyReceiptGuestTicket; payReady: () => boolean } = { eligible: canBuyReceiptGuestTicket, payReady: () => guestPayReady() }) {
+  guest: { eligible: typeof canBuyReceiptGuestTicket; payReady: () => boolean; localReq?: typeof createLocalReq } =
+    { eligible: canBuyReceiptGuestTicket, payReady: () => guestPayReady() }) {
   const staff = isCmsSuperAdmin(user);
   if (!staff && user.collection !== "users") return null;
   const order = await payload.findByID({
@@ -40,7 +41,7 @@ export async function readOrderDetail({ payload, user }: Principal, id: string, 
       (receipt.status === "processing" || receipt.status === "completed")) {
     try {
       if (await currentBuyer() === String(owner)) {
-        const req = await createLocalReq({ user }, payload);
+        const req = await (guest.localReq ?? createLocalReq)({ user }, payload);
         // Buyer, sponsor, offer and cart first; Pay readiness only for an otherwise eligible buyer.
         if (await guest.eligible(req, id, receipt.totalAmount, order)) guestTickets = guest.payReady() ? "ready" : "closed";
       }

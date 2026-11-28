@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { guestPayReady, type GuestPayReadinessSources } from "../../../src/lib/commerce/portone/guest-pay-ready";
+import type { PortOneConfig } from "../../../src/lib/tickets/portone/config";
+
+// Guest Pay readiness (Wave 2, Auth msg_031db119ff7a): the mounted adapter's own configuration read, served from the
+// origin commerce mutations are held to; every other answer fails closed.
+const site = "https://sophomores.example";
+const live: PortOneConfig = Object.freeze({ mode: "live", origin: site, storeId: "store-fixture", channelKey: "channel-fixture",
+  apiSecret: "fixture-api", webhookSecret: "fixture-webhook", localKpnTestCheckout: false });
+const open: GuestPayReadinessSources = { config: () => live, memberOrigin: () => site, siteOrigin: () => site,
+  reviewCopy: () => false, previewRuntime: () => undefined, sandbox: () => false };
+const ready = (over: GuestPayReadinessSources = {}) => guestPayReady({ ...open, ...over });
+
+test("a configured adapter on the member and site origin is ready", () => {
+  assert.equal(ready(), true);
+  // The pinned sandbox preview reads the same way.
+  assert.equal(ready({ previewRuntime: () => "sandbox", sandbox: () => true, config: () => ({ ...live, mode: "test" }) }), true);
+});
+
+test("payments off, held or invalid fail closed", () => {
+  // adapterConfig throws for a disabled mode, a preview that isn't the pinned sandbox, and an unreadable configuration.
+  assert.equal(ready({ config: () => { throw new Error("Payment channel unavailable"); } }), false);
+  assert.equal(ready({ previewRuntime: () => "sandbox", sandbox: () => false }), false);
+  assert.equal(ready({ previewRuntime: () => "", sandbox: () => false }), false);
+  assert.equal(ready({ reviewCopy: () => true }), false);
+  assert.equal(ready({ reviewCopy: () => { throw new Error("no request"); } }), false);
+});
+
+test("an origin that isn't both the member mutation origin and the site origin fails closed", () => {
+  assert.equal(ready({ memberOrigin: () => null }), false, "no member runtime");
+  assert.equal(ready({ memberOrigin: () => "https://other.example" }), false);
+  assert.equal(ready({ siteOrigin: () => "https://other.example" }), false);
+  assert.equal(ready({ config: () => ({ ...live, origin: "http://sophomores.example" }), memberOrigin: () => "http://sophomores.example",
+    siteOrigin: () => "http://sophomores.example" }), false, "plain http off localhost");
+});
+
+test("localhost is ready only for the local KPN test checkout", () => {
+  const local = "http://localhost:3000";
+  const at = (over: Partial<PortOneConfig>) => ready({ config: () => ({ ...live, origin: local, mode: "test", ...over }),
+    memberOrigin: () => local, siteOrigin: () => local });
+  assert.equal(at({ localKpnTestCheckout: true }), true);
+  assert.equal(at({ localKpnTestCheckout: false }), false);
+  assert.equal(at({ mode: "live", localKpnTestCheckout: true }), false);
+});

@@ -240,8 +240,8 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
 
   return (
     // The bell is a header pill like Cart and Account: the same height, ground, border, 4 px group gap and 2 px sideways
-    // reach (header-actions HeaderLink), 46 px tall with its reach on touch phones. Its count stays in the pill at every
-    // width, so below md it grows from the icon pills' 32/40 px instead of hiding the number.
+    // reach (header-actions HeaderLink), 46 px tall with its reach on touch phones. From md the count reads in the pill;
+    // below md it is a 32/40 px icon pill like Cart's with the count on a chip.
     <div className="relative flex font-sans">
       <Button
         ref={trigger}
@@ -249,12 +249,17 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
         aria-expanded={open}
         aria-label={open ? t("hideNotices") : t("showNotices", { count: notices.length })}
         onClick={() => (open ? fold() : setOpenedBy("visitor"))}
-        className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 gap-1.5 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] tabular-nums backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color] duration-200 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] max-md:min-w-8 max-md:px-2.5 phone:min-w-10 max-md:pointer-coarse:min-w-10", open && "border-current")}
+        className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 gap-1.5 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] tabular-nums backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color] duration-200 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current")}
       >
         <span aria-hidden="true" className="flex">
           <BellGlyph className="size-3.5 shrink-0" />
         </span>
-        <span aria-hidden="true">{notices.length}</span>
+        <span aria-hidden="true" className="max-md:hidden">{notices.length}</span>
+        {/* Below md the bell is an icon pill like Cart's, so the group clears the wordmark at 390px; the count rides
+            on its corner. */}
+        <span aria-hidden="true" className="absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-foreground px-1 text-[9px] leading-none text-background md:hidden">
+          {notices.length}
+        </span>
       </Button>
       {/* The cards drop below the bell on the body, anchored to its right edge (the group's last pill). */}
       <BodyLayer>
@@ -270,7 +275,7 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
                   initial={{ opacity: 0, y: -8, filter: "blur(4px)" }}
                   animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, delay: 0.06 + index * 0.04, ease: [0.22, 1, 0.36, 1] } }}
                   exit={{ opacity: 0, y: -8, filter: "blur(4px)", transition: { duration: 0.18, ease: "easeOut" } }}
-                  className="group relative mb-1.5 max-w-full rounded-[14px] bg-popover md:mb-2 pointer-coarse:mb-5"
+                  className="group relative mb-1.5 max-w-full rounded-[14px] bg-muted md:mb-2 pointer-coarse:mb-5"
                 >
                   <NoticeBody notice={notice} />
                   <Button
@@ -293,8 +298,9 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
 
 /**
  * One card: a dot, the small title and the line, after Osklen's. The whole card is the link when it has one.
- * The card sits on the solid raised surface (Titanium, or Gunmetal in dark), not a see-through ground, so its ink is
- * known (Review-B HOLD): the 9 px title at 65 % reads 6.1:1 in both themes, the line at 80 % 10.2:1 and 8.5:1.
+ * The card sits on a solid surface that stands off the page (Singer Stone, or Gunmetal in dark), not a see-through
+ * ground, so its ink is known (Review-B HOLD): the 9 px title at 65 % reads 5.7:1 light and 6.1:1 dark, the line at
+ * 80 % 9.1:1 and 8.5:1.
  */
 function NoticeBody({ notice }: { notice: SiteNotice }) {
   const body = (

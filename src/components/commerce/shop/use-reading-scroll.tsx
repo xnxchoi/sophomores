@@ -139,7 +139,7 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
   // the page's bottom).
   const openNow = useRef(reading);
   /** The document end currently set for the open product (-1: none), and lifting it. */
-  const cap = useRef(-1);
+  const cap = useRef(-1), pageEnd = useRef(0);
   const clearCap = () => {
     if (cap.current === -1) return;
     cap.current = -1;
@@ -183,8 +183,11 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
           root.style.setProperty("--reading-flow-end", end + "px");
           const over = root.scrollHeight - vh - range.max;
           if (Math.abs(over) > 1) root.style.setProperty("--reading-flow-end", Math.max(0, end - Math.round(over)) + "px");
+          // A product shorter than the page's own floor (a screen plus the pinned footer) can't end at its details: the
+          // hold then stops where the page really ends, so it never pulls back against the browser's end.
+          pageEnd.current = Math.max(range.max, root.scrollHeight - vh);
         }
-        const held = Math.max(range.min, Math.min(range.max, y));
+        const held = Math.max(range.min, Math.min(pageEnd.current, y));
         if (Math.abs(held - y) > 0.5) { window.scrollTo(0, held); y = held; }
         sceneY = Math.min(y, range.scene);
       }

@@ -217,13 +217,15 @@ async function usingCanonicalPayload(pool: FixturePool, run: (payload: FixturePa
   }
 }
 
-async function findFixtureMember(payload: FixturePayload) {
+async function findFixtureMember(payload: FixturePayload, allowMissingRole = false) {
   const existing = await payload.find({ collection: "users", depth: 0, limit: 2, overrideAccess: true,
     where: { email: { equals: email } } });
   assert.ok(existing.docs.length <= 1);
   const member = existing.docs[0];
   if (member) assert.ok(member.name === name && member.emailVerified === true &&
-    member.membershipStatus === "applicant" && member.role?.length === 1 && member.role[0] === "user" &&
+    member.membershipStatus === "applicant" &&
+    ((member.role?.length === 1 && member.role[0] === "user") ||
+      (allowMissingRole && (member.role == null || (Array.isArray(member.role) && member.role.length === 0)))) &&
     !member.phoneNumber && !member.phoneNumberVerified && !member.phone,
     "The synthetic email is occupied by a non-fixture account");
   return member ?? null;
@@ -287,11 +289,24 @@ async function main() {
   const [command] = process.argv.slice(2);
   assert.ok(process.argv.length === 3 &&
     (command === "--prepare-owned-preview" || command === "--issue-email-code" ||
-      command === "--issue-seed-owner-email-code" || command === "--issue-applicant-email-code"));
+      command === "--issue-seed-owner-email-code" || command === "--issue-applicant-email-code" ||
+      command === "--repair-applicant-role"));
   // Only the pinned seed-owner and fixed-applicant issuances may target the admitted browser origin.
   const browserIssuance = command === "--issue-seed-owner-email-code" || command === "--issue-applicant-email-code";
   const origin = browserIssuance && process.env.BETTER_AUTH_URL === browserOrigin ? browserOrigin : exitCheckOrigin;
   await withOwnedDatabase(origin, (pool) => usingCanonicalPayload(pool, async (payload) => {
+    if (command === "--repair-applicant-role") {
+      // An applicant created before prepare set its role (3fcbf91d1) conforms in every field but the role. Only the fixed
+      // applicant, only an empty role, set through the Local API under this lease, then re-verified (Auth, 29 Nov).
+      const member = await findFixtureMember(payload, true);
+      assert.ok(member, "Prepare the fixture before repairing it");
+      if (!member.role?.length) {
+        await payload.update({ collection: "users", id: member.id, overrideAccess: true, data: { role: ["user"] } });
+      }
+      assert.ok(await findFixtureMember(payload));
+      console.info("Fixed applicant role verified; no sign-in code issued.");
+      return;
+    }
     if (command === "--issue-applicant-email-code") {
       // The fixed verified applicant (no phone, exactly ['user']) for the browser walk, only at the literal admitted
       // browser origin, never a fallback origin or another recipient (Auth, 29 Nov). A malformed account is refused.

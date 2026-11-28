@@ -15,16 +15,19 @@ import { useCommerceCartState, type CartLine } from "./use-commerce-cart-state";
  * Auth's browser cart (src/lib/commerce/browser-cart.ts), written through to the member's cart after sign-in. Its state
  * is useCommerceCartState; this view only renders it. It never submits payment. With `onSignIn`, a signed-out shopper can sign in to save selections, not start payment.
  */
-export function CommerceCart({ products, wide = false, signedIn = true, onSignIn, localPendingFor, resolveProducts, editionCheckoutHref }: {
+export function CommerceCart({ products, wide = false, signedIn = true, onSignIn, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
   products: readonly CartProduct[]; wide?: boolean; signedIn?: boolean; onSignIn?: () => void;
   /** Names and prices the cart's edition lines (the shop's resolveCartEditions); see useCommerceCartState. */
   resolveProducts?: (productIDs: string[]) => Promise<readonly CartProduct[]>;
   /** Where one saved edition checks out, only on a candidate whose checkout route works; see useCommerceCartState. */
   editionCheckoutHref?: string;
+  /** Payments are off: a signed-in cart with lines shows Checkout disabled, with the reason (CartProps.salesClosed). */
+  salesClosed?: boolean;
   /** The browser's lines are being added to the account now (CartView's transfer after sign-in). */
   localPendingFor?: string;
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
+  const offer = useTranslations("Customer.components_commerce_book_offer");
   const { lines, waiting, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref,
     removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   const localPending = memberID !== undefined && memberID === localPendingFor;
@@ -84,6 +87,12 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
       <nav aria-label={t("nextSteps")} className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-6">
         {!signedIn && lines.length > 0 && onSignIn
           ? <Button variant="bare" type="button" onClick={onSignIn} className="inline-flex h-10 w-full items-center justify-center rounded-full border border-foreground bg-transparent px-3 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:h-11">{t("signInToSave")}</Button>
+          : signedIn && salesClosed && !purchased && !checkoutAvailable && lines.length > 0
+            /* Payments off: Checkout shows, disabled, with the shop's own word for it (owner: "Release pending"). */
+            ? <div className="grid w-full gap-2">
+              <Button variant="bare" type="button" disabled aria-describedby="cart-checkout-closed" className="inline-flex h-10 w-full items-center justify-center rounded-full border border-foreground bg-transparent px-3 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 focus-visible:outline-2 pointer-coarse:h-11 disabled:opacity-60">{t("continueToCheckout")}</Button>
+              <p id="cart-checkout-closed" className="text-xs leading-5 text-muted-foreground">{offer("purchaseNotOpen")}</p>
+            </div>
           : checkoutAvailable && checkoutHref ? <Link href={checkoutHref} className="inline-flex h-10 w-full items-center justify-center rounded-full border border-foreground bg-transparent px-3 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:h-11">{t("continueToCheckout")}</Link>
             : <Link href="/shop" className="inline-flex h-10 w-full items-center justify-center rounded-full border border-foreground bg-transparent px-3 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:h-11">{lines.length ? t("continueToShop") : t("visitShop")}</Link>}
         <Link href="/help/shipping" className="group/focus inline-flex min-h-11 items-center text-xs uppercase tracking-[0.04em] underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t("shippingAndReturns")}</FocusShape></Link>

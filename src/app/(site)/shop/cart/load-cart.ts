@@ -5,6 +5,7 @@ import { getPayload } from "payload";
 import config from "@payload-config";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { loadCartProducts, type CartProduct } from "@/lib/commerce/cart-products";
+import { loadPaymentMode } from "@/lib/tickets/portone/config";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { readHeaderMemberState } from "@/lib/member-auth/header-state.server";
 import type { CartProps } from "./cart-view";
@@ -25,5 +26,12 @@ export async function loadCartProps(): Promise<CartProps> {
   return { products, signedIn: member.state === "signed-in" && member.member, initialCapabilities: await loadPublicMemberCapabilities(),
     signInOffInReview: isReviewCopyRequest(), copy: { title: t("title"), signInTitle: t("signInTitle"), backToCart: t("backToCart") },
     // Edition lines are named and priced on demand from the published catalogue (owner launch gap, 28 Nov).
-    resolveProducts: resolveCartEditions };
+    resolveProducts: resolveCartEditions, salesClosed: salesClosed() };
+}
+
+/** Payments off (PORTONE_PAYMENT_MODE unset or "disabled", or unreadable): the cart shows Checkout disabled, with the
+ * reason, up front (owner: unavailable actions are disabled and marked before the click). Display only; the checkout's
+ * own server fences still decide. */
+function salesClosed() {
+  try { return loadPaymentMode() === null; } catch { return true; }
 }

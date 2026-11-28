@@ -190,6 +190,24 @@ const savedCart = z.object({ doc: z.object({ id, customer: relation,
   items: z.array(z.object({ product: relation, quantity: quantitySchema })) }) });
 const refusalBody = z.object({ errors: z.array(z.object({ message: z.unknown().optional(), data: z.unknown().optional() })).optional() });
 
+const removalReceipt = z.object({
+  success: z.literal(true),
+  cart: z.object({ id: relation, customer: relation, items: z.array(z.object({ id: id.transform(String) })) }),
+});
+
+/** The SDK discards this receipt; keep the installed Payload endpoint and verify its acknowledged row removal. */
+export async function removeSavedCartLine(memberID: string, cartID: string, itemID: string): Promise<boolean> {
+  const response = await fetch(`/api/carts/${encodeURIComponent(cartID)}/remove-item`, {
+    method: "POST", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json", [CART_EXPECTED_MEMBER_HEADER]: memberID },
+    body: JSON.stringify({ itemID }),
+  });
+  if (!response.ok) return false;
+  const parsed = removalReceipt.safeParse(await response.json().catch(() => null));
+  return parsed.success && parsed.data.cart.id === cartID && parsed.data.cart.customer === memberID &&
+    !parsed.data.cart.items.some((item) => item.id === itemID);
+}
+
 async function findOpenCart(fetcher: typeof fetch, memberID: string): Promise<string | null | false | undefined> {
   try {
     const response = await fetcher("/api/users/me?depth=0&select[id]=true&select[cart]=true", { credentials: "include", cache: "no-store" });

@@ -3,7 +3,7 @@ import { MemberAuthProviders } from "../../member-auth/fixtures/providers";
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import type { CommerceOffer } from "../../../src/lib/commerce/catalogue";
-import { setupCartDom } from "../../fixtures/commerce/cart-dom";
+import { savedRemovalReceipt, setupCartDom } from "../../fixtures/commerce/cart-dom";
 import { membershipCartProduct } from "../../../src/lib/commerce/cart-products";
 
 // Cordy, 26 Nov: split cart.tsx's mechanics into a hook "with no change in behaviour". These pin what the signed-in cart
@@ -14,13 +14,14 @@ const offer = { productID: "p1", title: "Book only", description: "", images: []
   shippingFeeKRW: 3000, availableQuantity: 5 } as unknown as CommerceOffer;
 const member = { id: "u1", cart: { docs: [] } };
 const cart = (items: unknown[], extra: Record<string, unknown> = {}) => ({ id: "c1", status: "active", items, ...extra });
+const realFetch = globalThis.fetch;
 const line = { id: "i1", product: "p1", quantity: 1 };
 
 before(async () => {
   env = await setupCartDom();
   CommerceCart = (await import("../../../src/components/commerce/cart")).CommerceCart;
 });
-afterEach(() => { env.ui.cleanup(); env.ecommerce.resetFakeEcommerce(); });
+afterEach(() => { env.ui.cleanup(); env.ecommerce.resetFakeEcommerce(); globalThis.fetch = realFetch; });
 after(async () => { await env.restore(); });
 
 /** The one place the cart's inputs are given; everything below asserts what a person sees. */
@@ -101,24 +102,26 @@ test("a quoted line still can't check out with two units, a variant, or not enou
 });
 
 test("remove: pending, then removed when the same cart no longer has the line", async () => {
-  let finish!: () => void;
+  let finish!: (receipt: Response) => void;
+  globalThis.fetch = () => new Promise<Response>((resolve) => { finish = resolve; });
   env.ecommerce.setFakeEcommerce({ user: member, cart: cart([line]),
-    removeItem: () => new Promise<void>((resolve) => { finish = resolve; }) });
+    refreshCart: async () => { env.ecommerce.setFakeEcommerce({ cart: cart([]) }); } });
   render();
   env.ui.fireEvent.click(screen().getByRole("button", { name: "Remove Book only" }));
   await env.ui.waitFor(() => assert.equal(status().includes("Removing item…"), true));
   assert.equal((screen().getByRole("button", { name: "Remove Book only" }) as HTMLButtonElement).disabled, true);
-  await env.ui.act(async () => { env.ecommerce.setFakeEcommerce({ cart: cart([]) }); finish(); });
+  await env.ui.act(async () => { finish(savedRemovalReceipt()); });
   await env.ui.waitFor(() => assert.equal(status().includes("Item removed."), true));
 });
 
 test("remove: unconfirmed when the line is still there, failed when the call throws", async () => {
-  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([line]), removeItem: async () => {} });
+  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([line]) });
+  globalThis.fetch = async () => savedRemovalReceipt([line]);
   render();
   env.ui.fireEvent.click(screen().getByRole("button", { name: "Remove Book only" }));
   await env.ui.waitFor(() => assert.equal(status().some((text) => text.startsWith("We couldn't confirm removal")), true));
   env.ui.cleanup();
-  env.ecommerce.setFakeEcommerce({ removeItem: async () => { throw new Error("no"); } });
+  globalThis.fetch = async () => { throw new Error("no"); };
   render();
   env.ui.fireEvent.click(screen().getByRole("button", { name: "Remove Book only" }));
   await env.ui.waitFor(() => assert.equal(status().some((text) => text.startsWith("We couldn't remove that item")), true));
@@ -141,7 +144,8 @@ test("refresh: refreshed on success, failed on error", async () => {
 test("signed in, the browser's remaining lines show under their own heading and × removes only them", async () => {
   let accountRemovals = 0;
   seedCart(env.dom.window.localStorage, [{ productID: "e1", quantity: 1 }]);
-  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([line]), removeItem: async () => { accountRemovals += 1; } });
+  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([line]) });
+  globalThis.fetch = async () => { accountRemovals += 1; return savedRemovalReceipt(); };
   render();
   assert.ok(screen().getByText("Book only"));
   const local = screen().getByRole("region", { name: "Only on this browser" });

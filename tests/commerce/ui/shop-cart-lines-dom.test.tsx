@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import type { CommerceOffer } from "../../../src/lib/commerce/catalogue";
 import { membershipCartProduct, type CartProduct } from "../../../src/lib/commerce/cart-products";
-import { setupCartDom } from "../../fixtures/commerce/cart-dom";
+import { savedRemovalReceipt, setupCartDom } from "../../fixtures/commerce/cart-dom";
 import { seedCart } from "../../fixtures/commerce/cart-locks";
 
 // The cart column's lines (Hamlet, 26 Nov): does it work? Lines priced, the × removes, Checkout, the edition route, the
@@ -18,6 +18,7 @@ const offer = { productID: "p1", title: "Book only", description: "", images: []
   shippingFeeKRW: 3000, availableQuantity: 5 } as unknown as CommerceOffer;
 const edition: CartProduct = { productID: "e1", kind: "edition", editionVariantID: "published-sku", title: "Edition one", image: null, unitPriceKRW: 50000, shippingKRW: null,
   maxQuantity: 1, availableQuantity: 3, productHref: "/shop/products/edition-one" };
+const realFetch = globalThis.fetch;
 const member = { id: "u1", cart: { docs: [] } };
 
 before(async () => {
@@ -26,7 +27,7 @@ before(async () => {
   CartColumn = (await import("../../../src/components/commerce/shop/cart-column")).CartColumn;
   PrivatePageGuard = (await import("../../../src/components/auth/private-page-guard")).PrivatePageGuard;
 });
-afterEach(() => { env.ui.cleanup(); env.ecommerce.resetFakeEcommerce(); env.dom.window.localStorage.clear(); });
+afterEach(() => { env.ui.cleanup(); env.ecommerce.resetFakeEcommerce(); env.dom.window.localStorage.clear(); globalThis.fetch = realFetch; });
 after(async () => { await env.restore(); });
 
 function render(products: readonly CartProduct[], props: { signedIn?: boolean; onSignIn?: () => void } = {},
@@ -122,7 +123,8 @@ test("Refresh shows whenever the member's cart exists: with lines, and on an emp
 test("a removal the cart doesn't confirm says so, and Refresh is there to check", async () => {
   let refreshed = 0;
   env.ecommerce.setFakeEcommerce({ user: member, cart: { id: "c1", status: "active", items: [{ id: "i1", product: "p1", quantity: 1 }] },
-    removeItem: async () => {}, refreshCart: async () => { refreshed += 1; } });
+    refreshCart: async () => { refreshed += 1; } });
+  globalThis.fetch = async () => savedRemovalReceipt([{ id: "i1" }]);
   render([membershipCartProduct(offer)]);
   await env.ui.act(async () => { env.ui.fireEvent.click(screen().getByRole("button", { name: "Remove Book only" })); });
   assert.ok(screen().getByText("We couldn't confirm removal. Refresh the cart to check its current contents."));

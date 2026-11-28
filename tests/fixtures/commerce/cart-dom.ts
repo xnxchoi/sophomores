@@ -6,6 +6,10 @@ import { installCartLocks } from "./cart-locks";
 
 const fake = new URL("./fake-ecommerce.ts", import.meta.url).href;
 
+export function savedRemovalReceipt(items: { id: string }[] = [], viewer = "u1", cartID = "c1") {
+  return Response.json({ success: true, cart: { id: cartID, customer: viewer, items } });
+}
+
 export async function setupCartDom() {
   const hook = registerHooks({
     resolve(specifier, context, next) {

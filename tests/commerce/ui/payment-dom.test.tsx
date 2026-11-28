@@ -121,7 +121,7 @@ before(async () => {
       if (override) return override()
     }
     if (url.pathname === '/api/users/me') return accountStatus === 200 ? Response.json({ user: { id: accountID, collection: 'users', cart: { docs: cartAvailable ? ['cart-1'] : [] } } }) : Response.json({ user: null }, { status: accountStatus })
-    if (url.pathname === '/api/addresses') return Response.json({ docs: [] })
+    if (url.pathname === '/api/commerce/no-address-book' || url.pathname === '/api/addresses') return Response.json({ docs: [] })
     if (url.origin === 'http://localhost' && url.pathname === '/api/payments/portone/pending') return Response.json({ attempts: discovered })
     if (url.pathname === '/api/carts/cart-1') return Response.json({ id: 'cart-1', currency: 'KRW', items: [{ id: 'item-1', product: 'product-1', quantity: 1 }] })
     if (url.pathname.endsWith('/initiate') && preparationOutcome === 'guest-quote-changed') return Response.json({ message: 'Guest quote changed', outcome: preparationOutcome, ...(serverTerms ? { refundTerms: serverTerms } : {}) })
@@ -187,6 +187,40 @@ test('an explicit purchase denial takes precedence over the historical member fl
   </AccountGate></EnglishMessages>)
   await ui.screen.findByText('Checkout unavailable')
   assert.equal(ui.screen.queryByText('Eligible to purchase') === null, true)
+})
+
+test('a new sign-up with no membership or phone keeps its cart, but checkout still waits for the purchase step', async () => {
+  // Wave 1, 29 Nov: every new Google sign-up was told to sign in to save its cart.
+  membership = { ...activeMember, phoneBound: false, member: false, purchaseEligible: false, registrationStep: 'phone' }
+  ui.render(<EnglishMessages><AccountGate initialCapabilities={capabilities} returnTo="shop-cart">
+    <span>Saved cart</span>
+  </AccountGate></EnglishMessages>)
+  await ui.screen.findByText('Saved cart')
+
+  ui.cleanup()
+  calls = []
+  ui.render(<EnglishMessages><AccountGate initialCapabilities={capabilities} returnTo="shop-checkout">
+    <span>Eligible to purchase</span>
+  </AccountGate></EnglishMessages>)
+  await ui.waitFor(() => assert.equal(calls.some(({ path }) => path === '/api/member/status'), true))
+  assert.equal(ui.screen.queryByText('Eligible to purchase') === null, true)
+})
+
+test('a purchase setting never holds a signed-in account\'s cart back; the account\'s own answer decides', async () => {
+  membership = { ...activeMember, phoneBound: false, member: false, purchaseEligible: false, registrationStep: 'unavailable', accountActive: true }
+  ui.render(<EnglishMessages><AccountGate initialCapabilities={capabilities} returnTo="shop-cart">
+    <span>Saved cart</span>
+  </AccountGate></EnglishMessages>)
+  await ui.screen.findByText('Saved cart')
+})
+
+test('a suspended account keeps no cart', async () => {
+  membership = { ...activeMember, phoneBound: false, member: false, purchaseEligible: false, registrationStep: 'unavailable', accountActive: false }
+  ui.render(<EnglishMessages><AccountGate initialCapabilities={capabilities} returnTo="shop-cart">
+    <span>Saved cart</span>
+  </AccountGate></EnglishMessages>)
+  await ui.waitFor(() => assert.equal(calls.some(({ path }) => path === '/api/member/status'), true))
+  assert.equal(ui.screen.queryByText('Saved cart') === null, true)
 })
 
 test('the standalone checkout route shows no account, delivery, or Pay controls', async () => {

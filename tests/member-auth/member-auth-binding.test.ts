@@ -125,6 +125,21 @@ test("status endpoint supplies explicit freshness without disclosing session dat
     assert.deepEqual(Object.keys(body.data).sort(), ["authenticated", "capabilities", "emailVerified", "member", "phoneBindingAuth", "phoneBound"].sort());
   }
 });
+test("status answers whether the account may keep a cart apart from the purchase decision", async () => {
+  // Wave 1, 29 Nov: a purchase setting (phone policy, invalid configuration) must not hold a signed-in account's cart back.
+  const read = async (accountActive: boolean, resolved: typeof principal | null = principal) => {
+    const response = await handlers({ resolvePrincipal: async () => resolved, purchaseDecision: async () => "unavailable", accountActive: async () => accountActive })
+      .status(new Request("http://localhost:3240/api/member/status"));
+    return (await response.json()).data;
+  };
+  const open = await read(true);
+  assert.equal(open.accountActive, true);
+  assert.equal(open.registrationStep, "unavailable");
+  assert.equal(open.purchaseEligible, false);
+  assert.equal((await read(false)).accountActive, false);
+  assert.equal("accountActive" in await read(true, null), false, "no account answer without a session");
+  assert.equal("accountActive" in await read(true, { ...principal, emailVerified: false }), false, "nor for an unverified email");
+});
 function request(body: unknown = { challengeId, phone: "01012345678" }, headers: Record<string, string> = {}) {
   return new Request("http://localhost:3240/api/phone-verification/bind", { method: "POST", headers: { Origin: "http://localhost:3240", Host: "localhost:3240", "Content-Type": "application/json", Cookie: `${SESSION_COOKIE}=${token}`, ...headers }, body: JSON.stringify(body) });
 }

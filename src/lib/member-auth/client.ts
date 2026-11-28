@@ -29,6 +29,8 @@ const statusSchema = z
     phoneBound: z.boolean(),
     member: z.boolean(),
     purchaseEligible: z.boolean().optional(),
+    /** The session's own account may keep a cart (verified, live session, not suspended), apart from purchase. */
+    accountActive: z.boolean().optional(),
     sessionRevision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     registrationStep: z.enum(["complete", "phone", "unavailable"]).optional(),
     capabilities: capabilitiesSchema
@@ -47,6 +49,7 @@ const statusSchema = z
       (!value.registrationStep || (value.authenticated && value.emailVerified &&
         (value.registrationStep === "complete") === value.purchaseEligible)) &&
       (!value.purchaseEligible || (value.authenticated && value.emailVerified)) &&
+      (value.accountActive === undefined || (value.authenticated && value.emailVerified)) &&
       (!value.member ||
         (value.authenticated && value.emailVerified && value.phoneBound))
   );

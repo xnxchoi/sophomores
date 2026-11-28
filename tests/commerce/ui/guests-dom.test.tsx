@@ -37,7 +37,7 @@ before(async () => {
     requests.push({ path: String(input), method: options?.method ?? 'GET', credentials: options?.credentials, cache: options?.cache, headers: new Headers(options?.headers) })
     if (path === '/api/member/status') return Response.json({ success: true, data: { authenticated: true, phoneBindingAuth: 'ready', emailVerified: true, phoneBound: true, member: true, capabilities } })
     if (path === '/api/users/me') return Response.json({ user: { id: 'guest-member', collection: 'users', cart: { docs: [] } } })
-    if (path === '/api/addresses') return Response.json({ docs: [] })
+    if (path === '/api/commerce/no-address-book' || path === '/api/addresses') return Response.json({ docs: [] })
     if (path.endsWith('/wallet-pass/android')) {
       assert.equal(new Headers(options?.headers).get("accept"), "application/json")
       return Response.json({ passObjectUrl: "https://pay.google.com/gp/v/save/one.two.three" })
@@ -166,7 +166,7 @@ for (const outcome of ['success', 'http failure', 'network failure', 'malformed 
     ui.render(<Invitation initialCapabilities={capabilities} />, { wrapper: MemberAuthProviders })
     assert.equal(ui.screen.queryByRole('link', { name: 'Explore Sophomores' }) === null, true)
     const claim = await ui.screen.findByRole('button', { name: 'Claim my guest package' }) as HTMLButtonElement
-    await ui.waitFor(() => assert.equal(requests.some((request) => new URL(request.path, 'http://localhost').pathname === '/api/addresses'), true))
+    await ui.waitFor(() => assert.equal(requests.some((request) => new URL(request.path, 'http://localhost').pathname === '/api/commerce/no-address-book'), true))
     assert.equal(dom.window.location.hash, '')
     assert.equal(actions.length, 0, 'loading the invitation never claims it')
     const beforeClaim = requests.length

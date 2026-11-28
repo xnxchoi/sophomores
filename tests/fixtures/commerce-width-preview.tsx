@@ -47,7 +47,8 @@ globalThis.fetch = async (input, init) => {
       }
       return Response.json({ user: { id: "fixture-user", collection: "users", cart: { docs: ["fixture-cart"] } } });
     }
-    case "/api/addresses": return Response.json({ docs: [] });
+    case "/api/addresses":
+    case "/api/commerce/no-address-book": return Response.json({ docs: [] });
     case "/api/carts/fixture-cart": return Response.json({ id: "fixture-cart", currency: "KRW", items: empty ? [] : [{ id: "line-1", product: "product-1", quantity: 1 }] });
     default: throw new Error("No auth, payment or network is allowed in this fixture");
   }

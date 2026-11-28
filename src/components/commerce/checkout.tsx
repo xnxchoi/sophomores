@@ -66,7 +66,9 @@ function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmail
     const status = snapshot.status;
     const ready = !snapshot.busy && !snapshot.error && !snapshot.statusUnconfirmed && status?.authenticated === true &&
       (access === "purchase" ? (status.purchaseEligible ?? status.member)
-        : access === "account" ? status.emailVerified && status.registrationStep !== "unavailable" : status.member);
+        // The account's own answer when the server gives one, so a purchase setting can't hold a cart back; an older
+        // status without it falls back to the purchase step, which still refuses a suspended account.
+        : access === "account" ? (status.accountActive ?? (status.emailVerified && status.registrationStep !== "unavailable")) : status.member);
     if (ready) setStarted(true);
     setEligible(ready);
   }, [access]);

@@ -28,7 +28,7 @@ import {
   SecondaryButton
 } from "../phone-verification/verification-ui";
 import { MemberAccountView, useSignUpProvidersNote, type MemberAccountViewProps } from "./account-view";
-import { PageFrame } from "@/components/commerce/page-frame";
+import { SignInShell } from "./sign-in-shell";
 import { AccountRecoveryView } from "./account-recovery-view";
 import { MemberPhoneStep } from "./phone-step";
 import {
@@ -359,12 +359,12 @@ export function MemberSignInPage({
   }
   return (
     // The note is for the entry step only: recovery and an account finishing setup are past choosing how to get in.
-    <PageFrame title={title} introduction={signedIn || title !== t("logIn") ? undefined : note} displayTitle className="min-h-svh">
+    <SignInShell title={title} introduction={signedIn || title !== t("logIn") ? undefined : note}>
       {/* One typeface for the whole form: the shared panel's Manrope (loaded at 400 only) and the phase views'
           system-ui give way to the site's sans on this page; the sheet keeps its own. An intro that holds only the
           hidden focus target (the entry step) drops its margin, so the field lines up with the title; the code step's
           intro keeps it under its help text. */}
-      <div data-member-sign-in-page="" className="w-full max-w-[400px] **:font-sans! [&_[data-phase-intro]:has(>:only-child_[data-phase-focus])]:mb-0">
+      <div data-member-sign-in-page="" className="w-full **:font-sans! [&_[data-phase-intro]:has(>:only-child_[data-phase-focus])]:mb-0">
         <ArcRoles>
           <MemberAccountFlow
             key={generation}
@@ -381,7 +381,7 @@ export function MemberSignInPage({
           />
         </ArcRoles>
       </div>
-    </PageFrame>
+    </SignInShell>
   );
 }
 

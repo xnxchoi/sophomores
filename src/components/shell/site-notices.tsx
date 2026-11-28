@@ -2,7 +2,7 @@
 
 import { Suspense, use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { XIcon } from "@phosphor-icons/react";
@@ -10,15 +10,31 @@ import { Button } from "@/components/core/Button";
 import { Link } from "@/components/core/Link/Link";
 import { siteLayer } from "@/constants/site-layers";
 import { useRPStore } from "@/providers/RP_Pro";
-import type { SiteNotice } from "@/payload/collections/site-notices";
+import { siteNoticesURL, toSiteNotices, type SiteNotice } from "@/lib/content/site-notices";
 import { BellGlyph } from "./bell-glyph";
 
 /** The newest notice this browser has seen, so only a newer one opens the stack by itself. A visitor convenience. */
 const SEEN_KEY = "sophomores:site-notices:seen";
 /** Scrolling this far from where the stack opened folds it back into the bell (Osklen: 300 px). */
 const SCROLL_FOLD = 300;
+/** An open tab re-reads the notices every few minutes while it is visible, and when it comes back (owner, 28 Nov). */
+const REREAD_EVERY = 3 * 60_000;
+/** Coming back fires both focus and visibilitychange; one read covers both. */
+const REREAD_GAP = 15_000;
 /** Steps where the stack never opens by itself: sign-in, payment and checkout. The bell still opens it. */
 const QUIET = /^\/(?:sign-in|account\/continue|tickets\/payment|shop\/(?:payment|checkout))(?:\/|$)/;
+
+/** Payload's REST read as a visitor (no cookies, so a signed-in staff member still sees only live notices). */
+async function rereadNotices(locale: "en" | "ko"): Promise<SiteNotice[] | null> {
+  try {
+    const response = await fetch(siteNoticesURL(locale), { credentials: "omit", cache: "no-store" });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { docs?: unknown };
+    return Array.isArray(body?.docs) ? toSiteNotices(body.docs) : null;
+  } catch {
+    return null;
+  }
+}
 
 function readSeen(): string | null {
   try {
@@ -49,7 +65,9 @@ export function isNewerNotice(newest: string, seen: string | null) {
  * notification-style notifiers"; "every page - but only if it is activated, or when the newest notification arrives").
  * The bell is the stack folded up: a pill under the header with the count, and the cards drop below it, so the pill
  * stays put while they come and go (one motion each; the site loads domAnimation, so no layout animation). The stack opens when the bell is pressed, or
- * by itself once when a notice newer than this browser last saw arrives (on a page load: the site layout reads them).
+ * by itself once when a notice newer than this browser last saw arrives: on a page load (the site layout reads them),
+ * or while a tab stays open, which re-reads them through Payload's REST route when it comes back and every 3 minutes
+ * while visible.
  * A card's × hides it; closing every card, pressing the bell again, or scrolling 300 px folds the stack back into the
  * bell and marks the newest as seen. No notices, no bell.
  *
@@ -69,7 +87,10 @@ export function SiteNotices({ notices }: { notices: Promise<SiteNotice[]> }) {
 }
 
 function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
-  const notices = use(pending);
+  const served = use(pending);
+  const locale = useLocale() === "ko" ? "ko" : "en";
+  const [reread, setReread] = useState<SiteNotice[] | null>(null);
+  const notices = reread ?? served;
   const t = useTranslations("Customer.components_shell_site_notices");
   const pathname = usePathname() ?? "/";
   const navIsOpen = useRPStore((state) => state.navIsOpen);
@@ -79,11 +100,42 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
   // The reading view has its own inbox bell; one bell per page.
   const shown = notices.length > 0 && !navIsOpen && !pathname.startsWith("/essays");
 
-  // A newer notice than this browser saw opens the stack once, after hydration, outside the quiet steps.
-  const opened = useRef(false);
+  // Re-read while the tab is open: on coming back (focus or visible again) and every few minutes while visible.
   useEffect(() => {
-    if (opened.current || !newest || QUIET.test(pathname)) return;
-    opened.current = true;
+    let stopped = false;
+    let last = 0;
+    let timer: number | undefined;
+    const reread = async () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < REREAD_GAP) return;
+      last = Date.now();
+      const next = await rereadNotices(locale);
+      if (!stopped && next) setReread((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    };
+    const schedule = () => {
+      window.clearInterval(timer);
+      timer = document.visibilityState === "visible" ? window.setInterval(() => void reread(), REREAD_EVERY) : undefined;
+    };
+    const comeBack = () => {
+      schedule();
+      void reread();
+    };
+    schedule();
+    document.addEventListener("visibilitychange", comeBack);
+    window.addEventListener("focus", comeBack);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", comeBack);
+      window.removeEventListener("focus", comeBack);
+    };
+  }, [locale]);
+
+  // A notice newer than this browser saw opens the stack once, after hydration or when a re-read brings it, outside
+  // the quiet steps.
+  const checked = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!newest || checked.current === newest || QUIET.test(pathname)) return;
+    checked.current = newest;
     if (isNewerNotice(newest, readSeen())) setOpen(true);
   }, [newest, pathname]);
 

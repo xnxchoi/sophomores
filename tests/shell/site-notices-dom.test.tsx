@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
-import type { SiteNotice } from "@/payload/collections/site-notices";
+import type { SiteNotice } from "@/lib/content/site-notices";
 import { setupCartDom } from "../fixtures/commerce/cart-dom";
 import { EnglishMessages } from "../fixtures/english-messages";
 
@@ -8,11 +8,11 @@ import { EnglishMessages } from "../fixtures/english-messages";
 let env: Awaited<ReturnType<typeof setupCartDom>>;
 let SiteNotices: typeof import("@/components/shell/site-notices").SiteNotices;
 let isNewerNotice: typeof import("@/components/shell/site-notices").isNewerNotice;
-let isNoticeHref: typeof import("@/payload/collections/site-notices").isNoticeHref;
+let isNoticeHref: typeof import("@/lib/content/site-notices").isNoticeHref;
 before(async () => {
   env = await setupCartDom();
   ({ SiteNotices, isNewerNotice } = await import("@/components/shell/site-notices"));
-  ({ isNoticeHref } = await import("@/payload/collections/site-notices"));
+  ({ isNoticeHref } = await import("@/lib/content/site-notices"));
 });
 afterEach(() => { env.ui.cleanup(); env.dom.window.localStorage.clear(); });
 after(async () => { await env.restore(); });
@@ -54,6 +54,30 @@ test("seen notices stay folded in the bell until it is pressed; closing every ca
   await env.ui.act(async () => { closes()[0].click(); });
   await env.ui.act(async () => { closes().at(-1)?.click(); });
   assert.equal(bell()?.getAttribute("aria-expanded"), "false");
+});
+
+test("an open tab re-reads the notices when it comes back, and a newer one opens the stack", async () => {
+  env.dom.window.localStorage.setItem(SEEN, notices[0].publishedAt);
+  await mount(notices);
+  assert.equal(bell()?.getAttribute("aria-expanded"), "false");
+  const realFetch = globalThis.fetch;
+  const asked: { url: string; credentials?: RequestCredentials }[] = [];
+  const fresh = { id: "3", title: "Tonight", text: "Doors at 9", href: null, publishedAt: "2026-11-28T12:00:00.000Z" };
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    asked.push({ url: String(url), credentials: init?.credentials });
+    return Response.json({ docs: [fresh, ...notices] });
+  }) as typeof fetch;
+  try {
+    await env.ui.act(async () => { env.dom.window.dispatchEvent(new env.dom.window.Event("focus")); });
+    await env.ui.act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].url, /^\/api\/site-notices\?/);
+  assert.equal(asked[0].credentials, "omit");
+  assert.equal(bell()?.getAttribute("aria-expanded"), "true");
+  assert.equal(cardTexts()[0], "Doors at 9");
 });
 
 test("no notices, no bell", async () => {

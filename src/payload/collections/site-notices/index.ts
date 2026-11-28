@@ -3,11 +3,9 @@ import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, Coll
 import { revalidatePath } from "next/cache";
 import { isCmsStaff } from "@/lib/auth/access";
 import { staffWrite } from "../access";
+import { isNoticeHref, SITE_NOTICES_LIMIT, toSiteNotices, type SiteNotice } from "@/lib/content/site-notices";
 
 const label = english.Staff.schema;
-
-/** A notice as the site shows it: the bell's stack under the header (owner, 28 Nov: after Osklen's notifiers). */
-export type SiteNotice = Readonly<{ id: string; title: string; text: string; href: string | null; publishedAt: string }>;
 
 /** Visitors read only switched-on notices whose time has come; staff read every row. */
 const activeOrStaff: Access = ({ req }) => {
@@ -15,20 +13,10 @@ const activeOrStaff: Access = ({ req }) => {
   return { and: [{ active: { equals: true } }, { publishedAt: { less_than_equal: new Date().toISOString() } }] };
 };
 
-/** A site path ("/shop", never "//host") or an https address. Nothing else reaches an href. */
-export function isNoticeHref(value: string): boolean {
-  if (value.startsWith("/")) return !value.startsWith("//") && !value.startsWith("/\\");
-  try {
-    return new URL(value).protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 const validateHref: TextFieldSingleValidation = (value) =>
   value == null || value === "" || isNoticeHref(value.trim()) ? true : label.siteNoticeLinkInvalid;
 
-/** The notices sit in the site layout; any change shows on the next page load. */
+/** The notices sit in the site layout: a change shows on the next page load, and open tabs re-read them (the bell). */
 const revalidateSite = () => {
   try {
     revalidatePath("/", "layout");
@@ -85,24 +73,16 @@ export const SiteNotices: CollectionConfig = {
   ]
 };
 
-const MAX_NOTICES = 5;
-
-/** The newest visible notices in one locale, read with visitor access. A failed read shows no notices. */
+/** The newest visible notices in one locale, read with visitor access. A failed read throws; the layout shows none. */
 export async function loadSiteNotices(payload: Payload, locale: "en" | "ko"): Promise<SiteNotice[]> {
   const { docs } = await payload.find({
     collection: "site-notices",
     locale,
     depth: 0,
-    limit: MAX_NOTICES,
+    limit: SITE_NOTICES_LIMIT,
     sort: "-publishedAt",
     overrideAccess: false,
     select: { title: true, text: true, href: true, publishedAt: true }
   });
-  return docs.flatMap((doc) => {
-    const title = typeof doc.title === "string" ? doc.title.trim() : "";
-    const text = typeof doc.text === "string" ? doc.text.trim() : "";
-    const href = typeof doc.href === "string" && isNoticeHref(doc.href.trim()) ? doc.href.trim() : null;
-    const publishedAt = typeof doc.publishedAt === "string" ? doc.publishedAt : "";
-    return title && text && publishedAt ? [{ id: String(doc.id), title, text, href, publishedAt }] : [];
-  });
+  return toSiteNotices(docs);
 }

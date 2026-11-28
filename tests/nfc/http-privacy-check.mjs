@@ -144,27 +144,30 @@ const rawCount = (response, name) => {
   return count;
 };
 // No server error and no sentinel in the body, the normalized headers, every raw header name and value, or any
-// trailer (optionally except one exact same-origin Location echo). A redirect never carries duplicate or
-// competing redirect headers.
+// trailer. The only exception is Next's pre-Proxy 308, which echoes the exact request target back to the same
+// client as its Location, a "0;url=" Refresh and its plain-text body; nothing else may differ. Outside that
+// echo a response never carries Refresh, Content-Location or more than one Location.
+const isEcho = (name, value, echo) => echo !== undefined &&
+  ((name === "location" && value === echo) || (name === "refresh" && value === "0;url=" + echo));
 const inspect = (response, echoedLocation) => {
   covered.inspected++;
   covered.rawHeaderFields += response.rawHeaders.length / 2;
   covered.trailerFields += response.rawTrailers.length / 2;
   assert.ok(response.status < 500);
-  assert.equal(containsSentinel(response.body), false);
+  if (!(echoedLocation !== undefined && response.body === echoedLocation)) assert.equal(containsSentinel(response.body), false);
   for (const [name, value] of Object.entries(response.headers)) {
-    if (name === "location" && echoedLocation !== undefined && value === echoedLocation) continue;
+    if (isEcho(name, value, echoedLocation)) continue;
     assert.equal(containsSentinel(value), false);
   }
   for (const raw of [response.rawHeaders, response.rawTrailers]) {
     for (let i = 0; i < raw.length; i += 2) {
-      if (raw[i].toLowerCase() === "location" && echoedLocation !== undefined && raw[i + 1] === echoedLocation) continue;
+      if (raw === response.rawHeaders && isEcho(raw[i].toLowerCase(), raw[i + 1], echoedLocation)) continue;
       assert.equal(containsSentinel(raw[i]) || containsSentinel(raw[i + 1]), false);
     }
   }
   assert.equal(response.rawTrailers.length, 0);
   assert.ok(rawCount(response, "location") <= 1);
-  assert.equal(rawCount(response, "refresh"), 0);
+  assert.ok(rawCount(response, "refresh") <= (echoedLocation === undefined ? 0 : 1));
   assert.equal(rawCount(response, "content-location"), 0);
 };
 // The full private policy of tapPrivateHeaders, used by every NFC refusal and redirect; each header exactly once.
@@ -300,7 +303,11 @@ try {
         assert.equal(response.status, 308);
         assert.equal(rawCount(response, "location"), 1);
         assert.equal(response.headers.location, card + query);
+        assert.equal(rawCount(response, "refresh"), 1);
+        assert.equal(response.headers.refresh, "0;url=" + card + query);
+        assert.equal(response.body, card + query);
         assert.equal(response.headers["set-cookie"], undefined);
+        assert.equal(rawCount(response, "set-cookie"), 0);
       }
       preProxy.push({ label, status: response.status, exception: response.status !== 400 });
     });

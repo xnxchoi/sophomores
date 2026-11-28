@@ -1,5 +1,5 @@
 import { APIError, type Access, type FieldAccess, type PayloadRequest } from "payload";
-import { purchaseEligible } from "./purchase-eligibility";
+import { activeAccountSession, purchaseEligible } from "./purchase-eligibility";
 import { isCmsSuperAdmin } from "../auth/access";
 import { getPayloadMemberRuntime } from "../member-auth/payload-runtime";
 import { hasConfiguredRequestAuthority } from "../phone-verification/server/local-request";
@@ -46,6 +46,17 @@ export async function eligibleCommerceCustomer(request: Request | PayloadRequest
   return principal && await purchaseEligible(principal, runtime.pool) ? principal.userId : null;
 }
 
+/**
+ * The signed-in account a cart belongs to (Wave 1, 29 Nov: new sign-ups without a membership or phone could not keep a
+ * cart). A fresh canonical session for a verified, unsuspended account; membership and phone stay with checkout.
+ */
+export async function signedInCommerceAccount(request: Request | PayloadRequest): Promise<string | null> {
+  const runtime = getPayloadMemberRuntime();
+  if (!runtime || !request.url) return null;
+  const principal = await runtime.toMemberPrincipal(new Request(request.url, { headers: request.headers }));
+  return principal && await activeAccountSession(principal, runtime.pool) ? principal.userId : null;
+}
+
 // No installed general-purpose shared ingress limiter exists. This bounded
 // process-local guard is not distributed protection; public activation still
 // requires the approved shared/ingress rate-limit gate.
@@ -80,6 +91,17 @@ export async function assertCommerceBrowserMutation(req: PayloadRequest): Promis
   assertCommerceBrowserAuthority(req, runtime.config.origin, "mutation");
   const customerID = await eligibleCommerceCustomer(req);
   if (!customerID || req.user?.collection !== "users" || String(req.user.id) !== customerID) throw new APIError("Verified membership required", 403);
+  rateCommerceCustomer(customerID);
+  return customerID;
+}
+
+/** Cart writes only: the same origin, session and rate guards as a purchase mutation, for the signed-in account itself. */
+export async function assertCommerceCartMutation(req: PayloadRequest): Promise<string> {
+  const runtime = getPayloadMemberRuntime();
+  if (!runtime) throw new APIError("Commerce unavailable", 503);
+  assertCommerceBrowserAuthority(req, runtime.config.origin, "mutation");
+  const customerID = await signedInCommerceAccount(req);
+  if (!customerID || req.user?.collection !== "users" || String(req.user.id) !== customerID) throw new APIError("Signed-in account required", 403);
   rateCommerceCustomer(customerID);
   return customerID;
 }

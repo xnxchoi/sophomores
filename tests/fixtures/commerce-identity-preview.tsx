@@ -79,7 +79,7 @@ window.fetch = async (input, options) => {
     }
     return Response.json({ user: { id: provider && providerMode === "wrong" ? "synthetic-account-C" : account, cart: { docs: [] } } });
   }
-  if (url.pathname === "/api/addresses") { counts.addressReads++; refreshCounts(); return Response.json({ docs: [] }); }
+  if (url.pathname === "/api/commerce/no-address-book" || url.pathname === "/api/addresses") { counts.addressReads++; refreshCounts(); return Response.json({ docs: [] }); }
   if (url.pathname === "/api/carts/synthetic-cart") { counts.cartReads++; refreshCounts(); return Response.json({ id: "synthetic-cart", currency: "KRW", items: [] }); }
   counts.blocked++; refreshCounts(); throw new Error("Outbound, auth, claim and payment work is forbidden in this fixture");
 };

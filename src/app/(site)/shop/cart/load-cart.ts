@@ -8,13 +8,14 @@ import { loadCartProducts, type CartProduct } from "@/lib/commerce/cart-products
 import { loadPaymentMode } from "@/lib/tickets/portone/config";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
-import { eligibleCommerceCustomer } from "@/lib/commerce/access";
+import { signedInCommerceAccount } from "@/lib/commerce/access";
 import type { CartProps } from "./cart-view";
 import { resolveCartEditions } from "./resolve-cart-editions";
 
 /**
  * What the cart's steps need (CartContents), read as /shop/cart has always read it: the cart's products (Auth's loadCartProducts), whether the
- * request is a signed-in member (it only decides whether Checkout asks for sign-in first) and the sign-in capabilities.
+ * request is a signed-in account (it decides whether the cart is saved to the account or asks for sign-in first; membership
+ * and phone are checkout's to decide, Wave 1, 29 Nov) and the sign-in capabilities.
  * It reads the member's state, so only pages sent private, no-store call it: /shop/cart (a private page with the guard),
  * and /shop and /shop/products/* (session-varying since Auth fbad4635), where the panel it feeds sits inside PrivateRoute.
  */
@@ -26,8 +27,8 @@ export async function loadCartProps(): Promise<CartProps> {
   let signedIn = false;
   try {
     const runtime = getPayloadMemberRuntime();
-    if (runtime) signedIn = await eligibleCommerceCustomer(new Request(runtime.config.origin, { headers: await headers() })) !== null;
-  } catch { console.error("Cart purchase eligibility could not be loaded."); }
+    if (runtime) signedIn = await signedInCommerceAccount(new Request(runtime.config.origin, { headers: await headers() })) !== null;
+  } catch { console.error("Cart account could not be loaded."); }
   return { products, signedIn, initialCapabilities: await loadPublicMemberCapabilities(),
     signInOffInReview: isReviewCopyRequest(), copy: { title: t("title"), signInTitle: t("signInTitle"), backToCart: t("backToCart") },
     // Edition lines are named and priced on demand from the published catalogue (owner launch gap, 28 Nov).

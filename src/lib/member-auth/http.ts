@@ -15,6 +15,8 @@ type Dependencies = {
   capabilities: MemberCapabilities;
   resolvePrincipal: (request: Request) => Promise<MemberPrincipal | null>;
   purchaseDecision?: (principal: MemberPrincipal | null) => Promise<"eligible" | "phone-required" | "unavailable">;
+  /** Whether this session's own account may keep a cart (fresh session, verified, not suspended), apart from purchase. */
+  accountActive?: (principal: MemberPrincipal) => Promise<boolean>;
   sessionRevision?: (principal: MemberPrincipal) => string | undefined;
   bodyTimeoutMs?: number;
 };
@@ -176,7 +178,10 @@ export function createMemberHandlers(deps: Dependencies) {
             : decision === "phone-required" ? "phone" : "unavailable" } : {}) };
         const ownEmail = state.authenticated && state.emailVerified && principal?.emailVerified && z.email().safeParse(principal.email).success
           ? { email: principal.email } : {};
-        return memberJson(200, { success: true, data: { ...state, ...purchase, ...ownEmail, ...(principal && deps.sessionRevision ? { sessionRevision: deps.sessionRevision(principal) } : {}), capabilities: deps.capabilities } });
+        // Keeping a cart answers to the account alone, never to purchase configuration (Wave 1, 29 Nov).
+        const account = deps.accountActive && principal && state.authenticated && state.emailVerified
+          ? { accountActive: await deps.accountActive(principal) } : {};
+        return memberJson(200, { success: true, data: { ...state, ...purchase, ...ownEmail, ...account, ...(principal && deps.sessionRevision ? { sessionRevision: deps.sessionRevision(principal) } : {}), capabilities: deps.capabilities } });
       } catch (error) { return memberRequestFailure(error); }
     }
   };

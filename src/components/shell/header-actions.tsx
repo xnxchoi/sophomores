@@ -7,6 +7,7 @@ import { useNotificationInbox } from "@/components/notifications/notification-in
 import { DarkmodeButton } from "@/components/UX/DarkMode/Darkmode";
 import { AccountPanel, NotificationPanel, SearchPanel } from "./header-panels";
 import { BellGlyph } from "./bell-glyph";
+import { BodyLayer } from "./body-layer";
 import { SiteNoticesBell } from "./site-notices";
 import { escapeLayer, readEscape } from "./_shared/escape-layers";
 import { useTourStore } from "@/components/UX/Tour";
@@ -20,8 +21,7 @@ import { usePathname } from "next/navigation";
 import { ShoppingBagIcon, UserIcon } from "@phosphor-icons/react";
 import { Suspense, use, type MouseEvent, type ReactNode } from "react";
 import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { siteLayer } from "@/constants/site-layers";
 import { Button } from "@/components/core/Button";
 
@@ -158,21 +158,6 @@ function HitArea({ children, className }: { children: ReactNode; className?: str
       <span className="flex rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-current">{children}</span>
     </span>
   );
-}
-
-/**
- * Header panels render on the body, not inside the header: the reading header is a clipped, blurred pill
- * (`overflow: hidden`, `backdrop-filter`), which contains and clips anything fixed or absolute inside it,
- * so a panel there would be invisible yet reachable by Tab. After hydration only, like other portals. The
- * Controlbar (controlbar/) renders on the body through it for the same reason.
- */
-export function BodyLayer({ children }: { children: ReactNode }) {
-  const mounted = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false
-  );
-  return mounted ? createPortal(children, document.body) : null;
 }
 
 /**

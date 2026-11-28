@@ -15,14 +15,26 @@ let SiteNoticesBell: typeof import("@/components/shell/site-notices").SiteNotice
 let isNewerNotice: typeof import("@/components/shell/site-notices").isNewerNotice;
 let normalizeNoticeHref: typeof import("@/lib/content/site-notices").normalizeNoticeHref;
 let collection: typeof import("@/payload/collections/site-notices");
+// The open stack follows its bell each frame (cards render on the body); this DOM has no frame clock of its own.
+const hadFrames = "requestAnimationFrame" in globalThis;
 before(async () => {
+  if (!hadFrames) {
+    globalThis.requestAnimationFrame = ((step: FrameRequestCallback) => setTimeout(() => step(performance.now()), 16) as unknown as number) as typeof requestAnimationFrame;
+    globalThis.cancelAnimationFrame = ((frame: number) => clearTimeout(frame)) as typeof cancelAnimationFrame;
+  }
   env = await setupCartDom();
   ({ SiteNoticesProvider, SiteNoticesBell, isNewerNotice } = await import("@/components/shell/site-notices"));
   ({ normalizeNoticeHref } = await import("@/lib/content/site-notices"));
   collection = await import("@/payload/collections/site-notices");
 });
 afterEach(() => { env.ui.cleanup(); env.dom.window.localStorage.clear(); });
-after(async () => { await env.restore(); });
+after(async () => {
+  await env.restore();
+  if (!hadFrames) {
+    delete (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame;
+    delete (globalThis as { cancelAnimationFrame?: unknown }).cancelAnimationFrame;
+  }
+});
 
 const notices: SiteNotice[] = [
   { id: "2", title: "Shipping", text: "Free shipping this week", href: "/shop", publishedAt: "2026-11-28T09:00:00.000Z" },

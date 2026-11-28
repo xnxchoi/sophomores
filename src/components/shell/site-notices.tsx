@@ -13,6 +13,7 @@ import { siteLayer } from "@/constants/site-layers";
 import { useRPStore } from "@/providers/RP_Pro";
 import { siteNoticesURL, toSiteNotices, type SiteNotice } from "@/lib/content/site-notices";
 import { BellGlyph } from "./bell-glyph";
+import { BodyLayer } from "./body-layer";
 
 /** The newest notice this browser has seen, so only a newer one opens the stack by itself. A visitor convenience. */
 const SEEN_KEY = "sophomores:site-notices:seen";
@@ -202,6 +203,32 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, [open]);
 
+  // The cards render on the body (BodyLayer), not in the header: the header pill clips (overflow-hidden) and eases,
+  // so a panel inside it could be cut off yet still take Tab (Review-B HOLD). They follow the bell every frame while
+  // open, as the reading bell's list does, anchored to its right edge and kept inside the viewport.
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [place, setPlace] = useState<{ top: number; right: number; width: number } | null>(null);
+  const measure = () => {
+    const rect = trigger.current?.getBoundingClientRect();
+    if (!rect) return;
+    // 28 px down on touch, so the first card's × reach clears the bell's; 8 px with a mouse.
+    const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const right = Math.max(8, window.innerWidth - rect.right);
+    const next = { top: rect.bottom + (coarse ? 28 : 8), right, width: window.innerWidth - right - 24 };
+    setPlace((current) => (current && current.top === next.top && current.right === next.right && current.width === next.width ? current : next));
+  };
+  const follow = useEffectEvent(measure);
+  useEffect(() => {
+    if (!open) return;
+    let frame = 0;
+    const step = () => {
+      follow();
+      frame = requestAnimationFrame(step);
+    };
+    step();
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+
   if (!shown) return null;
   const visible = open ? notices.filter((notice) => !closed.has(notice.id)) : [];
   const close = (id: string) => {
@@ -217,6 +244,7 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
     // width, so below md it grows from the icon pills' 32/40 px instead of hiding the number.
     <div className="relative flex font-sans">
       <Button
+        ref={trigger}
         variant="bare"
         aria-expanded={open}
         aria-label={open ? t("hideNotices") : t("showNotices", { count: notices.length })}
@@ -228,34 +256,37 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
         </span>
         <span aria-hidden="true">{notices.length}</span>
       </Button>
-      {/* The cards drop below the bell, anchored to its right edge (the group's last pill, so the header's right edge).
-          On touch they start 28 px down, so the first card's × reach clears the bell's. */}
-      <div
-        className="absolute top-full right-0 mt-2 flex w-max max-w-[calc(100vw-48px)] flex-col items-end pointer-coarse:mt-7"
-        style={{ zIndex: siteLayer.notices }}
-      >
-      <AnimatePresence initial={false}>
-        {visible.map((notice, index) => (
-          <m.div
-            key={notice.id}
-            initial={{ opacity: 0, y: -8, filter: "blur(4px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, delay: 0.06 + index * 0.04, ease: [0.22, 1, 0.36, 1] } }}
-            exit={{ opacity: 0, y: -8, filter: "blur(4px)", transition: { duration: 0.18, ease: "easeOut" } }}
-            className="group relative mb-1.5 max-w-full rounded-[14px] bg-popover md:mb-2 pointer-coarse:mb-5"
+      {/* The cards drop below the bell on the body, anchored to its right edge (the group's last pill). */}
+      <BodyLayer>
+        {place ? (
+          <div
+            className="fixed flex w-max flex-col items-end font-sans"
+            style={{ top: place.top, right: place.right, maxWidth: place.width, zIndex: siteLayer.notices }}
           >
-            <NoticeBody notice={notice} />
-            <Button
-              variant="bare"
-              aria-label={t("closeNotice")}
-              onClick={() => close(notice.id)}
-              className="absolute top-0 left-0 flex size-[18px] -translate-x-1/3 -translate-y-1/3 items-center justify-center rounded-full bg-foreground text-background pointer-events-none opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-[13px] pointer-coarse:after:content-['']"
-            >
-              <XIcon aria-hidden="true" className="size-2.5" weight="bold" />
-            </Button>
-          </m.div>
-        ))}
-      </AnimatePresence>
-      </div>
+            <AnimatePresence initial={false}>
+              {visible.map((notice, index) => (
+                <m.div
+                  key={notice.id}
+                  initial={{ opacity: 0, y: -8, filter: "blur(4px)" }}
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, delay: 0.06 + index * 0.04, ease: [0.22, 1, 0.36, 1] } }}
+                  exit={{ opacity: 0, y: -8, filter: "blur(4px)", transition: { duration: 0.18, ease: "easeOut" } }}
+                  className="group relative mb-1.5 max-w-full rounded-[14px] bg-popover md:mb-2 pointer-coarse:mb-5"
+                >
+                  <NoticeBody notice={notice} />
+                  <Button
+                    variant="bare"
+                    aria-label={t("closeNotice")}
+                    onClick={() => close(notice.id)}
+                    className="absolute top-0 left-0 flex size-[18px] -translate-x-1/3 -translate-y-1/3 items-center justify-center rounded-full bg-foreground text-background pointer-events-none opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-[13px] pointer-coarse:after:content-['']"
+                  >
+                    <XIcon aria-hidden="true" className="size-2.5" weight="bold" />
+                  </Button>
+                </m.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        ) : null}
+      </BodyLayer>
     </div>
   );
 }

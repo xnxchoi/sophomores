@@ -65,11 +65,10 @@ function request(action: 'prepare' | 'resume' | 'complete' | 'webhook', options:
     body: JSON.stringify(options.body ?? (action === 'prepare' ? { quantity: 1, attemptId } : { paymentId: providerId, ...(action === 'resume' ? { attemptId } : {}) })) })
 }
 
-test('legacy runtime stays retired while canonical commerce retains verified active membership gates', () => {
+test('legacy runtime stays retired while canonical commerce uses the purchase eligibility policy', () => {
   const source = readFileSync('src/lib/tickets/portone/runtime.ts', 'utf8')
   assert.equal(/status: 410/.test(source), true)
   assert.equal(/createPortOneHandlers/.test(source), false)
   const authority = readFileSync('src/lib/commerce/access.ts', 'utf8')
-  assert.equal(/principal\?\.emailVerified/.test(authority), true)
-  assert.equal(/runtime\.repository\.isActiveMember\(principal\.userId\)/.test(authority), true)
+  assert.match(authority, /await purchaseEligible\(principal, runtime\.pool\)/)
 })

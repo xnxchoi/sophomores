@@ -20,7 +20,7 @@ export default async function CommercePaymentPage() {
       <Link href="/shop" className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t('backToShop')}</FocusShape></Link>
       <Link href="/help" className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t('help')}</FocusShape></Link>
     </nav>
-    <CommerceAccountGate signInOffInReview={isReviewCopyRequest()} initialCapabilities={await loadPublicMemberCapabilities()}>
+    <CommerceAccountGate access="purchase" signInOffInReview={isReviewCopyRequest()} initialCapabilities={await loadPublicMemberCapabilities()}>
       <div className="min-w-0">
         <CommercePayment recovery />
       </div>

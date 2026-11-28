@@ -28,6 +28,7 @@ import {
 export type MemberAccountViewProps = {
   /** "page": the sign-in page lays the flow out itself (no panel padding, no sheet indents; its h1 names the step). */
   presentation?: "ticket-checkout" | "page";
+  purchaseGate?: boolean;
   noAccountMessage?: string;
   /** The server read a session for this request: with no status yet (pending or failed), show the account, not sign-in. */
   signedIn?: boolean;
@@ -110,6 +111,7 @@ export function useSignUpProvidersNote(capabilities?: Readonly<Partial<Pick<Memb
 
 export function MemberAccountView(props: MemberAccountViewProps) {
   const t = useTranslations("MemberAuth");
+  const checkoutCopy = useTranslations("Customer.components_tickets_ticket_selection");
   const presentation = useContext(VerificationPresentation);
   const mobileTray = presentation === "tray";
   const { snapshot } = props;
@@ -226,8 +228,12 @@ export function MemberAccountView(props: MemberAccountViewProps) {
         onCheck={props.onCheckPasskey}
       />
     ) : null;
-  if (props.presentation === "ticket-checkout" && status?.member) {
-    if (!snapshot.busy && !snapshot.error) return null;
+  if (props.presentation === "ticket-checkout" && (status?.member ||
+    (props.purchaseGate && status?.authenticated && status.emailVerified && status.purchaseEligible !== undefined))) {
+    if (!snapshot.busy && !snapshot.error) {
+      if (props.purchaseGate && status?.purchaseEligible === false) return <p role="status">{checkoutCopy("checkoutUnavailable")}</p>;
+      return null;
+    }
     return <Panel ref={capturePanel} data-member-account-check="" className="px-0! pt-0! pb-0!">
       {/* One row: what happened, and the refresh beside it. */}
       <div className="flex min-h-11 flex-wrap items-center gap-x-4">

@@ -1,5 +1,5 @@
 import { APIError, type Access, type FieldAccess, type PayloadRequest } from "payload";
-import { z } from "zod";
+import { purchaseEligible } from "./purchase-eligibility";
 import { isCmsSuperAdmin } from "../auth/access";
 import { getPayloadMemberRuntime } from "../member-auth/payload-runtime";
 import { hasConfiguredRequestAuthority } from "../phone-verification/server/local-request";
@@ -43,8 +43,7 @@ export async function eligibleCommerceCustomer(request: Request | PayloadRequest
   // a partial Request type; project those capabilities onto a real Request
   // instead of claiming its optional fetch properties satisfy the native API.
   const principal = await runtime.toMemberPrincipal(new Request(request.url, { headers: request.headers }));
-  if (!principal?.emailVerified || !z.email().safeParse(principal.email).success || !await runtime.repository.isActiveMember(principal.userId)) return null;
-  return principal.userId;
+  return principal && await purchaseEligible(principal, runtime.pool) ? principal.userId : null;
 }
 
 // No installed general-purpose shared ingress limiter exists. This bounded

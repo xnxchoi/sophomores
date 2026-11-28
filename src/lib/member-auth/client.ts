@@ -27,6 +27,7 @@ const statusSchema = z
     emailVerified: z.boolean(),
     phoneBound: z.boolean(),
     member: z.boolean(),
+    purchaseEligible: z.boolean().optional(),
     capabilities: capabilitiesSchema
   })
   .transform((value) => ({
@@ -39,6 +40,7 @@ const statusSchema = z
       (value.authenticated ? value.phoneBindingAuth !== "anonymous" : value.phoneBindingAuth === "anonymous") &&
       (!value.emailVerified || value.authenticated) &&
       (!value.phoneBound || value.authenticated) &&
+      (!value.purchaseEligible || (value.authenticated && value.emailVerified)) &&
       (!value.member ||
         (value.authenticated && value.emailVerified && value.phoneBound))
   );

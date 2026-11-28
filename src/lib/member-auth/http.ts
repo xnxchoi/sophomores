@@ -14,6 +14,7 @@ type Dependencies = {
   service: Pick<MemberBindingService, "bind" | "status">;
   capabilities: MemberCapabilities;
   resolvePrincipal: (request: Request) => Promise<MemberPrincipal | null>;
+  purchaseEligible?: (principal: MemberPrincipal | null) => Promise<boolean>;
   bodyTimeoutMs?: number;
 };
 class HttpError extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
@@ -166,8 +167,10 @@ export function createMemberHandlers(deps: Dependencies) {
     async status(request: Request): Promise<Response> {
       try {
         accept(request, deps.origin, "GET");
-        const state = await deps.service.status(await deps.resolvePrincipal(request));
-        return memberJson(200, { success: true, data: { ...state, capabilities: deps.capabilities } });
+        const principal = await deps.resolvePrincipal(request);
+        const state = await deps.service.status(principal);
+        const purchase = deps.purchaseEligible ? { purchaseEligible: await deps.purchaseEligible(principal) } : {};
+        return memberJson(200, { success: true, data: { ...state, ...purchase, capabilities: deps.capabilities } });
       } catch (error) { return memberRequestFailure(error); }
     }
   };

@@ -391,6 +391,7 @@ export function MemberAccountFlow({
   authenticatedAction,
   presentation,
   noAccountMessage,
+  purchaseGate = false,
   signedIn,
   onSnapshot,
   onVerifiedFocus,
@@ -408,6 +409,7 @@ export function MemberAccountFlow({
   completionAction?: ReactNode;
   authenticatedAction?: ReactNode;
   presentation?: "ticket-checkout" | "page";
+  purchaseGate?: boolean;
   noAccountMessage?: string;
   onSnapshot?: (snapshot: MemberSnapshot) => void;
   onVerifiedFocus?: () => void;
@@ -635,6 +637,7 @@ export function MemberAccountFlow({
   }
   return (
     <MemberAccountView
+      purchaseGate={purchaseGate}
       presentation={presentation}
       onTitle={onTitle}
       noAccountMessage={noAccountMessage}

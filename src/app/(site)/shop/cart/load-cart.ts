@@ -6,7 +6,8 @@ import config from "@payload-config";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { loadCartProducts, type CartProduct } from "@/lib/commerce/cart-products";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
-import { readHeaderMemberState } from "@/lib/member-auth/header-state.server";
+import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
+import { eligibleCommerceCustomer } from "@/lib/commerce/access";
 import type { CartProps } from "./cart-view";
 import { resolveCartEditions } from "./resolve-cart-editions";
 
@@ -21,8 +22,12 @@ export async function loadCartProps(): Promise<CartProps> {
   let products: readonly CartProduct[] = [];
   try { products = await loadCartProducts(await getPayload({ config })); }
   catch { console.error("Published cart pricing is unavailable."); }
-  const member = await readHeaderMemberState(await headers());
-  return { products, signedIn: member.state === "signed-in" && member.member, initialCapabilities: await loadPublicMemberCapabilities(),
+  let signedIn = false;
+  try {
+    const runtime = getPayloadMemberRuntime();
+    if (runtime) signedIn = await eligibleCommerceCustomer(new Request(runtime.config.origin, { headers: await headers() })) !== null;
+  } catch { console.error("Cart purchase eligibility could not be loaded."); }
+  return { products, signedIn, initialCapabilities: await loadPublicMemberCapabilities(),
     signInOffInReview: isReviewCopyRequest(), copy: { title: t("title"), signInTitle: t("signInTitle"), backToCart: t("backToCart") },
     // Edition lines are named and priced on demand from the published catalogue (owner launch gap, 28 Nov).
     resolveProducts: resolveCartEditions };

@@ -1228,6 +1228,35 @@ test("catalogue changes abort old quotes and cannot resurrect an earlier matchin
   assert.ok(ui.screen.queryByText("₩12,345") === null);
 });
 
+test("a confirmed switch to another verified member on focus clears the prior quote and leaves purchase usable", async () => {
+  // Auth + Review-B, 29 Nov: the viewer-change reset must also clear the recheck, or the new member stays blocked.
+  const memberA = { ...member, sessionRevision: "a".repeat(64) };
+  const memberB = { ...member, sessionRevision: "b".repeat(64) };
+  const switched = deferred<MemberStatus>();
+  let checks = 0;
+  let requests = 0;
+  ui.render(<MemberAuthProviders><Tickets catalogue={catalogue} quoteAdapter={{ request: async () => { requests++; return quote(); } }} memberClient={{ ...memberActions, status: async () => {
+    checks++;
+    return checks === 1 ? memberA : checks === 2 ? switched.promise : memberB;
+  } }} /></MemberAuthProviders>);
+  await ui.screen.findByRole("heading", { name: "Your tickets" });
+  const first = await ui.screen.findByRole("button", { name: "Get test quote" }) as HTMLButtonElement;
+  await ui.waitFor(() => assert.equal(first.disabled, false));
+  ui.fireEvent.click(first);
+  await ui.waitFor(() => assert.ok(ui.screen.getByText("₩12,345")));
+  assert.equal(requests, 1);
+  await ui.act(async () => window.dispatchEvent(new Event("focus")));
+  await ui.waitFor(() => assert.equal(checks, 2));
+  await ui.act(async () => switched.resolve(memberB));
+  // Member A's quote is gone; member B is confirmed and can quote without another focus.
+  await ui.waitFor(() => assert.equal(ui.screen.queryByText("₩12,345") === null, true));
+  assert.equal(checks, 2);
+  const next = await ui.screen.findByRole("button", { name: /test quote/ }) as HTMLButtonElement;
+  await ui.waitFor(() => assert.equal(next.disabled, false));
+  ui.fireEvent.click(next);
+  await ui.waitFor(() => assert.equal(requests, 2));
+});
+
 test("one session serializes focus refresh while initial membership remains pending", async () => {
   const initial = deferred<MemberStatus>();
   let checks = 0;

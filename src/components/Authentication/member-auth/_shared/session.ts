@@ -41,7 +41,8 @@ export const emptyMemberSnapshot: MemberSnapshot = {
   resendAvailableAt: null,
   pendingAction: null,
   codeRecovery: null,
-  verificationAvailableAt: null
+  verificationAvailableAt: null,
+  rechecking: false
 };
 const failed =
   "We couldn’t complete that action. Try again; no sign-in or account activation was assumed.";
@@ -148,7 +149,8 @@ export function createMemberSession(
           emailResendDeadlines.clear();
           onViewerChanged?.();
           update({ ...emptyMemberSnapshot, status, statusUnconfirmed: false, passkeyPending: false,
-            pendingAction: null, codeRecovery: null, verificationAvailableAt: 0, resendAvailableAt: 0, failure: null, noticeCode: null });
+            pendingAction: null, codeRecovery: null, verificationAvailableAt: 0, resendAvailableAt: 0, failure: null, noticeCode: null,
+            rechecking: false });
           return false;
         }
         update({ status, statusUnconfirmed: false, rechecking: false }, true);

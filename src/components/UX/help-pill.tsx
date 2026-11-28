@@ -187,7 +187,8 @@ export function HelpPill({
                 transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
                 className={cn(
                   "w-max origin-bottom-left pl-2",
-                  inRow && "absolute bottom-[calc(100%+12px)] left-0"
+                  // Above the bar the list lies over the page, so it takes the page's ink back from the bar's own.
+                  inRow && "absolute bottom-[calc(100%+12px)] left-0 [--foreground:var(--carbon-deep)] dark:[--foreground:var(--white)]"
                 )}
               >
                 <Suspense

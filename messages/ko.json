@@ -896,7 +896,9 @@
       "pinkHighlighter": "",
       "yellowHighlighter": "",
       "magnifierOn": "",
-      "magnifierOff": ""
+      "magnifierOff": "",
+      "copySpreadLink": "",
+      "spreadLinkCopied": ""
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "",

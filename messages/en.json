@@ -896,7 +896,9 @@
       "pinkHighlighter": "Pink highlighter",
       "yellowHighlighter": "Yellow highlighter",
       "magnifierOn": "Turn on magnifier",
-      "magnifierOff": "Turn off magnifier"
+      "magnifierOff": "Turn off magnifier",
+      "copySpreadLink": "Copy link to this spread",
+      "spreadLinkCopied": "Link copied"
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "Customer sign-in is off in this review copy.",

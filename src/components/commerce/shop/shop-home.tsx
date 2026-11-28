@@ -9,7 +9,7 @@ import { PageInset } from "@/components/core/PageInset/PageInset";
 import { cn } from "@/lib/utils";
 import { NoWebglBookLayer } from "./no-webgl-book-layer";
 import { NoWebglSpineRow } from "./no-webgl-spine-row";
-import { lockedProgressFor, scenePageCount, StripeScene, useStripeScene, type SceneBook, type Vendored } from "./stripe-scene";
+import { lockedProgressFor, sceneFolios, scenePageCount, StripeScene, useStripeScene, type SceneBook, type Vendored } from "./stripe-scene";
 import { useLookInside, type LookInsideSource } from "./use-look-inside";
 import { useReadingAddress } from "./use-reading-address";
 import { useShelfCatch, type ShelfCatchSource } from "./use-shelf-catch";
@@ -68,6 +68,8 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   highlighter: string; pinkHighlighter: string; yellowHighlighter: string;
   /** The magnifier's two names (their aria labels). */
   magnifierOn: string; magnifierOff: string;
+  /** The readout's copy link: its tooltip and name, and its name once copied. */
+  copySpreadLink: string; spreadLinkCopied: string;
   /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, and the cart row. */
   siteMenu: { menu: string; toggle: string; products: string; sections: string; cart: string } };
 type Geometry = { lvh: number; mobile: boolean; top: number;
@@ -868,7 +870,8 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
         { id: "cart", label: labels.siteMenu.cart, href: "/shop/cart", onSelect: cartPanel ? () => { route.openCart(); } : undefined },
       ]}
       labels={labels.siteMenu} />
-    <LookInsideBar shown={look.open} wide={look.home} page={look.page}
+    <LookInsideBar shown={look.open} wide={look.home} page={look.page} link={readingAddress}
+      folios={sceneFolios(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount, items[lookHome ?? detail.open ?? 0]?.romanCount)}
       leaves={Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2)} labels={labels}
       onBack={() => look.turnBy(-1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
       onForward={() => look.turnBy(1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}

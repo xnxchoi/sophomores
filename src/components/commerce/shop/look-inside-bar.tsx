@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { GeistMono } from "geist/font/mono";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/core/Button";
+import { spreadLabel, type Folios } from "./_shared/folios";
 
 /**
  * Their control bar while a book is open (LookInsideControlBar, 06w9:8661-8996): "[ < ]", the spread, "[ > ]" and
@@ -33,20 +35,62 @@ export function MagnifierGlyph({ active, className }: { active: boolean; classNa
 /** Their highlighter inks (module 47525 `u`, the swatch's body colour). */
 const INKS = [{ id: "pink", body: "#ff5fa8" }, { id: "yellow", body: "#f4e400" }] as const;
 
-export function LookInsideBar({ shown, wide, page, leaves, labels, highlighter, magnifier, onBack, onForward, onClose }: { shown: boolean; wide: boolean; page: number; leaves: number;
-  labels: { previousPage: string; nextPage: string; closeBook: string; highlighter: string; pinkHighlighter: string; yellowHighlighter: string };
+/**
+ * Their copy-link button inside the spread readout (LookInsideControlBar__LinkButton, F: 06w9 pretty 8705-8745): the link
+ * glyph writes the spread's address to the clipboard and turns to a check for 2 s; pointing at it shows the tooltip
+ * above it (theirs: "Copy a link to this page spread"), hidden while it shows the check. Ours copies the address the
+ * reading address hook computed (theirs copies location.href) and shows the check only once the write succeeded.
+ */
+function CopySpreadLink({ href, copy, copied: done }: { href: string; copy: string; copied: string }) {
+  const [copied, setCopied] = useState(false), timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return <Button variant="bare" type="button" aria-label={copied ? done : copy}
+    onClick={(event) => {
+      event.stopPropagation();
+      const url = new URL(href, window.location.origin).href;
+      navigator.clipboard?.writeText(url).then(() => {
+        setCopied(true); window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setCopied(false), 2000);
+      }, () => undefined);
+    }}
+    className="group/focus group/link relative mx-1 flex min-h-9 items-center justify-center transition-opacity hover:opacity-70 pointer-coarse:min-h-11 pointer-coarse:min-w-11 max-[900px]:min-h-11 max-[900px]:min-w-11">
+    <FocusShape>{copied
+      ? <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="relative top-px block size-3"><path d="M2 8.5L6 12.5L14 3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      : <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="relative top-px block size-3">
+        <path d="M6.5 9.5L9.5 6.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M8.5 10.5L7 12C5.9 13.1 4.1 13.1 3 12V12C1.9 10.9 1.9 9.1 3 8L4.5 6.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M7.5 5.5L9 4C10.1 2.9 11.9 2.9 13 4V4C14.1 5.1 14.1 6.9 13 8L11.5 9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>}</FocusShape>
+    {!copied && <span aria-hidden="true"
+      className="pointer-events-none absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-sm bg-foreground/90 px-2.5 py-1 text-[10px] normal-case tracking-[0.02em] text-background opacity-0 transition-opacity duration-150 group-hover/link:opacity-100 pointer-coarse:hidden">{copy}</span>}
+  </Button>;
+}
+
+export function LookInsideBar({ shown, wide, page, leaves, folios, link, labels, highlighter, magnifier, onBack, onForward, onClose }: { shown: boolean; wide: boolean; page: number; leaves: number;
+  /** The open book's folios (sceneFolios): the readout prints them, Roman for the front matter, as theirs (`x`). */
+  folios: Folios;
+  /** The open spread's address (use-reading-address.tsx), which the copy link writes; null while none is open. */
+  link: string | null;
+  labels: { previousPage: string; nextPage: string; closeBook: string; highlighter: string; pinkHighlighter: string; yellowHighlighter: string;
+    copySpreadLink: string; spreadLinkCopied: string };
   /** The highlighter swatches (theirs, LookInsideControlBar__HighlighterSwatch): the colour in hand, or none. */
   highlighter?: { active: string | null; onPick: (color: string) => void };
   /** The magnifier toggle (theirs, before the swatches): its state, its toggle and its two names. */
   magnifier?: { active: boolean; onToggle: () => void; on: string; off: string };
   onBack: () => void; onForward: () => void; onClose: () => void }) {
-  const left = Math.max(1, 2 * page - 1), right = Math.min(2 * leaves, 2 * page);
+  // Their readout split (oM: /–|, /): the first folio, the separator (read, not shown), the link, the second.
+  const spread = page <= 0 ? "" : spreadLabel(folios, page), cut = /–|, /.exec(spread);
+  const first = cut ? spread.slice(0, cut.index) : spread, second = cut ? spread.slice(cut.index + cut[0].length) : "";
   return <div data-look-inside-bar aria-hidden={!shown} inert={!shown}
     className={cn(GeistMono.className, "fixed bottom-[calc(var(--frame-bottom,0px)+1rem)] left-[calc(1rem+2.75rem+0.5rem)] z-30 flex h-9 items-center justify-between text-xs uppercase tracking-[-0.02em] transition-opacity duration-300 pointer-coarse:h-11 max-[900px]:bottom-[calc(max(var(--bar-target,42px),var(--frame-bottom,0px))+env(safe-area-inset-bottom)+0.75rem)] max-[900px]:h-11",
       wide ? "right-4" : "right-[calc(40%+16px)] max-[900px]:right-4", shown ? "opacity-100" : "pointer-events-none opacity-0")}>
     <Button variant="bare" type="button" aria-label={labels.previousPage} disabled={page <= 0} onClick={(event) => { event.stopPropagation(); onBack(); }}
       className="group/focus min-h-9 px-2 transition-opacity hover:opacity-70 disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11 max-[900px]:min-h-11 max-[900px]:min-w-11"><FocusShape>[ &lt; ]</FocusShape></Button>
-    <span className="tabular-nums">{page <= 0 ? "" : left === right ? left : left + "–" + right}</span>
+    <span data-readout="spread" className="flex items-center normal-case tabular-nums">
+      {first}{cut && first && second && <span className="sr-only">{cut[0]}</span>}
+      {link && <CopySpreadLink href={link} copy={labels.copySpreadLink} copied={labels.spreadLinkCopied} />}
+      {second}
+    </span>
     <div className="flex items-center gap-2">
       {magnifier && <Button variant="bare" type="button" aria-pressed={magnifier.active} aria-label={magnifier.active ? magnifier.off : magnifier.on}
         onClick={(event) => { event.stopPropagation(); magnifier.onToggle(); }}

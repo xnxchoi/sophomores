@@ -284,7 +284,7 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
               initial={{ x: "100%" }}
               animate={{ x: 0, transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] } }}
               exit={{ x: "100%", transition: { duration: 0.32, ease: [0.4, 0, 1, 1] } }}
-              className="pointer-events-none fixed right-0 bottom-0 w-[min(28rem,100vw)]"
+              className="pointer-events-none fixed right-0 bottom-0 w-[min(28rem,45vw)]"
               style={{ top: place.strip, zIndex: siteLayer.notices }}
             >
               <div className="absolute inset-0 backdrop-blur-[2px] [mask-image:linear-gradient(to_left,#000_45%,transparent)]" />

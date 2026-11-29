@@ -18,6 +18,7 @@ import { lockedProgressFor, sceneFolios, scenePageCount, StripeScene, useStripeS
 import { useLookInside, type LookInsideSource } from "./use-look-inside";
 import { useReadingAddress } from "./use-reading-address";
 import { shortcutYields } from "./_shared/shortcut-yield";
+import { ScrollCarry } from "./_shared/scroll-carry";
 import { useShelfCatch, type ShelfCatchSource } from "./use-shelf-catch";
 import { useBookDetail, type BookDetailSource } from "./use-book-detail";
 import { DETAIL_TOP, READING_RUN_ON, useReadingScroll, type ReadingSource } from "./use-reading-scroll";
@@ -41,6 +42,9 @@ import type { EditionFinish } from "./_shared/edition-finish";
 import { FEATURED_MAX } from "./_shared/shelf-order";
 import { useEditionChoice } from "./use-edition-choice";
 import { useEditionFinish } from "./use-edition-finish";
+
+/** A foil book's sheen, as FoilSheen takes it. */
+type Sheen = { id: string; swatch: string; normal: { current: { x: number; y: number } } };
 
 /**
  * The shop's home, rebuilt from stripe.press's home code (06w9 module 43181; .tmp/stripe-notes/home-layout-inventory.md,
@@ -309,6 +313,16 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     window.addEventListener("scroll", read, { passive: true });
     return () => { window.removeEventListener("scroll", read); window.clearTimeout(settle); window.clearTimeout(debounce); };
   }, [catalogue, hub, scroll, J, K, count]);
+
+  // The locked progress at any scroll offset while browsing (their backgroundScrollAtLiveRef, 06w9:17344-17352): the art
+  // cards' compositor carry samples their path with it.
+  // A foil book's sheen (FoilSheen): its cover art for the swatch, the scene's cover normal for the tilt.
+  const sheenOf = (entry: Item | undefined): Sheen | null => entry?.cover?.foil
+    ? { id: entry.id, swatch: entry.cover.diffuse ?? entry.cover.foil, normal: hub.focusBookCoverNormalLiveRef as unknown as Sheen["normal"] } : null;
+  const progressAt = useCallback((y: number) => {
+    const { extents, height, lock, offset } = geo.current;
+    return lockedProgressFor(scroll.m(y, extents), { bookScrollExtentsPx: extents, canvasHeightPx: height, browseLockScrollPx: lock, canvasCenterOffset: offset }, catalogue);
+  }, [scroll, catalogue]);
 
   // Where the page scrolls to bring a featured book onto its card, or the shelf into place (easeInOutSine, as theirs).
   // One drive at a time; the shelf catch can stop it.
@@ -980,7 +994,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     </section>
     <div inert={fadeReadingScene} className={cn("transition-opacity duration-200", fadeReadingScene && "pointer-events-none opacity-0")}>
     <Cards narrow={readingOpen && !detail.leaving} items={items} featured={catalogue.t} geometry={geometry} progressRef={cardsRef} listeners={listeners} reading={held} J={J}
-      hub={hub} openRef={openIndex} />
+      hub={hub} openRef={openIndex} progressAt={progressAt} />
     {noWebgl ? (
       // Without WebGL their page draws the books as pre-rendered images (06w9:17921-17935): the hero layer instead of
       // BookStack, the 2D spine row instead of the 3D shelf. In their own stacking layer, as the scene is.
@@ -1060,11 +1074,12 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     </Button>}
     <PaperOverlays />
     <SafariEdgeTints />
-    <DetailStack shown={readingOpen && !detail.leaving} height={readingOpen ? readingHeight : 0} toShelf={labels.toShelf} onClose={() => detail.closeBook()}>
+    <DetailStack shown={readingOpen && !detail.leaving} height={readingOpen ? readingHeight : 0} toShelf={labels.toShelf} onClose={() => detail.closeBook()}
+      sheen={detail.open != null ? sheenOf(items[detail.open]) : null}>
       {readingOpen && items.map((entry, index) => <DetailSlot key={entry.id} index={index} top={(reading.layout.tops[index] ?? 0) - reading.detailOffset}
         active={READING_RUN_ON || index === detail.open}
         onMeasured={reading.measured} anchors={reading.anchors}
-        sheen={entry.cover?.foil ? { id: entry.id, swatch: entry.cover.diffuse ?? entry.cover.foil, normal: hub.focusBookCoverNormalLiveRef as unknown as { current: { x: number; y: number } } } : null}>
+        sheen={sheenOf(entry)}>
         {entry.details}</DetailSlot>)}
     </DetailStack>
     </div>
@@ -1076,15 +1091,19 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
  * a phone), sliding with the locked progress, so a book's hold is its card's pause; the photo counter-moves 70 % and
  * zooms to ~1.06 one book away; the last card lifts out as the shelf arrives. Written per scroll, outside React.
  */
-function Cards({ narrow, items, featured, geometry, progressRef, listeners, reading, J, hub, openRef }: {
+function Cards({ narrow, items, featured, geometry, progressRef, listeners, reading, J, hub, openRef, progressAt }: {
   /** Details open: the card narrows to 60 % of its box on desktop (theirs, never on a phone). */
   narrow: boolean; items: Item[]; featured: number; geometry: Geometry;
   progressRef: { current: number }; listeners: { current: Set<() => void> };
   /** True while reading: the cards follow the reading progress (the last card does not lift away). */
   reading: { current: boolean }; J: number;
   /** The scene's refs (a phone's card exits) and the open book. */
-  hub: Vendored["hub"]; openRef: { current: number | null } }) {
+  hub: Vendored["hub"]; openRef: { current: number | null };
+  /** The locked progress at a scroll offset while browsing: each card's path for its compositor carry. */
+  progressAt: (scrollY: number) => number }) {
   const plates = useRef<(HTMLDivElement | null)[]>([]), photos = useRef<(HTMLImageElement | null)[]>([]);
+  // Each card and photo rides the scroll on the compositor between writes (their carry/photoCarry, 1jyk:230-231, 534-546).
+  const carries = useRef<{ plate: ScrollCarry; photo: ScrollCarry }[]>([]);
   const [shown, setShown] = useState(false);
   useEffect(() => { const timer = window.setTimeout(() => setShown(true), 50); return () => window.clearTimeout(timer); }, []);
   useEffect(() => {
@@ -1111,6 +1130,12 @@ function Cards({ narrow, items, featured, geometry, progressRef, listeners, read
       phoneGap += ((reading.current ? 16 : 8) - phoneGap) * (1 - Math.exp(-dt / 0.2));
       const locked = progressRef.current, gap = mobile ? phoneGap : CARD_GAP;
       const opening = (hub.bookOpenTransitionLiveRef.current as { active?: boolean } | null)?.active === true;
+      // Carried only while browsing (theirs: no carry in the details, an open, an exit or a snap), along the card's
+      // browsing position: its row slot less the last card's lift, at the progress for each scroll offset.
+      const still = reading.current || opening || hub.detailExitAnimatingLiveRef.current === true || Number(hub.backgroundSnapScrollLiveRef.current) > 0;
+      const scrollY = window.scrollY;
+      const browsing = (index: number, at: number) => (index - at) * (height + gap)
+        - (index !== J ? 0 : 1.25 * height * Math.max(0, Math.min(1, (at - J) / (0.35 / 0.6))));
       for (let index = 0; index < featured; index += 1) {
         const plate = plates.current[index], photo = photos.current[index];
         if (!plate) continue;
@@ -1140,6 +1165,10 @@ function Cards({ narrow, items, featured, geometry, progressRef, listeners, read
         plate.style.transform = "translate3d(0," + y + "px,0)";
         const c = Math.max(0, Math.min(1, (locked - index + 1) / 2)), e = (0.48 * (1 + Math.cos(2 * Math.PI * c))) / 2;
         if (photo) photo.style.transform = "translate3d(0," + -0.7 * y + "px,0) scale(" + 1 / (0.5 / 2 ** (0.38 * e) + 0.5) + ")";
+        const carry = (carries.current[index] ??= { plate: new ScrollCarry(), photo: new ScrollCarry() });
+        const path = still ? null : (at: number) => browsing(index, progressAt(at));
+        carry.plate.update(plate, y, scrollY, still, path);
+        if (photo) carry.photo.update(photo, -0.7 * y, scrollY, still, path && ((at: number) => -0.7 * path(at)));
       }
     };
     write();
@@ -1150,7 +1179,8 @@ function Cards({ narrow, items, featured, geometry, progressRef, listeners, read
     const follow = () => { write(); frame = requestAnimationFrame(follow); };
     if (mobile) frame = requestAnimationFrame(follow);
     return () => { set.delete(write); cancelAnimationFrame(frame); };
-  }, [geometry, featured, progressRef, listeners, reading, J, hub, openRef]);
+  }, [geometry, featured, progressRef, listeners, reading, J, hub, openRef, progressAt]);
+  useEffect(() => () => { carries.current.forEach((carry) => { carry.plate.cancel(); carry.photo.cancel(); }); carries.current = []; }, []);
   // The card's box: 8 px off the bottom on desktop, 25 on a phone (theirs, 1jyk:64-77, without the URL-bar terms). With
   // details open on desktop it narrows to 60 % of that box (their CardViewport mask, 1jyk:325-328): in over 480 ms after
   // 100 ms on their ease-in-quad/ease-out-cubic split (sampled into linear()), back over 640 ms easeInOutCubic.
@@ -1283,8 +1313,9 @@ function OpenBookPill({ label, shown, onHover, onOpen, closing = false, centred 
  * from 5vw over 810 ms; every book's details stand in it at their section tops; the return link ("← All products", as
  * the product page's) stays at its top under the site header; Escape and Back close it too.
  */
-function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boolean; height: number; toShelf: string; onClose: () => void;
-  children: ReactNode }) {
+function DetailStack({ shown, height, toShelf, onClose, sheen, children }: { shown: boolean; height: number; toShelf: string; onClose: () => void;
+  /** The open book's foil sheen: the return link and its scrim sit on a band of it, in the slot's dark text. */
+  sheen: Sheen | null; children: ReactNode }) {
   // Held to the measured product end, clipped so the other products' panels below it
   // don't extend the page (overflow: clip keeps the sticky return link working).
   // The scrim behind the return link shows only once a book's details reach under it: at rest every product parks its
@@ -1316,13 +1347,17 @@ function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boo
           phone the link sits in the label's slot instead. Behind it, their DetailSlotTopAbyss (46831:34): the page's ground,
           opaque to 11 px past the nav and fading over 70 px; ours is opaque to the link's foot (120 px, the column starts 72 px
           down, so the link rests where it did); the details scroll under the link and the header instead of through them. */}
-      <div className="pointer-events-none sticky top-0 z-10 -mt-[72px] px-6 pt-[88px] max-[900px]:hidden">
+      <div className={cn("pointer-events-none sticky top-0 z-10 -mt-[72px] px-6 pt-[88px] max-[900px]:hidden",
+        sheen && "text-foreground [--foreground:var(--carbon-deep)] [--muted-foreground:var(--dark-grey-lighter-1)]")}>
         {/* Their DetailSlotTopAbyss shape: opaque to the link's foot (120 px), then a long fade (56 px), so text passes
             under it softly instead of being sliced at a hard edge. */}
-        <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-[176px] bg-background [mask-image:linear-gradient(#000_120px,transparent)] transition-opacity duration-300 ease-[ease]",
-          scrolled ? "opacity-100" : "opacity-0")} />
+        <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-[176px] [mask-image:linear-gradient(#000_120px,transparent)] transition-opacity duration-300 ease-[ease]",
+          sheen ? "overflow-hidden" : "bg-background", scrolled ? "opacity-100" : "opacity-0")}>
+          {sheen && <FoilSheen {...sheen} band className="absolute inset-0" />}
+        </div>
         <Button variant="bare" type="button" onClick={onClose}
-          className="group/focus pointer-events-auto relative inline-flex min-h-8 items-center bg-background text-[11px] uppercase pointer-coarse:min-h-11 pointer-coarse:min-w-11 tracking-[0.04em] text-muted-foreground transition-colors hover:text-foreground">
+          className={cn("group/focus pointer-events-auto relative inline-flex min-h-8 items-center text-[11px] uppercase", "pointer-coarse:min-h-11 pointer-coarse:min-w-11 tracking-[0.04em] text-muted-foreground transition-colors hover:text-foreground",
+            sheen ? "bg-transparent" : "bg-background")}>
           <FocusShape className="inline-flex items-center"><ArrowLeftIcon aria-hidden="true" className="mr-1.5 size-3.5" />{toShelf}</FocusShape>
         </Button>
       </div>
@@ -1342,7 +1377,7 @@ function DetailSlot({ index, top, active, onMeasured, anchors, sheen, children }
   active: boolean; onMeasured: (index: number, px: number) => void;
   anchors: { current: Map<number, HTMLElement> };
   /** A foil book's sheen (their slot gradient), behind its details; on a phone it starts below the book window. */
-  sheen: { id: string; swatch: string; normal: { current: { x: number; y: number } } } | null; children: ReactNode }) {
+  sheen: Sheen | null; children: ReactNode }) {
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = content.current;
@@ -1357,6 +1392,8 @@ function DetailSlot({ index, top, active, onMeasured, anchors, sheen, children }
   }, [index, onMeasured, anchors]);
   // The phone slot paints only from the end of the book window. Inert slots stay measured without painting over it.
   return <div data-detail-slot="" inert={!active} aria-hidden={!active || undefined} className={cn(
+    // On a foil sheen the slot keeps the light ground's dark text, in either theme (theirs: the book's own ink).
+    sheen && "text-foreground [--foreground:var(--carbon-deep)] [--muted-foreground:var(--dark-grey-lighter-1)]",
     "absolute inset-x-0 top-0 px-6 pt-[calc(var(--detail-top)+var(--shop-drop,0px))] pb-[260px] max-[900px]:px-4 max-[900px]:pt-(--detail-top) max-[900px]:[--book-window:max(0px,calc(94vh-185px))]",
     active ? "max-[900px]:bg-[linear-gradient(to_bottom,transparent_calc(var(--detail-top)+var(--book-window)),var(--color-background)_calc(var(--detail-top)+var(--book-window)))]" : "invisible"
   )} style={{ transform: "translateY(" + top + "px)" }}>

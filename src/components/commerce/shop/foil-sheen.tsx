@@ -79,9 +79,12 @@ function sample(swatch: Swatch, position: number, { offset, silver, tilt, origin
     SILVER.chroma * Math.sin(grey) * (1 - mix) + swatch.C * Math.sin(hue) * mix, out);
 }
 
-export function FoilSheen({ id, swatch, normal, offset = 0, silver = 0, className }: {
+export function FoilSheen({ id, swatch, normal, offset = 0, silver = 0, band = false, className }: {
   /** The book (their material id): origins are kept per book. */
   id: string; swatch: string;
+  /** A band over the details (their `data-surface-band` sheet): painted from its own position every frame, so a sticky
+   * bar matches the slot under it; it reads the slot's origin and never sets one. */
+  band?: boolean;
   /** The scene's focused cover normal (hub `focusBookCoverNormalLiveRef`): the gradient follows the cover's tilt. */
   normal: { current: { x: number; y: number } };
   offset?: number; silver?: number; className?: string;
@@ -100,6 +103,7 @@ export function FoilSheen({ id, swatch, normal, offset = 0, silver = 0, classNam
     const measure = () => {
       const rect = element.getBoundingClientRect();
       docTop = rect.top + window.scrollY;
+      if (band) return rect;
       const first = document.querySelector("[data-detail-slot]");
       origins.set(id, Math.round(docTop - (first ? first.getBoundingClientRect().top + window.scrollY : docTop)));
       return rect;
@@ -120,7 +124,7 @@ export function FoilSheen({ id, swatch, normal, offset = 0, silver = 0, classNam
     const tick = () => {
       frame = requestAnimationFrame(tick);
       if (!visible || !colours) return;
-      if (++ticks % 30 === 0) measure();
+      if (band || ++ticks % 30 === 0) measure();
       const values = params(), key = values.offset + "|" + values.silver + "|" + values.tilt + "|" + values.origin;
       if (Math.abs(docTop - drawn.top) > 0.5 || span() !== drawn.span) dirty = true;
       if (!dirty && key === drawn.key) return;
@@ -135,9 +139,9 @@ export function FoilSheen({ id, swatch, normal, offset = 0, silver = 0, classNam
     const resized = new ResizeObserver(() => { dirty = true; });
     resized.observe(element);
     frame = requestAnimationFrame(tick);
-    return () => { live = false; cancelAnimationFrame(frame); seen.disconnect(); resized.disconnect(); origins.delete(id); };
-  }, [id, swatch, normal, offset, silver]);
-  return <div ref={box} aria-hidden="true" data-foil-gradient="slot" className={className}>
+    return () => { live = false; cancelAnimationFrame(frame); seen.disconnect(); resized.disconnect(); if (!band) origins.delete(id); };
+  }, [id, swatch, normal, offset, silver, band]);
+  return <div ref={box} aria-hidden="true" data-foil-gradient={band ? "band" : "slot"} className={className}>
     <canvas ref={paint} width={1} height={2}
       className="absolute top-0 left-0 block h-0 w-full opacity-0 transition-opacity duration-[420ms] ease-[ease] data-drawn:opacity-100" />
   </div>;

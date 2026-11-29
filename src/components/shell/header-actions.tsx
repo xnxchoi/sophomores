@@ -431,10 +431,10 @@ const unknownGuestCartCount = (): GuestCartCount => "unknown";
 const noSubscription = () => () => {};
 
 /**
- * The cart entry, after stripe.press: "[ Cart N ]", where a non-empty count inverts into a small foreground chip and the
+ * The cart entry shows a non-empty count in a small foreground chip, and the
  * link dims on hover (Cordy, 26 Nov, for the owner's cart redesign). The count comes from Auth's readers (d274ca82): a
  * signed-out visitor's guest cart in this browser, or the signed-in member's open cart lines from the server. Whenever a
- * count isn't known (still loading, unreadable storage, a failed read) the entry reads "[ Cart ]"; it never guesses.
+ * count isn't known (still loading, unreadable storage, a failed read) the entry reads "Cart"; it never guesses.
  */
 function CartLink({ count, label }: { count: number | null | "loading"; label: string }) {
   const t = useTranslations("Customer.components_shell_header_actions");
@@ -448,17 +448,13 @@ function CartLink({ count, label }: { count: number | null | "loading"; label: s
       onClick={closeMenu}
       className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] whitespace-nowrap no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current")}
     >
-      {/* Below md the bracketed label would reach the logo (about 79px at 390px), so the bag stands for it, as the
-          other header pills' icons do, with a known count above zero as a small chip on its corner. The masked or
-          unknown count shows the bag alone. */}
+      {/* Below md, use the bag icon to keep the control clear of the logo. A positive count sits on its corner. */}
       <span aria-hidden="true" className="relative flex md:hidden">
         <ShoppingBagIcon className="size-3.5 shrink-0" />
         {typeof count === "number" && count > 0 && <span className="absolute -top-1.5 -right-2 min-w-3.5 rounded-full bg-foreground px-[3px] text-center text-[9px] leading-[14px] text-background tabular-nums">{count}</span>}
       </span>
-      {/* Spaced as text, as stripe.press sets it: the chip's padding is cancelled by its margin, so the count keeps a
-          word space on each side whether or not it is filled. */}
       <span className="whitespace-pre max-md:hidden">
-        <span aria-hidden="true">[</span>{" "}{label}{known && <>{" "}<span className={cn("-mx-[3px] -my-px rounded-[2px] px-[3px] py-px tabular-nums transition-[background-color,color] duration-500 ease-out", count > 0 && "bg-foreground text-background")}>{count}</span></>}{" "}<span aria-hidden="true">]</span>
+        {label}{known && <>{" "}<span className={cn("-mx-[3px] -my-px rounded-[2px] px-[3px] py-px tabular-nums transition-[background-color,color] duration-500 ease-out", count > 0 && "bg-foreground text-background")}>{count}</span></>}
       </span>
     </Link>
   );
@@ -466,7 +462,7 @@ function CartLink({ count, label }: { count: number | null | "loading"; label: s
 
 /**
  * A signed-out visitor's count. The server render and the first paint can't read this browser's storage, so they say
- * "loading"; once hydrated, storage the browser can't read stays "[ Cart ]" with no number rather than loading forever.
+ * "loading"; once hydrated, unreadable storage leaves "Cart" without a number rather than loading forever.
  */
 function GuestCartLink({ label }: { label: string }) {
   const count = useSyncExternalStore(subscribeGuestCart, guestCartCount, unknownGuestCartCount);

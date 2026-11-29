@@ -93,11 +93,10 @@ function body(page: Page, mark: string): string {
 }
 
 async function main() {
-  const component = await readFile(path.join(root, "src/components/core/BrandMark/index.tsx"), "utf8");
-  // The mark itself, read from BrandMark (never redrawn): its viewBox and path.
-  const viewBox = /viewBox="([^"]+)"/.exec(component)?.[1], d = /<path d="([^"]+)"/.exec(component)?.[1];
-  if (!viewBox || !d) throw new Error("BrandMark's viewBox or path not found.");
-  const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" fill="currentColor"><path d="${d}"/></svg>`;
+  // The logo file itself (public/wordmark-b.svg, the black wordmark), inlined; its XML prolog dropped for HTML.
+  const mark = (await readFile(path.join(root, "public/wordmark-b.svg"), "utf8")).replace(/<\?xml[^>]*>\s*/, "")
+    .replace(/\s(width|height)="[^"]*"/g, "");
+  if (!mark.startsWith("<svg")) throw new Error("public/wordmark-b.svg is not an SVG.");
   await mkdir(outDir, { recursive: true });
   // The installed Google Chrome, so no browser download is needed.
   const browser = await chromium.launch({ channel: "chrome" });

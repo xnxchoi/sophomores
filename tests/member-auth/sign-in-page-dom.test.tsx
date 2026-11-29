@@ -190,3 +190,28 @@ test("Lost access? opens account recovery on the page", async () => {
   ui.fireEvent.click(ui.screen.getByRole("button", { name: messages.MemberAuth.cantSignIn }));
   await untilAsserted(ui, () => assert.ok(ui.screen.queryByLabelText(messages.MemberAuth.registeredMobileNumber)));
 });
+
+test("on /sign-in the failure row is one mounted tree: a failure arriving and clearing never remounts its live region", async () => {
+  // Review-B HOLD (29 Nov): the row restyles in place, so the described paragraph and its announcing spans keep their nodes.
+  const { AccountPhaseViews } = await import("@/components/Authentication/account-phase-views");
+  const { SignInSurfaceProvider } = await import("@/components/Authentication/member-auth/field-feedback");
+  const props = { phase: "entry", flow: "login", locale: "en", headingId: "h", email: "member@example.com", code: "", phone: "",
+    recipient: "", message: "", remaining: "0:00", checked: false, copied: false, copyFailed: false, visible: true, busy: false,
+    invalid: null, failure: null, resendRemaining: 0, googleDisabled: true, onField: () => {}, onAction: () => {} } as unknown as
+    import("react").ComponentProps<typeof AccountPhaseViews>;
+  const view = (invalid: "email" | null) => <SignInSurfaceProvider value><AccountPhaseViews {...props} invalid={invalid} /></SignInSurfaceProvider>;
+  const rendered = ui.render(view(null), { wrapper: MemberAuthProviders });
+  const paragraph = document.getElementById("h-feedback");
+  const spans = [...(paragraph?.querySelectorAll("span[aria-live]") ?? [])];
+  assert.ok(paragraph && spans.length > 0);
+  const mark = () => document.querySelector("[data-field-feedback] > svg");
+  assert.equal(mark()?.getAttribute("class")?.split(" ").includes("hidden"), true, "no mark while there is no message");
+  rendered.rerender(view("email"));
+  await untilAsserted(ui, () => assert.equal(document.getElementById("h-feedback")?.textContent?.includes("valid email") ?? false, true));
+  assert.equal(document.getElementById("h-feedback") === paragraph, true, "same paragraph node when the failure arrives");
+  assert.equal([...paragraph.querySelectorAll("span[aria-live]")].every((span, index) => span === spans[index]), true);
+  assert.equal(mark()?.getAttribute("class")?.split(" ").includes("hidden"), false, "the mark shows with the message");
+  rendered.rerender(view(null));
+  await untilAsserted(ui, () => assert.equal(document.getElementById("h-feedback")?.textContent?.includes("valid email") ?? true, false));
+  assert.equal(document.getElementById("h-feedback") === paragraph, true, "same paragraph node when it clears");
+});

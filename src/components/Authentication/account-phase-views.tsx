@@ -31,6 +31,7 @@ import { motionTokens } from "../../lib/motion-tokens";
 import { useTranslations } from "next-intl";
 import { useAccountPhaseFocus } from "./account-phase-focus";
 import { VerificationPresentation } from "./phone-verification/verification-tray";
+import { FieldFeedback, useSignInSurface } from "./member-auth/field-feedback";
 import { Button } from "@/components/core/Button";
 import type {
   AccountPhaseViewProps,
@@ -346,6 +347,9 @@ function Feedback({
   action?: ReactNode;
 }) {
   const t = useTranslations("AuthPhase");
+  // On /sign-in the message wears the designed row (owner, 29 Nov: "I really hate the way we display the current error
+  // labels"); the sheet keeps this plain line. The live regions below are the same in both.
+  const surface = useSignInSurface();
   const neutral =
     failure === "passkey-cancelled" || failure === "provider-denied";
   const message =
@@ -364,7 +368,8 @@ function Feedback({
           : "sr-only",
         reserve && !action && "min-h-10",
         action && "my-0 min-w-0 flex-1",
-        className
+        className,
+        surface && "my-0"
       )}
     >
       <span
@@ -414,6 +419,23 @@ function Feedback({
       )}
     </p>
   );
+  // On the page the row is always this one tree, message or not (Review-B, 29 Nov): the described paragraph and its
+  // live spans are never remounted when a failure arrives or clears; only the mark and spacing change in place. The
+  // heights match the plain line's: 8px either side when it shows or reserves room, a 44px row with an action, nothing
+  // when it is empty.
+  if (surface)
+    return (
+      <div data-account-feedback-row="">
+        <FieldFeedback
+          tone={neutral ? "neutral" : "alert"}
+          action={action}
+          markHidden={!hasFeedback}
+          className={cn(action ? "min-h-11 items-center" : hasFeedback || reserve ? "mb-2" : "mt-0 min-h-0", reserve && !action && "min-h-10")}
+        >
+          {feedback}
+        </FieldFeedback>
+      </div>
+    );
   return (
     <div
       data-account-feedback-row=""
@@ -427,6 +449,9 @@ function Feedback({
 
 function EmailEntry(props: Props) {
   const t = useTranslations("AuthPhase");
+  // /sign-in only: an outlined field and a left-aligned intro (owner, 29 Nov: "The underlying email, the overall layout
+  // is fucking ugly"). The sheet keeps the drawn line. Same input props, so focus and behaviour are unchanged.
+  const surface = useSignInSurface();
   const invalid = props.invalid === "email";
   // Social-only sign-up has no form, but its failures and recovery still show.
   const feedback = (
@@ -452,7 +477,7 @@ function EmailEntry(props: Props) {
   return (
     <>
       <Intro
-        centered
+        centered={!surface}
         headingId={props.headingId}
         renderHeading={props.renderHeading}
         title={props.flow === "login" ? t("login") : t("signup")}
@@ -474,6 +499,21 @@ function EmailEntry(props: Props) {
           noValidate
         >
           <div>
+          {surface ? (
+            <StudyField
+              id={`${props.headingId}-email`}
+              label={t("email")}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              value={props.email}
+              disabled={props.busy || props.emailFieldDisabled}
+              aria-invalid={invalid}
+              aria-describedby={`${props.headingId}-feedback`}
+              onChange={(event) => props.onField("email", event.target.value)}
+              className="aria-invalid:!border-foreground aria-invalid:!shadow-[inset_0_0_0_1px_var(--foreground)]"
+            />
+          ) : (
           <DrawnField
             steady
             id={`${props.headingId}-email`}
@@ -487,6 +527,7 @@ function EmailEntry(props: Props) {
             aria-describedby={`${props.headingId}-feedback`}
             onChange={(event) => props.onField("email", event.target.value)}
           />
+          )}
           </div>
           {feedback}
           {/* No empty row once the submit is hidden, so spacing matches the other states. */}

@@ -186,7 +186,7 @@ test("verified staff provisioning is server-owned, preserves higher roles and pr
   assert.equal(created.length, 1);
   assert.equal(created[0].overrideAccess, true);
   const data = created[0].data as Record<string, unknown>;
-  assert.equal(data.role, "staff");
+  assert.equal(data.role, "viewer", "new team members start view only (owner 29 Nov)");
   assert.equal(
     data.password,
     undefined,

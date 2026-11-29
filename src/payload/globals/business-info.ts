@@ -3,7 +3,7 @@ import type { GlobalConfig, Payload } from "payload";
 import { EXPERIMENTAL_TableFeature, lexicalEditor } from "@payloadcms/richtext-lexical";
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 import { z } from "zod";
-import { staffWrite } from "../collections/access";
+import { staffWrite, teamRead } from "../collections/access";
 
 const label = english.Staff.schema;
 // Policies can need a table (fees, deadlines, retention periods). Tables are added on these three fields
@@ -15,7 +15,7 @@ export const BusinessInfo: GlobalConfig = {
   slug: "business-info",
   label: label.businessInformation,
   admin: { description: label.businessInformationDescription },
-  access: { read: staffWrite, update: staffWrite },
+  access: { read: teamRead, update: staffWrite },
   fields: [
     { name: "tradeName", type: "text", label: label.tradeName },
     { name: "representative", type: "text", label: label.businessRepresentative },

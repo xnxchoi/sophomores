@@ -29,7 +29,8 @@ export const enum__locales = pgEnum("enum__locales", ["en", "ko"]);
 export const enum_admins_role = pgEnum("enum_admins_role", [
   "admin",
   "editor",
-  "staff"
+  "staff",
+  "viewer"
 ]);
 export const enum_users_role = pgEnum("enum_users_role", [
   "admin",
@@ -359,7 +360,7 @@ export const admins = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     email: varchar("email").notNull(),
     name: varchar("name").notNull(),
-    role: enum_admins_role("role").notNull().default("editor"),
+    role: enum_admins_role("role").notNull().default("viewer"),
     setlistCurator: boolean("setlist_curator").default(false),
     updatedAt: timestamp("updated_at", {
       mode: "string",

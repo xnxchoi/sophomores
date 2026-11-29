@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import english from "../../../messages/en.json";
 import type { FieldHook, GlobalConfig } from "payload";
-import { staffWrite } from "../collections/access";
+import { staffWrite, teamRead } from "../collections/access";
 
 const label = english.Staff.schema;
 const seoul = { defaultTimezone: "Asia/Seoul", supportedTimezones: [{ label: "Seoul", value: "Asia/Seoul" }] };
@@ -31,7 +31,7 @@ export const HomeEntry: GlobalConfig = {
   slug: "home-entry",
   label: label.homeEntry,
   admin: { description: label.homeEntryDescription },
-  access: { read: staffWrite, update: staffWrite },
+  access: { read: teamRead, update: staffWrite },
   fields: [
     {
       type: "row",

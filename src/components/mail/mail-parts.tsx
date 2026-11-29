@@ -5,19 +5,19 @@ import { cn } from "@/lib/utils";
 /** Certificate heading: serif, generous, centred like the Hideaway invoice title. */
 export function MailHeading({ children }: { children: ReactNode }) {
   return (
-    <Heading as="h1" className="m-0 mb-5 text-center font-serif text-[32px] leading-[38px] font-normal tracking-[-0.01em] text-ink">
+    <Heading as="h1" className="m-0 mb-5 text-center [word-break:keep-all] [text-wrap:balance] font-serif text-[32px] leading-[38px] font-normal tracking-[-0.01em] text-ink">
       {children}
     </Heading>
   );
 }
 
 export function MailText({ children }: { children: ReactNode }) {
-  return <Text className="m-0 mb-4 text-center font-sans text-[15px] leading-[24px] text-ink">{children}</Text>;
+  return <Text className="m-0 mb-4 text-center [word-break:keep-all] [text-wrap:balance] font-sans text-[15px] leading-[24px] text-ink">{children}</Text>;
 }
 
 /** Secondary facts: security notes, deadlines, fallbacks. */
 export function MailNote({ children }: { children: ReactNode }) {
-  return <Text className="m-0 mt-4 text-center font-sans text-[13px] leading-[20px] text-quiet">{children}</Text>;
+  return <Text className="m-0 mt-4 text-center [word-break:keep-all] [text-wrap:balance] font-sans text-[13px] leading-[20px] text-quiet">{children}</Text>;
 }
 
 export function MailButton({ href, children }: { href: string; children: ReactNode }) {

@@ -37,6 +37,8 @@ export type EventView = {
   ticketEvent: string | null;
   /** The linked ticketing event's sale, from the shop's own edition reader; null when nothing is on sale for it. */
   tickets: { href: string; soldOut: boolean } | null;
+  /** When the linked ticketing event's published product goes on sale (its saleStartsAt), or null when none is set. */
+  ticketsOpenAt: string | null;
 } & EventCaptions;
 
 /** Who reads: a visitor (published only), or verified staff in Live Preview / draft mode (drafts too). */
@@ -85,7 +87,7 @@ const warpKeys = ["preludeLeft", "preludeRight", "passage1", "passage2", "warpCa
   "notice1Body", "notice2Sender", "notice2Time", "notice2Body", "centerHeadline", "skipLabel"] as const;
 const chapterKeys = ["hero", "origin", "strategy", "people", "contacts"] as const;
 
-function toEventView(doc: EventDoc, tickets: EventView["tickets"], locale: "en" | "ko"): EventView | null {
+function toEventView(doc: EventDoc, { tickets, opensAt }: TicketSale, locale: "en" | "ko"): EventView | null {
   const defaults = eventCaptionDefaults[locale];
   const slug = text(doc.slug);
   const title = text(doc.details?.title);
@@ -117,6 +119,7 @@ function toEventView(doc: EventDoc, tickets: EventView["tickets"], locale: "en" 
     body: doc.details?.body ?? null,
     ticketEvent: id(doc.ticketEvent),
     tickets,
+    ticketsOpenAt: opensAt,
     warp: { ...pick(doc.warp as Texts, warpKeys, defaults.warp), chapterLabels: pick(doc.warp?.chapterLabels, chapterKeys, defaults.chapterLabels) },
     shop: pick(doc.shop, ["kicker", "blurb"] as const, defaults.shop),
     ticket: pick(doc.ticket, ["name", "note"] as const, defaults.ticket)
@@ -126,9 +129,11 @@ function toEventView(doc: EventDoc, tickets: EventView["tickets"], locale: "en" 
 /**
  * The linked ticketing event's sale: its one published product, read through the shop's edition reader (which counts
  * the event's remaining admissions). Sold out when every edition has none left. Anything unreadable shows no tickets.
+ * The product's sale start is read before the on-sale check, so it is known while the sale is still ahead.
  */
-async function ticketsFor(payload: Payload, ticketEvent: string | null): Promise<EventView["tickets"]> {
-  if (!ticketEvent) return null;
+async function ticketsFor(payload: Payload, ticketEvent: string | null): Promise<TicketSale> {
+  if (!ticketEvent) return { tickets: null, opensAt: null };
+  let opensAt: string | null = null;
   try {
     const { docs } = await payload.find({
       collection: "products" as CollectionSlug,
@@ -138,16 +143,20 @@ async function ticketsFor(payload: Payload, ticketEvent: string | null): Promise
       limit: 2,
       overrideAccess: true
     });
-    if (docs.length !== 1) return null;
-    const productID = String((docs[0] as { id: string | number }).id);
+    if (docs.length !== 1) return { tickets: null, opensAt };
+    const product = docs[0] as { id: string | number; saleStartsAt?: string | null };
+    opensAt = Number.isFinite(Date.parse(text(product.saleStartsAt))) ? text(product.saleStartsAt) : null;
+    const productID = String(product.id);
     const catalogue = await loadPublishedCommerceEditions(payload, undefined, productID);
-    if (catalogue.status !== "displayable" || catalogue.editions.length === 0) return null;
+    if (catalogue.status !== "displayable" || catalogue.editions.length === 0) return { tickets: null, opensAt };
     const soldOut = catalogue.editions.every((edition) => edition.availableQuantity === 0);
-    return { href: `/shop/products/${encodeURIComponent(productID)}`, soldOut };
+    return { tickets: { href: `/shop/products/${encodeURIComponent(productID)}`, soldOut }, opensAt };
   } catch {
-    return null;
+    return { tickets: null, opensAt };
   }
 }
+
+type TicketSale = { tickets: EventView["tickets"]; opensAt: string | null };
 
 async function readEvents(payload: Payload, locale: "en" | "ko", where: Record<string, unknown> | undefined, limit: number, { viewer }: EventReader = {}): Promise<EventView[]> {
   // Access is always enforced. A visitor (no user) gets published events; verified staff in draft mode get drafts.

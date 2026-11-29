@@ -6,11 +6,9 @@ import { RefreshRouteOnSave } from "@payloadcms/live-preview-react";
 import { useTranslations } from "next-intl";
 import {
   chapters,
-  messages as defaultMessages,
   principles as defaultPrinciples,
-  stories as defaultStories,
-  teaser as defaultTeaser,
-  values as defaultValues
+  story as defaultStory,
+  teaser as defaultTeaser
 } from "@/lib/teaser/content";
 import { PALETTE } from "@/utils/palette";
 
@@ -33,23 +31,24 @@ export type HomePageContent = Record<string, unknown> & {
   notice2Time?: string;
   notice2Body?: string;
   centerHeadline?: string;
-  storyLabel?: string;
   typingNotice?: string;
-  stories?: Array<{ title?: string; body?: string; tone?: string }>;
+  /** The orbit's stages. */
   principles?: Array<{ title?: string; body?: string; color?: string }>;
-  messages?: Array<{ from?: string; text?: string }>;
-  peopleHeadline?: string;
-  values?: Array<{ body?: string; image?: string }>;
-  invitationHeadline?: string;
-  rsvpButtonLabel?: string;
-  rsvpButtonSubtext?: string;
+  orbitReturn?: string;
+  texts?: Array<{ text?: string }>;
+  commentaryLine1?: string;
+  commentaryLine2?: string;
+  closingHeadline?: string;
+  lightLine?: string;
+  eventPitch?: string;
+  ticketsOpenLabel?: string;
+  perksLine?: string;
+  preRegisterLabel?: string;
+  /** The featured event's facts, formatted on the server in this language; '' where the event has none. Null: no event. */
+  eventSummary?: { name: string; date: string; place: string; ticketsOpen: string } | null;
   footerCopyright?: string;
   footerDomain?: string;
   modalHeading?: string;
-  modalLead?: string;
-  modalDisclaimer1?: string;
-  modalDisclaimer2?: string;
-  modalReturnButton?: string;
   /** The Teaser sign-up's questions (pre-launch-form global), resolved on the server in this language. */
   preLaunchQuestions?: Array<{ key: string; label: string; placeholder: string; required: boolean }>;
   /** Whether the phone step can verify a number here (mail-here verification; src/lib/pre-launch/phone-proof.server.ts). */
@@ -108,9 +107,15 @@ export function TeaserContentProvider({
   );
 }
 
+/**
+ * The page's copy: what the server resolved (the CMS copy over the built defaults in this language, see
+ * pre-launch/page.tsx), with the English defaults only as a last resort for a field that arrives empty.
+ */
 export function useTeaserContent() {
   const content = useContext(TeaserContentContext);
   const brandWordmark = pick(content?.brandWordmark, defaultTeaser.name);
+  const stages = content?.principles?.length ? content.principles : defaultPrinciples;
+  const texts = content?.texts?.length ? content.texts : defaultStory.texts;
 
   return {
     brandWordmark,
@@ -135,88 +140,39 @@ export function useTeaserContent() {
     notice1Sender: pick(content?.notice1Sender, "From: sophomores"),
     notice1Time: pick(content?.notice1Time, "Now"),
     notice1Body: pick(content?.notice1Body, defaultTeaser.introduction),
-    notice2Sender: pick(content?.notice2Sender, "Ticket sales open"),
-    notice2Time: pick(content?.notice2Time, defaultTeaser.launchHint),
+    notice2Sender: pick(content?.notice2Sender, "From: sophomores"),
+    notice2Time: pick(content?.notice2Time, "Now"),
     notice2Body: pick(content?.notice2Body, defaultTeaser.notification),
     centerHeadline: pick(content?.centerHeadline, defaultTeaser.headline),
-    storyLabel: pick(content?.storyLabel, "Our story"),
     typingNotice: pick(content?.typingNotice, `${brandWordmark} is typing`),
-    stories:
-      content?.stories && content.stories.length > 0
-        ? content.stories.map((s, i) => ({
-            ...defaultStories[i],
-            title: pick(s.title, defaultStories[i]?.title || ""),
-            body: pick(s.body, defaultStories[i]?.body || ""),
-            tone: pick(s.tone, defaultStories[i]?.tone || "dark") as
-              | "blue"
-              | "dark"
-              | "green"
-              | "portrait"
-          }))
-        : defaultStories,
-    principles:
-      content?.principles && content.principles.length > 0
-        ? content.principles.map((p, i) => ({
-            ...defaultPrinciples[i],
-            title: pick(p.title, defaultPrinciples[i]?.title || ""),
-            body: pick(p.body, defaultPrinciples[i]?.body || ""),
-            color: pick(p.color, defaultPrinciples[i]?.color || PALETTE.signalOrange.hex)
-          }))
-        : defaultPrinciples,
-    messages:
-      content?.messages && content.messages.length > 0
-        ? content.messages.map((m, i) => ({
-            ...defaultMessages[i],
-            from: pick(m.from, defaultMessages[i]?.from || "From: sophomores"),
-            text: pick(m.text, defaultMessages[i]?.text || "")
-          }))
-        : defaultMessages,
-    peopleHeadline: pick(
-      content?.peopleHeadline,
-      defaultTeaser.peopleHeadline
-    ),
-    values:
-      content?.values && content.values.length > 0
-        ? content.values.map((v, i) => ({
-            image: defaultValues[i]?.image || "/teaser/orb-blue.webp",
-            body: pick(v.body, defaultValues[i]?.body || "")
-          }))
-        : defaultValues,
-    invitationHeadline: pick(
-      content?.invitationHeadline,
-      defaultTeaser.invitation
-    ),
-    rsvpButtonLabel: pick(content?.rsvpButtonLabel, "The first invitation"),
-    rsvpButtonSubtext: pick(
-      content?.rsvpButtonSubtext,
-      defaultTeaser.launchHint
-    ),
+    orbitStages: stages.map((stage, index) => ({
+      title: pick(stage.title, defaultPrinciples[index]?.title ?? ""),
+      body: pick(stage.body, defaultPrinciples[index]?.body ?? ""),
+      color: pick(stage.color, defaultPrinciples[index]?.color ?? PALETTE.signalOrange.hex)
+    })),
+    orbitReturn: pick(content?.orbitReturn, defaultStory.orbitReturn),
+    texts: texts.map((row) => pick(row.text, "")).filter(Boolean),
+    commentary: [
+      pick(content?.commentaryLine1, defaultStory.commentaryLine1),
+      pick(content?.commentaryLine2, defaultStory.commentaryLine2)
+    ],
+    closingHeadline: pick(content?.closingHeadline, defaultStory.closingHeadline),
+    lightLine: pick(content?.lightLine, defaultStory.lightLine),
+    eventPitch: pick(content?.eventPitch, defaultStory.eventPitch),
+    ticketsOpenLabel: pick(content?.ticketsOpenLabel, defaultStory.ticketsOpenLabel),
+    perksLine: pick(content?.perksLine, defaultStory.perksLine),
+    preRegisterLabel: pick(content?.preRegisterLabel, defaultStory.preRegisterLabel),
+    eventSummary: content?.eventSummary ?? null,
     footerCopyright: pick(content?.footerCopyright, "© sophomores 2026"),
     footerDomain: pick(content?.footerDomain, defaultTeaser.domain),
-    modalHeading: pick(content?.modalHeading, "The first invitation"),
-    modalLead: pick(
-      content?.modalLead,
-      `Ticket sales open ${defaultTeaser.launchHint.toLowerCase()}.`
-    ),
-    modalDisclaimer1: pick(
-      content?.modalDisclaimer1,
-      "Date to be announced. Ticket sales are not open yet."
-    ),
-    modalDisclaimer2: pick(
-      content?.modalDisclaimer2,
-      "Preview only. No email is collected and no reservation is made."
-    ),
-    modalReturnButton: pick(
-      content?.modalReturnButton,
-      "Back to the story →"
-    ),
+    modalHeading: pick(content?.modalHeading, "Pre-register"),
     preLaunchQuestions: Array.isArray(content?.preLaunchQuestions) ? content.preLaunchQuestions : [],
     preLaunchPhone: content?.preLaunchPhone === true
   };
 }
 
 /** The catalogue key for each chapter's menu name, used when the featured event leaves it empty. */
-const chapterKeys = { hero: "home", origin: "origin", strategy: "firstNight", people: "people", contacts: "invitation" } as const;
+const chapterKeys = { hero: "home", orbit: "loop", texts: "talk", contacts: "light" } as const;
 
 /** The home chapters with their menu names: the featured event's, else the catalogue's (Navigation). */
 export function useTeaserChapters() {

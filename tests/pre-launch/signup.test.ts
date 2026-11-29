@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { koreanMobileE164, recordSignup, signupInput } from "../../src/lib/pre-launch/signup.server";
+import { preLaunchConsentVersion, preLaunchMessageConsentVersion } from "../../src/payload/globals/pre-launch-form";
 
 const questions = [{ key: "working-on", label: "What are you working on right now?", placeholder: "", required: false }];
 function store() {
@@ -35,4 +36,21 @@ test("a sign-up is stored once, quietly, with its question text; an unproven pho
   assert.equal(db.rows[1].phoneVerifiedAt, now.toISOString());
   assert.equal(koreanMobileE164("02-123-4567"), null);
   assert.equal(signupInput.safeParse({ email: "a@b.co", answers: [], locale: "ko", consent: false }).success, false, "consent is required");
+});
+
+test("message consent is a separate opt-in: off unless ticked, and kept with its time and text version", async () => {
+  const db = store();
+  const now = new Date("2026-11-30T09:00:00Z");
+  const quiet = signupInput.parse({ email: "quiet@example.com", answers: [], locale: "ko", consent: true });
+  assert.equal(quiet.messageConsent, false, "unticked by default");
+  await recordSignup(db as never, quiet, questions, { now, checkPhone: async () => false });
+  assert.equal(db.rows[0].messageConsent, false);
+  assert.equal(db.rows[0].messageConsentAt, undefined);
+  assert.equal(db.rows[0].messageConsentVersion, undefined);
+  const optedIn = signupInput.parse({ email: "news@example.com", answers: [], locale: "ko", consent: true, messageConsent: true });
+  await recordSignup(db as never, optedIn, questions, { now, checkPhone: async () => false });
+  assert.equal(db.rows[1].messageConsent, true);
+  assert.equal(db.rows[1].messageConsentAt, now.toISOString());
+  assert.equal(db.rows[1].messageConsentVersion, preLaunchMessageConsentVersion);
+  assert.equal(db.rows[1].consentVersion, preLaunchConsentVersion, "the privacy consent is recorded on its own");
 });

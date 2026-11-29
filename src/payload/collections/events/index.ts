@@ -2,8 +2,7 @@ import english from "../../../../messages/en.json";
 import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, Field, TextFieldSingleValidation } from "payload";
 import { revalidatePath } from "next/cache";
 import { isCmsTeam } from "@/lib/auth/access";
-import { chapters } from "@/lib/teaser/content";
-import { eventCaptionDefaults } from "@/lib/content/event-defaults";
+import { eventCaptionDefaults, eventChapterSlots } from "@/lib/content/event-defaults";
 import { staffWrite } from "../access";
 import { livePreviewAt } from "../../admin/live-preview";
 
@@ -187,7 +186,7 @@ export const Events: CollectionConfig = {
               label: label.eventWarpChapterLabels,
               type: "group",
               admin: { description: label.eventWarpChapterLabelsDescription },
-              fields: chapters.map((entry) => caption(entry.id, entry.label, label.eventWarpChapterLabelDescription, chapter(entry.id)))
+              fields: eventChapterSlots.map((entry) => caption(entry.id, entry.label, label.eventWarpChapterLabelDescription, chapter(entry.id)))
             }
           ]
         },

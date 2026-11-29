@@ -35,10 +35,8 @@ export function analogueRunwayHeightVh() {
 
 export const stepMotionTokens = {
   hero: { duration: 0.6, ease: [0.25, 0.35, 0.35, 1] },
-  origin: { duration: 0.5, ease: [0.25, 0.35, 0.35, 1] },
-  how: { duration: 0.8, ease: [0.25, 0.35, 0.35, 1] },
-  strategy: { duration: 0.65, ease: [0.25, 0.35, 0.35, 1] },
-  people: { duration: 0.9, ease: [0.25, 0.35, 0.35, 1] }
+  orbit: { duration: 0.8, ease: [0.25, 0.35, 0.35, 1] },
+  texts: { duration: 0.65, ease: [0.25, 0.35, 0.35, 1] }
 } as const;
 
 export const sectionHeightScale = 1.3;

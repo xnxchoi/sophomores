@@ -85,6 +85,8 @@ export async function seedInitialHomePage(payload: Payload): Promise<HomePageSee
           _status: spec.status,
           stories: ko.stories.map((story, index) => ({ id: created.stories?.[index]?.id, ...story })),
           messages: ko.messages.map((message, index) => ({ id: created.messages?.[index]?.id, ...message })),
+          principles: ko.principles.map((stage, index) => ({ id: created.principles?.[index]?.id, ...stage })),
+          texts: ko.texts.map((row, index) => ({ id: created.texts?.[index]?.id, ...row })),
         } as never,
         context: { internalFallbackOp: true },
       });

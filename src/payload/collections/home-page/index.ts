@@ -193,7 +193,7 @@ export const HomePage: CollectionConfig = {
             return rest;
           };
           // Strip internal IDs from sub-arrays so fresh rows are created
-          for (const key of ["stories", "principles", "messages", "values"] as const) {
+          for (const key of ["stories", "principles", "messages", "values", "texts"] as const) {
             const rows = duplicateData[key];
             if (Array.isArray(rows)) {
               duplicateData[key] = rows.map((row) =>
@@ -394,6 +394,10 @@ export const HomePage: CollectionConfig = {
               minRows: 4,
               maxRows: 4,
               labels: { singular: english.Staff.schema.storyCard, plural: english.Staff.schema.storyCards },
+              admin: {
+                condition: () => false,
+                description: english.Staff.schema.retiredCopyDescription,
+              },
               fields: [
                 {
                   name: "title",
@@ -421,14 +425,43 @@ export const HomePage: CollectionConfig = {
               ],
             },
             {
+              name: "messages",
+              type: "array",
+              minRows: 3,
+              maxRows: 3,
+              labels: { singular: english.Staff.schema.chatMessage, plural: english.Staff.schema.chatMessages },
+              admin: {
+                condition: () => false,
+                description: english.Staff.schema.retiredCopyDescription,
+              },
+              fields: [
+                {
+                  name: "from",
+                  type: "text",
+                  localized: true,
+                  required: true,
+                },
+                {
+                  name: "text",
+                  type: "textarea",
+                  localized: true,
+                  required: true,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          label: english.Staff.schema.teaserStoryTab,
+          description: english.Staff.schema.teaserStoryTabDescription,
+          fields: [
+            {
               name: "principles",
               type: "array",
               minRows: 0,
               maxRows: 3,
-              labels: { singular: english.Staff.schema.principle, plural: english.Staff.schema.principles },
-              admin: {
-                condition: () => false,
-              },
+              labels: { singular: english.Staff.schema.orbitStage, plural: english.Staff.schema.orbitStages },
+              admin: { description: english.Staff.schema.orbitStagesDescription },
               fields: [
                 {
                   name: "title",
@@ -450,18 +483,19 @@ export const HomePage: CollectionConfig = {
               ],
             },
             {
-              name: "messages",
+              name: "orbitReturn",
+              type: "text",
+              localized: true,
+              admin: { description: english.Staff.schema.orbitReturnDescription },
+            },
+            {
+              name: "texts",
               type: "array",
-              minRows: 3,
-              maxRows: 3,
-              labels: { singular: english.Staff.schema.chatMessage, plural: english.Staff.schema.chatMessages },
+              minRows: 0,
+              maxRows: 6,
+              labels: { singular: english.Staff.schema.storyText, plural: english.Staff.schema.storyTexts },
+              admin: { description: english.Staff.schema.storyTextsDescription },
               fields: [
-                {
-                  name: "from",
-                  type: "text",
-                  localized: true,
-                  required: true,
-                },
                 {
                   name: "text",
                   type: "textarea",
@@ -469,6 +503,54 @@ export const HomePage: CollectionConfig = {
                   required: true,
                 },
               ],
+            },
+            {
+              name: "commentaryLine1",
+              type: "textarea",
+              localized: true,
+              admin: { description: english.Staff.schema.commentaryDescription },
+            },
+            {
+              name: "commentaryLine2",
+              type: "textarea",
+              localized: true,
+              admin: { description: english.Staff.schema.commentaryDescription },
+            },
+            {
+              name: "closingHeadline",
+              type: "textarea",
+              localized: true,
+              admin: { description: english.Staff.schema.closingHeadlineDescription },
+            },
+            {
+              name: "lightLine",
+              type: "text",
+              localized: true,
+              admin: { description: english.Staff.schema.lightLineDescription },
+            },
+            {
+              name: "eventPitch",
+              type: "textarea",
+              localized: true,
+              admin: { description: english.Staff.schema.eventPitchDescription },
+            },
+            {
+              name: "ticketsOpenLabel",
+              type: "text",
+              localized: true,
+              admin: { description: english.Staff.schema.ticketsOpenLabelDescription },
+            },
+            {
+              name: "perksLine",
+              type: "text",
+              localized: true,
+              admin: { description: english.Staff.schema.perksLineDescription },
+            },
+            {
+              name: "preRegisterLabel",
+              type: "text",
+              localized: true,
+              admin: { description: english.Staff.schema.preRegisterLabelDescription },
             },
           ],
         },
@@ -484,6 +566,7 @@ export const HomePage: CollectionConfig = {
               defaultValue:
                 "Experienced Enough To Know Better. Curious Enough To Go Anyway.",
               required: true,
+                  admin: { condition: () => false, description: english.Staff.schema.retiredCopyDescription },
             },
             {
               name: "values",
@@ -509,6 +592,7 @@ export const HomePage: CollectionConfig = {
               localized: true,
               defaultValue: "Go ahead, take a light...",
               required: true,
+                  admin: { condition: () => false, description: english.Staff.schema.retiredCopyDescription },
             },
             {
               type: "row",
@@ -519,6 +603,7 @@ export const HomePage: CollectionConfig = {
                   localized: true,
                   defaultValue: "The first invitation",
                   required: true,
+                  admin: { condition: () => false, description: english.Staff.schema.retiredCopyDescription },
                 },
                 {
                   name: "rsvpButtonSubtext",
@@ -526,6 +611,7 @@ export const HomePage: CollectionConfig = {
                   localized: true,
                   defaultValue: "In ~10 days",
                   required: true,
+                  admin: { condition: () => false, description: english.Staff.schema.retiredCopyDescription },
                 },
               ],
             },

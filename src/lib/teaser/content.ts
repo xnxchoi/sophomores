@@ -7,16 +7,14 @@ export const teaser = {
   domain: "sophomores.co",
   launchAt: null as string | null,
   launchHint: "In ~10 days",
-  preludeTitleLeft: "The best conversations",
-  preludeTitleRight: "happen outside your circle.",
+  preludeTitleLeft: "The best questions",
+  preludeTitleRight: "come from people you haven't met yet.",
   warpPassageLine1:
-    "Whether it’s a company, a craft, or a new direction, perspective narrows when you stay in your lane.",
-  warpPassageLine2: "We create the room where different worlds cross paths.",
-  introduction:
-    "A private social club for people building in different worlds.",
-  notification:
-    "Something is taking shape. Ticket sales open in around ten days.",
-  headline: "It Didn’t Begin With A Club.\nIt Began With A Question.",
+    "Sit across from someone who works and dreams differently, and your own work starts to look different.",
+  warpPassageLine2: "But the further you go down your own path, the rarer those people become.",
+  introduction: "We're getting some people together soon.",
+  notification: "Everyone does something different. Come talk.",
+  headline: "Just because you walk your own path doesn't mean you have to walk alone.",
   peopleHeadline:
     "Experienced Enough To Know Better. Curious Enough To Go Anyway.",
   invitation: "Go ahead, take a light..."
@@ -27,26 +25,63 @@ export const teaserKo = {
   domain: "sophomores.co",
   launchAt: null as string | null,
   launchHint: "약 10일 후 오픈",
-  preludeTitleLeft: "가장 흥미로운 대화는",
-  preludeTitleRight: "익숙한 울타리 밖에서 시작된다.",
+  preludeTitleLeft: "좋은 질문은",
+  preludeTitleRight: "아직 만나지 않은 사람에게서 온다.",
   warpPassageLine1:
-    "회사든, 오래 다듬어 온 일이든, 새로 잡은 방향이든, 늘 가던 길에만 머물면 시야는 좁아지기 마련이다.",
-  warpPassageLine2: "우리는 서로 다른 세계가 마주치는 자리를 만든다.",
-  introduction:
-    "서로 다른 세계에서 자기만의 길을 가는 사람들을 위한 프라이빗 소셜 클럽.",
-  notification:
-    "무언가 모양을 갖춰 가고 있습니다. 티켓 판매는 약 10일 후에 시작됩니다.",
-  headline: "시작은 클럽이 아니라,\n하나의 질문이었다.",
+    "다른 일을 하고 다른 꿈을 꾸는 사람과 마주 앉으면, 내 일도 다르게 보이기 시작한다.",
+  warpPassageLine2: "그런데 자기 길을 깊이 갈수록, 그런 사람을 만날 일은 점점 줄어든다.",
+  introduction: "곧 사람들 좀 모아요.",
+  notification: "다들 하는 일이 달라요. 와서 얘기나 해요.",
+  headline: "자신만의 길이라고 외로이 걷고 싶은 것은 아니니까.",
   peopleHeadline: "알 만큼 알지만, 그래도 기어이 가보는 사람들.",
   invitation: "Go ahead, take a light..."
 } as const;
 
+/** The story after the Hero (owner-approved storyline, 30 Nov): the orbit, the texts, the closing and the light. */
+export const story = {
+  orbitReturn: "and back to the start",
+  texts: [
+    { text: "Lost track of where you are lately?" },
+    { text: "It's hard to see from this close." },
+    { text: "Someone a step away might see it." },
+    { text: "Tell it. From the start." }
+  ],
+  commentaryLine1: "Those on your path hand you answers. Those off it change the question.",
+  commentaryLine2: "Buried in your own life, you lose the thread. Someone from another world can often see it.",
+  closingHeadline: "The boulder is still heavy. We won't push it for you. We'll keep you company on the way down.",
+  lightLine: "Come on, take a light.",
+  eventPitch:
+    "Walking your own path, there are times and places where we all end up, around the same time. That's what we mean by right place, right time. Sophomores looks to capture that moment and bottle it, so you can control that lightning as you see fit. Your time, your terms. Right place. Right people.",
+  ticketsOpenLabel: "Tickets open",
+  perksLine: "Pre-register for perks when you buy tickets.",
+  preRegisterLabel: "Pre-register"
+} as const;
+
+export const storyKo = {
+  orbitReturn: "그리고 다시 처음으로",
+  texts: [
+    { text: "요즘 어디쯤 와 있는지 잘 모르겠죠." },
+    { text: "그 안에 너무 가까이 있으면 원래 안 보여요." },
+    { text: "한 발짝 떨어진 사람한테는 보이기도 해요." },
+    { text: "얘기해 봐요. 처음부터." }
+  ],
+  commentaryLine1: "같은 길을 걷는 사람은 답을 준다. 다른 길을 걷는 사람은 질문을 바꾼다.",
+  commentaryLine2: "내 삶에 파묻혀 있으면 이야기의 줄기를 잃는다. 다른 세계의 사람에게는 그게 보이기도 한다.",
+  closingHeadline: "바위는 여전히 무겁다. 대신 밀어 줄 순 없어도, 내려오는 길에 얘기는 들어 줄 수 있다.",
+  lightLine: "자, 불 받아요.",
+  eventPitch:
+    "각자 길을 걷다 예상치 못한 곳, 모두가 한데 모이게 되는 순간이 있죠. Right place, right time이라고 합니다. Sophomores는 그 순간을 담아내고자 합니다. Your time, your terms. Right place. Right people.",
+  ticketsOpenLabel: "티켓 오픈",
+  perksLine: "티켓 구매 시 혜택을 드려요.",
+  preRegisterLabel: "사전 등록하기"
+} as const;
+
+// The teaser's chapters, in page order (owner storyline, 30 Nov). Home covers the warp, the notices and the centre line.
 export const chapters = [
   { id: "hero", label: "Home" },
-  { id: "origin", label: "Origin" },
-  { id: "strategy", label: "The gathering" },
-  { id: "people", label: "The people" },
-  { id: "contacts", label: "The invitation" }
+  { id: "orbit", label: "The loop" },
+  { id: "texts", label: "The talk" },
+  { id: "contacts", label: "Take a light" }
 ] as const;
 
 export const stories = [
@@ -95,21 +130,32 @@ export const storiesKo = [
   }
 ] as const;
 
+// The orbit's three stages, a loop that comes back to the start (the CMS `principles` rows).
 export const principles = [
   {
-    title: "A Different Kind\nOf Company",
-    body: "People who have done a few things. Changed their minds. Stayed curious. Less interested in a title than in what happens next.",
+    title: "Breaking away",
+    body: "You step out of the expected and decide to live on your own terms.",
     color: PALETTE.signalOrange.hex
   },
   {
-    title: "Living, Sans\nReference",
-    body: "A little outside the script. Familiar enough to feel at home. Unfamiliar enough to feel something. A shared appetite for the unplanned.",
-    color: PALETTE.ultramarine.hex
+    title: "Burning bright",
+    body: "Everything feels right. You're sure, and nothing seems out of reach.",
+    color: PALETTE.saffronAmber.hex
   },
   {
-    title: "The Beginning\nIs A Night",
-    body: "Music. Conversation. A room with its own rhythm. Some things are better discovered in person. We’ll leave the rest for the invitation.",
-    color: PALETTE.gulfCeruleanLighter.hex
+    title: "The low",
+    body: "“Why did I ever think this would work?” “Why did I think I could, when others can't?”",
+    color: PALETTE.ultramarine.hex
+  }
+] as const;
+
+export const principlesKo = [
+  { title: "벗어나기", body: "틀에서 한 발 나와, 내 방식대로 살아 보기로 한다.", color: PALETTE.signalOrange.hex },
+  { title: "타오르기", body: "모든 게 맞는 것 같다. 확신이 서고, 뭐든 해낼 수 있을 것 같다.", color: PALETTE.saffronAmber.hex },
+  {
+    title: "가라앉기",
+    body: "‘내가 왜 될 거라고 생각했지?’ ‘남들도 못 한 걸, 왜 나는 될 거라 믿었을까?’",
+    color: PALETTE.ultramarine.hex
   }
 ] as const;
 

@@ -14,7 +14,7 @@ export const PreLaunchSignups: CollectionConfig = {
   labels: { singular: label.preLaunchSignup, plural: label.preLaunchSignups },
   admin: {
     useAsTitle: "createdAt",
-    defaultColumns: ["createdAt", "locale", "phoneVerifiedAt", "consentVersion"],
+    defaultColumns: ["createdAt", "locale", "phoneVerifiedAt", "messageConsent", "consentVersion"],
     group: label.websiteCopy,
     description: label.preLaunchSignupsDescription
   },
@@ -46,6 +46,11 @@ export const PreLaunchSignups: CollectionConfig = {
     { name: "locale", type: "select", options: ["ko", "en"], required: true, defaultValue: "ko", admin: { readOnly: true } },
     { name: "consentAt", type: "date", label: label.preLaunchConsentAt, required: true, admin: { readOnly: true } },
     { name: "consentVersion", type: "text", label: label.preLaunchConsentVersion, required: true, admin: { readOnly: true } },
+    // Promotional messages need their own opt-in, apart from the privacy consent (정보통신망법 §50). Unticked unless the
+    // visitor ticks it; the time and text version are kept only when they did.
+    { name: "messageConsent", type: "checkbox", label: label.preLaunchMessageConsent, defaultValue: false, admin: { readOnly: true } },
+    { name: "messageConsentAt", type: "date", label: label.preLaunchMessageConsentAt, admin: { readOnly: true } },
+    { name: "messageConsentVersion", type: "text", label: label.preLaunchMessageConsentVersion, admin: { readOnly: true } },
     { name: "source", type: "text", defaultValue: "pre-launch-modal", admin: { readOnly: true } }
   ],
   timestamps: true

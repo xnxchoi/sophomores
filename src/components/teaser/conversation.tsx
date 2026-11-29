@@ -1,5 +1,4 @@
 "use client";
-import Image from "next/image";
 import { SenderText } from "./sender-text";
 import { useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -13,15 +12,14 @@ import {
   useScroll,
   useTransform
 } from "motion/react";
-import { messages } from "@/lib/teaser/content";
-import { useTeaserContent } from "./content-provider";
+import { useTeaserChapters, useTeaserContent } from "./content-provider";
 import {
-  conversationPoses,
+  conversationPose,
   createTimeline,
   scrollChapters,
   type ChapterId
 } from "@/lib/teaser/choreography";
-import { chapterGeometry } from "@/lib/teaser/step-motion";
+import { chapterGeometry, stepMotionTokens } from "@/lib/teaser/step-motion";
 import { useMobile } from "./use-device-flags";
 import {
   subscribeVisibility,
@@ -60,28 +58,35 @@ export function TypingDots() {
 const isVisible = () => document.visibilityState === "visible";
 
 function Message({
-  message,
+  text,
+  sender,
+  time,
   index,
+  count,
   position,
   step,
   mobile,
   activeViewport,
   typingNotice
 }: {
-  message: { from: string; text: string };
+  text: string;
+  sender: string;
+  time: string;
   index: number;
+  count: number;
   position: MotionValue<number>;
   step: number;
   mobile: boolean;
   activeViewport: boolean;
   typingNotice?: string;
 }) {
-  const pose = conversationPoses[mobile ? "mobile" : "desktop"][index];
-  const x = useTransform(position, [0, 1, 2], pose.x);
-  const y = useTransform(position, [0, 1, 2], pose.y);
-  const scale = useTransform(position, [0, 1, 2], pose.scale);
-  const opacity = useTransform(position, [0, 1, 2], pose.opacity);
-  const words = message.text.split(" ");
+  const pose = conversationPose(index, count, mobile ? "mobile" : "desktop");
+  const input = pose.x.map((_, at) => at);
+  const x = useTransform(position, input, pose.x);
+  const y = useTransform(position, input, pose.y);
+  const scale = useTransform(position, input, pose.scale);
+  const opacity = useTransform(position, input, pose.opacity);
+  const words = text.split(" ");
   const active = index === step;
   const variant = active ? (index === 0 ? "first" : "active") : "inactive";
   const reveal = active && activeViewport;
@@ -91,12 +96,7 @@ function Message({
       initial={false}
       animate={messageVariants[variant]}
       transition={{ duration: 0.45 }}
-      style={{
-        x: x,
-        y: y,
-        scale: scale,
-        opacity: opacity
-      }}
+      style={{ x, y, scale, opacity }}
     >
       <motion.div
         className="flex justify-between gap-4 font-sans text-sm leading-[1.1] text-singer-stone uppercase max-lg:text-xs"
@@ -104,12 +104,12 @@ function Message({
         animate={metaVariants[variant]}
         transition={{ duration: 0.35 }}
       >
-        <span><SenderText text={message.from} /></span>
-        <span>{index ? "Always" : "Now"}</span>
+        <span><SenderText text={sender} /></span>
+        <span>{time}</span>
       </motion.div>
-      <h2
+      <p
         className="font-message text-teaser-body uppercase md:text-[21px] md:leading-[1.25]"
-        aria-label={message.text}
+        aria-label={text}
       >
         {words.map((word, wordIndex) => (
           <motion.span
@@ -127,17 +127,7 @@ function Message({
             {wordIndex < words.length - 1 ? " " : ""}
           </motion.span>
         ))}
-      </h2>
-      {index === 2 && (
-        <Image
-          src="/teaser/conversation.webp"
-          alt="A surreal, brightly lit alligator — an unexpected interruption"
-          width={696}
-          height={392}
-          sizes="(max-width: 767px) 85vw, 348px"
-          className="h-auto w-full rounded-teaser-inset short:max-md:max-h-[150px] short:max-md:object-cover"
-        />
-      )}
+      </p>
       {/* "…is typing" hangs just under this card, so it follows the card's pose instead of a fixed spot on the
           screen, where the taller desktop card ran over it (owner, 21 Nov). */}
       {typingNotice && (
@@ -149,6 +139,10 @@ function Message({
   );
 }
 
+/**
+ * The texts (owner storyline, 30 Nov): sophomores sends the visitor one text at a time as the page scrolls, each
+ * arriving in the centre and lifting away as the next one comes; "…is typing" waits under the latest until the last.
+ */
 export function Conversation({
   onActive
 }: {
@@ -160,7 +154,7 @@ export function Conversation({
     offset: ["start 40%", "end 40%"]
   });
   useMotionValueEvent(activityProgress, "change", (value) => {
-    if (value > 0 && value < 1) onActive("strategy");
+    if (value > 0 && value < 1) onActive("texts");
   });
   const mobile = useMobile();
   const inView = useInView(ref);
@@ -176,39 +170,44 @@ export function Conversation({
     offset: ["start start", "end end"]
   });
 
+  const content = useTeaserContent();
+  const chapterLabel = useTeaserChapters().find((chapter) => chapter.id === "texts")?.label;
+  const texts = content.texts;
   const [step, setStep] = useState(0);
   const position = useMotionValue(0);
 
+  // Equal shares of the run, one per text.
   useMotionValueEvent(scrollYProgress, "change", (progress) => {
-    const next = progress < 0.35 ? 0 : progress < 0.7 ? 1 : 2;
+    const next = Math.min(texts.length - 1, Math.max(0, Math.floor(progress * texts.length)));
     if (next !== step) {
       setStep(next);
-      animate(position, next, { duration: 0.65, ease: [0.25, 0.35, 0.35, 1] });
+      animate(position, next, stepMotionTokens.texts);
     }
   });
 
-  const typing = step === 1 && activeViewport;
-  const content = useTeaserContent();
-  const activeMessages = content.messages || messages;
+  const typing = activeViewport && step < texts.length - 1;
   return (
-    <motion.section
+    <section
       ref={ref}
-      id="strategy"
+      id="texts"
       className="bg-black"
       style={{
-        height: `${chapterGeometry(createTimeline(scrollChapters.strategy).travelVh).heightVh}svh`
+        height: `${chapterGeometry(createTimeline({ ...scrollChapters.texts, steps: Math.max(1, texts.length) }).travelVh).heightVh}svh`
       }}
-      aria-label="The gathering"
+      aria-label={chapterLabel}
     >
       <div className="sticky top-0 h-svh overflow-hidden">
-        {activeMessages.map((message, index) => (
+        {texts.map((text, index) => (
           <Message
-            key={`${index}-${message.from}`}
-            {...{ message, index, position, step, mobile, activeViewport }}
-            typingNotice={typing && index === 1 ? content.typingNotice : undefined}
+            key={index}
+            {...{ text, index, position, step, mobile, activeViewport }}
+            count={texts.length}
+            sender={content.notice1Sender}
+            time={content.notice1Time}
+            typingNotice={typing && index === step ? content.typingNotice : undefined}
           />
         ))}
       </div>
-    </motion.section>
+    </section>
   );
 }

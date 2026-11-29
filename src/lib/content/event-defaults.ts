@@ -16,6 +16,19 @@ export type EventCaptionDefaults = {
   ticket: Record<string, string>;
 };
 
+/**
+ * The event's chapter-name slots. Their ids are the stored field names, so they stay as they were when the teaser's
+ * chapters changed (owner storyline, 30 Nov); each slot now names the page chapter in `chapter`. The people slot names
+ * no chapter any more and is kept only so its stored text is not dropped.
+ */
+export const eventChapterSlots = [
+  { id: "hero", chapter: "hero", label: "Home", navigationKey: "home" },
+  { id: "origin", chapter: "orbit", label: "The loop", navigationKey: "loop" },
+  { id: "strategy", chapter: "texts", label: "The talk", navigationKey: "talk" },
+  { id: "people", chapter: null, label: "The people (not shown)", navigationKey: "people" },
+  { id: "contacts", chapter: "contacts", label: "Take a light", navigationKey: "light" }
+] as const;
+
 /** A Korean catalogue value left empty falls back to English, as the site's next-intl catalogue does. */
 const ko = (value: string, fallback: string) => (value.trim() ? value : fallback);
 
@@ -37,13 +50,7 @@ function build(locale: "en" | "ko"): EventCaptionDefaults {
       centerHeadline: home.centerHeadline,
       skipLabel: locale === "ko" ? ko(korean.System.skipToStory, english.System.skipToStory) : english.System.skipToStory
     },
-    chapterLabels: {
-      hero: pick("home"),
-      origin: pick("origin"),
-      strategy: pick("firstNight"),
-      people: pick("people"),
-      contacts: pick("invitation")
-    },
+    chapterLabels: Object.fromEntries(eventChapterSlots.map((slot) => [slot.id, pick(slot.navigationKey)])),
     shop: {},
     // A name, so it is not translated (AGENTS.md: names and functional labels stay as they are).
     ticket: { name: "Member Ticket" }

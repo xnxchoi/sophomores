@@ -9,56 +9,63 @@ import {
   useScroll,
   useTransform
 } from "motion/react";
-import type { ReactNode } from "react";
-import { principles } from "@/lib/teaser/content";
 import {
   createTimeline,
   scrollChapters,
   type ChapterId
 } from "@/lib/teaser/choreography";
-import { chapterGeometry } from "@/lib/teaser/step-motion";
+import { chapterGeometry, stepMotionTokens } from "@/lib/teaser/step-motion";
 import { cn } from "@/lib/utils";
+import { useTeaserChapters, useTeaserContent } from "./content-provider";
 
+/** One stage's marker and name, a third of the way round the ring from the one before. */
 function OrbitPoint({
   index,
-  children
+  number,
+  title,
+  color
 }: {
   index: number;
-  children: ReactNode;
+  number: number;
+  title: string;
+  color: string;
 }) {
   return (
     <div
       className={cn(
-        "absolute size-4",
-        index === 0 && "-top-2 left-[calc(50%-8px)]",
-        index === 1 && "top-[calc(50%-8px)] -right-2 rotate-90",
-        index === 2 && "-bottom-2 left-[calc(50%-8px)] rotate-180"
+        "absolute inset-0",
+        index === 1 && "rotate-[120deg]",
+        index === 2 && "rotate-[240deg]"
       )}
     >
-      {children}
+      <div className="absolute -top-2 left-[calc(50%-8px)] size-4">
+        <span className="block size-4" style={{ background: color }} aria-hidden="true" />
+        <h3 className="absolute bottom-[136px] left-1/2 flex w-[85vw] -translate-x-1/2 flex-col items-center gap-3 text-center md:w-[360px] short:max-md:bottom-[100px]">
+          <span className="font-sans text-teaser-caption text-singer-stone tabular-nums">{number}</span>
+          <span className="font-teaser-serif text-2xl leading-[1.4] whitespace-pre-line">{title}</span>
+        </h3>
+      </div>
     </div>
   );
 }
 
-function Description({ index }: { index: number }) {
-  return (
-    <>
-      <h2 className="hidden">{principles[index].title}</h2>
-      <p className="text-teaser-body text-center font-sans uppercase short:max-md:text-base short:max-md:leading-[1.1]">
-        {principles[index].body}
-      </p>
-    </>
-  );
-}
-
+/**
+ * The orbit (owner storyline, 30 Nov): the three stages of a cycle on one ring. Each step turns the ring a third, so
+ * the next stage comes to the top; the last step turns it the rest of the way, back to the first stage, with "and
+ * back to the start".
+ */
 export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
   const ref = useRef<HTMLElement>(null);
+  const content = useTeaserContent();
+  const chapterLabel = useTeaserChapters().find((chapter) => chapter.id === "orbit")?.label;
+  const stages = content.orbitStages.slice(0, 3);
+  const steps = stages.length + 1;
   const { scrollYProgress: activityProgress } = useScroll({
     target: ref,
     offset: ["start 40%", "end 40%"]
   });
   useMotionValueEvent(activityProgress, "change", (value) => {
-    if (value > 0 && value < 1) onActive("how");
+    if (value > 0 && value < 1) onActive("orbit");
   });
 
   const { scrollYProgress } = useScroll({
@@ -70,27 +77,25 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
   const position = useMotionValue(0);
 
   useMotionValueEvent(scrollYProgress, "change", (progress) => {
-    const next = progress < 0.25 ? 0 : progress < 0.8 ? 1 : 2;
+    const next = Math.min(steps - 1, Math.max(0, Math.floor(progress * steps)));
     if (next !== step) {
       setStep(next);
-      animate(position, next, { duration: 0.8, ease: [0.25, 0.35, 0.35, 1] });
+      animate(position, next, stepMotionTokens.orbit);
     }
   });
 
-  const rotate = useTransform(
-    position,
-    [0, principles.length - 1],
-    [0, -(principles.length - 1) * 90]
-  );
+  // A third of a turn per step: after the last stage the ring completes the circle.
+  const rotate = useTransform(position, (value) => (-360 * value) / Math.max(1, stages.length));
+  const returning = step >= stages.length;
   return (
-    <motion.section
+    <section
       ref={ref}
-      id="how"
+      id="orbit"
       className="bg-black"
       style={{
-        height: `${chapterGeometry(createTimeline(scrollChapters.how).travelVh).heightVh}svh`
+        height: `${chapterGeometry(createTimeline({ ...scrollChapters.orbit, steps }).travelVh).heightVh}svh`
       }}
-      aria-label="The idea"
+      aria-label={chapterLabel}
     >
       <div className="sticky top-0 h-svh overflow-hidden">
         <div
@@ -99,26 +104,22 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
         />
         <motion.div
           className="absolute top-1/2 -left-[32vw] size-[164vw] rounded-full border border-white"
-          style={{ rotate: rotate }}
+          style={{ rotate }}
         >
-          {principles.map((principle, index) => (
-            <OrbitPoint key={principle.title} index={index}>
-              <span
-                className="block size-4"
-                style={{ background: principle.color }}
-                aria-hidden="true"
-              />
-              <h2 className="font-teaser-serif absolute bottom-[136px] left-1/2 w-[85vw] -translate-x-1/2 text-center text-2xl leading-[1.4] whitespace-pre-line md:w-[360px] short:max-md:bottom-[100px]">
-                {principle.title}
-              </h2>
-            </OrbitPoint>
+          {stages.map((stage, index) => (
+            <OrbitPoint key={index} index={index} number={index + 1} title={stage.title} color={stage.color} />
           ))}
         </motion.div>
         <div className="absolute top-[calc(50%+120px)] left-[7.5vw] grid w-[85vw] md:left-[calc(50%-180px)] md:w-[360px] short:max-md:top-[calc(50%+80px)]">
           <AnimatePresence mode="wait" initial={false}>
-            <motion.div
+            <motion.p
               key={step}
-              className="[grid-area:1/1]"
+              className={cn(
+                "text-center [grid-area:1/1]",
+                returning
+                  ? "font-teaser-serif text-2xl leading-[1.4] text-bone"
+                  : "font-sans text-teaser-body uppercase short:max-md:text-base short:max-md:leading-[1.1]"
+              )}
               initial={{ opacity: 0, y: 40 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{
@@ -128,11 +129,11 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
               }}
               transition={{ duration: 1.2, ease: [0.5, 0, 0, 1] }}
             >
-              <Description index={step} />
-            </motion.div>
+              {returning ? content.orbitReturn : stages[step]?.body}
+            </motion.p>
           </AnimatePresence>
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }

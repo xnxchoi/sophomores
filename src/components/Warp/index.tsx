@@ -33,7 +33,7 @@ import {
   useSpring,
   useTransform
 } from "motion/react";
-import { Story } from "@/components/teaser/story";
+import { Orbit } from "@/components/teaser/orbit";
 import { TeaserContinuation } from "@/components/teaser/continuation";
 import { ChapterNav } from "@/components/teaser/chapter-nav";
 import { Hero } from "@/components/teaser/hero";
@@ -348,7 +348,6 @@ export const Warp = () => {
   const [phase, setPhase] = useState("Black");
   const [inspect, setInspect] = useState(false);
   const [current, setCurrent] = useState<ChapterId>("hero");
-  const [heroComplete, setHeroComplete] = useState(false);
   // Nav-only flag: false on the server, so the nav is never in SSR HTML.
   const [afterWarp, setAfterWarp] = useState(false);
   const atCorona = percent >= HANDOFF * 100;
@@ -542,9 +541,6 @@ export const Warp = () => {
   );
   const controlsVisibility = useTransform(controlsOpacity, (value) =>
     value <= 0 ? "hidden" : "visible"
-  );
-  useMotionValueEvent(hero.rawPosition, "change", (value) =>
-    setHeroComplete(value >= scrollChapters.hero.steps - 1)
   );
   // The chapter nav belongs to the page after Warp: it reads the existing
   // progress and changes no timing.
@@ -918,7 +914,7 @@ export const Warp = () => {
       data-phase={phase}
     >
       <Link
-        href="#origin"
+        href="#orbit"
         className="fixed top-2 left-2 z-50 -translate-y-24 bg-white p-3 text-black focus:translate-y-0"
       >
         {copy.skipLabel || t("skipToStory")}
@@ -1076,10 +1072,7 @@ export const Warp = () => {
           position={hero.position}
           onActive={setCurrent}
         />
-        <Story
-          suspended={current !== "origin" || !heroComplete || playing}
-          onActive={setCurrent}
-        />
+        <Orbit onActive={setCurrent} />
       </div>
       <TeaserContinuation onActive={setCurrent} />
       <AnimatePresence>

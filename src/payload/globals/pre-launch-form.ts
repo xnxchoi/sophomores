@@ -11,8 +11,11 @@ export const preLaunchDefaultQuestions = [
   { key: "worth-it", en: "What would make the evening worth it for you?", ko: "어떤 저녁이라면 시간을 내고 싶으세요?" }
 ] as const;
 
-/** The consent text's version; bump it whenever the consent wording in messages changes. */
-export const preLaunchConsentVersion = "2026-11-29";
+/** The privacy consent text's version (PreLaunch.privacyConsent/privacyDetails); bump it whenever that wording changes. */
+export const preLaunchConsentVersion = "2026-11-30";
+
+/** The message consent text's version (PreLaunch.messagesConsent/messagesDetails); bump it whenever that wording changes. */
+export const preLaunchMessageConsentVersion = "2026-11-30";
 
 /**
  * The questions in the Teaser's sign-up (owner rule, 29 Nov: admin-editable). Each shows as one step after the phone,

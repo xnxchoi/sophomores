@@ -27,6 +27,7 @@ import { readGuestCartCount, subscribeGuestCart, type GuestCartCount } from "@/l
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { siteLayer } from "@/constants/site-layers";
 import { Button } from "@/components/core/Button";
+import { useShopHref, useShowsCommerce } from "./shop-host";
 
 const ARC_PATHS = [
   "M6.23454 19.3052C6.42429 18.8483 6.59884 18.3835 6.75758 17.9114",
@@ -520,6 +521,10 @@ export function SiteHeaderActions({ member, cart }: { member?: Promise<HeaderMem
   const controlbarOwnsAccount = isMobile && isTouch;
   const pathname = usePathname() ?? "";
   const inShop = pathname === "/shop" || pathname.startsWith("/shop/");
+  // The shop split (owner, 30 Nov): off the shop's host there is no cart button ("when we're not in the subdomain,
+  // we should not be showing the cart button"), and Shop leaves for the shop's host.
+  const commerce = useShowsCommerce();
+  const shopHref = useShopHref();
   return (
     // One tight group at the right edge, after The Hideaway's #r-side (estate.scss:130, gap 6px): the row's space-between
     // keeps it pinned to the edge, so it never grows in toward the logo. Owner, 28 Nov: "a little too far from each
@@ -527,8 +532,8 @@ export function SiteHeaderActions({ member, cart }: { member?: Promise<HeaderMem
     // neighbours' targets meet without overlapping. Icon pills are 32px with a mouse (two of them clear the logo at
     // 390px) and 40px for touch, 44px with their reach.
     <div className="flex items-center gap-1">
-      {inShop ? null : <HeaderLink href="/shop" label={nav("shop")} className="max-md:hidden" />}
-      <CartEntry cart={cart} />
+      {inShop ? null : <HeaderLink href={shopHref("/shop")} label={nav("shop")} className="max-md:hidden" />}
+      {commerce ? <CartEntry cart={cart} /> : null}
       {controlbarOwnsAccount ? null : member ? (
         <Suspense fallback={<HeaderLink href="/me" label={nav("account")} icon={<UserIcon aria-hidden="true" className="size-3.5 shrink-0" />} />}>
           <AccountEntry member={member} />

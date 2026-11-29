@@ -6,6 +6,7 @@ import "@/styles/sphmrs.scss";
 import { Suspense, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ClientLayout } from "./client-layout";
+import { shopOrigin, showsCommerce } from "@/lib/site-host/shop-host";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { AccountSheetProvider } from "@/components/auth/account-sheet";
 import { HeaderCartRefresh } from "@/components/auth/header-cart-refresh";
@@ -92,8 +93,11 @@ export default async function RootLayout({
   // streams it in, and a slow or failed read shows a plain Account link.
   const requestHeaders = await headers();
   const headerMember = readHeaderMemberState(requestHeaders);
-  // The signed-in member's cart line count for the header (Auth, d274ca82): streamed, never awaited here.
-  const headerCart = readHeaderMemberCartLines(requestHeaders);
+  // The shop split (owner, 30 Nov): the shop's interface shows only on its own host once SHOP_HOST is set.
+  const commerce = showsCommerce(requestHeaders);
+  // The signed-in member's cart line count for the header (Auth, d274ca82): streamed, never awaited here. Not read
+  // where the cart button doesn't show.
+  const headerCart = commerce ? readHeaderMemberCartLines(requestHeaders) : undefined;
   // Not awaited either: the pill shows at once and Contact joins it when the read lands.
   const contactEmail = readContactEmail();
   // Streamed like the two above: the bell joins when its read lands.
@@ -138,6 +142,8 @@ export default async function RootLayout({
               headerMember={headerMember}
               headerCart={headerCart}
               contactEmail={contactEmail}
+              commerce={commerce}
+              shopOrigin={shopOrigin()}
             >
               <PageCover>{children}</PageCover>
               <FooterGate>

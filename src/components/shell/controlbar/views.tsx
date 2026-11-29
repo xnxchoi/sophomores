@@ -10,6 +10,7 @@ import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
 import { Link } from "@/components/core/Link/Link";
 import { useNotificationInbox } from "@/components/notifications/notification-inbox";
 import { menuLinks } from "@/lib/content/menu";
+import { useShopHref } from "@/components/shell/shop-host";
 import type { Notification } from "@/lib/content/slots";
 import { cn } from "@/lib/utils";
 import { useRPStore } from "@/providers/RP_Pro";
@@ -52,6 +53,7 @@ function useCloseDrawer() {
 export function DefaultLinks() {
   const t = useTranslations("Customer.navigation");
   const close = useCloseDrawer();
+  const shopHref = useShopHref();
   return (
     <m.div
       variants={defaultLinksContainer}
@@ -62,7 +64,7 @@ export function DefaultLinks() {
     >
       {menuLinks.map((link) => (
         <m.div key={link.href} variants={defaultLinksItem}>
-          <Link href={link.href} onClick={close} className="group/focus flex min-h-12 items-center">
+          <Link href={link.href === "/shop" ? shopHref(link.href) : link.href} onClick={close} className="group/focus flex min-h-12 items-center">
             <FocusShape className="group-focus-visible/focus:outline-current">{t(link.label)}</FocusShape>
           </Link>
         </m.div>

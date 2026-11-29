@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useInView, useIsPresent } from "motion/react";
 import { create } from "zustand";
 import { useMenu, useRPStore } from "@/providers/RP_Pro";
+import { useShowsCommerce } from "@/components/shell/shop-host";
 
 /**
  * Where the site footer shows, ported from The Hideaway's footer visibility (its
@@ -128,7 +129,10 @@ export function FXFrameOff() {
  */
 export function FooterGate({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
-  if (pathHidesFooter(pathname)) return null;
+  // Off the shop's host the footer shows on every page (owner, 30 Nov: "we need to show the footer for everything");
+  // the hidden list above applies only where the shop's interface shows.
+  const commerce = useShowsCommerce();
+  if (commerce && pathHidesFooter(pathname)) return null;
   // In the flow (sign-in): on the page's near-black ground, which also fills the footer's mt-1.5 gap, so the screen
   // reads as one surface. data-footer marks it for the footer's compact phone form (footer-shell, commerce-info).
   if (pathFooterInFlow(pathname)) return <div data-footer="in-flow" className="bg-noir [--footer-ground:var(--noir)]">{children}</div>;
@@ -154,12 +158,14 @@ export function FooterGate({ children }: { children: ReactNode }) {
  */
 export function PageCover({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
+  const commerce = useShowsCommerce();
   // The page's inset (globals.css --page-inset) follows the frame: 0 while the frame is fullscreen.
   const fullscreen = useMenu((state) => state.fullscreen);
   useEffect(() => {
     document.documentElement.toggleAttribute("data-frame-fullscreen", fullscreen);
   }, [fullscreen]);
-  if (pathHidesFooter(pathname)) return <FooterlessPage>{children}</FooterlessPage>;
+  // Matches FooterGate: off the shop's host every page has the footer, so every page is covered.
+  if (commerce && pathHidesFooter(pathname)) return <FooterlessPage>{children}</FooterlessPage>;
   if (pathFooterInFlow(pathname)) return <InFlowPage>{children}</InFlowPage>;
   return <CoveredPage>{children}</CoveredPage>;
 }

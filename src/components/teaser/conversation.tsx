@@ -1,5 +1,6 @@
 "use client";
 import Image from "next/image";
+import { SenderText } from "./sender-text";
 import { useRef, useState, useSyncExternalStore } from "react";
 import {
   animate,
@@ -103,7 +104,7 @@ function Message({
         animate={metaVariants[variant]}
         transition={{ duration: 0.35 }}
       >
-        <span>{message.from}</span>
+        <span><SenderText text={message.from} /></span>
         <span>{index ? "Always" : "Now"}</span>
       </motion.div>
       <h2
@@ -141,7 +142,7 @@ function Message({
           screen, where the taller desktop card ran over it (owner, 21 Nov). */}
       {typingNotice && (
         <p className="text-teaser-caption absolute top-[calc(100%+32px)] left-0 font-sans leading-[1.1] text-pewter uppercase">
-          {typingNotice} <TypingDots />
+          <SenderText text={typingNotice} /> <TypingDots />
         </p>
       )}
     </motion.article>

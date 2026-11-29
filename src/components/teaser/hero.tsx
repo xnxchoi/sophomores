@@ -1,6 +1,7 @@
 "use client";
 
 import type { MotionValue } from "motion/react";
+import { SenderText } from "./sender-text";
 import { motion, useMotionValueEvent, useScroll, useTransform } from "motion/react";
 import type { ReactNode, RefObject } from "react";
 import { useTeaserContent } from "./content-provider";
@@ -77,7 +78,7 @@ export function Hero({
           <div className="absolute top-[calc(clamp(28px,8.2vw,48px)*0.85+36px)] right-3 left-3 flex w-auto flex-col gap-1 md:top-3 md:left-auto md:w-(--notification-width)">
             <NotificationSurface position={position} step={0}>
               <div className="flex justify-between gap-4 font-sans text-teaser-caption leading-[1.1] text-mauve-bone uppercase">
-                <span>{content.notice1Sender}</span>
+                <span><SenderText text={content.notice1Sender} /></span>
                 <span>{content.notice1Time}</span>
               </div>
               <p className="font-message text-teaser-body uppercase">
@@ -86,7 +87,7 @@ export function Hero({
             </NotificationSurface>
             <NotificationSurface position={position} step={1}>
               <div className="flex justify-between gap-4 font-sans text-teaser-caption leading-[1.1] text-mauve-bone uppercase">
-                <span>{content.notice2Sender}</span>
+                <span><SenderText text={content.notice2Sender} /></span>
                 <span>{content.notice2Time}</span>
               </div>
               <p className="font-message text-teaser-body uppercase">

@@ -3,6 +3,7 @@ import config from "@payload-config";
 import { getPayload } from "payload";
 import { staffAuthOrigin } from "@/lib/auth/review-editor-policy";
 import { readPreLaunchQuestions } from "@/lib/pre-launch/questions.server";
+import { preLaunchOtp } from "@/lib/pre-launch/otp.server";
 import { recordSignup, signupInput } from "@/lib/pre-launch/signup.server";
 import { hitWindow, windowTable } from "@/utils/server/fixed-window";
 
@@ -33,8 +34,11 @@ export async function POST(request: Request) {
   try {
     const payload = await getPayload({ config });
     const questions = await readPreLaunchQuestions(payload, parsed.data.locale);
-    // Slice 1: no phone proof checker yet, so no phone is kept.
-    const result = await recordSignup(payload, parsed.data, questions, { checkPhone: async () => false });
+    // A phone is kept only with a proof from /api/pre-launch/otp/verify for that same number, used once.
+    const otp = preLaunchOtp();
+    const result = await recordSignup(payload, parsed.data, questions, {
+      checkPhone: async (proof, phone) => (otp ? otp.consume(proof, phone) : false)
+    });
     return result === "recorded" ? reply(200, { ok: true }) : reply(400, { error: "invalid" });
   } catch {
     console.error("Pre-launch sign-up could not be saved.");

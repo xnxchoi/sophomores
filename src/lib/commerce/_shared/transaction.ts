@@ -66,18 +66,49 @@ export function counter(value: unknown): number {
 
 export async function inCommerceTransaction<T>(req: PayloadRequest, action: () => Promise<T>): Promise<T> {
   if (await req.transactionID) return action();
+  const payload = req.payload;
   const transactionID = await req.payload.db.beginTransaction();
   if (!transactionID) throw new Error("PostgreSQL transaction unavailable");
   req.transactionID = transactionID;
+  let committed = false;
   try {
     const result = await action();
     await req.payload.db.commitTransaction(transactionID);
+    committed = true;
     return result;
   } catch (error) {
     await req.payload.db.rollbackTransaction(transactionID);
     throw error;
   } finally {
     delete req.transactionID;
+    runAfterCommit(req, committed ? payload : null);
+  }
+}
+
+type AfterCommitTask = (payload: PayloadRequest["payload"]) => Promise<unknown>;
+const afterCommitTasks = new WeakMap<PayloadRequest, AfterCommitTask[]>();
+
+/**
+ * Work that must only happen once this request's outermost transaction has committed (customer
+ * mail). The task gets the plain Payload instance, never the request or its guarded proxy, and
+ * runs detached: it cannot delay, fail or roll back the payment. Dropped on rollback or an unknown
+ * outcome. Registering is a plain push and never throws.
+ */
+export function afterCommit(req: PayloadRequest, task: AfterCommitTask): void {
+  const tasks = afterCommitTasks.get(req);
+  if (tasks) tasks.push(task);
+  else afterCommitTasks.set(req, [task]);
+}
+
+function runAfterCommit(req: PayloadRequest, payload: PayloadRequest["payload"] | null): void {
+  const tasks = afterCommitTasks.get(req);
+  afterCommitTasks.delete(req);
+  if (!payload || !tasks) return;
+  for (const task of tasks) {
+    setImmediate(() => {
+      // Never log the task's error: it can carry customer or provider data.
+      Promise.resolve().then(() => task(payload)).catch(() => console.error("After-commit task failed."));
+    });
   }
 }
 
@@ -292,6 +323,7 @@ async function inOwnedTransaction<T>(req: PayloadRequest, action: () => Promise<
   let callbackRejected = false;
   let callbackCompleted = false;
   let callbackResult: { value: T } | undefined;
+  let committed = false;
   claimOwners.set(req, owner);
   try {
     const result = await adapter.drizzle.transaction<{ value: T }>(async (transaction) => {
@@ -323,6 +355,7 @@ async function inOwnedTransaction<T>(req: PayloadRequest, action: () => Promise<
     await assertClaimOwnership(req);
     if (!callbackCompleted || callbackRejected || result !== callbackResult) throw new Error("Unexpected native transaction settlement");
     if (label === "Payment") paymentEnds.set(req, { token: owner.transactionID, state: "committed" });
+    committed = true;
     return result.value;
   } catch (error) {
     if (error === rollbackSentinel && callbackRejected) {
@@ -338,5 +371,7 @@ async function inOwnedTransaction<T>(req: PayloadRequest, action: () => Promise<
     if (req.transactionID === owner.transactionID) delete req.transactionID;
     if (claimOwners.get(req) === owner) claimOwners.delete(req);
     owner.restorePayload?.();
+    // Only an acknowledged commit releases queued work, with the unguarded Payload instance.
+    runAfterCommit(req, committed ? owner.payload : null);
   }
 }

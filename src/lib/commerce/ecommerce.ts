@@ -22,6 +22,7 @@ import { preserveNativeCheckoutHold } from "./_shared/native-checkout-hold";
 import { resolveNativeCartLine } from "./native-cart-line";
 import { readCommerceJSON } from "./_shared/request-body";
 import { inPaymentEndpoint, lockCommerce, readCommerce, relationshipID } from "./_shared/transaction";
+import { queueOrderMail } from "./mail/queue";
 import { releaseDueBeforeAvailability, transferEditFields, isTransferDecision, isRestoredTransferSettlement } from "./bank-transfer";
 import { isFundedPayment } from "./payment-funding";
 import { accountAllowanceAdmits, settleReservation } from "./reservations";
@@ -268,6 +269,8 @@ function transactionsOverride(defaultCollection: CollectionConfig): CollectionCo
           (order.paymentMode !== "live" && !isTransferDecision(req, orderID, "processing"))) throw new Error("Commerce settlement requires real funds");
         const snapshot = purchaseSnapshotSchema.parse(order.commerceSnapshot);
         await settleReservation({ req, attemptID: String(order.commerceAttemptID), orderID });
+        // The order is paid once this transaction commits: confirm it to the buyer then, never inside it.
+        queueOrderMail(req, "order-confirmation", orderID, doc.customer);
         if (snapshot.eventID === null) return doc;
         await lockCommerce(req, [`order-benefits:${orderID}`]);
         const admissions = await grantOrderAdmissions({ req, orderID, transactionID: String(doc.id) });

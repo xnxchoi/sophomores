@@ -5,6 +5,7 @@ import { isVerifiedPaymentCancellation } from '@/lib/commerce/portone/review'
 import { refundRequestSchema, refundRequestScope } from '@/lib/commerce/portone/refund'
 import { seatSweepSchema, seatSweepScope } from '@/lib/commerce/seat-release'
 import { isTransferDispositionDecision, isTransferReceiptDecision, transferDispositionSchema, transferDispositionScope, transferReceiptSchema, transferReceiptScope } from '@/lib/commerce/bank-transfer'
+import { assertCommerceMailState } from '@/lib/commerce/mail/ledger'
 import type { CollectionConfig } from 'payload'
 
 /** Independent of plugin settlement, so pre-dispatch debits survive its rollback. */
@@ -71,6 +72,10 @@ export const CommerceReconciliations: CollectionConfig = {
       const disposition = transferDispositionSchema.parse(data.state)
       if (operation !== 'create' || scope !== transferDispositionScope(disposition.orderID) ||
         !isTransferDispositionDecision(req, disposition)) throw new Error('Authorized transfer disposition required')
+    }
+    else if (scope.startsWith('mail-delivery:')) {
+      // Customer email claims (src/lib/commerce/mail): created claimed, then sent or failed once.
+      assertCommerceMailState(scope, operation, data.state ?? originalDoc?.state, originalDoc?.state)
     }
     else if (scope === 'reconciliation-provider-global') gateSchema.parse(data.state)
     else throw new Error('Invalid reconciliation scope')

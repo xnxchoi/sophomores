@@ -24,7 +24,7 @@ die() { say "FAIL: $*"; exit 1; }
 [ "$(stat -c '%U %a' "$CONF" 2>/dev/null)" = "root 600" ] || die "config missing or unsafe (root 0600 required)"
 # shellcheck disable=SC1090
 . "$CONF"
-for key in APP_NAME APP_NETWORK APP_ALIAS ENV_FILE RUN_ARGS_FILE; do
+for key in APP_NAME APP_NETWORK APP_ALIAS ENV_FILE RUN_ARGS_FILE INGRESS_HEALTH_URL; do
   [ -n "${!key:-}" ] || die "$key is not set in the config"
 done
 [ "$(stat -c '%U %a' "$ENV_FILE" 2>/dev/null)" = "root 600" ] || die "env file missing or not root 0600"
@@ -64,12 +64,41 @@ restore() {
       d network connect --alias "$APP_ALIAS" "$APP_NETWORK" "$OLD_ID"
     fi
     d start "$OLD_ID"
-    if healthy "$OLD_ID"; then say "FAIL at '$STEP': rolled back to the previous container"
-    else say "FAIL at '$STEP': rolled back, but the previous container is not healthy; check the VPS log"; fi
+    if healthy "$OLD_ID" && serving "$OLD_ID" && through_ingress; then say "FAIL at '$STEP': rolled back; the previous container serves through the ingress again"
+    else say "FAIL at '$STEP': rolled back, but the previous container is not confirmed serving; check the VPS now"; fi
   else
     say "FAIL at '$STEP': no previous container to restore; check the VPS log"
   fi
   exit 1
+}
+
+# Read back what the swap set: the live name and the app alias on the network both belong to exactly this container.
+serving() {
+  local id="$1" name aliases holders
+  id="$(d container inspect -f '{{.Id}}' "$id")" || return 1
+  name="$(d container inspect -f '{{.Name}}' "$id" | sed 's#^/##')"
+  [ "$name" = "$APP_NAME" ] || return 1
+  aliases="$(d container inspect -f "{{with index .NetworkSettings.Networks \"$APP_NETWORK\"}}{{.Aliases}}{{end}}" "$id")"
+  [[ " ${aliases//[\[\]]/ } " == *" $APP_ALIAS "* ]] || return 1
+  # No other container on the network answers to the alias.
+  holders="$(d network inspect -f '{{range $cid, $c := .Containers}}{{$cid}} {{end}}' "$APP_NETWORK")"
+  for other in $holders; do
+    [ "$other" = "$id" ] && continue
+    d container inspect -f "{{with index .NetworkSettings.Networks \"$APP_NETWORK\"}}{{.Aliases}}{{end}}" "$other" | grep -qw -- "$APP_ALIAS" && return 1
+  done
+  return 0
+}
+
+# The public path: nginx on this host, through to the app, must answer 2xx (INGRESS_HEALTH_URL, e.g. the target's
+# https://<host>/api/health, resolved to this host by the conf's curl options if needed).
+through_ingress() {
+  local tries=15 code
+  while [ "$tries" -gt 0 ]; do
+    code="$(timeout 15 curl -s -o /dev/null -w '%{http_code}' --max-time 10 ${INGRESS_CURL_OPTS:-} "$INGRESS_HEALTH_URL" || true)"
+    [[ "$code" =~ ^2[0-9][0-9]$ ]] && return 0
+    tries=$((tries - 1)); sleep 2
+  done
+  return 1
 }
 
 healthy() {
@@ -127,6 +156,8 @@ d rename "$CAND_ID" "$APP_NAME"
 
 step "check after switch"
 healthy "$CAND_ID" || { STEP="check after switch (not 2xx)"; restore; }
+serving "$CAND_ID" || { STEP="check after switch (name or alias not on the new container)"; restore; }
+through_ingress || { STEP="check after switch (ingress not 2xx)"; restore; }
 
 trap - ERR INT TERM HUP
 say "PASS ($TARGET): $APP_NAME runs the new image; $PREVIOUS is kept stopped for rollback"

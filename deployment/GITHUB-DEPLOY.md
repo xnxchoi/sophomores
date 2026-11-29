@@ -7,11 +7,13 @@ Two workflows, both started by hand from the Actions tab until the first live cu
 - **deploy**: puts an image on the VPS.
   - **preview** → preview.sophomores.co (internal). Leave *image* empty and it builds this commit and deploys it. No
     approval.
-  - **production** → sophomores.co (public). Give the *image* digest that preview ran; the same image is promoted. The
-    workflow checks that preview deployed that image's commit successfully, then waits for your approval.
+  - **production** → sophomores.co (public). Give the *image* digest that preview ran; the same image is promoted. A
+    passing preview deploy leaves a receipt named after that exact digest; production refuses a digest without one,
+    then waits for your approval.
   - On the VPS, `sophomores-deploy-swap` starts the new container next to the old one, checks `GET /api/health` for a
-    2xx, moves the app alias over, checks again, and restores the old container and alias on any failure or
-    interruption. It never runs migrations. Actions shows only step names and PASS/FAIL; logs stay on the VPS in
+    2xx, moves the app alias over, then passes only when the name and alias read back on the new container alone and
+    the public path (nginx) answers 2xx. Any failure or interruption restores the old container and alias, and the
+    same read-back and ingress check run before it reports the rollback. It never runs migrations. Actions shows only step names and PASS/FAIL; logs stay on the VPS in
     `/var/log/sophomores-deploy/<target>/`.
 
 After the first live cutover, push-triggered preview deploys can be switched on by adding `push: branches: [main]`.
@@ -48,5 +50,7 @@ Environments (Settings → Environments):
 3. For each target, write `/etc/sophomores/<target>/deploy.conf` (root, 0600) from the sealed launch spec:
    `APP_NAME`, `APP_NETWORK`, `APP_ALIAS` (the name the ingress proxies to), `ENV_FILE` (that target's root-0600 env
    file, for production `/etc/sophomores/production/app.env`), and `RUN_ARGS_FILE` (one extra `docker run` argument per
-   line: media volume, the read-only CA mount, memory/cpu/pids limits, user and security options).
+   line: media volume, the read-only CA mount, memory/cpu/pids limits, user and security options), and
+   `INGRESS_HEALTH_URL` (that target's `https://<host>/api/health` through nginx; `INGRESS_CURL_OPTS` may add for example
+   `--resolve <host>:443:127.0.0.1` to keep the check on this host).
 4. The first cutover of each target stays manual; the script refuses when no live container of that name exists.

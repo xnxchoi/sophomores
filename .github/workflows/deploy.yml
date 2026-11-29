@@ -1,7 +1,7 @@
 # Deploy an image to the VPS: preview (preview.sophomores.co, internal) or production (sophomores.co, public).
 # - preview: with no image given, builds this commit (build-image.yml) and deploys it. No approval.
-# - production: deploys an image digest that preview already ran successfully (the same digest is promoted), and waits
-#   for the 'production' environment's approval.
+# - production: deploys an image digest that preview already ran successfully (the same digest is promoted: preview
+#   leaves a receipt named after the digest), and waits for the 'production' environment's approval.
 # Manual dispatch only until the first live cutover. Off until the repository variable DEPLOY_ENABLED is 'true'.
 # No secrets live in this repository; see deployment/GITHUB-DEPLOY.md.
 name: deploy
@@ -44,8 +44,7 @@ jobs:
       url: ${{ inputs.target == 'production' && 'https://sophomores.co' || 'https://preview.sophomores.co' }}
     permissions:
       contents: read
-      packages: read
-      deployments: read
+      actions: read
     steps:
       - name: Image to deploy
         id: image
@@ -61,26 +60,18 @@ jobs:
           [[ "$image" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Not a ghcr.io digest reference." >&2; exit 1; }
           echo "image=$image" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/login-action@v3
-        if: inputs.target == 'production'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # Promotion check: the image's commit (its RELEASE_ID label) must have a successful preview deployment.
-      - name: Preview ran this image
+      # Promotion check: preview leaves a receipt named after the exact OCI digest it ran (below); production deploys
+      # only a digest that has one.
+      - name: Preview ran this exact digest
         if: inputs.target == 'production'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE: ${{ steps.image.outputs.image }}
         run: |
-          commit="$(docker buildx imagetools inspect "$IMAGE" --format '{{ index .Image.Config.Labels "org.opencontainers.image.version" }}')"
-          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "Image has no release commit label." >&2; exit 1; }
-          id="$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=preview&sha=$commit&per_page=1" --jq '.[0].id // empty')"
-          [ -n "$id" ] || { echo "No preview deployment of this image's commit." >&2; exit 1; }
-          state="$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state // empty')"
-          [ "$state" = success ] || { echo "The preview deployment of this commit did not succeed." >&2; exit 1; }
+          digest="${IMAGE##*@sha256:}"
+          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=preview-receipt-$digest&per_page=10" \
+            --jq '[.artifacts[] | select(.expired == false)] | length')"
+          [ "${count:-0}" -gt 0 ] || { echo "Preview has not run this exact image digest." >&2; exit 1; }
 
       - name: SSH key and pinned host key
         env:
@@ -104,6 +95,23 @@ jobs:
           test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER"
           printf '%s\n' "$GHCR_READ_TOKEN" | timeout 900 ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o ServerAliveInterval=15 "$DEPLOY_USER@$DEPLOY_HOST" "sudo -n /usr/local/sbin/sophomores-deploy-swap '$TARGET' '$IMAGE'"
+
+      # Only after a passing swap: the receipt production checks, named after the exact digest.
+      - name: Preview receipt
+        if: inputs.target == 'preview'
+        id: receipt
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          mkdir -p receipt && printf '%s\n' "$IMAGE" > receipt/image.txt
+          echo "digest=${IMAGE##*@sha256:}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.target == 'preview'
+        with:
+          name: preview-receipt-${{ steps.receipt.outputs.digest }}
+          path: receipt/image.txt
+          retention-days: 90
 
       - name: Remove the key
         if: always()

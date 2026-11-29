@@ -1,5 +1,6 @@
 import type { Payload, PayloadRequest } from "payload";
 import type { KeyGrantAdapter } from "./contracts";
+import { unlockTicketEmailMode, type PrepareTicketEmail } from "./ticket-email-contract";
 import { polygonKeyGrantsLive } from "./unlock/polygon";
 import { releaseInvalidatedSeatsSweep } from "../seat-release";
 import { dispatchKeyGrants, logOverCap, reconcileKeyGrants, reconcileOwnerCancels, replaceStuckKeyGrants, type KeyStateReader } from "./worker";
@@ -52,6 +53,8 @@ export type KeyGrantTick = {
   /** Where the fixed alert lines go (stderr by default; the tick script writes them synchronously and spools them). */
   log?: (line: string) => void;
   budgetMs?: number;
+  /** Optional separate metadata authority. The deployed entrypoint does not supply one yet. */
+  prepareTicketEmail?: PrepareTicketEmail;
   /**
    * A supervised first run's exact intent IDs (keyGrantRunScope, VPS plan v4 H1). Every pass works only on these, and
    * owner-cancel maintenance and the seat sweep are skipped for the whole run.
@@ -59,7 +62,7 @@ export type KeyGrantTick = {
   scope?: ReadonlySet<string>;
 };
 
-export async function runKeyGrantTick({ payload, grant, acquire, env = process.env, limit = KEY_GRANT_TICK_LIMIT, now, log = (line) => console.error(line), budgetMs = TICK_BUDGET_MS, scope }: KeyGrantTick): Promise<KeyGrantTickResult> {
+export async function runKeyGrantTick({ payload, grant, acquire, env = process.env, limit = KEY_GRANT_TICK_LIMIT, now, log = (line) => console.error(line), budgetMs = TICK_BUDGET_MS, scope, prepareTicketEmail }: KeyGrantTick): Promise<KeyGrantTickResult> {
   if (!polygonKeyGrantsLive(env)) return { outcome: "off" };
   const release = await acquire();
   if (!release) return { outcome: "busy" };
@@ -75,7 +78,8 @@ export async function runKeyGrantTick({ payload, grant, acquire, env = process.e
     const spent = () => clock().getTime() > deadline;
     const reconciled = spent() ? 0 : await reconcileKeyGrants({ payload, adapter: grant, limit, now, deadline, scope, onOverCap: (intentID) => { overCap.push(intentID); logOverCap(intentID, log); } });
     const replaced = spent() ? 0 : await replaceStuckKeyGrants({ payload, adapter: grant, limit, now, log, deadline, scope });
-    const dispatched = spent() ? 0 : await dispatchKeyGrants({ payload, adapter: grant, limit, now, log, deadline, scope });
+    const dispatched = spent() ? 0 : await dispatchKeyGrants({ payload, adapter: grant, limit, now, log, deadline, scope,
+      prepareTicketEmail: unlockTicketEmailMode(env) === "off" ? undefined : prepareTicketEmail });
     // A first run limited to its allowlist does no maintenance: owner cancels and seats touch other intents and orders.
     if (scope) return { outcome: "ran", reconciled, replaced, dispatched, cancelled: 0, seatsReleased: 0, seatSweepFailures: 0, overCap, maintenance: "skipped_allowlist" };
     const cancelled = spent() ? 0 : await reconcileOwnerCancels({ payload, reader: grant, limit, now, deadline });

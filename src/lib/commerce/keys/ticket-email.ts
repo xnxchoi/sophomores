@@ -26,7 +26,7 @@ function confirmedKey(intent: CommerceDocument, held: boolean): Key | null {
   return { lock, chainID, recipient, tokenID: intent.tokenID };
 }
 
-async function verifiedTarget(req: PayloadRequest, intent: CommerceDocument) {
+export async function verifiedTicketBuyer(req: PayloadRequest, intent: CommerceDocument) {
   const target = parseKeyGrantTarget(intent.target);
   const tier = target.ticketTier;
   if ((tier !== "member" && tier !== "guest") || intent.recipientMode !== "member_safe" ||
@@ -49,6 +49,13 @@ async function verifiedTarget(req: PayloadRequest, intent: CommerceDocument) {
   if (!pin || !sameTicketTarget(pin, pinnedTarget) || !sameTicketTarget(admission.ticketTarget, pinnedTarget) ||
     !matchesFrozenEventTicket(await readCommerce(req, "commerce-events", snapshot.data.eventID), tier, snapshot.data.productID, pin)) return null;
   if (!await exactWallet(req, buyer, target)) return null;
+  return { target, buyer };
+}
+
+async function verifiedTarget(req: PayloadRequest, intent: CommerceDocument) {
+  const verified = await verifiedTicketBuyer(req, intent);
+  if (!verified) return null;
+  const { target, buyer } = verified;
   const user = await readCommerce(req, "users", buyer);
   const email = verifiedEmail.safeParse(user.email);
   if (!email.success || user.id !== buyer || user.emailVerified !== true || user.banned === true) return null;

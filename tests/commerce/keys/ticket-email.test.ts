@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { runKeyGrantTick } from "@/lib/commerce/keys/grant-catch-up";
 import type { KeyGrantAdapter } from "@/lib/commerce/keys/contracts";
 import { dispatchKeyGrants, reconcileKeyGrants, deliverGrantedTicketEmail } from "@/lib/commerce/keys/worker";
 import { unlockTicketEmailMode, type TicketEmailTransport } from "@/lib/commerce/keys/ticket-email-contract";
@@ -88,11 +89,12 @@ async function fixture(tier: "member" | "guest" = "guest", faults: NativeFaults 
     if (request.method === "POST") return reply();
     return { status: 200, body: { error: [], result: request.body.users } };
   };
-  return { ...f, native, loseOwnership, safe, row, sequence, requests, logs, writer,
+  return { ...f, native, loseOwnership, safe, row, sequence, requests, logs, writer, adapter,
     setProof(value: typeof proof) { proof = value; },
     clock: () => now.getTime(),
     advance() { now = new Date(now.getTime() + 60 * 60_000); },
-    dispatch: () => dispatchKeyGrants({ payload: f.payload, adapter, now: () => now }),
+    dispatch: (prepareTicketEmail?: Parameters<typeof dispatchKeyGrants>[0]["prepareTicketEmail"], deadline?: number) =>
+      dispatchKeyGrants({ payload: f.payload, adapter, now: () => now, prepareTicketEmail, deadline, log: line => logs.push(line) }),
     reconcile: () => reconcileKeyGrants({ payload: f.payload, adapter, now: () => now }),
     deliver: (transport: TicketEmailTransport, action: "initial" | "resend" = "initial", held = true, deadline?: number) =>
       deliverGrantedTicketEmail({ payload: deliveryPayload, intentID: row.id, transport, action,
@@ -281,4 +283,107 @@ test("ownership lost after PUT prevents POST and leaves no repeatable outcome", 
   assert.deepEqual(requests, ["PUT"]);
   assert.equal(await f.deliver(transport, "resend"), "skipped");
   assert.equal(await f.dispatch(), 0);
+});
+
+
+for (const tier of ["member", "guest"] as const) test(`${tier}: the separately authorized metadata step precedes signing, never runs on replay`, async t => {
+  configure(t);
+  const f = await fixture(tier);
+  const prepareTicketEmail: NonNullable<Parameters<typeof dispatchKeyGrants>[0]["prepareTicketEmail"]> = async input => {
+    assert.deepEqual(Object.keys(input).sort(), ["attemptID", "intentID", "signal"]);
+    assert.equal(input.intentID, f.row.id);
+    assert.equal(input.attemptID, f.row.attemptID);
+    assert.equal(f.row.state, "submitted");
+    assert.equal(f.row.txHash, undefined);
+    assert.ok(!input.signal.aborted);
+    f.sequence.push("metadata");
+    return "acknowledged";
+  };
+  assert.equal(await f.dispatch(prepareTicketEmail), 1);
+  assert.equal(await f.dispatch(prepareTicketEmail), 0);
+  assert.deepEqual(f.sequence, ["metadata", "prepare", "grant"]);
+});
+
+test("metadata failure is redacted and does not change grant success", async t => {
+  configure(t);
+  const f = await fixture();
+  assert.equal(await f.dispatch(async () => { throw new Error(email); }), 1);
+  assert.deepEqual(f.sequence, ["prepare", "grant"]);
+  assert.equal(f.row.txHash, hash);
+  assert.equal(f.logs.length, 1);
+  assert.equal(f.logs[0].includes(email), false);
+});
+
+test("emergency-off, refund requests, and non-ticket Signet intents do not reach the metadata port", async t => {
+  configure(t);
+  const off = await fixture();
+  process.env.UNLOCK_TICKET_EMAIL_ENABLED = "0";
+  const never = async (): Promise<never> => { assert.fail("unexpected metadata call"); };
+  // A thrown assertion would be swallowed as a provider failure; check the log too.
+  assert.equal(await off.dispatch(never), 1);
+  assert.deepEqual(off.logs, []);
+  delete process.env.UNLOCK_TICKET_EMAIL_ENABLED;
+
+  const refunded = await fixture();
+  refunded.rows["commerce-reconciliations"].push({ id: "refund", scope: "reconciliation-refund-request:payment" });
+  assert.equal(await refunded.dispatch(never), 1);
+  assert.deepEqual(refunded.logs, []);
+
+  const signet = await fixture("member");
+  Object.assign(signet.row, { purpose: "primary", target: { chainID: 84532, lock: env.MEMBER_WALLET_LOCK_ADDRESS, recipient: signet.safe } });
+  assert.equal(await signet.dispatch(never), 1);
+  assert.deepEqual(signet.logs, []);
+});
+
+test("a grant deadline with no room for metadata does not start metadata I/O", async t => {
+  configure(t);
+  const f = await fixture();
+  assert.equal(await f.dispatch(async () => { assert.fail("unexpected metadata call"); }, f.clock() + 20), 1);
+  assert.deepEqual(f.logs, []);
+  assert.deepEqual(f.sequence, ["prepare", "grant"]);
+});
+
+
+test("a proven-unsent grant retry never starts a second metadata handoff", async t => {
+  configure(t);
+  const f = await fixture();
+  const prepareTicketEmail = async () => { f.sequence.push("metadata"); return "unconfirmed" as const; };
+  f.adapter.prepare = async () => ({ kind: "definitelyNotSent", code: "rpc_unavailable" });
+  assert.equal(await f.dispatch(prepareTicketEmail), 1);
+  assert.equal(f.row.state, "failed_retryable");
+  assert.deepEqual(f.sequence, ["metadata"]);
+  f.advance();
+  assert.equal(await f.dispatch(prepareTicketEmail), 1);
+  assert.deepEqual(f.sequence, ["metadata"]);
+});
+
+test("the tick only hands off the allowlisted intent and emergency-off disables an injected writer", async t => {
+  configure(t);
+  for (const [enabled, admitted] of [[true, true], [false, true], [true, false]] as const) {
+    const f = await fixture();
+    const result = await runKeyGrantTick({
+      payload: f.payload, grant: { ...f.adapter, keyInvalidAtDepth: async () => null },
+      acquire: async () => async () => {}, scope: new Set(admitted ? [f.row.id] : []),
+      env: { KEY_GRANT_POLYGON_LIVE: "1", UNLOCK_TICKET_EMAIL_ENABLED: enabled ? undefined : "0" },
+      now: () => new Date(f.clock()),
+      prepareTicketEmail: async () => { f.sequence.push("metadata"); return "acknowledged"; },
+    });
+    assert.equal(result.outcome, "ran");
+    assert.deepEqual(f.sequence, !admitted ? [] : enabled ? ["metadata", "prepare", "grant"] : ["prepare", "grant"]);
+  }
+});
+
+
+test("a stalled metadata authority is aborted and chain dispatch still proceeds", async t => {
+  configure(t);
+  const f = await fixture();
+  let seen: AbortSignal | undefined;
+  assert.equal(await f.dispatch(async ({ signal }) => {
+    seen = signal;
+    f.sequence.push("metadata");
+    return new Promise<never>(() => {});
+  }), 1);
+  assert.equal(seen?.aborted, true);
+  assert.deepEqual(f.sequence, ["metadata", "prepare", "grant"]);
+  assert.equal(f.logs.length, 1);
 });

@@ -57,7 +57,7 @@ export function TicketStudy() {
           aria-labelledby="ticket-study-heading"
         >
           <p className="ticket-study__eyebrow">
-            The first night / ticket study
+            Ticket study
           </p>
           <h1
             id="ticket-study-heading"
@@ -144,7 +144,7 @@ export function TicketStudy() {
         >
           <div className="ticket-study__summary-top">
             <p className="ticket-study__eyebrow">
-              For the first night together.
+              For the gathering.
             </p>
             <span aria-hidden="true">↘</span>
           </div>
@@ -152,10 +152,10 @@ export function TicketStudy() {
             id="ticket-study-summary"
             className="font-teaser-serif mt-10 text-[clamp(35px,4vw,58px)] leading-[1.1] font-normal tracking-[-0.025em]"
           >
-            First night
+            Name to come
           </h2>
           <p className="ticket-study__provisional">
-            Working title. Ticket details are still taking shape.
+            Ticket details are still taking shape.
           </p>
 
           <div

@@ -22,7 +22,8 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
     preludeTitleRight: activeTeaser.preludeTitleRight,
     warpPassageLine1: activeTeaser.warpPassageLine1,
     warpPassageLine2: activeTeaser.warpPassageLine2,
-    notice1Sender: "From: sophomores",
+    warpCaption: activeTeaser.warpCaption,
+    notice1Sender: locale === "ko" ? "보낸 사람: sophomores" : "From: sophomores",
     notice1Body: activeTeaser.introduction,
     notice2Sender: locale === "ko" ? "티켓 오픈 안내" : "Ticket sales open",
     notice2Time: activeTeaser.launchHint,
@@ -66,7 +67,7 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
 export function homePageDefaultsResponse(locale: "en" | "ko") {
   return {
     ...buildDefaultLocaleData(locale),
-    notice1Time: "Now",
+    notice1Time: locale === "ko" ? "지금" : "Now",
     storyLabel: "Our story",
     principles: defaultPrinciples,
     values: defaultValues,

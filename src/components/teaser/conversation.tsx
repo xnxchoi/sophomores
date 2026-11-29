@@ -197,7 +197,7 @@ export function Conversation({
       style={{
         height: `${chapterGeometry(createTimeline(scrollChapters.strategy).travelVh).heightVh}svh`
       }}
-      aria-label="The first night"
+      aria-label="The gathering"
     >
       <div className="sticky top-0 h-svh overflow-hidden">
         {activeMessages.map((message, index) => (

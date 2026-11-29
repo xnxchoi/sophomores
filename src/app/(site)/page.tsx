@@ -47,10 +47,12 @@ export default async function Home({ searchParams }: { searchParams: HomeSearch 
     // As the copy route did, an unreadable copy store shows the built defaults.
     console.error("Home page copy is unavailable; showing the built defaults.");
   }
+  // The built defaults fill what a stored document doesn't carry (notice 1's time), in this locale.
+  const content: Record<string, unknown> = { ...homePageDefaultsResponse(locale), ...copy };
   return (
     <>
       <DropEntryMarker />
-      <HomeView content={(copy ?? homePageDefaultsResponse(locale)) as HomePageContent} />
+      <HomeView content={content as HomePageContent} />
     </>
   );
 }

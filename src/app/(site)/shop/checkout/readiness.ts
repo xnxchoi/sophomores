@@ -1,15 +1,20 @@
 import "server-only";
 import { headers } from "next/headers";
 import { adapterConfig } from "@/lib/commerce/portone/adapter";
-import { nativeLiveCheckoutReady } from "@/lib/commerce/portone/native-live";
+import { nativeProductionCheckoutState } from "@/lib/commerce/portone/native-live";
 
-export async function readNativeCheckoutHref(): Promise<"/shop/checkout" | undefined> {
+export async function readNativeCheckoutState() {
   try {
     const config = adapterConfig({});
-    if (!nativeLiveCheckoutReady(config)) return undefined;
+    const state = nativeProductionCheckoutState(config);
+    if (state === "disabled") return state;
     const incoming = await headers();
     const host = new URL(config.origin).host;
-    if (incoming.get("host") !== host || (incoming.has("x-forwarded-host") && incoming.get("x-forwarded-host") !== host)) return undefined;
-    return "/shop/checkout";
-  } catch { return undefined; }
+    if (incoming.get("host") !== host || (incoming.has("x-forwarded-host") && incoming.get("x-forwarded-host") !== host)) return "disabled";
+    return state;
+  } catch { return "disabled" as const; }
+}
+
+export async function readNativeCheckoutHref(): Promise<"/shop/checkout" | undefined> {
+  return (await readNativeCheckoutState()) === "disabled" ? undefined : "/shop/checkout";
 }

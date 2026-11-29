@@ -21,6 +21,7 @@ import { doorTicketLabelEndpoint } from "./keys/door-ticket-label";
 import { updateOrderFulfillment } from "./fulfillment";
 import { acceptUnitReturns, disposeReturnedUnits } from "./returns";
 import { requestOrderRefund } from "./portone/refund";
+import { changeBankTransferDeadline, manageBankTransfer } from "./bank-transfer";
 
 const id = z.string().trim().min(1).max(128);
 const claimTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -28,6 +29,8 @@ const claimTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 // account, not the buyer's membership. This bounded local limiter is not ingress
 // or distributed-rate-limit acceptance.
 const operationSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("bank-transfer"), orderID: z.uuid(), operation: z.enum(["receive", "cancel", "expire"]) }),
+  z.strictObject({ action: z.literal("bank-transfer-deadline"), orderID: z.uuid(), expectedDeadline: z.iso.datetime(), deadline: z.iso.datetime() }),
   z.strictObject({ action: z.literal("assign-name"), admissionID: id, guestName: z.string().trim().min(1).max(100) }),
   z.strictObject({ action: z.literal("issue-claim"), admissionID: id }),
   // Preserve the strict envelope; classify malformed/missing bearer data only
@@ -75,6 +78,17 @@ export function createGuestOperationsEndpoint(dependencies: GuestOperationsDepen
       if ((!previous && operationRates.size >= 1024) || (previous && previous.count >= 60)) return Response.json({ error: "Please wait" }, { status: 429 });
       operationRates.set(key, { count: (previous?.count ?? 0) + 1, until: previous?.until ?? now + 60_000 });
       const operation = operationSchema.parse(await readCommerceJSON(req));
+      if (operation.action === "bank-transfer-deadline") {
+        if (!isCmsSuperAdmin(req.user)) return Response.json({ error: "Forbidden" }, { status: 403 });
+        await changeBankTransferDeadline(req, operation.orderID, operation.expectedDeadline, operation.deadline);
+        return Response.json({ success: true }, { headers: { "Cache-Control": "private, no-store" } });
+      }
+      if (operation.action === "bank-transfer") {
+        if (!isCmsSuperAdmin(req.user)) return Response.json({ error: "Forbidden" }, { status: 403 });
+        // Like the payment adapter, this transition owns its payment transaction.
+        const result = await manageBankTransfer(req, operation.orderID, operation.operation);
+        return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
+      }
       // A full refund commits its request record, then asks PortOne, so it runs outside the shared transaction.
       if (operation.action === "refund") {
         if (!isCmsSuperAdmin(req.user)) return Response.json({ error: "Forbidden" }, { status: 403 });
@@ -105,7 +119,8 @@ export function createGuestOperationsEndpoint(dependencies: GuestOperationsDepen
       });
       return Response.json(result, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
-      req.payload.logger.error({ err: error, msg: "Commerce operation failed" });
+      // Provider and database exceptions can carry private request or order bind values.
+      req.payload.logger.error({ msg: "Commerce operation failed" });
       if (isClaimOperation) {
         const rejection = error instanceof APIError && error.isPublic
           ? guestClaimRejectionSchema.safeParse({ code: error.data?.code, status: error.status }) : null;

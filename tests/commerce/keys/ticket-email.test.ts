@@ -51,10 +51,10 @@ async function fixture(tier: "member" | "guest" = "guest", faults: NativeFaults 
   }], [{ id: "adm", status: "available", buyer, unit: 1, event: "event", ticketTier: tier, ticketTarget: pin }],
   [{ id: "payment", order: "order", customer: buyer, status: "succeeded" }]);
   const frozen = snapshot as PurchaseSnapshot;
-  f.rows.orders = [{ id: "order", customer: buyer, commerceVersion: "commerce-v1", commerceSnapshot: structuredClone(frozen),
+  f.rows.orders = [{ ...f.rows.orders[0], customer: buyer, commerceVersion: "commerce-v1", commerceSnapshot: structuredClone(frozen),
     commerceAttemptID: "payment", transactions: ["payment"], amount: frozen.totalAmount, currency: frozen.currency }];
   Object.assign(f.rows.transactions[0], { paymentMethod: "portone", cart: frozen.cartID, amount: frozen.totalAmount, currency: frozen.currency,
-    portone: { snapshot: structuredClone(frozen), snapshotHash: commerceSnapshotHash(frozen) } });
+    portone: { paymentMode: "live", channelKey: "fixture-live", snapshot: structuredClone(frozen), snapshotHash: commerceSnapshotHash(frozen) } });
   f.rows["commerce-events"] = [{ id: "event", checkInAuthority: "unlock-events",
     unlockTicketConfiguration: { version: 1, mode: "shared", chainID: 84532, eventLock: lock,
       guestProductID: tier === "guest" ? "offer" : "other-offer" } }];
@@ -101,6 +101,30 @@ async function fixture(tier: "member" | "guest" = "guest", faults: NativeFaults 
         keyStillHeld: async () => { sequence.push("owner"); return held; }, now: () => now, deadline, log: line => logs.push(line) }),
   };
 }
+
+test("the grant and pre-grant email wait for actual funds, independently of a succeeded TEST payment", async t => {
+  configure(t);
+  const receipt = { transferConfirmedAt: "2026-11-29T03:00:00.000Z", transferConfirmedBy: "staff" };
+  for (const [mode, method, status, evidence, permitted] of [
+    ["test", "card", "awaiting-transfer", {}, false],
+    ["test", "card", "processing", { transferConfirmedAt: receipt.transferConfirmedAt }, false],
+    ["test", "card", "processing", { transferConfirmedBy: receipt.transferConfirmedBy }, false],
+    ["test", "card", "processing", { paymentMode: "live" }, false],
+    ["test", "card", "processing", receipt, true],
+    ["manual", "bank-transfer", "processing", receipt, true],
+    ["live", "card", "processing", {}, true],
+  ] as const) {
+    const f = await fixture();
+    const channelKey = mode === "manual" ? "bank-transfer" : `fixture-${mode}`;
+    Object.assign(f.rows.orders[0], { paymentMode: mode, paymentMethod: method, paymentChannel: channelKey, status, ...evidence });
+    const payment = f.rows.transactions[0];
+    Object.assign(payment, { checkoutMethod: method, portone: { ...payment.portone as object, paymentMode: mode, channelKey } });
+    const metadata = async () => { f.sequence.push("metadata"); return "acknowledged" as const; };
+    assert.equal(await f.dispatch(metadata), permitted ? 1 : 0);
+    assert.equal(await f.dispatch(metadata), 0);
+    assert.deepEqual(f.sequence, permitted ? ["metadata", "prepare", "grant"] : []);
+  }
+});
 
 for (const tier of ["member", "guest"] as const) test(`${tier}: one confirmed grant, initial email and one explicit resend after a proven no-send`, async t => {
   configure(t);

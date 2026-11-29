@@ -9,6 +9,7 @@ import { refundPolicy } from "@/lib/commerce/refund-policy";
 
 export function OrderControls({ id, data, disabled, correctingReturn = false, execute }: { id: string; data: Record<string, unknown>; disabled: boolean; correctingReturn?: boolean; execute: (command: Command) => Promise<void> }) {
   const t = useTranslations("Staff.orderControls");
+  const transfer = useTranslations("Staff.bankTransfer");
   const prefix = useId();
   const [carrier, setCarrier] = useState("");
   const [trackingNumber, setTrackingNumber] = useState("");
@@ -19,7 +20,24 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, ex
   const [confirm, setConfirm] = useState(false);
   const [refundReason, setRefundReason] = useState("");
   const [refundConfirmed, setRefundConfirmed] = useState(false);
+  const [transferVerified, setTransferVerified] = useState(false);
+  const [cancelVerified, setCancelVerified] = useState(false);
+  const [newDeadlineKST, setNewDeadlineKST] = useState("");
   if (data.commerceVersion !== "commerce-v1") return <p>{t("historicalOrdersAreImmutableCommerceOperationsAreUnavailable")}</p>;
+  if (data.status === "cancelled" && data.transferReference && !data.transferConfirmedAt) return <p>{transfer("cancelled")}</p>;
+  if (data.status === "awaiting-transfer") return <div className="staff:flex staff:flex-col staff:gap-3">
+    <h4 className="staff:m-0">{transfer("awaiting")}</h4>
+    <p className="staff:m-0">{String(data.transferReference ?? "")} · {new Intl.NumberFormat("ko-KR", { style: "currency", currency: "KRW" }).format(Number(data.amount))}</p>
+    {typeof data.transferDeadline === "string" && <p className="staff:m-0">{transfer("deadline")}: <time dateTime={data.transferDeadline}>{new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" }).format(new Date(data.transferDeadline))} KST</time></p>}
+    <FieldLabel htmlFor={`${prefix}-deadline`} label={transfer("newDeadline")} />
+    <input className="staff:min-h-[44px]" id={`${prefix}-deadline`} type="datetime-local" value={newDeadlineKST} disabled={disabled} onChange={(event) => setNewDeadlineKST(event.target.value)} />
+    <Button className="staff:m-0 staff:min-h-[44px]" type="button" disabled={disabled || !Number.isFinite(Date.parse(`${newDeadlineKST}+09:00`))} onClick={() => void execute({ action: "bank-transfer-deadline", orderID: id, expectedDeadline: data.transferDeadline, deadline: new Date(`${newDeadlineKST}+09:00`).toISOString() })}>{transfer("updateDeadline")}</Button>
+    <CheckboxInput id={`${prefix}-transfer-received`} name={`${prefix}-transfer-received`} label={transfer("verify")} checked={transferVerified} readOnly={disabled} onToggle={() => setTransferVerified(!transferVerified)} />
+    <Button className="staff:m-0 staff:min-h-[44px]" type="button" disabled={disabled || !transferVerified} onClick={() => void execute({ action: "bank-transfer", operation: "receive", orderID: id })}>{transfer("receive")}</Button>
+    <CheckboxInput id={`${prefix}-transfer-cancel`} name={`${prefix}-transfer-cancel`} label={transfer("verifyCancel")} checked={cancelVerified} readOnly={disabled} onToggle={() => setCancelVerified(!cancelVerified)} />
+    <Button className="staff:m-0 staff:min-h-[44px]" type="button" disabled={disabled || !cancelVerified} onClick={() => void execute({ action: "bank-transfer", operation: "cancel", orderID: id })}>{transfer("cancel")}</Button>
+    <Button className="staff:m-0 staff:min-h-[44px]" type="button" disabled={disabled} onClick={() => void execute({ action: "bank-transfer", operation: "expire", orderID: id })}>{transfer("expire")}</Button>
+  </div>;
   const snapshot = data.commerceSnapshot as { quantity?: unknown } | undefined;
   const quantity = snapshot?.quantity;
   if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 3) return <p>{t("savedPurchaseUnitsAreUnavailableReloadBeforeContinuing")}</p>;
@@ -28,7 +46,7 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, ex
   const choices = status === "pending" ? ["packed"] : status === "packed" ? ["shipped"] : status === "shipped" ? ["delivered", "return-requested"] : status === "delivered" ? ["return-requested"] : status === "return-requested" ? ["returned"] : [];
   // What staff may refund: the server decides again (portone/refund.ts); this only hides the button.
   const policy = refundPolicy(data.commerceSnapshot);
-  const refundOpen = data.status === "processing" || data.status === "completed";
+  const refundOpen = (data.status === "processing" || data.status === "completed") && !data.transferConfirmedAt && data.paymentMethod !== "bank-transfer";
   const dispositionOptions = [{ label: t("doNotRestock"), value: "do-not-restock" }, { label: t("restock"), value: "restock" }];
   return <div className="staff:flex staff:flex-col staff:gap-4">
     <p className="staff:m-0">{t("savedFulfillmentStatus", { status })}</p>

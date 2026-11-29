@@ -2,6 +2,7 @@ import { isReviewCopyRequest, isSandboxRuntime, staffAuthOrigin } from "../../au
 import { getPayloadMemberRuntime } from "../../member-auth/payload-runtime";
 import type { PortOneConfig } from "../../tickets/portone/config";
 import { adapterConfig } from "./adapter";
+import { canRecordTestCard } from "./native-live";
 
 /** The parts of the server a readiness answer reads; tests stand them in, production uses the defaults. */
 export type GuestPayReadinessSources = {
@@ -15,22 +16,8 @@ export type GuestPayReadinessSources = {
   sandbox?: () => boolean;
 };
 
-/**
- * Whether a Guest purchase can start a fresh payment now: the same configuration the mounted PortOne adapter reads at
- * initiation, served from the origin that commerce mutations are held to. Fails closed: any read that throws, a
- * disabled or invalid configuration, a preview that isn't the pinned sandbox, the review copy, or an origin that isn't
- * both the member and the site origin. Advisory only: initiation re-reads all of it. Never pass keys or provider errors on.
- */
-/**
- * ready: a fresh Guest payment can start. closed: only a fresh-only restriction applies (local http without the KPN test
- * checkout) while every recovery authority is usable, so an existing attempt can still be checked, resumed or retired.
- * unavailable: recovery would be refused or broken too, so its actions are disabled (Review-B and Auth, 29 Nov):
- * - the adapter's own configuration can't be read (disabled, invalid, or a preview that isn't the pinned sandbox);
- * - the review copy, whose payment actions secureCommerceEndpoint denies before the adapter;
- * - the member runtime that authorizes browser commerce mutations (assertCommerceBrowserMutation) is missing or isn't
- *   this site's origin;
- * - the adapter's origin isn't this site's, so a resume's redirectUrl (paymentRequest) fails the page's own origin check.
- */
+/** A new Guest payment must have a valid completion path. TEST can record a transfer, never settle as paid.
+ * Closed blocks a new sale; unavailable also blocks resuming a provider flow on an untrusted origin. */
 export type GuestPayState = "ready" | "closed" | "unavailable";
 
 export function guestPayState(sources: GuestPayReadinessSources = {}): GuestPayState {
@@ -44,29 +31,18 @@ export function guestPayState(sources: GuestPayReadinessSources = {}): GuestPayS
   } = sources;
   try {
     if (reviewCopy() || (previewRuntime() !== undefined && !sandbox())) return "unavailable";
-    const adapter = config().origin;
+    const channel = config();
+    const adapter = channel.origin;
     const site = siteOrigin();
     const authority = memberOrigin();
     if (!authority || authority !== site || adapter !== site) return "unavailable";
+    if (channel.mode === "test" && !canRecordTestCard(channel, false)) return "unavailable";
+    const origin = new URL(adapter);
+    if (["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)) return channel.mode === "test" && channel.localKpnTestCheckout ? "ready" : "closed";
+    return origin.protocol === "https:" ? "ready" : "closed";
   } catch { return "unavailable"; }
-  return guestPayReady(sources) ? "ready" : "closed";
 }
 
 export function guestPayReady(sources: GuestPayReadinessSources = {}): boolean {
-  const {
-    config = () => adapterConfig({}),
-    memberOrigin = () => getPayloadMemberRuntime()?.config.origin,
-    siteOrigin = staffAuthOrigin,
-    reviewCopy = () => isReviewCopyRequest(),
-    previewRuntime = () => process.env.PREVIEW_RUNTIME,
-    sandbox = () => isSandboxRuntime()
-  } = sources;
-  try {
-    if (reviewCopy() || (previewRuntime() !== undefined && !sandbox())) return false;
-    const current = config();
-    if (current.origin !== siteOrigin() || current.origin !== memberOrigin()) return false;
-    const origin = new URL(current.origin);
-    if (["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)) return current.mode === "test" && current.localKpnTestCheckout;
-    return origin.protocol === "https:";
-  } catch { return false; }
+  return guestPayState(sources) === "ready";
 }

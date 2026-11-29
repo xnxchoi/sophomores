@@ -20,6 +20,7 @@ export function OperationPanel(props: { kind: "order" | "admission"; operatorID:
 
 function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"; operatorID: string; id: string }) {
   const t = useTranslations("Staff.operationPanel");
+  const transfer = useTranslations("Staff.bankTransfer");
   const { data, setData } = useDocumentInfo();
   const modified = useFormModified();
   const modifiedNow = useRef(modified);
@@ -103,6 +104,9 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
         const result = z.record(z.string(), z.unknown()).parse(receipt);
         const units = z.array(z.int().min(1).max(3)).max(3).parse(result[key]);
         if (Object.keys(result).length !== 1 || new Set(units).size !== units.length || units.some((unit) => !(command.units as number[]).includes(unit))) throw new Error("receipt");
+      } else if (command.action === "bank-transfer") {
+        const { status } = z.strictObject({ status: z.enum(["awaiting-transfer", "cancelled", "processing"]) }).parse(receipt);
+        refundFeedback = status === "processing" ? transfer("received") : status === "cancelled" ? transfer("cancelled") : transfer("notDue");
       } else if (command.action === "refund") {
         const result = z.object({ outcome: z.enum(["requested", "already-cancelled", "refunded", "unknown", "refused", "closed"]),
           providerType: z.string().max(100).optional(), reason: z.enum(["personalised-edition", "not-refundable-product", "other-payment-channel"]).optional(), cutoffAt: z.iso.datetime().nullable().optional() }).parse(receipt);
@@ -118,7 +122,7 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
       if (!canonical.ok) throw new Error("refresh");
       const document = z.object({ id: z.union([z.string(), z.number()]) }).passthrough().parse(await canonical.json());
       if (String(document.id) !== id) throw new Error("document");
-      if (kind === "order") z.object({ commerceVersion: z.literal("commerce-v1"), commerceSnapshot: z.object({ quantity: z.int().min(1).max(3) }) }).parse(document);
+      if (kind === "order") z.object({ commerceVersion: z.literal("commerce-v1"), commerceSnapshot: z.object({ quantity: z.int().min(1) }) }).parse(document);
       else z.object({ status: z.enum(["available", "claimed", "checked-in", "revoked"]), unit: z.int().min(1).max(3) }).parse(document);
       if (!live.current) return;
       if (modifiedNow.current) throw new Error("unsaved edits");

@@ -6,13 +6,16 @@ import { isClosedByVerifiedCancellation } from './accounting'
 import { paymentIdFromOrderId, providerPaymentId } from '../../tickets/portone/payment-id'
 import type { RefundTerms } from '../refund-policy'
 import { currentRefundTerms } from './refund-terms'
+import { readOwnedPortOneTransaction } from './adapter'
+import { projectLocalResult } from './result'
+import { expireOwnedTransfer } from '../bank-transfer'
 
 const uuid = z.uuid().transform((value) => value.toLowerCase())
 const relation = z.union([uuid, z.object({ id: uuid })]).transform((value) => typeof value === 'string' ? value : value.id)
 const attemptSchema = z.object({ id: uuid, customer: relation, cart: relation, paymentMethod: z.literal('portone'),
   amount: z.int().positive().max(Number.MAX_SAFE_INTEGER), currency: z.literal('KRW'),
   status: z.enum(['pending', 'processing', 'succeeded', 'failed', 'cancelled', 'refunded']),
-  commerceReviewHold: z.boolean().nullish(),
+  order: relation.nullish(), commerceReviewHold: z.boolean().nullish(),
   commerceResolutionConflict: z.boolean().nullish(),
   items: z.array(z.object({ product: relation, quantity: z.int().min(1).max(3) })).length(1),
   // The order name frozen in the attempt's own snapshot, so recovery rows can name what was being bought.
@@ -46,7 +49,7 @@ export function createPendingEndpoint(authorize: (req: PayloadRequest) => Promis
       // (commerceOwnerRead). Every selected and filtered field is readable by the owner.
       const found = await req.payload.find({ collection: 'transactions', req, overrideAccess: false, depth: 0,
         pagination: false, limit: 101, sort: '-createdAt', where,
-        select: { id: true, customer: true, cart: true, paymentMethod: true, amount: true, currency: true,
+        select: { id: true, customer: true, cart: true, order: true, paymentMethod: true, amount: true, currency: true,
           status: true, commerceReviewHold: true, commerceResolutionConflict: true, items: true, portone: { paymentID: true, snapshotHash: true, snapshot: true } } })
       // Never silently select one attempt or omit a hidden overflow tail.
       if (found.docs.length > 100) throw new APIError('Too many attempts require review', 503)
@@ -68,7 +71,17 @@ export function createPendingEndpoint(authorize: (req: PayloadRequest) => Promis
         // cancellation already settled no longer holds the account.
         if (terminal && await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: row.portone.paymentID,
           customerID, cartID: row.cart, snapshotHash: row.portone.snapshotHash }, row.commerceResolutionConflict === true)) continue
+        let awaitingOrderID: string | undefined
+        if (row.order && row.status === 'processing' && !row.commerceReviewHold && !row.commerceResolutionConflict) {
+          await expireOwnedTransfer(req, row.order)
+          const current = await readOwnedPortOneTransaction(req, row.portone.paymentID, customerID)
+          const result = await projectLocalResult(req, current)
+          if (result.outcome === 'local-terminal' || result.outcome === 'confirmed') continue
+          if (result.outcome !== 'awaiting-transfer' || result.orderID !== row.order) throw new Error('Transfer requires review')
+          awaitingOrderID = result.orderID
+        }
         ordinaryAttempts.push({ transactionID: row.id, paymentID: row.portone.paymentID, cartID: row.cart, productID: item.product,
+          ...(awaitingOrderID ? { awaitingTransfer: true, orderID: awaitingOrderID } : {}),
           quantity: item.quantity, totalAmount: row.amount, currency: row.currency, status: row.status, orderName: row.portone.snapshot?.orderName?.trim() || null,
           refundTerms: await termsOf(row.portone.snapshot), reviewHold: row.commerceReviewHold === true, resolutionConflict: row.commerceResolutionConflict === true })
       }
@@ -81,6 +94,7 @@ export function createPendingEndpoint(authorize: (req: PayloadRequest) => Promis
           status: row.status, orderName: snapshot.orderName?.trim() || null, refundTerms: await termsOf(snapshot), reviewHold: true, resolutionConflict: row.commerceResolutionConflict })
       }
       if (attempts.size > 100) throw new APIError('Too many attempts require review', 503)
+      if (req.user?.collection !== 'users' || String(req.user.id) !== customerID) throw new APIError('Verified membership required', 403)
       return json(200, { attempts: [...attempts.values()] })
     } catch (error) {
       return json(error instanceof APIError ? error.status : 503,

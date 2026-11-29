@@ -8,7 +8,7 @@ import { isCmsSuperAdmin } from "../auth/access";
 import { CommerceEditionCollections, CommerceEditionProductFields } from "../../payload/collections/commerce-editions";
 import { ProductPageFields } from "../../payload/collections/product-page-fields";
 import { commerceEditionProductSchema } from "./editions";
-import { Orders } from "../../payload/collections/orders";
+import { Orders, paymentRecordFields } from "../../payload/collections/orders";
 import { assertCommerceBrowserMutation, assertCommerceCartMutation, commerceAdmin, commerceAdminField, commerceAttemptCreate, commerceOwnerRead, commerceServerField, commerceServerWrite } from "./access";
 import { commerceProductSchema, commercePublicationSchema, loadCommerceCatalogue } from "./catalogue";
 import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, NO_ADDRESS_BOOK_PATH, productMaximumPerPersonSchema, shippingAddressSchema, ticketEmailConsentSchema } from "./contracts";
@@ -21,15 +21,18 @@ import { preserveNativeCheckoutHold } from "./_shared/native-checkout-hold";
 import { resolveNativeCartLine } from "./native-cart-line";
 import { readCommerceJSON } from "./_shared/request-body";
 import { inPaymentEndpoint, lockCommerce, readCommerce, relationshipID } from "./_shared/transaction";
+import { releaseDueBeforeAvailability, transferEditFields, isTransferDecision } from "./bank-transfer";
+import { isFundedPayment } from "./payment-funding";
 import { accountAllowanceAdmits, settleReservation } from "./reservations";
 import { grantOrderAdmissions } from "./guests";
 import { assertGuestSponsorMembership, grantMembershipOnPayment } from "./membership";
 import { recordSettlementWalletGrants } from "./keys/wallet-attachment";
-import { assertPrincipalUnchanged, attemptReadStop, portonePaymentAdapter } from "./portone/adapter";
+import { adapterConfig, assertPrincipalUnchanged, attemptReadStop, confirmTestCardTransfer, portonePaymentAdapter } from "./portone/adapter";
 import { isVerifiedCommerceWebhook } from "./portone/endpoints";
 import { isVerifiedPaymentCancellation } from "./portone/review";
 import { isVerifiedOrderRefund, refundableOrderStatuses } from "./order-refund";
 import { runReconciliation, settleIfProviderPaid } from "./portone/admission";
+import { sweepExpiredTransfers } from "./bank-transfer";
 
 const deny = () => false;
 // Keep the standalone catalogues and product switch unchanged. The installed
@@ -172,6 +175,7 @@ export const createSecureCart = (authorizeMutation: (req: PayloadRequest) => Pro
 };
 
 const commerceOrderFields: Field[] = [
+  ...paymentRecordFields,
   { name: "commerceVersion", type: "select", defaultValue: "legacy", required: true, options: [{ label: english.Staff.schema.legacy, value: "legacy" }, { label: english.Staff.schema.commerceV1, value: "commerce-v1" }] },
   { name: "commerceAttemptID", type: "text", index: true },
   { name: "commerceSnapshot", type: "json" },
@@ -196,7 +200,7 @@ function ordersOverride(defaultCollection: CollectionConfig): CollectionConfig {
   // enum, while commerce-v1 creation below still requires the KRW snapshot.
   const preserveLegacyFields = (entries: Field[]): Field[] => entries.map((field): Field => {
     if ("name" in field && field.name === "status" && field.type === "select") return {
-      ...field, defaultValue: "pending", options: [...field.options, { label: english.Staff.schema.legacyPending, value: "pending" }, { label: english.Staff.schema.legacyPaid, value: "paid" }, { label: english.Staff.schema.legacyHeld, value: "held" }],
+      ...field, defaultValue: "pending", index: true, options: [...field.options, { label: english.Staff.bankTransfer.awaiting, value: "awaiting-transfer" }, { label: english.Staff.schema.legacyPending, value: "pending" }, { label: english.Staff.schema.legacyPaid, value: "paid" }, { label: english.Staff.schema.legacyHeld, value: "held" }],
     };
     if ("name" in field && field.name === "currency" && field.type === "select") return { ...field, options: [...field.options, { label: english.Staff.schema.legacyUSD, value: "USD" }] };
     if ("fields" in field) return { ...field, fields: preserveLegacyFields(field.fields) } as Field;
@@ -205,6 +209,8 @@ function ordersOverride(defaultCollection: CollectionConfig): CollectionConfig {
   });
   const fields = preserveLegacyFields(withNativeSKU(defaultCollection.fields));
   return { ...defaultCollection,
+    admin: { ...defaultCollection.admin, defaultColumns: ["createdAt", "status", "amount", "paymentMethod", "transferReference", "transferDeadline"],
+      listSearchableFields: ["transferReference", "customerEmail"] },
     access: { admin: commerceAdmin, create: deny, update: deny, delete: deny,
       read: ({ req }) => {
         if (isCmsSuperAdmin(req.user)) return true;
@@ -218,13 +224,15 @@ function ordersOverride(defaultCollection: CollectionConfig): CollectionConfig {
       if (operation === "create") {
         if (data.commerceVersion !== "commerce-v1" || !z.uuid().safeParse(data.commerceAttemptID).success) throw new APIError("Invalid commerce order", 400);
         const snapshot = purchaseSnapshotSchema.parse(data.commerceSnapshot);
-        if (data.amount !== snapshot.totalAmount || data.currency !== snapshot.currency || relationshipID(data.customer) !== snapshot.customerID || data.status !== "processing") throw new APIError("Order snapshot mismatch", 409);
+        if (data.amount !== snapshot.totalAmount || data.currency !== snapshot.currency || relationshipID(data.customer) !== snapshot.customerID || !(data.status === "processing" && data.paymentMode === "live" && data.paymentMethod === "card"
+          || data.status === "awaiting-transfer" && (data.paymentMode === "test" && data.paymentMethod === "card" || data.paymentMode === "manual" && data.paymentMethod === "bank-transfer"))) throw new APIError("Order snapshot mismatch", 409);
         return { ...data, id: randomUUID(), commerceSnapshot: snapshot };
       }
-      // Financial snapshots and identity never change during fulfillment workflows. The one exception is a verified
-      // full cancellation on this request (order-refund.ts): it may move a paid order to refunded and record how, once.
+      // Keep the purchase snapshot immutable. Only the request holding the specific refund/transfer capability may
+      // change financial status, record verified funds, or edit an open transfer's deadline or missing instructions.
       const refund = isVerifiedOrderRefund(req, String(originalDoc.id)) && refundableOrderStatuses.includes(originalDoc.status) && data.status === "refunded";
-      const changeable = refund ? ["status", "commerceRefund", "updatedAt"] : ["fulfillment", "updatedAt"];
+      const transfer = originalDoc.status === "awaiting-transfer" && isTransferDecision(req, String(originalDoc.id), data.status);
+      const changeable = transfer ? ["status", "transferConfirmedAt", "transferConfirmedBy", "updatedAt"] : refund ? ["status", "commerceRefund", "updatedAt"] : ["fulfillment", "updatedAt", ...(originalDoc.status === "awaiting-transfer" ? transferEditFields(req, String(originalDoc.id)) : [])];
       if (Object.keys(data).some((key) => !changeable.includes(key) && JSON.stringify(data[key]) !== JSON.stringify(originalDoc[key]))) throw new APIError("Financial order fields are immutable", 403);
       return data;
     }] },
@@ -233,7 +241,7 @@ function ordersOverride(defaultCollection: CollectionConfig): CollectionConfig {
 
 function transactionsOverride(defaultCollection: CollectionConfig): CollectionConfig {
   return { ...defaultCollection, access: { admin: commerceAdmin, create: commerceAttemptCreate, update: deny, delete: deny, read: commerceOwnerRead },
-    fields: immutableFields([...withNativeSKU(defaultCollection.fields), { name: "commerceReviewHold", type: "checkbox", defaultValue: false, admin: { description: english.Staff.schema.verifiedPaymentRiskQuarantineNeverResetAutomatically } },
+    fields: immutableFields([...withNativeSKU(defaultCollection.fields), { name: "checkoutMethod", type: "select", options: ["card", "bank-transfer"] }, { name: "commerceReviewHold", type: "checkbox", defaultValue: false, admin: { description: english.Staff.schema.verifiedPaymentRiskQuarantineNeverResetAutomatically } },
       { name: "commerceResolutionConflict", type: "checkbox", defaultValue: false, admin: { description: english.Staff.schema.authoritativePaymentConflictsWithARetiredAttemptOr } }]), hooks: { ...defaultCollection.hooks,
       beforeChange: [...(defaultCollection.hooks?.beforeChange ?? []), ({ data, req, operation, originalDoc }) => {
         if (!commerceServerWrite(req)) throw new APIError("Transaction is server owned", 403);
@@ -249,7 +257,8 @@ function transactionsOverride(defaultCollection: CollectionConfig): CollectionCo
         if (!commerceServerWrite(req) || !await req.transactionID) throw new Error("Settlement requires its active transaction");
         const orderID = relationshipID(doc.order);
         const order = await readCommerce(req, "orders", orderID);
-        if (order.commerceVersion !== "commerce-v1") throw new Error("Legacy orders cannot grant commerce benefits");
+        if (order.commerceVersion !== "commerce-v1" || !isFundedPayment(order, doc as typeof order) ||
+          (order.paymentMode !== "live" && !isTransferDecision(req, orderID, "processing"))) throw new Error("Commerce settlement requires real funds");
         const snapshot = purchaseSnapshotSchema.parse(order.commerceSnapshot);
         await settleReservation({ req, attemptID: String(order.commerceAttemptID), orderID });
         if (snapshot.eventID === null) return doc;
@@ -339,7 +348,7 @@ function productsOverride(defaultCollection: CollectionConfig): CollectionConfig
 const paymentBase = { cartID: z.uuid(), currency: z.literal("KRW").optional(), secret: z.null().optional() };
 // One kind of quote per Pay: a Guest ticket's or a native edition's, never both.
 const initiateInput = z.strictObject({ ...paymentBase, attemptID: z.uuid(), shippingAddress: shippingAddressSchema, guestQuote: guestCheckoutQuoteSchema.optional(),
-  nativeQuote: nativeCheckoutQuoteSchema.optional(), ticketEmailConsent: ticketEmailConsentSchema })
+  nativeQuote: nativeCheckoutQuoteSchema.optional(), checkoutMethod: z.enum(["card", "bank-transfer"]).optional(), ticketEmailConsent: ticketEmailConsentSchema })
   .refine((input) => !(input.guestQuote && input.nativeQuote));
 const confirmInput = z.strictObject({ ...paymentBase, transactionID: z.uuid(), paymentID: z.string().regex(/^[a-f0-9]{32}$/) });
 
@@ -367,9 +376,24 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
       }
     }
     const execute = async () => {
-      if (endpoint.path.endsWith("/initiate")) return inPaymentEndpoint(req, (ownedRequest) =>
-        preserveNativeCheckoutHold(ownedRequest, () => endpoint.handler(ownedRequest)));
-      if (endpoint.path.endsWith("/confirm-order")) return inPaymentEndpoint(req, (ownedRequest) => endpoint.handler(ownedRequest));
+      if (endpoint.path.endsWith("/initiate")) {
+        await sweepExpiredTransfers(req);
+        assertPrincipalUnchanged(req, principal);
+        return inPaymentEndpoint(req, (ownedRequest) =>
+          preserveNativeCheckoutHold(ownedRequest, () => endpoint.handler(ownedRequest)));
+      }
+      if (endpoint.path.endsWith("/confirm-order")) return inPaymentEndpoint(req, (ownedRequest) => {
+        const config = adapterConfig({});
+        // The plugin finalizer consumes stock and marks funds received. TEST
+        // proof buys only a reservation, never permission to invoke it.
+        return config.mode === "test"
+          ? confirmTestCardTransfer(ownedRequest, confirmInput.parse(ownedRequest.data), config)
+          : endpoint.handler(ownedRequest);
+      });
+      if (authorizeMutation === assertCommerceCartMutation) {
+        await releaseDueBeforeAvailability(req.payload, req);
+        assertPrincipalUnchanged(req, principal);
+      }
       return endpoint.handler(req);
     };
     // The body read above awaits: the member authorized at entry must still be signed in

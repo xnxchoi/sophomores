@@ -12,7 +12,10 @@ export function fakePayload(intents: Row[], admissions: Row[] = [{ id: "adm", st
   const rows: Record<string, Row[]> = {
     "commerce-key-grant-intents": intents.map(intent => ({ order: "order", payment: "payment", ...intent })),
     "commerce-admissions": admissions.map(admission => ({ order: "order", transaction: "payment", ...admission })),
-    transactions,
+    orders: [{ id: "order", status: "processing", paymentMode: "live", paymentMethod: "card", paymentChannel: "fixture-live" }],
+    transactions: transactions.map(payment => ({
+      paymentMethod: "portone", checkoutMethod: "card", portone: { paymentMode: "live", channelKey: "fixture-live" }, ...payment,
+    })),
     // The seat sweep's durable cursor (seat-release.ts) lives in the reconciliation ledger.
     "commerce-reconciliations": [],
   };

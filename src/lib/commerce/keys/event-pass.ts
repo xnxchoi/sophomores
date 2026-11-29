@@ -8,6 +8,7 @@ import { isTxHash, keyGrantOperationKey, keyGrantStates, memberEventGrantOperati
 import { loadWalletConfig, predictMemberSafe } from "../../member-auth/wallet/safe";
 import type { PassKey } from "./unlock/pass-holder";
 import type { PassEvent } from "./google-wallet-pass";
+import { isFundedPayment } from "../payment-funding";
 
 /** Not yet granted and not cancelled: the existing key_pending ticket state (keyStatusOf). */
 const issuing = new Set<string>(keyGrantStates.filter(state => state !== "granted" && state !== "cancelled"));
@@ -79,7 +80,7 @@ async function resolveEventPassSources(req: PayloadRequest, admission: CommerceD
     intent.recipientMode !== "member_safe" || relationshipID(intent.beneficiaryUser) !== buyer ||
     relationshipID(intent.order) !== order.id || relationshipID(intent.payment) !== relationshipID(admission.transaction)) return null;
   const payment = await readCommerce(req, "transactions", relationshipID(intent.payment));
-  if (payment.status !== "succeeded" || payment.commerceReviewHold || payment.commerceResolutionConflict ||
+  if (!isFundedPayment(order, payment) || payment.commerceReviewHold || payment.commerceResolutionConflict ||
     relationshipID(payment.customer) !== buyer || relationshipID(payment.order) !== order.id) return null;
   if (mode === "own" && await hasRefundRequest(req, payment.id)) return null;
   if (intent.state !== "granted") return "pending";

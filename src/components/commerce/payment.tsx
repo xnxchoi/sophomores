@@ -2,6 +2,7 @@
 
 import { ArcRoles } from "./arc-roles";
 import { ConfirmMorph } from "@/components/arc/confirm-morph/confirm-morph";
+import { RadioCards } from "@/components/arc/radio-cards/radio-cards";
 import { ToastStack, ToastStackProvider, useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { useTranslations } from "next-intl";
 
@@ -23,6 +24,7 @@ const identifier = z.string().min(1).max(128);
 /** Thrown after every Pay press so the action button returns to idle rather than showing success. */
 const settled = new Error("Payment step settled");
 const intentSchema = z.strictObject({ version: z.literal(1), attemptID: z.uuid().optional(), cartID: identifier,
+  checkoutMethod: z.enum(["card", "bank-transfer"]).optional(),
   transactionID: z.uuid().optional(), paymentID: providerPaymentId.optional() })
   .refine((value) => Boolean(value.transactionID) === Boolean(value.paymentID)
     && Boolean(value.attemptID || value.transactionID));
@@ -33,11 +35,13 @@ const preparedSchema = z.object({ transactionID: z.uuid(), paymentID: providerPa
   outcome: z.enum(["prepared", "resumable", "status-only", "retirable", "terms-changed"]), paymentRequest: sdkRequestSchema.optional(),
   refundTerms: refundTermsSchema.optional() });
 const confirmedSchema = z.object({ orderID: z.uuid(), transactionID: z.uuid() });
+const awaitingSchema = confirmedSchema.extend({ outcome: z.literal("awaiting-transfer") });
 const retiredSchema = z.object({ outcome: z.literal("retired"), transactionID: z.uuid(), paymentID: providerPaymentId });
 const terminalSchema = z.object({ outcome: z.literal("local-terminal"), status: z.enum(["failed", "cancelled", "refunded"]) });
 const pendingSchema = z.object({ attempts: z.array(z.object({ transactionID: z.uuid(), paymentID: providerPaymentId,
   cartID: identifier, productID: identifier, quantity: z.int().min(1).max(3), totalAmount: z.int().positive(), currency: z.literal("KRW"),
   status: z.string().max(40), reviewHold: z.boolean(), resolutionConflict: z.boolean().default(false),
+  awaitingTransfer: z.boolean().optional(), orderID: z.uuid().optional(),
   orderName: z.string().max(200).nullable().default(null),
   // The refund rule the attempt was bought under, derived by the server from its frozen snapshot. Required: an attempt
   // without it can't be resumed (owner, 25 Nov: told before the sale; Review-B r2).
@@ -55,6 +59,8 @@ type CommercePaymentProps = {
   guestQuote?: GuestCheckoutQuote;
   /** The native edition quote /shop/checkout showed: Pay runs only for that cart, and prepare refuses any change. */
   nativeQuote?: NativeCheckoutQuote;
+  bankTransferAvailable?: boolean;
+  inspection?: boolean;
   /** Prepare found the native quote no longer applies (nothing was written); the page re-reads and shows the new one. */
   onNativeQuoteChanged?: () => void;
   offerTicketEmailConsent?: boolean;
@@ -69,7 +75,7 @@ export function CommercePayment(props: CommercePaymentProps) {
 }
 
 /** No shipping, customer details, cart secrets or SDK requests are stored in browser storage. */
-function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false, providerUnavailable = false, onBusyChange, onAttemptChange, recovery = false, productID, guestQuote, nativeQuote, onNativeQuoteChanged, offerTicketEmailConsent = false, requestPayment = portOneRequestPayment }: CommercePaymentProps) {
+function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false, providerUnavailable = false, onBusyChange, onAttemptChange, recovery = false, productID, guestQuote, nativeQuote, bankTransferAvailable, inspection = false, onNativeQuoteChanged, offerTicketEmailConsent = false, requestPayment = portOneRequestPayment }: CommercePaymentProps) {
   const t = useTranslations('Customer.components_commerce_payment');
   const refundCopy = useTranslations('Customer.components_commerce_refund_terms');
   const { toast } = useToastStack();
@@ -77,6 +83,8 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
   const { user } = useEcommerce();
   const customerID = user?.id;
   const [ticketEmailConsent, setTicketEmailConsent] = useState(false);
+  const [selectedMethod, setSelectedMethod] = useState<"card" | "bank-transfer">("card");
+  const [transferDeclined, setTransferDeclined] = useState(false);
   const { cart, refreshCart } = useCart();
   // 3.92.1 declares context.cartID but omits it from the runtime provider value.
   // The actual canonical document returned by useCart is the available authority.
@@ -98,6 +106,9 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [orderID, setOrderID] = useState<string | null>(null);
+  const method = intent?.checkoutMethod ?? selectedMethod;
+  const bankOpen = bankTransferAvailable === true && !transferDeclined;
+  const checkingBankIntent = !bankOpen && intent?.checkoutMethod === "bank-transfer" && !!intent.attemptID && !intent.transactionID;
   const [retirableTransactionID, setRetirableTransactionID] = useState<string | null>(null);
   const [discovery, setDiscovery] = useState<{ state: "loading" | "error" | "ready"; attempts: z.infer<typeof pendingSchema>["attempts"] }>({ state: "loading", attempts: [] });
   const [discoveryRetry, setDiscoveryRetry] = useState(0);
@@ -126,7 +137,17 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
     const abort = new AbortController();
     const query = new URLSearchParams({ transactionID: savedTransactionID, paymentID: savedPaymentID, cartID: savedCartID });
     void fetch("/api/payments/portone/result?" + query.toString(), { credentials: "include", cache: "no-store", signal: abort.signal })
-      .then(async (response) => { if (!response.ok) return null; const parsed = terminalSchema.safeParse(await response.json()); return parsed.success ? parsed.data.status : null; })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const body: unknown = await response.json();
+        const awaiting = awaitingSchema.extend({paymentID: providerPaymentId, cartID: identifier}).safeParse(body);
+        if (awaiting.success && awaiting.data.transactionID === savedTransactionID && awaiting.data.paymentID === savedPaymentID && awaiting.data.cartID === savedCartID && !abort.signal.aborted && active.current) {
+          openTransferOrder(saved, awaiting.data.orderID);
+          return null;
+        }
+        const parsed = terminalSchema.safeParse(body);
+        return parsed.success ? parsed.data.status : null;
+      })
       .then((status) => {
         if (!status || abort.signal.aborted || !active.current) return;
         // Only the tab whose matching saved attempt was cleared reports the outcome; a newer attempt is kept and stays quiet.
@@ -158,6 +179,14 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
     }
     return false;
   }
+  function openTransferOrder(value: PaymentIntent, id: string) {
+    if (!active.current) return;
+    try { clearMatchingIntent(value); }
+    finally {
+      // Re-enter the member-owned private page; never retain bank details in browser storage.
+      window.location.replace("/me/orders/" + encodeURIComponent(id));
+    }
+  }
   async function confirm(value: PaymentIntent) {
     if (!value.transactionID || !value.paymentID) throw new Error("Preparation unresolved");
     const additionalData = { transactionID: value.transactionID, paymentID: value.paymentID, cartID: value.cartID };
@@ -174,6 +203,7 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
     }
     const result = confirmedSchema.parse(confirmation);
     if (result.transactionID !== value.transactionID) throw new Error("Confirmation mismatch");
+    if (awaitingSchema.safeParse(confirmation).success) { openTransferOrder(value, result.orderID); return; }
     if (active.current) { setOrderID(String(result.orderID)); setMessage(t('paymentConfirmedYourOrderHasBeenReceived')); }
     if (storageKey) {
       try {
@@ -235,12 +265,24 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
     // A native quote belongs to one cart: another current cart (another tab, another account) is never paid for with it.
     if (guestQuote && nativeQuote) throw new Error("Quote kinds mixed");
     if (nativeQuote && nativeQuote.cartID !== String(cartID)) throw new Error("Cart changed");
-    const attempt = intent ?? { version: 1 as const, attemptID: crypto.randomUUID(), cartID: String(cartID) };
+    if (method === "bank-transfer" && ((!nativeQuote && !guestQuote) || (!bankOpen && !checkingBankIntent))) throw new Error("Bank transfer unavailable");
+    const attempt = intent ?? { version: 1 as const, attemptID: crypto.randomUUID(), cartID: String(cartID), checkoutMethod: method };
     if (attempt.cartID !== String(cartID) || !attempt.attemptID) throw new Error("Cart changed");
     saveIntent(attempt); // Same preparation ID survives a lost response; no silent new charge.
     const result = await initiatePayment("portone", { additionalData: { shippingAddress, attemptID: attempt.attemptID, guestQuote, nativeQuote,
+      ...(method === "bank-transfer" ? { checkoutMethod: method } : {}),
       ...(offerTicketEmailConsent && ticketEmailConsent ? { ticketEmailConsent: TICKET_EMAIL_CONSENT } : {}),
     } });
+    const awaiting = awaitingSchema.safeParse(result);
+    if (awaiting.success) { openTransferOrder(attempt, awaiting.data.orderID); return; }
+    if (method === "bank-transfer" && z.strictObject({ message: z.literal("Bank transfer unavailable"), outcome: z.literal("bank-transfer-unavailable") }).safeParse(result).success) {
+      if (clearMatchingIntent(attempt) && active.current) {
+        setTransferDeclined(true);
+        setSelectedMethod("card");
+        setMessage(t("bankTransferNotPlaced"));
+      }
+      return;
+    }
     const changed = z.strictObject({ message: z.literal("Guest quote changed"), outcome: z.literal("guest-quote-changed"), refundTerms: refundTermsSchema.optional() }).safeParse(result);
     if (changed.success) {
       clearMatchingIntent(attempt);
@@ -317,10 +359,15 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
   const retainedTerms = discovery.attempts.find((attempt) => attempt.transactionID === intent?.transactionID)?.refundTerms;
   const unavailable = busy || !user || stored === undefined || stored === null || Boolean(stored && !intent) || Boolean(orderID);
   return <section aria-label={t('payment')} className="space-y-6 text-foreground">
-    <header className="border-b border-border pb-4"><h2 className="text-xl">{t('payment')}</h2></header>
+    <header className="border-t border-foreground pt-4"><h2 className="text-2xl leading-tight tracking-[-0.035em]">{t(nativeQuote || guestQuote ? 'paymentMethod' : 'payment')}</h2></header>
     <p role="status" aria-live="polite" className="min-h-10 max-w-prose empty:hidden text-sm leading-relaxed wrap-anywhere text-foreground">{message || (stored === null ? t('paymentNeedsBrowserStorageEnableItAndReload') : stored && !intent ? t('savedPaymentInformationIsUnreadableContactSupportBeforeMaking') : reviewHold ? t('thisPaymentNeedsReviewContactSupportBeforeTryingAgain') : discovery.state === "error" ? t('existingPaymentsCouldNotBeCheckedTryAgainBefore') : recovery && !intent && discovery.state === "ready" && !discovery.attempts.length ? t('noUnresolvedPaymentAttemptWasFoundForThisAccount') : retained && providerUnavailable ? t('paymentsCannotBeCheckedNowAttemptKept') : retained ? t('aPaymentAttemptIsSavedNothingWillReopenAutomatically') : discovery.state === "loading" ? t('checkingExistingPayments') : "")}</p>
     {!retained && discovery.attempts.length > 0 && <div><h3 className="pb-3 text-base">{t('existingPaymentAttempts')}</h3>
-      {discovery.attempts.map((attempt) => <Button variant="bare" key={attempt.transactionID} type="button" disabled={unavailable}
+      {discovery.attempts.map((attempt) => attempt.awaitingTransfer && attempt.orderID ? <Link key={attempt.transactionID} prefetch={false} href={"/me/orders/" + attempt.orderID}
+        onClick={() => {
+          // One placed order consumes this cart; a lost prepare response may have saved only its original request ID.
+          if (intent && !intent.transactionID && intent.cartID === attempt.cartID) clearMatchingIntent(intent);
+        }}
+        className="flex min-h-12 items-center justify-between gap-4 border-y border-border py-4 text-sm underline underline-offset-4">{t("openTransferOrder")}</Link> : <Button variant="bare" key={attempt.transactionID} type="button" disabled={unavailable}
         onClick={() => { try { saveIntent({ version: 1, cartID: attempt.cartID, transactionID: attempt.transactionID, paymentID: attempt.paymentID }); setMessage(""); } catch { fail(t('paymentNeedsBrowserStorageEnableItAndReload')); } }}
         className="grid min-h-12 w-full grid-cols-1 items-center gap-x-4 gap-y-2 border-t border-border py-4 last:border-b sm:grid-cols-[minmax(0,1fr)_auto] text-left text-sm transition-colors hover:bg-muted focus-visible:bg-muted disabled:opacity-40">
         <span className="min-w-0 tabular-nums">{attempt.orderName && <span className="mb-1 block font-medium wrap-anywhere">{attempt.orderName}</span>}{attempt.totalAmount.toLocaleString("ko-KR")} KRW <RefundTerms as="span" terms={attempt.refundTerms} className="mt-1" /><span className="mt-1 block wrap-anywhere text-xs text-muted-foreground">{t('referenceEnding')}{attempt.paymentID.slice(-6)}</span></span><span className="font-medium">{attempt.reviewHold || attempt.resolutionConflict ? t('reviewNeeded') : t('viewAttempt')}</span>
@@ -331,9 +378,14 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
         onChange={event => setTicketEmailConsent(event.target.checked)} className="size-5 shrink-0 accent-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-foreground" />
       <span>{t('ticketEmailConsent')}</span>
     </label>}
+    {(nativeQuote || (guestQuote && bankTransferAvailable !== undefined)) && !recovery && !retained && !orderID && <RadioCards aria-label={t("paymentMethod")} layout="list" value={method}
+      disabled={busy || !!intent} onValueChange={(value) => setSelectedMethod(value === "bank-transfer" ? "bank-transfer" : "card")}
+      options={[{ value: "card", label: t("card"), description: inspection ? t(bankOpen ? "inspectionCardDetail" : "inspectionCardDetailsPending") : undefined },
+        { value: "bank-transfer", label: t("bankTransfer"), disabled: !bankOpen,
+          disabledReason: t("bankTransferUnavailable"), description: t("bankTransferDetail") }]} />}
     {/* Always settles back to idle: a confirmed payment replaces this button with the order, so it never shows a success state. */}
-    {!recovery && !retained && !orderID && <ActionButton label={t('payByCard')} pendingLabel={t('preparing')} successLabel={t('payByCard')} resetAfterMs={0}
-      disabled={(unavailable && !busy) || disabled || !cartID || (nativeQuote !== undefined && nativeQuote.cartID !== String(cartID)) || discovery.state !== "ready" || discovery.attempts.length > 0}
+    {!recovery && !retained && !orderID && <ActionButton className="w-full justify-between sm:w-auto" label={t(checkingBankIntent ? "checkTransferOrder" : method === "bank-transfer" ? "placeTransferOrder" : inspection ? "continueTestCard" : "payByCard")} pendingLabel={t('preparing')} successLabel={t("payment")} resetAfterMs={0}
+      disabled={(unavailable && !busy) || disabled || !cartID || (method === "bank-transfer" && !bankOpen && !checkingBankIntent) || (nativeQuote !== undefined && nativeQuote.cartID !== String(cartID)) || discovery.state !== "ready" || discovery.attempts.length > 0}
       onAction={async () => { await run("start"); throw settled; }} onActionError={() => {}} />}
     {retained && !orderID && <div className="grid gap-3">
       {retainedTerms ? <RefundTerms terms={retainedTerms} />

@@ -7,6 +7,7 @@ import { assertPaymentRiskReviewed, flushDeferredPaymentRisk, PaymentReviewRequi
 import { projectLocalResult } from './result'
 import { reconciliationPolicy } from './policy'
 import { optionalRelationshipID } from '../purchase-snapshot'
+import { acceptsPortOneAttempt } from './native-live'
 
 /** The financial outcome may have committed but its completion is unrecorded: PortOne must redeliver (503, never 409). */
 export class ReconciliationCompletionUnknown extends APIError {
@@ -50,8 +51,11 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
     : await readOwnedPortOneTransaction(req, input.paymentID, options.principal)
   const snapshot = row.portone.snapshot
   if (row.id !== input.transactionID || input.cartID && input.cartID !== snapshot.cartID
-    || row.portone.storeID !== config.storeId || row.portone.channelKey !== config.channelKey
+    || !acceptsPortOneAttempt(config, row)
     || req.user?.collection !== 'users' || String(req.user.id) !== snapshot.customerID) throw new Error('Attempt mismatch')
+  // Once a test card has produced its order, the bank ledger alone owns
+  // cancellation, expiry and settlement. Even signed TEST events can't undo a wire.
+  if (row.order && config.mode === 'test') return replayTestOrder(req, row, Boolean(verifiedCommerceEvent(req)))
   if (!isVerifiedCommerceWebhook(req)) {
     if ((kind === 'resume' || kind === 'retire') && row.status !== 'succeeded' &&
         await hasPaidReviewCase(req, { transactionID: row.id, paymentID: input.paymentID, customerID: snapshot.customerID,
@@ -69,7 +73,7 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   if (paid && await isPaidReplayBeforeCancellation(req, tuple, event.id)) return reply('already-cancelled', 200)
   // Preserve the signed signal before any reservation check can fail or provider read can run.
   const paidIdentity = paid ? { ...tuple, startedAt: await readReconciliationStart(req, row.id) } : undefined
-  if (paidIdentity && event) await recordReconciliationEvent(req, paidIdentity, event, row.status !== 'succeeded')
+  if (paidIdentity && event) await recordReconciliationEvent(req, paidIdentity, event, config.mode === 'live' && row.status !== 'succeeded')
   const reservations = await req.payload.find({ collection: 'commerce-reservations', req, overrideAccess: true, depth: 0,
     limit: 2, where: { attemptID: { equals: row.id } } })
   if (reservations.docs.length !== 1) throw new Error('Reservation integrity')
@@ -109,7 +113,9 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   try {
     // Another native owner may have settled between the first read and admission.
     const current = await readPortOneTransaction(req, input.paymentID)
-    if (current.status === 'succeeded' && kind !== 'risk') {
+    if (current.order && config.mode === 'test') {
+      response = await replayTestOrder(req, current, Boolean(event))
+    } else if (current.status === 'succeeded' && kind !== 'risk') {
       response = kind === 'confirm' ? await replaySettlement(req, current, Boolean(event)) : reply('local-read-required', event ? 409 : 202)
     } else if (paid && (decision.bucket === 'risk' || unavailableForSettlement || current.status !== 'pending' || current.order)) {
       try {
@@ -185,6 +191,16 @@ async function replaySettlement(req: PayloadRequest, row: Awaited<ReturnType<typ
     }
   } catch { /* Incomplete or inconsistent linkage is not a replay receipt. */ }
   return reply('review-required', 409)
+}
+
+async function replayTestOrder(req: PayloadRequest, row: Awaited<ReturnType<typeof readPortOneTransaction>>, webhook: boolean) {
+  const local = await projectLocalResult(req, row)
+  if (JSON.stringify(await readPortOneTransaction(req, row.portone.paymentID)) !== JSON.stringify(row) ||
+      req.user?.collection !== 'users' || String(req.user.id) !== row.portone.snapshot.customerID) return reply('local-read-required', 409)
+  if (local.outcome === 'awaiting-transfer' || local.outcome === 'confirmed') return webhook
+    ? reply('already-recorded', 200)
+    : reply(local.outcome, 200, { orderID: local.orderID, transactionID: row.id })
+  return reply(local.outcome, local.outcome === 'local-terminal' && webhook ? 200 : 409)
 }
 
 /**

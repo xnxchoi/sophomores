@@ -13,6 +13,7 @@ import {
 } from "./contracts";
 import type { KeyGrantTarget, RebroadcastInput } from "./contracts";
 import { attemptGrantedTicketEmail, verifiedTicketBuyer } from "./ticket-email";
+import { isFundedPayment } from "../payment-funding";
 import { unlockTicketEmailMode, type PrepareTicketEmail, type TicketEmailTransport } from "./ticket-email-contract";
 
 /*
@@ -177,6 +178,7 @@ async function inGrant<T>(payload: Payload, intentID: string,
     const intent = await readCommerce(req, INTENTS, intentID);
     const admission = await readCommerce(req, "commerce-admissions", admissionID);
     const payment = await readCommerce(req, "transactions", relationshipID(intent.payment));
+    const order = await readCommerce(req, "orders", orderID);
     const ticketTarget = typeof intent.target === "object" && intent.target ? intent.target as { chainID?: unknown; lock?: unknown; ticketTier?: unknown; ticketMode?: unknown } : null;
     const shared = sharedTicketTarget.safeParse(admission.ticketTarget);
     const memberEvent = intent.purpose === MEMBER_EVENT_GRANT;
@@ -192,18 +194,17 @@ async function inGrant<T>(payload: Payload, intentID: string,
       || (ticketTarget.ticketTier === "guest") !== (admission.ticketTier === "guest")
       || !sameTicketTarget(admission.ticketTarget, { chainID: ticketTarget.chainID, lock: ticketTarget.lock, ...(ticketTarget.ticketMode === "shared" ? { mode: "shared" as const } : {}) }));
     const frozenGuestMismatch = shared.success && admission.ticketTier === "guest" && !sharedMismatch && !ticketMismatch &&
-      !(await matchesGuestOrder(req, orderID, admission, shared.data));
+      !(await matchesGuestOrder(req, order, admission, shared.data));
     const held = sharedMismatch || modeMismatch || signetMismatch || ticketMismatch || frozenGuestMismatch || relationshipID(intent.order) !== orderID || relationshipID(intent.entitlement) !== admissionID
       || relationshipID(admission.order) !== orderID || relationshipID(admission.transaction) !== payment.id
-      || relationshipID(payment.order) !== orderID || payment.status !== "succeeded"
+      || relationshipID(payment.order) !== orderID || !isFundedPayment(order, payment)
       || payment.commerceReviewHold === true || payment.commerceResolutionConflict === true || intent.cancelRequested === true
       || admission.benefitReview === true || admission.status === "revoked" || Boolean(admission.returnAcceptedAt);
     return withCommerceWrite(req, () => work(req, intent, held));
   });
 }
 
-async function matchesGuestOrder(req: PayloadRequest, orderID: string, admission: CommerceDocument, target: ReturnType<typeof sharedTicketTarget.parse>) {
-  const order = await readCommerce(req, "orders", orderID);
+async function matchesGuestOrder(req: PayloadRequest, order: CommerceDocument, admission: CommerceDocument, target: ReturnType<typeof sharedTicketTarget.parse>) {
   const snapshot = purchaseSnapshotSchema.safeParse(order.commerceSnapshot);
   const eventID = relationshipID(admission.event);
   if (!snapshot.success || snapshot.data.version !== 3 || snapshot.data.eventID !== eventID ||

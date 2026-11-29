@@ -92,7 +92,8 @@ export const segmentNamespaces = {
     "Customer.settingsSections"
   ],
   // The Teaser's sign-up (owner, 29 Nov: /pre-launch).
-  "pre-launch": ["PreLaunch"],
+  // The phone step shows the mail-here message card and countdown (Verification) with its copy buttons (Interface).
+  "pre-launch": ["Interface", "PreLaunch", "Verification"],
   privacy: ["Customer.policy"],
   refund: ["Customer.policy"],
   shop: [

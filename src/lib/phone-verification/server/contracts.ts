@@ -77,6 +77,8 @@ export interface VerificationRepository {
     phoneHash: string;
     proofHash: string;
     now: Date;
+    /** When given, only a challenge verified under one of these policy versions is consumed; [] consumes none. */
+    policies?: readonly string[];
   }): Promise<string | null>;
   enqueueDelivery(input: DeliveryRef, now?: Date): Promise<boolean>;
   claimDelivery(

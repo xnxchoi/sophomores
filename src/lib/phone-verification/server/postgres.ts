@@ -244,6 +244,7 @@ export class PgPhoneVerificationRepository implements VerificationRepository {
     phoneHash: string;
     proofHash: string;
     now: Date;
+    policies?: readonly string[];
   }): Promise<string | null> {
     const currentTime = advancingClock(input.now);
     return this.transaction(async (client) => {
@@ -252,8 +253,9 @@ export class PgPhoneVerificationRepository implements VerificationRepository {
         [input.sessionHash, input.phoneHash, input.proofHash]
       );
       const result = await client.query(
-        "UPDATE phone_verification.challenges SET state='consumed' WHERE session_hash=$1 AND phone_hash=$2 AND proof_hash=$3 AND state='verified' AND expires_at > $4 RETURNING id",
-        [input.sessionHash, input.phoneHash, input.proofHash, currentTime()]
+        // A null policy list keeps the original behaviour; a list (even an empty one) admits only those policies.
+        "UPDATE phone_verification.challenges SET state='consumed' WHERE session_hash=$1 AND phone_hash=$2 AND proof_hash=$3 AND state='verified' AND expires_at > $4 AND ($5::text[] IS NULL OR policy_version = ANY($5::text[])) RETURNING id",
+        [input.sessionHash, input.phoneHash, input.proofHash, currentTime(), input.policies ? [...input.policies] : null]
       );
       return result.rows[0]?.id ?? null;
     });

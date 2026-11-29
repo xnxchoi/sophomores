@@ -3,13 +3,19 @@ import { VerificationError } from './contracts';
 import type { PhoneVerificationService } from './service';
 import type { VerificationRepository } from './contracts';
 import { parseZohoNotification, verifyZohoSignature } from './zoho';
-import { hasConfiguredRequestAuthority } from './local-request';
+import { hasConfiguredRequestAuthority, trustedClientAddress } from './local-request';
 
 export const SESSION_COOKIE = 'sophomores-verification-local';
+/** The pre-launch sign-up's consumer: which policies it accepts, and its own short-lived phone token. */
+export type PreLaunchProofs = {
+  policies: () => readonly string[];
+  mint: (phone: string) => Promise<{ proof: string; expiresAt: string }>;
+};
 type Dependencies = {
   transport?: 'fixture' | 'zoho-poll';
   receiverReady?: () => Promise<boolean>;
-  service: Pick<PhoneVerificationService, 'issue' | 'status' | 'cancel'>;
+  service: Pick<PhoneVerificationService, 'issue' | 'status' | 'cancel'> & Partial<Pick<PhoneVerificationService, 'consumeProof'>>;
+  preLaunch?: PreLaunchProofs;
   deliveries: Pick<VerificationRepository, 'enqueueDelivery'>;
   origin: string; webhookSecret: string; mailboxId: string;
   zohoUserId: string; zohoIntegrationId: string;
@@ -94,8 +100,10 @@ export function createPhoneVerificationHandlers(deps: Dependencies) {
         if (!input || typeof input !== 'object' || Array.isArray(input)
           || Object.keys(input).join(',') !== 'phone' || typeof (input as { phone: unknown }).phone !== 'string') throw new HttpError(400, 'INVALID_BODY');
         await requireReceiver();
-        // Local-only host validation deliberately ignores all proxy-provided IP headers.
-        const data = await deps.service.issue({ sessionToken: token, phone: (input as { phone: string }).phone, ipKey: 'loopback' });
+        // The per-address limit keys on X-Real-IP only behind the configured trusted proxy (local-request.ts);
+        // every other request shares one bucket, so a forged header never buys a fresh limit.
+        const ipKey = trustedClientAddress(request, deps.origin) ?? 'loopback';
+        const data = await deps.service.issue({ sessionToken: token, phone: (input as { phone: string }).phone, ipKey });
         const response = verificationJson(201, { success: true, data });
         response.headers.set('Set-Cookie', `${SESSION_COOKIE}=${token}; Path=/api/phone-verification; HttpOnly; SameSite=Strict; Max-Age=1800${deps.origin.startsWith('https:') ? '; Secure' : ''}`);
         return response;
@@ -115,6 +123,31 @@ export function createPhoneVerificationHandlers(deps: Dependencies) {
         accept(request, deps.origin, 'DELETE', true);
         await deps.service.cancel({ sessionToken: sessionToken(request), id });
         return verificationJson(200, { success: true, data: { cancelled: true } });
+      } catch (error) { return failure(error); }
+    },
+    /**
+     * POST /api/phone-verification/pre-launch {id, phone}: trades this session's verified challenge for the pre-launch
+     * sign-up's single-use phone token. Only challenges verified under an accepted policy are consumed; with none
+     * accepted here, the step is unavailable before any storage is touched.
+     */
+    async preLaunch(request: Request): Promise<Response> {
+      try {
+        accept(request, deps.origin, 'POST', true); jsonType(request);
+        const token = sessionToken(request);
+        let input: unknown;
+        try { input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await boundedBody(request, 1024))); }
+        catch (error) { if (error instanceof HttpError) throw error; throw new HttpError(400, 'INVALID_BODY'); }
+        const body = input as { id?: unknown; phone?: unknown } | null;
+        if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).sort().join(',') !== 'id,phone'
+          || typeof body.id !== 'string' || typeof body.phone !== 'string') throw new HttpError(400, 'INVALID_BODY');
+        const policies = deps.preLaunch?.policies() ?? [];
+        if (!deps.preLaunch || !deps.service.consumeProof || policies.length === 0) return verificationUnavailable();
+        const status = await deps.service.status({ sessionToken: token, id: body.id });
+        if (status.state !== 'verified' || !status.proofToken) throw new VerificationError('INVALID_PROOF');
+        // Minted first: if consuming fails, the token is never returned and so can never be used.
+        const minted = await deps.preLaunch.mint(body.phone);
+        await deps.service.consumeProof({ sessionToken: token, phone: body.phone, proofToken: status.proofToken, policies });
+        return verificationJson(200, { success: true, data: minted });
       } catch (error) { return failure(error); }
     },
     async webhook(request: Request): Promise<Response> {

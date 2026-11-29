@@ -52,8 +52,8 @@ export type HomePageContent = Record<string, unknown> & {
   modalReturnButton?: string;
   /** The Teaser sign-up's questions (pre-launch-form global), resolved on the server in this language. */
   preLaunchQuestions?: Array<{ key: string; label: string; placeholder: string; required: boolean }>;
-  /** Whether the phone step can send a code here (slice 2: NCP SENS or the fenced preview test mode). */
-  preLaunchOtp?: boolean;
+  /** Whether the phone step can verify a number here (mail-here verification; src/lib/pre-launch/phone-proof.server.ts). */
+  preLaunchPhone?: boolean;
 };
 
 const TeaserContentContext = createContext<HomePageContent | null>(null);
@@ -211,7 +211,7 @@ export function useTeaserContent() {
       "Back to the story →"
     ),
     preLaunchQuestions: Array.isArray(content?.preLaunchQuestions) ? content.preLaunchQuestions : [],
-    preLaunchOtp: content?.preLaunchOtp === true
+    preLaunchPhone: content?.preLaunchPhone === true
   };
 }
 

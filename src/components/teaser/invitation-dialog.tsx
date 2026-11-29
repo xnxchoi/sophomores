@@ -1,12 +1,16 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/arc/button/button";
 import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { Input } from "@/components/arc/input/input";
-import { OtpInput } from "@/components/arc/otp-input/otp-input";
 import { Textarea } from "@/components/arc/textarea/textarea";
+import { ChallengeCard, PrimaryLink } from "@/components/Authentication/phone-verification/verification-ui";
+import { VerificationCountdown } from "@/components/Authentication/phone-verification/verification-countdown";
 import { BrandMark } from "@/components/core/BrandMark";
+import { createTrialSession, createVerificationClient } from "@/lib/phone-verification/client";
+import type { TrialChallenge, TrialSnapshot } from "@/lib/phone-verification/client-contracts";
+import { buildMessageHref, messagingPlatform, normalizeKoreanMobile, type MessagingPlatform } from "@/lib/phone-verification/model";
 import { useTeaserContent } from "./content-provider";
 
 type Step = { kind: "email" } | { kind: "phone" } | { kind: "question"; index: number } | { kind: "done" };
@@ -33,7 +37,8 @@ export function InvitationDialog({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const phone = usePhoneCode(locale);
+  const phone = useMailHerePhone();
+  const advancedFor = useRef<string | null>(null);
 
   const order: Step[] = [{ kind: "email" }, { kind: "phone" }, ...questions.map((_, index) => ({ kind: "question" as const, index }))];
   const position = order.findIndex((entry) =>
@@ -58,7 +63,7 @@ export function InvitationDialog({
           answers: questions.map(({ key }) => ({ key, answer: answers[key] ?? "" })).filter(({ answer }) => answer.trim()),
           locale,
           consent: true,
-          ...(phone.proof ? { phone: phone.number, phoneProof: phone.proof } : {})
+          ...(phone.proof ? { phone: phone.proof.phone, phoneProof: phone.proof.token } : {})
         })
       });
       if (!response.ok) throw new Error("signup");
@@ -76,6 +81,14 @@ export function InvitationDialog({
     if (consent) forward();
   }
 
+  // A verified number moves on by itself, once per token: coming Back to the step later shows it verified instead.
+  useEffect(() => {
+    const token = phone.proof?.token;
+    if (!token || advancedFor.current === token || step.kind !== "phone") return;
+    advancedFor.current = token;
+    forward();
+  });
+
   return (
     <dialog
       className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border-0 bg-ultramarine p-0 text-white backdrop:bg-black/80 backdrop:backdrop-blur-md"
@@ -90,7 +103,7 @@ export function InvitationDialog({
       {/* Arc's fields and buttons on the Teaser's ultramarine: its semantic tokens mapped to white, the way the sign-in
           sheet maps them to its monochrome (account-phase-views.tsx). data-arc-control keeps the legacy global input rule
           off Arc's inputs. */}
-      <div data-arc-control="" className="flex flex-col gap-6 p-7 [--accent-strong:white] [--accent-subtle:transparent] [--accent:white] [--background:var(--color-ultramarine)] [--border-strong:white] [--border:rgb(255_255_255/0.4)] [--foreground:white] [--leading-body:1.25rem] [--surface-muted:rgb(255_255_255/0.08)] [--surface:transparent] [--text-muted:var(--color-titanium)] [--text-secondary:var(--color-titanium)]">
+      <div data-arc-control="" className="flex flex-col gap-6 p-7 [--accent-strong:white] [--accent-subtle:transparent] [--accent:white] [--background:var(--color-ultramarine)] [--border-strong:white] [--border:rgb(255_255_255/0.4)] [--foreground:white] [--leading-body:1.25rem] [--muted-foreground:var(--color-titanium)] [--muted:rgb(255_255_255/0.08)] [--surface-muted:rgb(255_255_255/0.08)] [--surface:transparent] [--text-muted:var(--color-titanium)] [--text-secondary:var(--color-titanium)]">
         <div className="flex items-center gap-1 font-sans text-teaser-caption leading-[1.1] text-titanium uppercase">
           <TextButton onClick={close} autoFocus label={t("close")}>×</TextButton>
           {back && step.kind !== "done" && <TextButton onClick={back} label={t("back")}>←</TextButton>}
@@ -123,7 +136,7 @@ export function InvitationDialog({
         )}
 
         {step.kind === "phone" && (
-          <PhoneStep available={content.preLaunchOtp === true} state={phone} onNext={forward} />
+          <PhoneStep available={content.preLaunchPhone === true} state={phone} onNext={forward} />
         )}
 
         {step.kind === "question" && questions[step.index] && (
@@ -188,129 +201,155 @@ function TextButton({ children, label, onClick, autoFocus }: { children: ReactNo
   return <Button variant="ghost" size="md" onClick={onClick} autoFocus={autoFocus} aria-label={label} className="min-h-11 min-w-11">{children}</Button>;
 }
 
-type PhoneState = ReturnType<typeof usePhoneCode>;
+type PhoneState = ReturnType<typeof useMailHerePhone>;
+
+const emptySnapshot: TrialSnapshot = { challenge: null, status: null, busy: false, error: null };
 
 /**
- * The phone step's state, kept with the dialog so closing and reopening resumes it. A verified number holds a
- * single-use proof the sign-up sends with that same number; editing the number drops the proof and the code.
+ * The phone step's mail-here session (src/lib/phone-verification/client.ts: the visitor texts a one-time message to our
+ * address, the receiver checks the carrier). It lives with the dialog, so closing, going Back or moving on never
+ * cancels a pending check. Once the check passes, the consumer route trades it straight away (the challenge lives
+ * 5 minutes) for the sign-up's single-use token, bound to that number.
  */
-function usePhoneCode(locale: "ko" | "en") {
-  const t = useTranslations("PreLaunch");
+function useMailHerePhone() {
   const [input, setInput] = useState("");
-  const [number, setNumber] = useState<string | null>(null);
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [code, setCode] = useState("");
-  const [proof, setProof] = useState<string | null>(null);
-  const [waitUntil, setWaitUntil] = useState(0);
-  const [now, setNow] = useState(0);
-  const [message, setMessage] = useState<string | null>(null);
-  const [pending, setPending] = useState<"send" | "verify" | null>(null);
-  const wait = Math.max(0, Math.ceil((waitUntil - now) / 1000));
+  const [invalid, setInvalid] = useState(false);
+  const [snapshot, setSnapshot] = useState<TrialSnapshot>(emptySnapshot);
+  const [platform, setPlatform] = useState<MessagingPlatform>("manual");
+  const [issuedFor, setIssuedFor] = useState<string | null>(null);
+  const [proof, setProof] = useState<{ phone: string; token: string } | null>(null);
+  const [claimFailed, setClaimFailed] = useState(false);
+  const client = useRef<ReturnType<typeof createVerificationClient> | null>(null);
+  const session = useRef<ReturnType<typeof createTrialSession> | null>(null);
+  const claimed = useRef<string | null>(null);
 
   useEffect(() => {
-    if (waitUntil <= Date.now()) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [waitUntil]);
+    const verification = createVerificationClient();
+    const current = createTrialSession(verification, setSnapshot);
+    client.current = verification;
+    session.current = current;
+    return () => {
+      current.dispose();
+      session.current = null;
+    };
+  }, []);
 
-  async function post(action: "send" | "verify", body: Record<string, string>) {
-    const response = await fetch(`/api/pre-launch/otp/${action}`, {
-      method: "POST", credentials: "same-origin", cache: "no-store",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
-    });
-    return { ok: response.ok, body: (await response.json().catch(() => ({}))) as { status?: string; error?: string; retryAfter?: number; proof?: string } };
-  }
+  const challengeId = snapshot.challenge?.id ?? null;
+  const verified = snapshot.status?.state === "verified";
+  useEffect(() => {
+    if (!verified || !challengeId || !issuedFor || !client.current || claimed.current === challengeId) return;
+    claimed.current = challengeId;
+    client.current.preLaunchProof(challengeId, issuedFor, AbortSignal.timeout(10_000)).then(
+      ({ proof: token }) => { if (claimed.current === challengeId) setProof({ phone: issuedFor, token }); },
+      () => { if (claimed.current === challengeId) setClaimFailed(true); }
+    );
+  }, [verified, challengeId, issuedFor]);
 
+  const expire = useCallback(() => session.current?.expire(), []);
   return {
-    input, number, sentTo, code, proof, wait, message, pending,
+    input, invalid, snapshot, platform, proof, claimFailed, expire,
     edit(value: string) {
       setInput(value);
-      setNumber(koreanMobile(value));
-      if (proof || sentTo) { setProof(null); setSentTo(null); setCode(""); }
-      setMessage(null);
+      setInvalid(false);
     },
-    async send() {
-      const target = koreanMobile(input);
-      if (!target) return setMessage(t("phoneInvalid"));
-      if (pending || wait > 0) return;
-      setPending("send");
-      setMessage(null);
-      try {
-        const { body } = await post("send", { phone: target, locale });
-        // A countdown only for the short resend wait; an hour-long limit shows the too-many message instead.
-        if ((body.status === "sent" || body.status === "cooldown") && typeof body.retryAfter === "number") setWaitUntil(Date.now() + body.retryAfter * 1000);
-        if (body.status === "sent") { setSentTo(target); setCode(""); }
-        // A cooldown after a failed send never opens the code field for an SMS that did not go out.
-        else if (body.status !== "cooldown") setMessage(body.error === "phone" ? t("phoneInvalid") : body.status === "rate" ? t("tooMany") : t("sendFailed"));
-      } catch {
-        setMessage(t("sendFailed"));
-      } finally {
-        setPending(null);
-      }
+    start() {
+      const phone = normalizeKoreanMobile(input);
+      if (!phone) return setInvalid(true);
+      setPlatform(messagingPlatform(navigator.userAgent, navigator.maxTouchPoints));
+      setIssuedFor(phone);
+      setClaimFailed(false);
+      void session.current?.start(phone);
     },
-    async verify(value: string) {
-      setCode(value);
-      if (value.length !== 6 || !sentTo || pending) return;
-      setPending("verify");
-      setMessage(null);
-      try {
-        const { body } = await post("verify", { phone: sentTo, code: value });
-        if (body.status === "verified" && body.proof) setProof(body.proof);
-        else setMessage(body.status === "expired" ? t("codeExpired") : body.status === "wrong" ? t("codeWrong") : t("tooMany"));
-      } catch {
-        setMessage(t("sendFailed"));
-      } finally {
-        setPending(null);
-      }
+    refresh() {
+      void session.current?.refresh();
+    },
+    reset() {
+      claimed.current = null;
+      setProof(null);
+      setClaimFailed(false);
+      void session.current?.reset();
     }
   };
 }
 
-/** The same rule the server applies (koreanMobileE164): a Korean mobile number, as digits only. */
-function koreanMobile(value: string): string | null {
-  const digits = value.replace(/[\s().-]/g, "");
-  const local = digits.startsWith("+82") ? `0${digits.slice(3)}` : digits.startsWith("82") ? `0${digits.slice(2)}` : digits;
-  return /^01[016789]\d{7,8}$/.test(local) ? local : null;
-}
-
 /**
- * Number, then the 6-digit code, then on. Without SMS configured the step is visibly unavailable and the only action is
- * to continue without a phone (owner, 29 Nov: unavailable actions are disabled and marked up front).
+ * Number, then the message to text, then on by itself once it is verified. When the check can't run here the step
+ * is visibly unavailable and the only action is to continue without a phone (owner, 29 Nov: unavailable actions are
+ * disabled and marked up front).
  */
 function PhoneStep({ available, state, onNext }: { available: boolean; state: PhoneState; onNext: () => void }) {
   const t = useTranslations("PreLaunch");
-  const verified = Boolean(state.proof);
+  const { snapshot, proof } = state;
+  const challenge = snapshot.challenge;
+  // The issue answering that the service or its receiver is down is the same state: unavailable, never a retry loop.
+  const unavailable = !available || (!challenge && (snapshot.error === "create" || snapshot.error === "receiver"));
+  const verified = Boolean(proof);
   return (
     <form className="flex flex-col gap-5" noValidate onSubmit={(event) => {
       event.preventDefault();
       if (verified) onNext();
-      else if (available && !state.sentTo) void state.send();
+      else if (!unavailable && !challenge) state.start();
     }}>
       <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{t("phoneLabel")}</h2>
       <Input label={t("phoneLabel")} type="tel" name="phone" autoComplete="tel-national" inputMode="tel" placeholder="010-1234-5678"
-        maxLength={16} disabled={!available} value={state.input} onChange={(event) => state.edit(event.target.value)}
-        description={!available ? t("phoneUnavailable") : verified ? t("phoneVerified") : state.sentTo ? t("codeSent", { phone: state.input.trim() }) : t("phoneHint")} />
-      {available && state.sentTo && !verified && (
-        <OtpInput label={t("codeLabel")} value={state.code} onChange={(value) => void state.verify(value)} autoFocus
-          disabled={state.pending === "verify"} error={state.message ?? undefined} />
+        maxLength={16} disabled={unavailable || Boolean(challenge) || snapshot.busy} value={state.input}
+        onChange={(event) => state.edit(event.target.value)}
+        error={state.invalid ? t("phoneInvalid") : undefined}
+        description={unavailable ? t("phoneUnavailable") : verified ? t("phoneVerified") : challenge ? undefined : t("messageHint")} />
+      {!unavailable && !verified && challenge && <ChallengeProgress state={state} challenge={challenge} />}
+      {verified ? (
+        <>
+          <PrimaryButton type="submit">{t("continue")}</PrimaryButton>
+          <Button variant="ghost" size="lg" type="button" className="w-full" onClick={state.reset}>{t("changeNumber")}</Button>
+        </>
+      ) : unavailable ? (
+        <PrimaryButton type="button" onClick={onNext}>{t("skipPhone")}</PrimaryButton>
+      ) : (
+        <>
+          {!challenge && <PrimaryButton type="submit" disabled={!state.input.trim()} loading={snapshot.busy}>{t("continue")}</PrimaryButton>}
+          <Button variant="ghost" size="lg" type="button" className="w-full" onClick={onNext}>{t("skipPhone")}</Button>
+        </>
       )}
-      {available && !verified && (
-        state.sentTo ? (
-          <Button variant="secondary" size="lg" type="button" className="w-full" disabled={state.wait > 0}
-            loading={state.pending === "send"} onClick={() => void state.send()}>
-            {state.wait > 0 ? t("resendIn", { seconds: state.wait }) : t("resend")}
-          </Button>
-        ) : (
-          <PrimaryButton type="submit" disabled={!state.number || state.wait > 0} loading={state.pending === "send"}>
-            {state.wait > 0 ? t("resendIn", { seconds: state.wait }) : t("sendCode")}
-          </PrimaryButton>
-        )
-      )}
-      {!state.sentTo && <Feedback message={state.message} />}
-      {verified
-        ? <PrimaryButton type="submit">{t("continue")}</PrimaryButton>
-        : <Button variant="ghost" size="lg" type="button" className="w-full" onClick={onNext}>{t("skipPhone")}</Button>}
     </form>
+  );
+}
+
+/** The message to send and its wait, or why this check ended and how to start again. */
+function ChallengeProgress({ state, challenge }: { state: PhoneState; challenge: TrialChallenge }) {
+  const t = useTranslations("PreLaunch");
+  const verification = useTranslations("Verification");
+  const { snapshot } = state;
+  const phase = snapshot.status?.state ?? "pending";
+  if (phase === "pending") {
+    const composer = buildMessageHref(challenge.recipient, challenge.body, state.platform);
+    const checkFailed = snapshot.error === "status" || snapshot.error === "receiver";
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="font-sans text-teaser-body leading-[1.3]">{t("textOnly", { phone: state.input.trim() })}</p>
+        <ChallengeCard recipient={challenge.recipient} body={challenge.body} />
+        {composer && <PrimaryLink href={composer} className="mt-0 justify-center">{verification("openMessages")}</PrimaryLink>}
+        <div className="flex items-center justify-between gap-3 font-sans text-teaser-label leading-[1.5] text-titanium">
+          <span aria-live="polite">{checkFailed ? t("checkFailed") : t("waiting")}</span>
+          <VerificationCountdown compact visible expiresAt={Date.parse(challenge.expiresAt)} onExpire={state.expire}
+            labelKey="verificationCountdownLabel" />
+        </div>
+        {checkFailed && (
+          <Button variant="secondary" size="lg" type="button" className="w-full" loading={snapshot.busy} onClick={state.refresh}>
+            {t("checkAgain")}
+          </Button>
+        )}
+        <Button variant="ghost" size="lg" type="button" className="w-full" onClick={state.reset}>{t("changeNumber")}</Button>
+      </div>
+    );
+  }
+  // Verified: the token is being claimed; the step moves on as soon as it arrives.
+  if (phase === "verified" && !state.claimFailed) return <PrimaryButton type="button" disabled loading>{t("continue")}</PrimaryButton>;
+  const message = phase === "review" ? t("messageUnverified")
+    : phase === "expired" || phase === "cancelled" ? t("messageExpired") : t("confirmFailed");
+  return (
+    <div className="flex flex-col gap-4">
+      <Feedback message={message} />
+      <PrimaryButton type="button" loading={snapshot.busy} onClick={state.reset}>{t("startAgain")}</PrimaryButton>
+    </div>
   );
 }

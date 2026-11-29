@@ -1,9 +1,23 @@
 import { Pool } from 'pg';
+import { bindablePhonePolicies } from '@/lib/member-auth/phone-policies';
+import { preLaunchPhoneProofs } from '@/lib/pre-launch/phone-proof.server';
 import { loadPhoneVerificationConfig, type LocalVerificationConfig } from './config';
-import { createPhoneVerificationHandlers, verificationUnavailable } from './http';
+import { VerificationError } from './contracts';
+import { normalizePhone } from './crypto';
+import { createPhoneVerificationHandlers, verificationUnavailable, type PreLaunchProofs } from './http';
 import { PgPhoneVerificationRepository } from './postgres';
 import { PhoneVerificationService } from './service';
 import { receiverHealthDirectory, receiverHealthIsReady } from './receiver-health';
+
+/** The pre-launch sign-up's consumer: the policies new bindings accept, and its token bound to the E.164 number. */
+const preLaunch: PreLaunchProofs = {
+  policies: () => bindablePhonePolicies(),
+  async mint(phone) {
+    const proofs = preLaunchPhoneProofs();
+    if (!proofs) throw new VerificationError('UNAVAILABLE');
+    return proofs.mint(`+82${normalizePhone(phone).slice(1)}`);
+  },
+};
 
 export function createLocalVerificationRuntime(config: LocalVerificationConfig) {
   const pool = new Pool({ connectionString: config.databaseUrl, max: 4, connectionTimeoutMillis: 2000,
@@ -13,7 +27,7 @@ export function createLocalVerificationRuntime(config: LocalVerificationConfig) 
   pool.on('error', () => { console.error('Phone verification storage connection unavailable.'); });
   const repository = new PgPhoneVerificationRepository(pool);
   const service = new PhoneVerificationService(repository, { secret: config.secret, recipient: config.recipient, mailboxId: config.mailboxId });
-  const handlers = createPhoneVerificationHandlers({ ...config, service, deliveries: repository,
+  const handlers = createPhoneVerificationHandlers({ ...config, service, deliveries: repository, preLaunch,
     receiverReady: () => receiverHealthIsReady({ config, directory: receiverHealthDirectory() }) });
   return { pool, repository, service, handlers };
 }
@@ -29,7 +43,7 @@ function localRuntime(): Runtime | null {
 
 /** Lazy composition: disabled routes do not open DB connections or load secrets at build. */
 export async function phoneVerificationResponse(
-  operation: 'issue' | 'status' | 'cancel' | 'webhook', request: Request, id = '',
+  operation: 'issue' | 'status' | 'cancel' | 'webhook' | 'preLaunch', request: Request, id = '',
 ): Promise<Response> {
   try {
     const active = localRuntime();

@@ -397,6 +397,12 @@ test(
       service.consumeProof({ sessionToken, phone: "01099998888", proofToken }),
       { code: "INVALID_PROOF" }
     );
+    // The pre-launch consumer's policy filter: another policy, or none accepted, never consumes.
+    for (const policies of [["another-policy"], []])
+      await assert.rejects(
+        service.consumeProof({ sessionToken, phone, proofToken, policies }),
+        { code: "INVALID_PROOF" }
+      );
     const results = await Promise.allSettled(
       Array.from({ length: 10 }, () =>
         service.consumeProof({ sessionToken, phone, proofToken })

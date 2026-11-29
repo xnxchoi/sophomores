@@ -8,7 +8,7 @@ import { homePageDefaultsResponse } from "@/lib/teaser/home-page-defaults";
 import { homePageDraftViewer, homePageLocale, resolveHomePageCopy } from "@/lib/teaser/home-page-copy";
 import { HomeView } from "../_home/home-view";
 import { DropEntryMarker } from "../_home/drop-entry-marker";
-import { otpMode } from "@/lib/pre-launch/otp.server";
+import { preLaunchPhoneAvailable } from "@/lib/pre-launch/phone-proof.server";
 import { readPreLaunchQuestions } from "@/lib/pre-launch/questions.server";
 import { defaultHomeHref, warpEntryCookie } from "@/lib/content/home";
 import { warpHomeForRequest } from "@/lib/content/home-entry.server";
@@ -60,7 +60,7 @@ export default async function Home({ searchParams }: { searchParams: HomeSearch 
   // event's Warp wording (events.warp, owner 29 Nov) replaces each line it fills.
   const preLaunchQuestions = await readPreLaunchQuestions(payload, locale);
   const content: Record<string, unknown> = { ...homePageDefaultsResponse(locale), ...copy, ...(event ? eventWarp(event) : {}), preLaunchQuestions,
-    preLaunchOtp: otpMode() !== "unavailable" };
+    preLaunchPhone: await preLaunchPhoneAvailable() };
   return (
     <>
       <DropEntryMarker />

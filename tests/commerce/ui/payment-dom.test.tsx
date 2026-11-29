@@ -74,10 +74,13 @@ let cssHook: ReturnType<typeof registerHooks>;
 before(async () => {
   cssHook = registerHooks({
     resolve(specifier, context, next) {
-      if (specifier === "server-only" && context.parentURL?.endsWith("/shop/checkout/readiness.ts"))
-        return { url: "data:text/javascript,export {}", shortCircuit: true };
+      if (context.parentURL && new URL(context.parentURL).pathname.endsWith("/shop/checkout/readiness.ts")) {
+        if (specifier === "server-only") return { url: "data:text/javascript,export {}", shortCircuit: true };
+        // Readiness loads before its sibling route. Both must see the same request headers.
+        if (specifier === "next/headers") return { url: new URL('../../fixtures/commerce/checkout-route.ts', import.meta.url).href, shortCircuit: true };
+      }
       if (context.parentURL && paymentPagePaths.some((path) => context.parentURL && new URL(context.parentURL).pathname.endsWith(path))
-        && ['payload', '@payload-config', 'next/server', 'next-intl/server',
+        && ['payload', '@payload-config', 'next/server', 'next/headers', 'next-intl/server',
           '@/lib/commerce/catalogue', '@/lib/member-auth/public-capabilities.server'].includes(specifier)) {
         return { url: new URL('../../fixtures/commerce/checkout-route.ts', import.meta.url).href, shortCircuit: true }
       }
@@ -126,6 +129,7 @@ before(async () => {
     if (url.pathname === '/api/commerce/no-address-book' || url.pathname === '/api/addresses') return Response.json({ docs: [] })
     if (url.origin === 'http://localhost' && url.pathname === '/api/payments/portone/pending') return Response.json({ attempts: discovered })
     if (url.pathname === '/api/carts/cart-1') return Response.json({ id: 'cart-1', currency: 'KRW', items: [{ id: 'item-1', product: 'product-1', quantity: 1 }] })
+    if (url.pathname.endsWith('/initiate') && preparationOutcome === 'native-quote-changed') return Response.json({ message: 'Native quote changed', outcome: preparationOutcome })
     if (url.pathname.endsWith('/initiate') && preparationOutcome === 'guest-quote-changed') return Response.json({ message: 'Guest quote changed', outcome: preparationOutcome, ...(serverTerms ? { refundTerms: serverTerms } : {}) })
     if (url.pathname.endsWith('/initiate')) return Response.json({ transactionID, paymentID, outcome: preparationOutcome, ...(preparationOutcome === 'prepared' ? { paymentRequest: sdkRequest } : {}) })
     if (url.pathname.endsWith('/confirm-order')) return confirmationStatus === 200 ? Response.json({ orderID, transactionID }) : Response.json({ message: 'Unconfirmed' }, { status: confirmationStatus })
@@ -232,6 +236,7 @@ test('the held server Pay gate provides no checkout destination to the cart', as
 
 test('the standalone checkout route shows no account, delivery, or Pay controls', async () => {
   const { default: CheckoutPage } = await import('@/app/(site)/shop/checkout/page')
+  setCheckoutPayload({})
   ui.render(<EnglishMessages>{await CheckoutPage()}</EnglishMessages>)
   await ui.screen.findByText('Purchasing is not open.')
   assert.equal(ui.screen.queryByRole('textbox') === null, true)
@@ -405,6 +410,62 @@ test('a stale Guest quote never opens the SDK or retains a rejected fresh attemp
   assert.deepEqual(calls.find(call => call.path.endsWith('/initiate'))?.body.guestQuote, quote)
   assert.equal(opens, 0)
   assert.equal(dom.window.sessionStorage.getItem(storageKey), null)
+})
+
+const composedQuote = { cartID: 'cart-1', productID: '7f2c1f9e-1c55-4c43-9d4e-0d7c1d5b2a11', variantID: 'sku-1', quantity: 1, currency: 'KRW',
+  unitAmount: 7_000, shippingAmount: 3_000, totalAmount: 10_000, productVersion: 'product-r1', variantVersion: 'sku-r1',
+  disclosureRevision: 'publication-r1', termsRevision: 'product-r1', fulfillmentRevision: 'product-r1', benefitRevision: 'edition-rule-v1',
+  refundTerms: { kind: 'refundable' } } as unknown as import("@/lib/commerce/contracts").NativeCheckoutQuote
+async function renderComposed(sdk: typeof requestPayment, quote = composedQuote, viewerID = 'customer-1') {
+  const { NativeCartCheckout } = await import('../../../src/components/commerce/native-cart-checkout')
+  const view = (next: typeof quote) => <EnglishMessages><Provider><NativeCartCheckout quote={next} productName="Book only"
+    editionLabel="Book only" viewerID={viewerID} payOpen initialCapabilities={capabilities} signInOffInReview={false}
+    requestPayment={sdk} /></Provider></EnglishMessages>
+  const rendered = ui.render(view(quote))
+  for (const [label, value] of [['Recipient name', 'Recipient'], ['Phone number for delivery', '01012345678'], ['Postcode', '12345'], ['Address', 'Address']]) {
+    ui.fireEvent.change(await ui.screen.findByLabelText(label), { target: { value } })
+  }
+  return { rerender: (next: typeof quote) => rendered.rerender(view(next)) }
+}
+
+test('composed checkout: a matching native quote reaches the SDK once, for this cart and total', async () => {
+  const opened: unknown[] = []
+  await renderComposed(async (request) => { opened.push(request); return undefined })
+  const pay = await ui.screen.findByRole('button', { name: 'Pay by card' })
+  await ui.waitFor(() => assert.equal((pay as HTMLButtonElement).disabled, false))
+  ui.fireEvent.click(pay)
+  await ui.waitFor(() => assert.equal(opened.length, 1))
+  // The window opened for the prepared attempt's own identity and the quoted total, nothing the browser made up.
+  const [request] = opened as { paymentId: string; storeId: string; channelKey: string; totalAmount: number; currency: string }[]
+  assert.deepEqual([request.paymentId, request.storeId, request.channelKey, request.totalAmount, request.currency],
+    [paymentID, sdkRequest.storeId, sdkRequest.channelKey, composedQuote.totalAmount, 'KRW'])
+  assert.deepEqual(calls.find(call => call.path.endsWith('/initiate'))?.body.nativeQuote, composedQuote)
+})
+
+test('composed checkout: a refused quote fences Pay until a different quote arrives, even when the refresh brings the same one', async () => {
+  preparationOutcome = 'native-quote-changed'
+  let opens = 0, refreshes = 0
+  const refresh = router.refresh
+  router.refresh = () => { refreshes++ }
+  try {
+    const { rerender } = await renderComposed(async () => { opens++; return undefined })
+    const pay = await ui.screen.findByRole('button', { name: 'Pay by card' })
+    await ui.waitFor(() => assert.equal((pay as HTMLButtonElement).disabled, false))
+    ui.fireEvent.click(pay)
+    await ui.screen.findByText('The price or terms of your order changed. Check the updated order, then pay again.')
+    await ui.waitFor(() => assert.equal(refreshes, 1))
+    await ui.waitFor(() => assert.equal((ui.screen.getByRole('button', { name: 'Pay by card' }) as HTMLButtonElement).disabled, true))
+    // A failed or unchanged refresh leaves the same quote on screen: still fenced, nothing prepared again.
+    rerender({ ...composedQuote })
+    await ui.act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    assert.equal((ui.screen.getByRole('button', { name: 'Pay by card' }) as HTMLButtonElement).disabled, true)
+    assert.equal(calls.filter(call => call.path.endsWith('/initiate')).length, 1)
+    // A verified replacement quote opens Pay again for a new press.
+    preparationOutcome = 'prepared'
+    rerender({ ...composedQuote, productVersion: 'product-r2' })
+    await ui.waitFor(() => assert.equal((ui.screen.getByRole('button', { name: 'Pay by card' }) as HTMLButtonElement).disabled, false))
+    assert.equal(opens, 0)
+  } finally { router.refresh = refresh }
 })
 
 test('SDK cancellation keeps exact attempt and address, makes no second charge, and never claims paid', async () => {

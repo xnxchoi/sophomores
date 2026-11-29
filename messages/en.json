@@ -1007,6 +1007,7 @@
     "components_commerce_payment": {
       "ticketEmailConsent": "Share my checkout email with Unlock so they can send my tickets when email delivery is available.",
       "guestQuoteChanged": "Your guest ticket selection or price changed. Reload and review the total before paying.",
+      "nativeQuoteChanged": "The price or terms of your order changed. Check the updated order, then pay again.",
       "copyOrderReference": "Copy order reference",
       "viewOrder": "View order",
       "paymentConfirmedYourOrderHasBeenReceived": "Payment confirmed. Your order has been received.",
@@ -1584,6 +1585,8 @@
       "nextSteps": "Cart navigation",
       "continueToShop": "Review and purchase in the shop",
       "signInToSave": "Sign in to save your cart",
+      "editionSoldOut": "This edition is sold out.",
+      "editionAvailabilityUnknown": "Availability could not be confirmed.",
       "continueToCheckout": "Continue to checkout",
       "visitShop": "Visit the shop",
       "shippingAndReturns": "Shipping and returns",

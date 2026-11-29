@@ -24,6 +24,15 @@ export const commerceEditionVariantSchema = z.object({
   updatedAt: z.string().min(1),
 }).refine((variant) => variant.priceInKRWEnabled !== true || variant.priceInKRW != null);
 
+// Advisory stock only. A malformed or unpopulated counter is unknown, never zero.
+const counter = z.int().nonnegative();
+const saleStock = z.object({ inventory: counter });
+const heldStock = z.object({ reservedQuantity: counter });
+const admissionStock = z.object({
+  event: z.object({ id: z.string().min(1), publicationApproved: z.literal(true),
+    capacity: counter, transportCapacity: counter, committedQuantity: counter, reservedQuantity: counter }),
+});
+
 export type CommerceEditionCatalogue = Readonly<{
   status: "unavailable";
   reason: "native-schema-unregistered" | "product-unpublished" | "product-ambiguous" | "invalid-configuration" | "editions-unpublished";
@@ -36,7 +45,7 @@ export type CommerceEditionCatalogue = Readonly<{
   }>;
   editions: readonly Readonly<{
     variantID: string; optionID: string; variantTypeID: string;
-    label: string; value: string; priceKRW: number | null; variantVersion: string;
+    label: string; value: string; priceKRW: number | null; variantVersion: string; availableQuantity: number | null;
   }>[];
   purchaseReady: false;
 }>;
@@ -96,9 +105,18 @@ export async function loadPublishedCommerceEditions(
     return { status: "unavailable", reason: "invalid-configuration", purchaseReady: false };
   }
   const byID = new Map(optionFacts.data.map((option) => [option.id, option]));
-  const editions = parsed.data.map((variant) => {
+  const holds = heldStock.safeParse(products.docs[0]);
+  const admission = admissionStock.safeParse(products.docs[0]); // event is populated by the existing depth-1 products read
+  const event = admission.success ? admission.data.event : null;
+  const admissionsLeft = event && Math.max(0, Math.min(event.capacity, event.transportCapacity) - event.committedQuantity - event.reservedQuantity);
+  const editions = parsed.data.map((variant, index) => {
     const option = byID.get(variant.options[0])!;
-    return { variantID: variant.id, optionID: option.id, variantTypeID,
+    const stock = saleStock.safeParse(variants.docs[index]);
+    const booksLeft = stock.success && holds.success ? Math.max(0, stock.data.inventory - holds.data.reservedQuantity) : null;
+    const bundle = resolveEditionRule(option.value, variant.priceInKRW ?? 0)?.editionEntitlements.freeLaunchTicket;
+    const availableQuantity = !bundle ? booksLeft : booksLeft === 0 || admissionsLeft === 0 ? 0
+      : booksLeft !== null && admissionsLeft !== null ? Math.min(booksLeft, admissionsLeft) : null;
+    return { availableQuantity, variantID: variant.id, optionID: option.id, variantTypeID,
       label: option.label, value: option.value,
       priceKRW: variant.priceInKRWEnabled === true ? variant.priceInKRW! : null,
       variantVersion: variant.updatedAt };
@@ -130,7 +148,7 @@ export function commerceEditionOfferFrom(catalogue: CommerceEditionCatalogue, pr
   if (!rule) return null;
   return {
     ...rule,
-    productID, title: catalogue.product.title, priceKRW: edition.priceKRW,
+    productID, title: catalogue.product.title, priceKRW: edition.priceKRW, availableQuantity: edition.availableQuantity,
     productVersion: catalogue.product.productVersion, releaseID: catalogue.product.releaseID,
     maximumPerPerson: catalogue.product.maximumPerPerson,
     edition: {

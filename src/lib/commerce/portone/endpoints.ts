@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { assertCommerceBrowserMutation } from '../access'
 import { hasLocalRequestAuthority } from '../../phone-verification/server/local-request'
 import { providerPaymentId } from '../../tickets/portone/payment-id'
-import { adapterConfig, attemptReadStop, paymentRequest, providerPayment, readOwnedPortOneTransaction, readPortOneTransaction, type AdapterDependencies } from './adapter'
+import { adapterConfig, attemptReadStop, canStartNativePayment, paymentRequest, providerPayment, readOwnedPortOneTransaction, readPortOneTransaction, type AdapterDependencies } from './adapter'
 import { assertPaymentRiskReviewed, assertPurchaseWithoutPaidReview, PaymentReviewRequired, retireFailedPayment } from './review'
 import { createPendingEndpoint } from './pending'
 import { createResultEndpoint } from './result'
@@ -88,8 +88,8 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
         transactionID: row.id, paymentID: input.paymentID, status: row.status })
       return await runReconciliation(req, input, 'resume', async () => {
         if (row.status !== 'pending') return statusOnly()
-        // Recovery may observe an existing v2 payment but must not open checkout.
-        if (row.portone.snapshot.version === 2 && !deps.allowNativeEditions) return statusOnly()
+        // Held native attempts retain status; only the live checkout authority may reopen the SDK.
+        if (row.portone.snapshot.version === 2 && !canStartNativePayment(deps, config)) return statusOnly()
         // The terms shown beside Resume must still apply, re-derived now (Review-B r3). If not, nothing opens and PortOne
         // isn't asked: the page shows the new terms and waits for a new press.
         const terms = await currentRefundTerms(req, row.portone.snapshot)
@@ -122,6 +122,7 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
           const late = await currentRefundTerms(local, row.portone.snapshot)
           if (!sameRefundTerms(input.refundTerms, late)) return response(200, { message: 'Refund terms changed', outcome: 'terms-changed',
             transactionID: row.id, paymentID: input.paymentID, refundTerms: late })
+          if (row.portone.snapshot.version === 2 && !canStartNativePayment(deps, config)) return statusOnly()
           return response(200, { message: 'Same payment may be resumed', outcome: 'resumable', transactionID: row.id,
             paymentID: input.paymentID, paymentRequest: paymentRequest(config, row, { email: req.user!.email, name: req.user!.name }) })
         })

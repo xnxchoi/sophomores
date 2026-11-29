@@ -1,7 +1,8 @@
 import messages from "../../../../../messages/en.json";
 import { getTranslations } from "next-intl/server";
 import { connection } from "next/server";
-import { getPayload } from "payload";
+import { headers } from "next/headers";
+import { createLocalReq, getPayload } from "payload";
 import config from "@payload-config";
 import { PageFrame } from "@/components/commerce/page-frame";
 import { Link } from "@/components/core/Link/Link";
@@ -9,13 +10,18 @@ import { CommerceLoadRetry } from "@/components/commerce/load-retry";
 import { loadCommerceEditionOffer, loadPublishedCommerceEditions, type CommerceEditionOffer } from "@/lib/commerce/editions";
 import { NativeCheckoutSummary } from "@/components/commerce/book-offer";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { NativeCartCheckout } from "@/components/commerce/native-cart-checkout";
+import { readNativeCheckout, type NativeCheckout } from "@/lib/commerce/native-checkout-quote";
+import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
+import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
+import { readNativeCheckoutHref } from "./readiness";
 
 export const metadata = {
   title: messages.PageMetadata.checkout,
   robots: { index: false, follow: false }
 };
 
-/** `?product=<id>` names a native product (E1, display-only until native settlement); without it, fresh checkout is closed. */
+/** `?product=<id>` names a native product (E1, display-only); without it, the member's saved cart is quoted (one edition SKU). */
 export default async function CheckoutPage({ searchParams }: { searchParams?: Promise<{ product?: string | string[] }> } = {}) {
   await connection();
   const t = await getTranslations("Customer.app_site_shop_checkout_page");
@@ -24,6 +30,21 @@ export default async function CheckoutPage({ searchParams }: { searchParams?: Pr
   const requested = (await searchParams)?.product;
   const nativeID = typeof requested === "string" && requested ? requested : null;
   let native: { title: string; offer: CommerceEditionOffer } | null = null;
+  let cartCheckout: NativeCheckout | null = null;
+  if (!nativeID && !isReviewCopyRequest()) {
+    try {
+      const payload = await getPayload({ config });
+      const requestHeaders = await headers();
+      // MEMBER: the verified session is the only viewer; its own active cart is read with its own access.
+      const { user } = await payload.auth({ headers: requestHeaders });
+      if (user?.collection === "users") {
+        cartCheckout = await readNativeCheckout(await createLocalReq({ req: { headers: requestHeaders }, user }, payload));
+      }
+    } catch {
+      loadFailed = true;
+      console.error("Published checkout information is unavailable.");
+    }
+  }
   if (nativeID) {
     try {
       const payload = await getPayload({ config });
@@ -43,7 +64,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams?: Pr
       <Link href={native ? "/shop/products/" + encodeURIComponent(native.offer.productID) : "/shop/cart"} className="group/focus inline-flex min-h-11 items-center gap-2 text-xs uppercase tracking-[0.04em] underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="inline-flex items-center gap-[inherit] outline-offset-4"><span aria-hidden="true">←</span>{native ? offerCopy("productDetails") : t("backToCart")}</FocusShape></Link>
     </nav>
 
-    {native ? <NativeCheckoutSummary title={native.title} offer={native.offer} /> : <section aria-labelledby="checkout-unavailable-heading" className="border-t border-border pt-6">
+    {native ? <NativeCheckoutSummary title={native.title} offer={native.offer} /> : cartCheckout ? <NativeCartCheckout {...cartCheckout}
+      payOpen={Boolean(await readNativeCheckoutHref())} initialCapabilities={await loadPublicMemberCapabilities()} signInOffInReview={isReviewCopyRequest()} /> : <section aria-labelledby="checkout-unavailable-heading" className="border-t border-border pt-6">
       <h2 id="checkout-unavailable-heading" className="text-2xl">{loadFailed ? t("loadFailedTitle") : offerCopy("purchasingIsNotOpen")}</h2>
       {/* A failed load retries in place (Review-B); a closed offer says what is true. */}
       {loadFailed ? <CommerceLoadRetry className="mt-3" />

@@ -11,7 +11,7 @@ import { Link } from "@/components/core/Link/Link";
 import { useCart, useEcommerce, usePayments } from "@payloadcms/plugin-ecommerce/client/react";
 import { requestPayment as portOneRequestPayment, type PaymentRequest } from "@portone/browser-sdk/v2";
 import { z } from "zod";
-import { shippingAddressSchema, TICKET_EMAIL_CONSENT, type GuestCheckoutQuote, type ShippingAddress } from "@/lib/commerce/contracts";
+import { shippingAddressSchema, TICKET_EMAIL_CONSENT, type GuestCheckoutQuote, type NativeCheckoutQuote, type ShippingAddress } from "@/lib/commerce/contracts";
 import { providerPaymentId } from "@/lib/tickets/portone/payment-id";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { ActionButton, Button, CopyButton } from "@/components/core/Button";
@@ -53,6 +53,10 @@ type CommercePaymentProps = {
   requestPayment?: typeof portOneRequestPayment;
   productID?: string;
   guestQuote?: GuestCheckoutQuote;
+  /** The native edition quote /shop/checkout showed: Pay runs only for that cart, and prepare refuses any change. */
+  nativeQuote?: NativeCheckoutQuote;
+  /** Prepare found the native quote no longer applies (nothing was written); the page re-reads and shows the new one. */
+  onNativeQuoteChanged?: () => void;
   offerTicketEmailConsent?: boolean;
   /** The server found different refund terms than the guest quote showed; the page shows these and waits for a new press. */
   onRefundTermsChanged?: (terms: Terms) => void;
@@ -65,7 +69,7 @@ export function CommercePayment(props: CommercePaymentProps) {
 }
 
 /** No shipping, customer details, cart secrets or SDK requests are stored in browser storage. */
-function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false, providerUnavailable = false, onBusyChange, onAttemptChange, recovery = false, productID, guestQuote, offerTicketEmailConsent = false, requestPayment = portOneRequestPayment }: CommercePaymentProps) {
+function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false, providerUnavailable = false, onBusyChange, onAttemptChange, recovery = false, productID, guestQuote, nativeQuote, onNativeQuoteChanged, offerTicketEmailConsent = false, requestPayment = portOneRequestPayment }: CommercePaymentProps) {
   const t = useTranslations('Customer.components_commerce_payment');
   const refundCopy = useTranslations('Customer.components_commerce_refund_terms');
   const { toast } = useToastStack();
@@ -228,10 +232,13 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
       fail(t('completeTheDeliveryAddressBeforePayment')); return;
     }
     if (intent?.transactionID) { fail(t('checkTheSavedAttemptBeforeMakingAnotherPayment')); return; }
+    // A native quote belongs to one cart: another current cart (another tab, another account) is never paid for with it.
+    if (guestQuote && nativeQuote) throw new Error("Quote kinds mixed");
+    if (nativeQuote && nativeQuote.cartID !== String(cartID)) throw new Error("Cart changed");
     const attempt = intent ?? { version: 1 as const, attemptID: crypto.randomUUID(), cartID: String(cartID) };
     if (attempt.cartID !== String(cartID) || !attempt.attemptID) throw new Error("Cart changed");
     saveIntent(attempt); // Same preparation ID survives a lost response; no silent new charge.
-    const result = await initiatePayment("portone", { additionalData: { shippingAddress, attemptID: attempt.attemptID, guestQuote,
+    const result = await initiatePayment("portone", { additionalData: { shippingAddress, attemptID: attempt.attemptID, guestQuote, nativeQuote,
       ...(offerTicketEmailConsent && ticketEmailConsent ? { ticketEmailConsent: TICKET_EMAIL_CONSENT } : {}),
     } });
     const changed = z.strictObject({ message: z.literal("Guest quote changed"), outcome: z.literal("guest-quote-changed"), refundTerms: refundTermsSchema.optional() }).safeParse(result);
@@ -242,11 +249,19 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
       else fail(t('guestQuoteChanged'));
       return;
     }
+    // Nothing was written for this attempt, so only this intent clears; the page shows the current quote for a new press.
+    if (nativeQuote && z.strictObject({ message: z.literal("Native quote changed"), outcome: z.literal("native-quote-changed") }).safeParse(result).success) {
+      clearMatchingIntent(attempt);
+      fail(t('nativeQuoteChanged'));
+      onNativeQuoteChanged?.();
+      return;
+    }
     const prepared = preparedSchema.parse(result);
     const retained = { ...attempt, transactionID: prepared.transactionID, paymentID: prepared.paymentID };
     saveIntent(retained);
     if (prepared.outcome !== "prepared" || !prepared.paymentRequest) { fail(t('anExistingAttemptWasFoundCheckItsStatusBefore')); return; }
     if (guestQuote && prepared.paymentRequest.totalAmount !== guestQuote.totalAmount) throw new Error("Guest quote mismatch");
+    if (nativeQuote && prepared.paymentRequest.totalAmount !== nativeQuote.totalAmount) throw new Error("Native quote mismatch");
     await openSDK(retained, prepared.paymentRequest);
   }
   /** Resolves true only when a retire landed; every failure has already shown its toast. */
@@ -318,7 +333,7 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
     </label>}
     {/* Always settles back to idle: a confirmed payment replaces this button with the order, so it never shows a success state. */}
     {!recovery && !retained && !orderID && <ActionButton label={t('payByCard')} pendingLabel={t('preparing')} successLabel={t('payByCard')} resetAfterMs={0}
-      disabled={(unavailable && !busy) || disabled || !cartID || discovery.state !== "ready" || discovery.attempts.length > 0}
+      disabled={(unavailable && !busy) || disabled || !cartID || (nativeQuote !== undefined && nativeQuote.cartID !== String(cartID)) || discovery.state !== "ready" || discovery.attempts.length > 0}
       onAction={async () => { await run("start"); throw settled; }} onActionError={() => {}} />}
     {retained && !orderID && <div className="grid gap-3">
       {retainedTerms ? <RefundTerms terms={retainedTerms} />

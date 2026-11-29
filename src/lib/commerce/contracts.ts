@@ -57,6 +57,23 @@ export const guestCheckoutQuoteSchema = z.strictObject({
 });
 export type GuestCheckoutQuote = Readonly<z.infer<typeof guestCheckoutQuoteSchema>>;
 
+/**
+ * The native edition quote shown beside Pay on /shop/checkout: one edition SKU, one unit, KRW, one shipping fee, with the
+ * revisions and refund terms the buyer reviewed. Like the Guest quote it is a precondition, never a source of price or
+ * cart authority: prepare re-derives it from the cart under lock and refuses any difference, so a changed charge,
+ * product, SKU, publication (disclosure), terms, fulfillment or benefit revision, or refund term, asks for a new review.
+ * No customer ID and no address.
+ */
+export const nativeCheckoutQuoteSchema = z.strictObject({
+  cartID: z.uuid(), productID: z.uuid(), variantID: identifier, quantity: z.literal(1), currency: z.literal("KRW"),
+  unitAmount: z.int().min(1).max(Number.MAX_SAFE_INTEGER), shippingAmount: amount,
+  totalAmount: z.int().min(1).max(Number.MAX_SAFE_INTEGER),
+  productVersion: identifier, variantVersion: identifier, disclosureRevision: identifier,
+  termsRevision: identifier, fulfillmentRevision: identifier, benefitRevision: identifier,
+  refundTerms: refundTermsSchema,
+}).refine((quote) => quote.totalAmount === quote.unitAmount + quote.shippingAmount);
+export type NativeCheckoutQuote = Readonly<z.infer<typeof nativeCheckoutQuoteSchema>>;
+
 // Version the disclosure without duplicating the checkout email in a snapshot.
 export const TICKET_EMAIL_CONSENT = "unlock-ticket-email-v1";
 export const ticketEmailConsentSchema = z.literal(TICKET_EMAIL_CONSENT).optional();

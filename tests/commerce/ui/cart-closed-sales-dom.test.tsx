@@ -14,7 +14,7 @@ const offer = { productID: "p1", title: "Book only", description: "", images: []
   shippingFeeKRW: 3000, availableQuantity: 5 } as unknown as CommerceOffer;
 const member = { id: "u1", cart: { docs: [] } };
 const edition: CartProduct = { productID: "e1", kind: "edition", editionVariantID: "sku-e1", title: "Edition one",
-  unitPriceKRW: 35000, maxQuantity: 1, shippingKRW: null, availableQuantity: null, image: null, productHref: "/shop/products/e1" };
+  unitPriceKRW: 35000, maxQuantity: 1, shippingKRW: null, availableQuantity: 2, image: null, productHref: "/shop/products/e1" };
 
 before(async () => {
   env = await setupCartDom();

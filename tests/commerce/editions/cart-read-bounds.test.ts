@@ -38,6 +38,19 @@ test("an edition in the cart costs one catalogue read; repeats are deduped; bad 
   }
 });
 
+test("available copies subtract holds and bundle admissions, and missing counters never mean sold out", async () => {
+  for (const [config, expected] of [
+    [{}, [3, 2]], [{ reservedQuantity: 4 }, [0, 0]], [{ inventory: null }, [null, null]],
+    [{ reservedQuantity: -1 }, [null, null]], [{ event: "event-1" }, [3, null]],
+    [{ event: { id: "event-1", publicationApproved: true, capacity: 5, transportCapacity: 4, committedQuantity: 3, reservedQuantity: 1 } }, [3, 0]],
+  ] as const) {
+    const fake = payload(config);
+    const products = await loadCartEditionProducts(fake, ["book", "personal"]);
+    assert.deepEqual(products.map((product) => product.availableQuantity), expected);
+    assert.equal(readsOf(fake).total(), 8);
+  }
+});
+
 test("a failing edition read names nothing for it, keeps the other editions, and logs one fixed line", async (t) => {
   const logged: unknown[][] = [];
   t.mock.method(console, "error", (...args: unknown[]) => { logged.push(args); });

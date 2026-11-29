@@ -14,7 +14,7 @@ let useCommerceCartState: typeof import("../../../src/components/commerce/use-co
 const membership: CartProduct = { productID: "p1", kind: "membership", title: "Book only", image: null, unitPriceKRW: 35000,
   shippingKRW: 3000, maxQuantity: 1, availableQuantity: 5, productHref: null };
 const edition: CartProduct = { productID: "e1", kind: "edition", editionVariantID: "sku-e1", title: "Signed edition", image: { url: "/e1.jpg", alt: "Signed edition" },
-  unitPriceKRW: 120000, shippingKRW: null, maxQuantity: 1, availableQuantity: null, productHref: "/shop/products/e1" };
+  unitPriceKRW: 120000, shippingKRW: null, maxQuantity: 1, availableQuantity: 2, productHref: "/shop/products/e1" };
 const member = { id: "u1", cart: { docs: [] } };
 const cart = (items: unknown[], extra: Record<string, unknown> = {}) => ({ id: "c1", status: "active", items, ...extra });
 
@@ -170,6 +170,21 @@ test("an edition line not loaded up front is resolved once; meanwhile the row sh
   assert.deepEqual(asked, [["e1"]]);
   assert.deepEqual([result.current.lines[0]?.kind, result.current.lines[0]?.title, result.current.checkoutReason],
     ["edition", "Signed edition", "edition-on-product-page"]);
+});
+
+test("refresh rechecks a named edition and withdraws checkout if its last copy sold", async () => {
+  env.ecommerce.setFakeEcommerce({ user: member, cart: cart([{ id: "i2", product: "e1", variant: "sku-e1", quantity: 1 }], { customer: "u1" }),
+    refreshCart: async () => {} });
+  let reads = 0;
+  const resolveProducts: Resolver = async () => [{ ...edition, availableQuantity: ++reads === 1 ? 1 : 0 }];
+  const { result } = env.ui.renderHook(() => useCommerceCartState({
+    signedIn: true, products: [], resolveProducts, editionCheckoutHref: "/shop/checkout",
+  }), { wrapper });
+  await env.ui.waitFor(() => assert.equal(result.current.checkoutHref, "/shop/checkout"));
+  await env.ui.act(() => result.current.refresh());
+  await env.ui.waitFor(() => assert.equal(result.current.editionStockReason, "editionSoldOut"));
+  assert.equal(result.current.checkoutHref, null);
+  assert.equal(reads, 2);
 });
 
 test("a failing resolver leaves the membership line named and the other line unknown, without asking again", async () => {

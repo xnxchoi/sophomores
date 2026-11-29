@@ -121,6 +121,7 @@
     "passkit-generator": "3.7.0",
     "payload": "3.94.2",
     "payload-auth": "^3.0.0",
+    "pdfjs-dist": "6.5.438",
     "pdfmake": "0.3.15",
     "pg": "8.23.1",
     "postprocessing": "^6.39.6",

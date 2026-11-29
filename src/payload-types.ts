@@ -629,10 +629,28 @@ export interface Product {
       coverFoil?: (string | null) | Media;
       coverGloss?: (string | null) | Media;
       coverGlitter?: (string | null) | Media;
+      insideSource?: ('images' | 'pdf' | 'draft') | null;
+      draft?: {
+        pages?:
+          | {
+              kind: 'plain' | 'logo' | 'title' | 'colophon' | 'contents' | 'epigraph' | 'prose' | 'heading';
+              heading?: string | null;
+              body?: string | null;
+              folio?: string | null;
+              id?: string | null;
+            }[]
+          | null;
+        style?: {
+          paper?: string | null;
+          ink?: string | null;
+          typeSize?: number | null;
+          leading?: number | null;
+          margin?: number | null;
+        };
+      };
       pages?:
         | {
-            front?: (string | null) | Media;
-            back?: (string | null) | Media;
+            image: string | Media;
             id?: string | null;
           }[]
         | null;
@@ -2816,11 +2834,33 @@ export interface ProductsSelect<T extends boolean = true> {
               coverFoil?: T;
               coverGloss?: T;
               coverGlitter?: T;
+              insideSource?: T;
+              draft?:
+                | T
+                | {
+                    pages?:
+                      | T
+                      | {
+                          kind?: T;
+                          heading?: T;
+                          body?: T;
+                          folio?: T;
+                          id?: T;
+                        };
+                    style?:
+                      | T
+                      | {
+                          paper?: T;
+                          ink?: T;
+                          typeSize?: T;
+                          leading?: T;
+                          margin?: T;
+                        };
+                  };
               pages?:
                 | T
                 | {
-                    front?: T;
-                    back?: T;
+                    image?: T;
                     id?: T;
                   };
             };

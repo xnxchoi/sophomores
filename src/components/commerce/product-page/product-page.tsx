@@ -235,6 +235,6 @@ export function coverTextures(content: ProductPageContent) {
 export function pageTextures(content: ProductPageContent): string[] {
   // Only a complete run of pages from the first leaf: the leaves take images in reading order.
   const urls: string[] = [];
-  for (const page of content.book?.pages ?? []) { if (!page.front?.url || !page.back?.url) break; urls.push(page.front.url, page.back.url); }
+  for (const page of content.book?.pages ?? []) { if (!page.image?.url) break; urls.push(page.image.url); }
   return urls;
 }

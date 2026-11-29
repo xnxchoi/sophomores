@@ -825,7 +825,7 @@
       "productInclusionsHelp": "상품 페이지의 [ 구성 ] 아래, 책(번들은 멤버십과 Member Ticket 1장) 다음에 표시됩니다. 이 에디션에만 더해지는 항목을 적으세요. 비워 두면 기본 항목만 표시됩니다.",
       "productDelivery": "받는 방법",
       "productDeliveryBook": "책 수령 방법",
-      "productDeliveryBookHelp": "상품 페이지의 [ 받는 방법 ] 아래에 표시됩니다. 배송 또는 직접 수령 방법을 몇 줄로 적으세요. 비워 두면 표시되지 않아요(번들은 입장권 안내만 표시).",
+      "productDeliveryBookHelp": "상품 페이지의 [ 받는 방법 ] 아래에 표시됩니다. 배송 또는 직접 수령 방법을 몇 줄로 적으세요. 비워 두면 표시되지 않습니다(번들은 입장권 안내만 표시).",
       "productPageHelp": "",
       "productSectionShelf": "",
       "productSectionTop": "",

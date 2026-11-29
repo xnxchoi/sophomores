@@ -99,8 +99,7 @@ function filled(copy: Record<string, unknown> | null): Record<string, unknown> {
 
 const SEOUL = "Asia/Seoul";
 
-/** The featured event's facts for the closing (name, date, place, ticket opening), formatted here; a missing fact is left out. */
-function eventSummary(event: EventView, locale: "en" | "ko") {
+/** The featured event's facts for the closing (name, date, place, ticket opening), formatted here; a missing fact is left out. */function eventSummary(event: EventView, locale: "en" | "ko") {
   const tag = locale === "ko" ? "ko-KR" : "en-GB";
   const day = new Intl.DateTimeFormat(tag, { timeZone: SEOUL, weekday: "short", day: "numeric", month: "short", year: "numeric" });
   const moment = new Intl.DateTimeFormat(tag, { timeZone: SEOUL, weekday: "short", day: "numeric", month: "short", hour: "2-digit",
@@ -109,6 +108,7 @@ function eventSummary(event: EventView, locale: "en" | "ko") {
     name: event.title,
     date: day.format(new Date(event.startsAt)),
     place: event.venues[0]?.name ?? "",
-    ticketsOpen: event.ticketsOpenAt ? moment.format(new Date(event.ticketsOpenAt)) : ""
+    // Only an opening still ahead: past it, "tickets open on …" (and the sign-up's "we'll tell you then") would be false.
+    ticketsOpen: event.ticketsOpenAt && Date.parse(event.ticketsOpenAt) > Date.now() ? moment.format(new Date(event.ticketsOpenAt)) : ""
   };
 }

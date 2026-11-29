@@ -21,7 +21,8 @@ import { doorTicketLabelEndpoint } from "./keys/door-ticket-label";
 import { updateOrderFulfillment } from "./fulfillment";
 import { acceptUnitReturns, disposeReturnedUnits } from "./returns";
 import { requestOrderRefund } from "./portone/refund";
-import { changeBankTransferDeadline, manageBankTransfer } from "./bank-transfer";
+import { inspectionCutoverEndpoint } from "./portone/inspection-cutover";
+import { changeBankTransferDeadline, manageBankTransfer, receiveBankTransfer } from "./bank-transfer";
 
 const id = z.string().trim().min(1).max(128);
 const claimTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -29,7 +30,8 @@ const claimTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 // account, not the buyer's membership. This bounded local limiter is not ingress
 // or distributed-rate-limit acceptance.
 const operationSchema = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("bank-transfer"), orderID: z.uuid(), operation: z.enum(["receive", "cancel", "expire"]) }),
+  z.strictObject({ action: z.literal("bank-transfer"), orderID: z.uuid(), operation: z.enum(["cancel", "expire"]) }),
+  z.strictObject({ action: z.literal("bank-transfer-received"), orderID: z.uuid(), receivedAt: z.iso.datetime() }),
   z.strictObject({ action: z.literal("bank-transfer-deadline"), orderID: z.uuid(), expectedDeadline: z.iso.datetime(), deadline: z.iso.datetime() }),
   z.strictObject({ action: z.literal("assign-name"), admissionID: id, guestName: z.string().trim().min(1).max(100) }),
   z.strictObject({ action: z.literal("issue-claim"), admissionID: id }),
@@ -87,6 +89,11 @@ export function createGuestOperationsEndpoint(dependencies: GuestOperationsDepen
         if (!isCmsSuperAdmin(req.user)) return Response.json({ error: "Forbidden" }, { status: 403 });
         // Like the payment adapter, this transition owns its payment transaction.
         const result = await manageBankTransfer(req, operation.orderID, operation.operation);
+        return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
+      }
+      if (operation.action === "bank-transfer-received") {
+        if (!isCmsSuperAdmin(req.user)) return Response.json({ error: "Forbidden" }, { status: 403 });
+        const result = await receiveBankTransfer(req, operation.orderID, operation.receivedAt);
         return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
       }
       // A full refund commits its request record, then asks PortOne, so it runs outside the shared transaction.
@@ -178,5 +185,5 @@ const buyerAdmissionsEndpoint: Endpoint = {
 export const commerceDomainPlugin: Plugin = (config) => ({
   ...config,
   collections: [...(config.collections ?? []), CommerceEvents, CommerceReservations, CommerceAllowances, CommerceAdmissions, CommerceClaims, CommerceRedemptions, CommerceReconciliations, CommerceKeyGrantIntents],
-  endpoints: [...(config.endpoints ?? []), operationEndpoint, manifestEndpoint, buyerAdmissionsEndpoint, doorTicketLabelEndpoint, createEventPassEndpoint()],
+  endpoints: [...(config.endpoints ?? []), operationEndpoint, manifestEndpoint, buyerAdmissionsEndpoint, doorTicketLabelEndpoint, createEventPassEndpoint(), inspectionCutoverEndpoint],
 });

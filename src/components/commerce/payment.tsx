@@ -275,6 +275,13 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
     } });
     const awaiting = awaitingSchema.safeParse(result);
     if (awaiting.success) { openTransferOrder(attempt, awaiting.data.orderID); return; }
+    if (z.strictObject({ message: z.literal("Inspection attempt retired"), outcome: z.literal("inspection-retired") }).safeParse(result).success) {
+      if (clearMatchingIntent(attempt) && active.current) {
+        setDiscoveryRetry((value) => value + 1);
+        setMessage(t("attemptCancelledYouCanChoosePaymentAgain"));
+      }
+      return;
+    }
     if (method === "bank-transfer" && z.strictObject({ message: z.literal("Bank transfer unavailable"), outcome: z.literal("bank-transfer-unavailable") }).safeParse(result).success) {
       if (clearMatchingIntent(attempt) && active.current) {
         setTransferDeclined(true);

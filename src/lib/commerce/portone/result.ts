@@ -11,7 +11,8 @@ import { AttemptPrincipalChanged, AttemptUnavailable, readOwnedPortOneTransactio
 import { hasPaidReviewCase, hasRetainedSettlementRisk, isClosedByVerifiedCancellation } from './accounting'
 import type { LocalPaymentResult } from './outcome'
 import { isFundedPayment } from '../payment-funding'
-import { expireOwnedTransfer } from '../bank-transfer'
+import { expireOwnedTransferHold } from '../bank-transfer'
+import { isRetiredInspectionAttempt } from './inspection-retirement'
 
 type Row = Record<string, unknown> & { id: string }
 const tupleSchema = z.strictObject({ transactionID: z.uuid(), paymentID: providerPaymentId, cartID: z.uuid() })
@@ -22,7 +23,7 @@ const orderAddressSchema = shippingAddressSchema.omit({ recipientName: true, del
   .extend({ addressLine2: shippingAddressSchema.shape.addressLine2.nullish() }).strip()
 const orderSchema = z.object({ id: z.uuid(), customer: relation, commerceVersion: z.literal('commerce-v1'),
   commerceAttemptID: z.uuid(), commerceSnapshot: purchaseSnapshotSchema, transactions: z.array(relation).length(1),
-  amount: z.int().positive(), currency: z.literal('KRW'), status: z.enum(['awaiting-transfer', 'processing', 'completed', 'cancelled', 'refunded']),
+  amount: z.int().positive(), currency: z.literal('KRW'), status: z.enum(['awaiting-transfer', 'processing', 'completed', 'cancelled', 'refunded', 'held']),
   items: z.array(z.object({ product: relation, quantity: z.int().min(1).max(3), variant: relation.nullish() })).length(1),
   shippingAddress: orderAddressSchema })
 const response = (status: number, result: LocalPaymentResult) => Response.json(result, { status, headers: {
@@ -120,6 +121,7 @@ export async function projectLocalResult(req: PayloadRequest, row: PortOneTransa
   if (terminalStatus && await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: row.portone.paymentID,
     customerID: snapshot.customerID, cartID: snapshot.cartID, snapshotHash: row.portone.snapshotHash },
   row.commerceResolutionConflict === true)) return { outcome: 'local-terminal', status: terminalStatus }
+  if (!order && await isRetiredInspectionAttempt(req, row)) return { outcome: 'local-terminal', status: 'cancelled' }
   if (row.commerceReviewHold || row.commerceResolutionConflict) return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
   const reservation = await one(req, 'commerce-reservations', { attemptID: { equals: row.id } })
   validateReservation(reservation, row)
@@ -193,7 +195,7 @@ export function createResultEndpoint(authorize: (req: PayloadRequest) => Promise
       }
       if (row.id !== tuple.data.transactionID || row.portone.snapshot.customerID !== customerID || row.portone.snapshot.cartID !== tuple.data.cartID) throw new Error('Attempt mismatch')
       if (row.status === 'processing' && row.order) {
-        await expireOwnedTransfer(req, relationshipID(row.order))
+        await expireOwnedTransferHold(req, relationshipID(row.order))
         row = await readOwnedPortOneTransaction(req, tuple.data.paymentID, customerID)
       }
       const result = await projectLocalResult(req, row)

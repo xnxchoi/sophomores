@@ -22,7 +22,7 @@ import { preserveNativeCheckoutHold } from "./_shared/native-checkout-hold";
 import { resolveNativeCartLine } from "./native-cart-line";
 import { readCommerceJSON } from "./_shared/request-body";
 import { inPaymentEndpoint, lockCommerce, readCommerce, relationshipID } from "./_shared/transaction";
-import { releaseDueBeforeAvailability, transferEditFields, isTransferDecision } from "./bank-transfer";
+import { releaseDueBeforeAvailability, transferEditFields, isTransferDecision, isRestoredTransferSettlement } from "./bank-transfer";
 import { isFundedPayment } from "./payment-funding";
 import { accountAllowanceAdmits, settleReservation } from "./reservations";
 import { grantOrderAdmissions } from "./guests";
@@ -232,7 +232,8 @@ function ordersOverride(defaultCollection: CollectionConfig): CollectionConfig {
       // Keep the purchase snapshot immutable. Only the request holding the specific refund/transfer capability may
       // change financial status, record verified funds, or edit an open transfer's deadline or missing instructions.
       const refund = isVerifiedOrderRefund(req, String(originalDoc.id)) && refundableOrderStatuses.includes(originalDoc.status) && data.status === "refunded";
-      const transfer = originalDoc.status === "awaiting-transfer" && isTransferDecision(req, String(originalDoc.id), data.status);
+      const transfer = (originalDoc.status === "awaiting-transfer" || originalDoc.status === "cancelled" || originalDoc.status === "held") &&
+        isTransferDecision(req, String(originalDoc.id), data.status);
       const changeable = transfer ? ["status", "transferConfirmedAt", "transferConfirmedBy", "updatedAt"] : refund ? ["status", "commerceRefund", "updatedAt"] : ["fulfillment", "updatedAt", ...(originalDoc.status === "awaiting-transfer" ? transferEditFields(req, String(originalDoc.id)) : [])];
       if (Object.keys(data).some((key) => !changeable.includes(key) && JSON.stringify(data[key]) !== JSON.stringify(originalDoc[key]))) throw new APIError("Financial order fields are immutable", 403);
       return data;
@@ -248,7 +249,12 @@ function transactionsOverride(defaultCollection: CollectionConfig): CollectionCo
         if (!commerceServerWrite(req)) throw new APIError("Transaction is server owned", 403);
         const verifiedCancellation = originalDoc?.status === "succeeded" && data.status === "cancelled"
           && data.commerceReviewHold === true && isVerifiedPaymentCancellation(req, String(originalDoc.id));
-        if (operation === "update" && ["succeeded", "failed", "refunded", "cancelled"].includes(originalDoc?.status) && data.status !== undefined && data.status !== originalDoc.status && !verifiedCancellation) throw new APIError("Terminal payment state cannot regress", 409);
+        const restoredTransfer = originalDoc?.status === "cancelled" && data.status === "succeeded" &&
+          isRestoredTransferSettlement(req, String(originalDoc.id), originalDoc.order);
+        if (operation === "update" && ["succeeded", "failed", "refunded", "cancelled"].includes(originalDoc?.status) &&
+          data.status !== undefined && data.status !== originalDoc.status && !verifiedCancellation && !restoredTransfer) {
+          throw new APIError("Terminal payment state cannot regress", 409);
+        }
         if (originalDoc?.commerceReviewHold === true && data.commerceReviewHold === false) throw new APIError("Payment review hold cannot be reset", 409);
         if (originalDoc?.commerceResolutionConflict === true && data.commerceResolutionConflict === false) throw new APIError("Payment resolution conflict cannot be reset", 409);
         return operation === "create" ? { ...data, id: data.id ?? randomUUID() } : data;

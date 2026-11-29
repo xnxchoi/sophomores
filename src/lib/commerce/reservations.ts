@@ -3,9 +3,9 @@ import type { PayloadRequest } from "payload";
 import { MAX_ORDER_UNITS, MEMBERSHIP_RELEASE, productMaximumPerPersonSchema } from "./contracts";
 import { keyGrantStates, MEMBER_EVENT_GRANT, memberEventGrantOperationKey, parseKeyGrantTarget } from "./keys/contracts";
 import { assertGuestSponsorMembership } from "./membership";
-import { optionalRelationshipID, purchaseSnapshotSchema, reservationAllowance } from "./purchase-snapshot";
-import { assertEditionIMemberTicket, resolveEventTicketTarget, guestTicketTarget, sameTicketTarget, usesUnlockEvents, unlockEventTicketConfiguration, sharedTicketMode, sharedTicketTarget, sharedEventTicketsEnabled, sharedGuestSalePin, SHARED_GUEST_LIMIT } from "./event-tickets";
-import { counter, createCommerce, findCommerce, lockCommerce, readCommerce, relationshipID, updateCommerce, type CommerceDocument } from "./_shared/transaction";
+import { optionalRelationshipID, purchaseSnapshotSchema, reservationAllowance, type PurchaseSnapshot } from "./purchase-snapshot";
+import { assertEditionIMemberTicket, resolveEventTicketTarget, guestTicketTarget, matchesFrozenEventTicket, sameTicketTarget, usesUnlockEvents, unlockEventTicketConfiguration, sharedTicketMode, sharedTicketTarget, sharedEventTicketsEnabled, sharedGuestSalePin, SHARED_GUEST_LIMIT } from "./event-tickets";
+import { counter, createCommerce, findCommerce, lockCommerce, readCommerce, relationshipID, requirePaymentTransaction, updateCommerce, type CommerceDocument } from "./_shared/transaction";
 import { RefundTermsChanged, refundPolicy, refundTerms, sameRefundTerms, type RefundTerms } from "./refund-policy";
 
 type ReservationInput = { /** The refund terms shown beside Pay, for a guest purchase (Review-B r4). */ refundTerms?: RefundTerms; req: PayloadRequest; attemptID: string; customerID: string; releaseID: string; productID: string; eventID: string | null; variantID?: string; quantity: number; accountLimit: number; snapshotHash: string; productVersion?: string; variantVersion?: string; ticketTarget?: unknown; memberTicketTarget?: unknown };
@@ -56,6 +56,36 @@ export async function lockOrderReservation({ req, orderID }: { req: PayloadReque
     context.reservation.releaseID !== snapshot.releaseID ||
     (snapshot.version === 3 ? !sameTicketTarget(context.reservation.ticketTarget, snapshot.ticketTarget) : context.reservation.ticketTarget != null)) throw new Error("Order reservation linkage mismatch");
   return { ...context, snapshot };
+}
+
+/** Reopen this exact order's expired hold, not a new checkout at today's sale window or price. */
+export async function restoreExpiredTransferReservation(req: PayloadRequest, orderID: string, snapshot: PurchaseSnapshot,
+  { reservation, allowance, product, event }: Awaited<ReturnType<typeof lockReservationContext>>, stock: CommerceDocument): Promise<boolean> {
+  await requirePaymentTransaction(req);
+  if (reservation.state !== "released" || reservation.releaseReason !== "confirmed-cancel" ||
+    reservation.providerEventID !== `transfer-expired:${orderID}` || relationshipID(reservation.order) !== orderID ||
+    !Array.isArray(reservation.returnedUnits) || reservation.returnedUnits.length) return false;
+  const quantity = snapshot.quantity;
+  const cap = snapshot.version === 2 ? snapshot.maximumQuantity : snapshot.accountLimit;
+  const reserved = counter(allowance.reservedQuantity);
+  const paid = counter(allowance.paidQuantity);
+  const shared = snapshot.version === 2 ? Boolean(snapshot.memberTicketTarget) : snapshot.version === 3 && sharedTicketMode(snapshot.ticketTarget);
+  if (counter(stock.inventory) - counter(product.reservedQuantity) < quantity || reserved + paid + quantity > cap ||
+    (event && Math.min(counter(event.capacity), shared ? counter(event.transportCapacity) : Infinity) -
+      counter(event.committedQuantity) - counter(event.reservedQuantity) < quantity)) return false;
+  if (snapshot.version === 3 && (!event || !matchesFrozenEventTicket(event, "guest", product.id, snapshot.ticketTarget))) return false;
+  if (snapshot.version === 2 && snapshot.memberTicketTarget &&
+    (!event || !matchesFrozenEventTicket(event, "member", product.id, snapshot.memberTicketTarget))) return false;
+  if (allowance.releaseID === MEMBERSHIP_RELEASE) {
+    try { await assertNoLiveMembershipKey(req, snapshot.customerID); }
+    catch (error) { if (error instanceof Error && error.message === LIVE_MEMBERSHIP_KEY) return false; throw error; }
+  }
+  await updateCommerce(req, "commerce-allowances", allowance.id, { reservedQuantity: reserved + quantity });
+  await req.payload.db.updateOne({ collection: "products", id: product.id, data: { reservedQuantity: { $inc: quantity } }, req });
+  if (event) await req.payload.db.updateOne({ collection: "commerce-events", id: event.id, data: { reservedQuantity: { $inc: quantity } }, req });
+  // Preserve the auto-release evidence on the restored row; the receipt ledger records its disposition.
+  await updateCommerce(req, "commerce-reservations", reservation.id, { state: "reserved" });
+  return true;
 }
 
 /**

@@ -22,6 +22,7 @@ import { classifyReconciliationPayment, minimalPaymentRiskProof } from './proof'
 import { createAdapterEndpoints } from './endpoints'
 import { accountedProviderGet, assertReconciliationFence, appendSettlementObservation, assertOrdinaryReconciliation, retainReconciliationRisk, readUnresolvedSettlementProof, paidReviewCustomerLock } from './accounting'
 import { assertPurchaseWithoutPaidReview, deferPaymentRisk } from './review'
+import { isRetiredInspectionAttempt } from './inspection-retirement'
 import { currentRefundTerms, noteRefundTermsChange, sameRefundTerms } from './refund-terms'
 import { RefundTermsChanged } from '../refund-policy'
 export { isVerifiedCommerceWebhook } from './endpoints'
@@ -260,13 +261,18 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
             const saved = row.portone.snapshot
             const currentCart = z.object({ id: relation, customer: relation, items: z.array(z.object({ product: relation, variant: relation.nullish(), quantity: z.int() })).length(1) }).parse(cart)
             if (saved.customerID !== String(req.user!.id) || saved.cartID !== relationID(currentCart.id)
-              || saved.customerID !== relationID(currentCart.customer) || saved.productID !== relationID(currentCart.items[0].product)
+              || saved.customerID !== relationID(currentCart.customer)) throw new Error('Payment attempt cannot be rebound')
+            const statusOnly = { message: 'Existing payment attempt', transactionID: row.id, paymentID: row.portone.paymentID, outcome: 'status-only' }
+            // A lost prepare response retained only the browser attempt ID. A durable local
+            // retirement is authoritative for this same attempt, never a new charge or SDK request.
+            if (await isRetiredInspectionAttempt(req, row)) return { message: 'Inspection attempt retired', outcome: 'inspection-retired' }
+            if (saved.productID !== relationID(currentCart.items[0].product)
               || saved.quantity !== currentCart.items[0].quantity || JSON.stringify(saved.shippingAddress) !== JSON.stringify(shippingAddress)
               || optionalRelationshipID(currentCart.items[0].variant) !== (saved.version === 2 ? saved.variantID : null)
               || row.checkoutMethod !== checkoutMethod || row.portone.paymentMode !== channel.paymentMode || row.portone.storeID !== channel.storeID
               || row.portone.channelKey !== channel.channelKey) throw new Error('Payment attempt cannot be rebound')
             if (direct && row.order && row.status === 'processing') return { message: 'Awaiting transfer', outcome: 'awaiting-transfer', orderID: relationshipID(row.order), transactionID: row.id }
-            return { message: 'Existing payment attempt', transactionID: row.id, paymentID: row.portone.paymentID, outcome: 'status-only' }
+            return statusOnly
           }
           if (direct) await lockGlobal(req, 'bank-transfer-settings')
           const bank = direct ? await readBankTransferSettings(req.payload, req) : undefined

@@ -25,9 +25,9 @@ export function PaperOverlays() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   return <>
-    <div aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-[2147483645] h-lvh w-full bg-[url(/assets/textures/paper.jpg)] bg-size-[200px_200px] opacity-5 max-[899px]:hidden" />
+    <div aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-[2147483645] h-lvh w-full bg-[url(/assets/textures/paper.jpg)] bg-size-[200px_200px] opacity-5 max-[900px]:hidden" />
     <div aria-hidden="true" data-invert-overlay={inverted ? "on" : "off"}
-      className={cn("pointer-events-none fixed top-0 left-0 z-[2147483646] h-lvh w-full bg-blanc transition-opacity duration-500 max-[899px]:hidden",
+      className={cn("pointer-events-none fixed top-0 left-0 z-[2147483646] h-lvh w-full bg-blanc transition-opacity duration-500 max-[900px]:hidden",
         inverted ? "opacity-100 mix-blend-difference" : "opacity-0 mix-blend-normal")} />
   </>;
 }

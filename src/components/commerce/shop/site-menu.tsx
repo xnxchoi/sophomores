@@ -104,7 +104,7 @@ export function SiteMenu({ hidden, products, sections, labels }: {
     onBlurCapture={(event) => { if (!pressing.current && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false); }}
     onKeyDown={keys}
     className={cn("pointer-events-none fixed bottom-[calc(var(--frame-bottom,0px)-6px)] left-[calc(1rem+2.75rem+0.5rem)] flex h-[min(var(--menu-h),78vh)] w-[min(720px,calc(94vw-4.25rem))] flex-col text-[11px] uppercase tracking-[-0.02em] text-foreground",
-      "max-[899px]:hidden",
+      "max-[900px]:hidden",
       open ? "z-30" : "z-20")}>
     <div id="shop-site-menu-lists" className={cn("relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[8px] bg-background transition-transform duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform",
       open ? "pointer-events-auto translate-y-0" : "pointer-events-none translate-y-full")}>
@@ -125,7 +125,7 @@ export function SiteMenu({ hidden, products, sections, labels }: {
         screen reader's. */}
     <div data-menu-strip={open ? "open" : "closed"}
       className={cn("pointer-events-auto relative z-[1] flex h-[30px] shrink-0 basis-[30px] items-center gap-3 border-t bg-background pt-0 pr-2.5 pb-2 pl-1.5 transition-[border-radius,border-color] duration-200 ease-[ease]",
-        "pointer-coarse:h-11 pointer-coarse:basis-11 max-[899px]:pl-[15px]",
+        "pointer-coarse:h-11 pointer-coarse:basis-11 max-[900px]:pl-[15px]",
         open ? "rounded-none border-foreground/50" : "rounded-t-[8px] border-transparent")}>
       <button ref={toggle} type="button" aria-label={labels.toggle} aria-expanded={open} aria-controls="shop-site-menu-lists"
         onPointerDown={(event) => { pointer.current = event.pointerType; }}

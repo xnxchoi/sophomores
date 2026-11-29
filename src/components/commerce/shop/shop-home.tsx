@@ -931,9 +931,9 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
       {event && <div className="flex min-h-lvh flex-col justify-end gap-6 px-4 pt-[35vh] pb-20 max-[900px]:pb-28">
         {event.kicker && <p className="text-[11px] uppercase leading-4 tracking-[0.06em] text-muted-foreground">[ {event.kicker} ]</p>}
         <div className="grid grid-cols-12 items-end gap-x-4 gap-y-6 border-t border-dotted border-foreground/45 pt-6">
-          <h2 id="shop-event-title" className="col-span-12 font-display text-[length:calc(40px+32*(100vw-375px)/1353)] leading-[1.04] font-medium tracking-[-0.1rem] text-balance text-foreground [overflow-wrap:anywhere] min-[901px]:col-span-7">
+          <h2 id="shop-event-title" className="col-span-12 font-display text-[length:calc(40px+32*(100vw-375px)/1353)] leading-[1.04] font-medium tracking-[-0.1rem] text-balance text-foreground [overflow-wrap:anywhere] min-[900px]:col-span-7">
             {event.title}</h2>
-          <div className="col-span-12 flex flex-col items-start gap-3 text-[15px] leading-[1.4] min-[901px]:col-span-4 min-[901px]:col-start-9">
+          <div className="col-span-12 flex flex-col items-start gap-3 text-[15px] leading-[1.4] min-[900px]:col-span-4 min-[900px]:col-start-9">
             <p className="tabular-nums text-foreground">{event.when}{event.venue && <><br />{event.venue}</>}</p>
             {(event.blurb ?? event.brief) && <p className="whitespace-pre-line text-pretty text-muted-foreground">{event.blurb ?? event.brief}</p>}
             <Link href={event.href} className="group/focus -ml-1 inline-flex min-h-11 items-center px-1 text-xs uppercase tracking-[-0.02em] text-foreground transition-opacity hover:opacity-70">

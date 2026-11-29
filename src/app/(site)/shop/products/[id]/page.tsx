@@ -1,4 +1,4 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { PrivateRoute } from "@/components/auth/private-route";
 import { loadCartProps } from "../../cart/load-cart";
 import { ShopCartPanel } from "../../cart/shop-cart-panel";
@@ -12,6 +12,8 @@ import type { CommerceEditionShop } from "@/lib/commerce/editions";
 import { ProductPage, type ShelfEntry } from "@/components/commerce/product-page/product-page";
 import { readProductPageContent, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
 import { loadProductPageDocuments } from "./page-documents";
+import { loadShopEvent } from "../../shop-event";
+import type { ShopEvent } from "@/components/commerce/shop/shop-home";
 // The shell's FX foot band is off here (owner: "Switch it off on certain page -> e.g. this").
 import { FXFrameOff } from "@/components/shell/Footer/footer-visibility";
 
@@ -36,6 +38,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
   let shelf: ShelfEntry[] = [];
   // The shop as /shop shows it, with every listed product's page fields; null leaves the product page alone.
   let shop: CommerceEditionShop | null = null;
+  let event: ShopEvent | null = null;
   const contents: Record<string, ProductPageContent> = {};
   try {
     const payload = await getPayload({ config });
@@ -51,6 +54,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
       const contentOf = (productID: string) => readProductPageContent(documents.find((document) => String((document as { id?: unknown }).id) === productID));
       content = contentOf(id);
       for (const entry of listed) contents[entry.product.productID] = contentOf(entry.product.productID);
+      event = await loadShopEvent(payload, listed.map((entry) => entry.product.productID), await getLocale()).catch(() => null);
       if (!listed.some((entry) => entry.product.productID === id)) shop = null;
       shelf = listed
         .map((entry, index) => ({ entry, index, own: contentOf(entry.product.productID) }))
@@ -63,7 +67,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
   }
   return <div className="min-h-dvh bg-background text-foreground">
     {!(product && offer) ? <><FXFrameOff /><BookUnavailable /></>
-      : shop ? <CommerceShopView shop={shop} contents={contents} initialOpen={id} initialFolio={folio} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />
+      : shop ? <CommerceShopView shop={shop} contents={contents} event={event} initialOpen={id} initialFolio={folio} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />
       : <><FXFrameOff /><ProductPage product={product} offer={offer} content={content} shelf={shelf} /></>}
   </div>;
 }

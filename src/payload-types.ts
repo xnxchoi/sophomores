@@ -568,6 +568,30 @@ export interface Product {
           id?: string | null;
         }[]
       | null;
+    inclusions?:
+      | {
+          label: string;
+          note?: string | null;
+          id?: string | null;
+        }[]
+      | null;
+    delivery?: {
+      book?: {
+        root: {
+          type: string;
+          children: {
+            type: any;
+            version: number;
+            [k: string]: unknown;
+          }[];
+          direction: ('ltr' | 'rtl') | null;
+          format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+          indent: number;
+          version: number;
+        };
+        [k: string]: unknown;
+      } | null;
+    };
     praise?:
       | {
           quote: string;
@@ -2751,6 +2775,18 @@ export interface ProductsSelect<T extends boolean = true> {
               note?: T;
               effect?: T;
               id?: T;
+            };
+        inclusions?:
+          | T
+          | {
+              label?: T;
+              note?: T;
+              id?: T;
+            };
+        delivery?:
+          | T
+          | {
+              book?: T;
             };
         praise?:
           | T

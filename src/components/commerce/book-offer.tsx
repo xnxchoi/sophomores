@@ -8,7 +8,7 @@ import { PageInset } from "@/components/core/PageInset/PageInset";
 import { Badge } from "@/components/arc/badge/badge";
 import { ArcRoles } from "./arc-roles";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
-import { ShopHome } from "./shop/shop-home";
+import { ShopHome, type ShopEvent } from "./shop/shop-home";
 import { firstImage, pageTextures } from "./product-page/product-page";
 import { DetailPanel } from "./shop/detail-panel";
 import { readProductPageContent, type ProductPageContent } from "./product-page/_shared/content";
@@ -20,7 +20,9 @@ import { readProductPageContent, type ProductPageContent } from "./product-page/
  * `contents`: each product's page fields by product ID (art, book textures, shelf title); a product without them shows
  * its first image and a plain book.
  */
-export function CommerceShopView({ shop, contents = {}, initialOpen, initialFolio, cartPanel, cartOpen }: { shop: CommerceEditionShop | null; contents?: Record<string, ProductPageContent>;
+export function CommerceShopView({ shop, contents = {}, event, initialOpen, initialFolio, cartPanel, cartOpen }: { shop: CommerceEditionShop | null; contents?: Record<string, ProductPageContent>;
+  /** The event the bundle editions admit to, from Payload, for the section after the shelf. */
+  event?: ShopEvent | null;
   /** A product's address: the shop opens with that product's details open (stripe.press renders /book/<slug> as its home). */
   initialOpen?: string;
   /** A reading address's folio (/shop/products/<id>/page/<folio>): the product's pages open on that spread. */
@@ -36,12 +38,13 @@ export function CommerceShopView({ shop, contents = {}, initialOpen, initialFoli
     .sort((a, b) => (a.content.shelfOrder ?? Number.MAX_SAFE_INTEGER) - (b.content.shelfOrder ?? Number.MAX_SAFE_INTEGER) || a.index - b.index)
     .map(({ entry, content }) => ({ product: entry.product, offer: entry.offer, content, title: content.shelfTitle ?? entry.product.title,
       price: money.format(entry.offer.priceKRW), href: "/shop/products/" + encodeURIComponent(entry.product.productID) }));
+  const shownEvent = event ? { ...event, when: eventWhen(event.startsAt, locale) } : null;
   // Full window width, no page inset: the scene, its cards and the details stack are laid out against the window, as
   // on stripe.press (their details are 40 % of the window, the praise and colophon bands its full width). The plain
   // fallback list sets its own inset (ShopFallback).
   return <main className="pt-[4.5rem] pb-24 text-foreground">
     <h1 className="sr-only">{t("book")}</h1>
-    <ShopHome initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} labels={{ featured: t("featured"), shelf: t("allProducts"), viewDetails: t("viewDetails"), toShelf: t("allProducts"),
+    <ShopHome event={shownEvent} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} labels={{ featured: t("featured"), shelf: t("allProducts"), viewDetails: t("viewDetails"), toShelf: t("allProducts"),
       openBook: t("openBook"), closeBook: t("closeTheBook"), previousPage: t("previousPage"), nextPage: t("nextPage"),
       titles: t("titles"), sceneFailed: t("sceneFailed"), tryAgain: t("tryAgain"),
       // Templates: each book fills in its own title on the client.
@@ -50,11 +53,12 @@ export function CommerceShopView({ shop, contents = {}, initialOpen, initialFoli
       highlighter: t("highlighter"), pinkHighlighter: t("pinkHighlighter"), yellowHighlighter: t("yellowHighlighter"),
       magnifierOn: t("magnifierOn"), magnifierOff: t("magnifierOff"),
       copySpreadLink: t("copySpreadLink"), spreadLinkCopied: t("spreadLinkCopied"),
+      eventLink: t("eventLink"),
       siteMenu: { menu: t("siteMenu"), toggle: t("siteMenuToggle"), products: t("siteMenuProducts"), sections: t("siteMenuSections"), cart: t("cart") } }} items={entries.map(({ product, offer, content, title, price, href }) => ({
       id: product.productID, title, price, href, stageArt: content.stageArt ?? firstImage(product), pages: pageTextures(content), pageCount: content.details?.pages ?? undefined,
       romanCount: content.details?.romanCount ?? undefined,
       // The details for this book, opened in the scene: stripe.press's detail panel on our fields (slice G).
-      details: <DetailPanel product={product} offer={offer} content={content} />,
+      details: <DetailPanel product={product} offer={offer} content={content} event={shownEvent} />,
       // Its refund rule, a line under its title wherever the shop lists it (owner, 25 Nov; Review-B r3).
       refund: <RefundTerms terms={editionRefundTerms(offer.editionEntitlements)} as="span" />,
     }))} />
@@ -113,4 +117,10 @@ export function BookUnavailable({ retry }: { retry?: ReactNode }) {
       <Link href="/me/orders" className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t("orders")}</FocusShape></Link>
     </nav>
   </PageInset>;
+}
+
+/** The event's start, written out in the visitor's language at the venue's time (Seoul), in one locale format. */
+function eventWhen(startsAt: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, { timeZone: "Asia/Seoul", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })
+    .format(new Date(startsAt));
 }

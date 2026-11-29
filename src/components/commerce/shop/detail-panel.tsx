@@ -17,6 +17,8 @@ import { DetailGallery } from "./detail-gallery";
 import { useCartFly } from "./cart-fly";
 import { useShopViewer, verifyShopViewer } from "./use-shop-viewer";
 import { Button } from "@/components/core/Button";
+import { Link } from "@/components/core/Link/Link";
+import type { ShopEvent } from "./shop-home";
 
 /**
  * One book's details inside stripe.press's scene: their detail panel content (`ie`, 06w:6066-6943; notes
@@ -32,7 +34,9 @@ import { Button } from "@/components/core/Button";
  * are the site's (colour hold), with their proportions: rules at 45 %, muted text at 78 %. Detail mode plays no item
  * stagger in theirs (`noScrollFade`), so none here; the panel's slide is the stack's.
  */
-export function DetailPanel({ product, offer, content }: { product: EditionProduct; offer: CommerceEditionOffer; content: ProductPageContent }) {
+export function DetailPanel({ product, offer, content, event }: { product: EditionProduct; offer: CommerceEditionOffer; content: ProductPageContent;
+  /** The event a bundle's Member Ticket admits to, from Payload (owner, 29 Nov: nothing about it written statically). */
+  event?: (ShopEvent & { when: string }) | null }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
   const locale = useLocale();
   const money = new Intl.NumberFormat(locale, { style: "currency", currency: "KRW", maximumFractionDigits: 0 });
@@ -45,6 +49,9 @@ export function DetailPanel({ product, offer, content }: { product: EditionProdu
   const gallery = content.gallery.map(({ image, caption }) => ({ url: image.url, alt: caption ?? image.alt ?? "" }));
   const hasProduction = colophon.length > 0 || gallery.length > 0;
   const about = content.about && (content.about.body || content.about.links.length > 0) ? content.about : null;
+  // What the edition's rule includes (edition rule v1: a bundle adds membership and one Member Ticket), never typed by hand.
+  const bundle = offer.editionEntitlements.membershipSignet, ticket = offer.editionEntitlements.freeLaunchTicket;
+  const bookDelivery = content.delivery?.book ?? null;
 
   return <>
     <div className="in-[[data-detail-panel-index]]:min-h-[100vh]">
@@ -69,11 +76,45 @@ export function DetailPanel({ product, offer, content }: { product: EditionProdu
         <div className="pl-3.5 text-[13px] leading-5 text-foreground/78 text-pretty">
           {/* The refund rule beside the buy row, before any Pay (owner, 25 Nov; Review-B r2). */}
           <RefundTerms terms={editionRefundTerms(offer.editionEntitlements)} />
-          <p className="mt-1">{offer.editionEntitlements.membershipSignet ? t("includesBundle") : t("includesBookOnly")}
-            {offer.maximumQuantity === 1 && <> {t("onePerAccount")}.</>}</p>
+          {offer.maximumQuantity === 1 && <p className="mt-1">{t("onePerAccount")}.</p>}
         </div>
         <div aria-hidden="true" className="mb-10" />
       </section>
+
+      {/* What comes with it, as their formats table: the rule's rows, then staff rows (what this edition adds). */}
+      <Rule />
+      <Label>{t("included")}</Label>
+      <div className="mt-[18px] mb-10 border-y border-dotted border-foreground/45">
+        <PriceRow label={t("includedBook")} value="" />
+        {bundle && <PriceRow label={t("includedMembership")} value="" />}
+        {ticket && <PriceRow label={t("includedTicket")} value="" />}
+        {content.inclusions.map((row, index) => <PriceRow key={index + row.label} label={row.label} value={row.note ?? ""} />)}
+      </div>
+
+      {/* The night the ticket admits to: every word from the event's record and its page, linking to that page. */}
+      {ticket && event && <>
+        <Rule />
+        <Label>{t("event")}</Label>
+        <div className="my-3.5 mb-10 flex flex-col items-start gap-1 pl-3.5 text-[15px] leading-[1.4]">
+          <p className="text-[21px] leading-[1.3] font-light tracking-[-0.02em] text-balance [overflow-wrap:anywhere]">{event.title}</p>
+          <p className="tabular-nums">{event.when}</p>
+          {event.venue && <p>{event.venue}</p>}
+          {event.brief && <p className="mt-2 whitespace-pre-line text-foreground/78 text-pretty">{event.brief}</p>}
+          <Link href={event.href} className="group/focus -ml-1 mt-1 inline-flex min-h-11 items-center px-1 text-xs uppercase tracking-[-0.02em] transition-opacity hover:opacity-70">
+            <FocusShape>{t("eventLink")} [+]</FocusShape></Link>
+        </div>
+      </>}
+
+      {/* Getting it: the book's shipping or pickup as staff write it; the ticket's way to the buyer is the site's own. */}
+      {(bookDelivery || ticket) && <>
+        <Rule />
+        <Label>{t("delivery")}</Label>
+        <BodyText>
+          {bookDelivery && <Prose data={bookDelivery} />}
+          {ticket && <p>{t("ticketDelivery")}</p>}
+        </BodyText>
+        <div aria-hidden="true" className="mb-6" />
+      </>}
 
       {about && <>
         <Rule className="mt-6" />

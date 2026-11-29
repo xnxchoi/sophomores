@@ -71,8 +71,12 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   magnifierOn: string; magnifierOff: string;
   /** The readout's copy link: its tooltip and name, and its name once copied. */
   copySpreadLink: string; spreadLinkCopied: string;
+  /** The link to the event's page, in the section after the shelf (the only words there not read from the event). */
+  eventLink: string;
   /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, and the cart row. */
   siteMenu: { menu: string; toggle: string; products: string; sections: string; cart: string } };
+/** The event the bundle editions admit to, read from Payload (owner, 29 Nov: nothing about it written statically). */
+export type ShopEvent = { title: string; startsAt: string; venue: string | null; brief: string | null; href: string };
 type Geometry = { lvh: number; mobile: boolean; top: number;
   /** How far our header pushes theirs down (px): see `measure`. */
   shift: number;
@@ -80,7 +84,9 @@ type Geometry = { lvh: number; mobile: boolean; top: number;
   drop: number; height: number; offset: number; extents: number[];
   starts: number[]; lock: number[]; total: number };
 
-export function ShopHome({ items, labels, initialOpen, initialFolio, cartPanel, cartOpen = false }: { items: Item[]; labels: Labels;
+export function ShopHome({ items, labels, event, initialOpen, initialFolio, cartPanel, cartOpen = false }: { items: Item[]; labels: Labels;
+  /** The event, its start already written out (`when`), for the section after the shelf; none leaves it empty. */
+  event?: (ShopEvent & { when: string }) | null;
   /** The product whose address the page was loaded on: it opens in place once the scene is ready. */
   initialOpen?: string;
   /** Loaded on a reading address (/shop/products/<id>/page/<folio>): that product's pages open on this folio's spread. */
@@ -101,7 +107,7 @@ export function ShopHome({ items, labels, initialOpen, initialFolio, cartPanel, 
   // Native wheel scrolling here, as on stripe.press: their scroll mapping, holds and shelf catch read the browser's own
   // scroll, and the site's Lenis smoothing would keep driving the page through the shelf's catch.
   return <section data-lenis-prevent-wheel aria-label={labels.featured} className="relative min-h-svh">
-    {vendored && items.length > 0 ? <Home vendored={vendored} items={items} labels={labels} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} /> : first && (
+    {vendored && items.length > 0 ? <Home vendored={vendored} items={items} labels={labels} event={event} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} /> : first && (
       // The first card where theirs lands (162 px down, 16 px in, 24 px off the bottom) until their code is running.
       <div className="pointer-events-none fixed inset-x-4 top-[162px] bottom-6 z-0 overflow-hidden rounded-[8px] bg-muted max-[900px]:top-[140px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -138,7 +144,8 @@ function ShopFallback({ items, labels, initialOpen, cartPanel }: { items: Item[]
   </PageInset>;
 }
 
-function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, cartOpen, onCartOwns }: { vendored: Vendored; items: Item[]; labels: Labels; initialOpen?: string;
+function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartPanel, cartOpen, onCartOwns }: { vendored: Vendored; items: Item[]; labels: Labels;
+  event?: (ShopEvent & { when: string }) | null; initialOpen?: string;
   initialFolio?: string; cartPanel?: ReactNode;
   cartOpen: boolean; onCartOwns: (owns: boolean) => void }) {
   const { hub, scroll, catalogue, router, seats, motion: tokens } = vendored;
@@ -865,12 +872,27 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
     {/* The browse layer: the scene stays mounted, but takes no input while the cart owns it. */}
     <div inert={cart.cartMode} className="contents">
     <div aria-hidden="true" className="h-(--page-height)" style={{ "--page-height": readingOpen ? "min(" + readingHeight + "px, var(--reading-flow-end, " + readingHeight + "px))" : Math.max(0, nextTop) + "px" } as CSSProperties} />
-    {/* The section after the shelf (their Multimedia's place). A placeholder for now (owner, 26 Nov: "a whole new section
-        … For now, make it a placeholder: min 100vh, 100vw section"). At least a screen tall, so the page scrolls on
-        until its top passes the window's: their row lift (spineRowLiftForWebsitesTop) only takes the row fully off once
-        the section's top is ~100 px from the window's (at 40lvh the page ended at 213 px, row half under the header, G5).
-        Its top is the anchor the seat and the lift read: nothing may go above it inside it. */}
-    <section ref={next} aria-hidden="true" className="relative min-h-lvh w-screen" />
+    {/* The section after the shelf (their Multimedia's place): the event the editions are tied to, linking to its page
+        (owner, 29 Nov: "say something about the event, and then a small link … to view the details"). Every word about the
+        event is read from Payload (owner, 29 Nov: "Don't ever statically put in anything about the event"); without one the
+        section stays empty. At least a screen tall, so the page scrolls on until its top passes the window's: their row
+        lift (spineRowLiftForWebsitesTop) only takes the row fully off once the section's top is ~100 px from the window's
+        (G5). Its top is the anchor the seat and the lift read: nothing may go above it inside it, so the content sits at
+        its foot, under the lifted row. */}
+    <section ref={next} aria-labelledby={event ? "shop-event-title" : undefined} aria-hidden={event ? undefined : true} className="relative min-h-lvh w-screen">
+      {event && <div className="flex min-h-lvh flex-col justify-end px-4 pt-[35vh] pb-20 max-[900px]:pb-28">
+        <div className="grid grid-cols-12 items-end gap-x-4 gap-y-6 border-t border-dotted border-foreground/45 pt-6">
+          <h2 id="shop-event-title" className="col-span-12 font-display text-[length:calc(40px+32*(100vw-375px)/1353)] leading-[1.04] font-medium tracking-[-0.1rem] text-balance text-foreground [overflow-wrap:anywhere] min-[901px]:col-span-7">
+            {event.title}</h2>
+          <div className="col-span-12 flex flex-col items-start gap-3 text-[15px] leading-[1.4] min-[901px]:col-span-4 min-[901px]:col-start-9">
+            <p className="tabular-nums text-foreground">{event.when}{event.venue && <><br />{event.venue}</>}</p>
+            {event.brief && <p className="whitespace-pre-line text-pretty text-muted-foreground">{event.brief}</p>}
+            <Link href={event.href} className="group/focus -ml-1 inline-flex min-h-11 items-center px-1 text-xs uppercase tracking-[-0.02em] text-foreground transition-opacity hover:opacity-70">
+              <FocusShape>{labels.eventLink} [+]</FocusShape></Link>
+          </div>
+        </div>
+      </div>}
+    </section>
     <Cards narrow={readingOpen && !detail.leaving} items={items} featured={catalogue.t} geometry={geometry} progressRef={cardsRef} listeners={listeners} reading={held} J={J}
       hub={hub} openRef={openIndex} />
     {noWebgl ? (

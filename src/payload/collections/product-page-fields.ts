@@ -45,6 +45,16 @@ export const ProductPageFields: Field[] = [{
         { label: label.radio, value: "radio" },
       ] },
     ] },
+    // What this edition adds beyond what its rule includes (the book; for a bundle, membership and a Member Ticket),
+    // e.g. what Premium adds: staff rows, shown under [ Included ]. Empty until staff fill it; no sale fact is invented.
+    { name: "inclusions", type: "array", maxRows: 8, label: label.productInclusions, admin: { description: label.productInclusionsHelp }, fields: [
+      { name: "label", type: "text", required: true, maxLength: 80, label: label.productListItem },
+      { name: "note", type: "text", maxLength: 120, label: label.productFormatNote },
+    ] },
+    // How the book reaches the buyer (shipping or pickup), shown under [ Delivery ]; empty until it's decided.
+    { name: "delivery", type: "group", label: label.productDelivery, fields: [
+      { name: "book", type: "richText", editor: proseEditor, label: label.productDeliveryBook, admin: { description: label.productDeliveryBookHelp } },
+    ] },
     { name: "praise", type: "array", maxRows: 8, label: label.productPraise, fields: [
       { name: "quote", type: "textarea", required: true, maxLength: 600, label: label.productPraiseQuote },
       { name: "name", type: "text", required: true, label: label.productPraiseName },

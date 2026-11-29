@@ -28,6 +28,8 @@ const contentSchema = z.object({
     links: list(z.object({ label: z.string().min(1), url: httpsURL }), 6)
   })),
   formats: list(z.object({ label: z.string().min(1), url: optional(httpsURL), note: optional(z.string()), effect: optional(z.enum(["none", "hologram", "radio"])) }), 4),
+  inclusions: list(z.object({ label: z.string().min(1), note: optional(z.string()) }), 8),
+  delivery: optional(z.object({ book: optional(richText) })),
   praise: list(z.object({ quote: z.string().min(1).max(600), name: z.string().min(1), role: optional(z.string()), url: optional(httpsURL) }), 8),
   details: optional(z.object({
     trimWidthMM: optional(z.number().positive()), trimHeightMM: optional(z.number().positive()), spineMM: optional(z.number().positive()),

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { connection } from "next/server";
 import { getPayload } from "payload";
 import config from "@payload-config";
@@ -7,6 +7,8 @@ import { listCommerceEditionProducts, type CommerceEditionShop } from "@/lib/com
 import { CommerceShopView } from "@/components/commerce/book-offer";
 import { readProductPageContent, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
 import { loadProductPageDocuments } from "../products/[id]/page-documents";
+import { loadShopEvent } from "../shop-event";
+import type { ShopEvent } from "@/components/commerce/shop/shop-home";
 import { CartView } from "./cart-view";
 import { loadCartProps } from "./load-cart";
 import { ShopCartPanel } from "./shop-cart-panel";
@@ -29,6 +31,7 @@ export default async function CartPage() {
   const cart = await loadCartProps();
   let shop: CommerceEditionShop | null = null;
   const contents: Record<string, ProductPageContent> = {};
+  let event: ShopEvent | null = null;
   try {
     const payload = await getPayload({ config });
     shop = await listCommerceEditionProducts(payload);
@@ -36,8 +39,9 @@ export default async function CartPage() {
       const ids = shop.products.map((entry) => entry.product.productID);
       const documents = await loadProductPageDocuments(payload, ids).catch(() => [] as unknown[]);
       for (const id of ids) contents[id] = readProductPageContent(documents.find((document) => String((document as { id?: unknown }).id) === id));
+      event = await loadShopEvent(payload, ids, await getLocale()).catch(() => null);
     }
   } catch { shop = null; console.error("Published book information is unavailable."); }
   if (!shop || shop.status !== "displayable" || shop.products.length === 0) return <CartView {...cart} />;
-  return <div className="min-h-dvh bg-background text-foreground"><CommerceShopView shop={shop} contents={contents} cartOpen cartPanel={<ShopCartPanel {...cart} />} /></div>;
+  return <div className="min-h-dvh bg-background text-foreground"><CommerceShopView shop={shop} contents={contents} event={event} cartOpen cartPanel={<ShopCartPanel {...cart} />} /></div>;
 }

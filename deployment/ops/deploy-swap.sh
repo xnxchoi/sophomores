@@ -1,0 +1,332 @@
+#!/usr/bin/env bash
+# sophomores-deploy-swap <preview|production> <ghcr.io/...@sha256:...>   (optional GHCR read token on stdin)
+# sophomores-deploy-recover <preview|production>                           (the same file, installed under both names)
+#
+# Installed on the VPS as /usr/local/sbin/sophomores-deploy-swap (root 0755), with /usr/local/sbin/sophomores-deploy-recover
+# a symlink to it; run by the deploy user (swap) or an operator (recover) via sudo. Two targets (owner, 29 Nov): preview
+# (preview.sophomores.co, internal) and production (sophomores.co, public). Each reads its own root-only
+# /etc/sophomores/<target>/deploy.conf; nothing here is a default, so it refuses to run until the sealed launch spec has
+# filled that file. The same image digest is promoted preview -> production. No migrations.
+#
+# Swap: start the new image next to the live container, check it (2xx from /api/health naming its release), move the
+# app alias over, then PASS only when the name and alias read back on the new container alone and the public path
+# (nginx) reaches the new release. Any failure or trappable interruption restores the previous container and alias.
+#
+# Durable state: before every step the swap writes /var/lib/sophomores-deploy/<target>/state.json (root 0600: step,
+# previous and candidate container ids, alias, image, releases). An interruption no trap can catch (SIGKILL, a lost
+# host) leaves it behind; `sophomores-deploy-recover <target>` then restores the previous container, or finishes a
+# swap that had already passed, and is safe to run again. A new swap refuses while a state file is unresolved.
+#
+# Bootstrap: a target's first pipeline deploy has no pipeline-built live container. With BOOTSTRAP=1 in the conf the
+# swap runs without one (an existing <name> container, if any, is kept stopped as <name>-previous); after a PASS the
+# conf flips to BOOTSTRAP=0. Without BOOTSTRAP=1 a missing live container is refused.
+#
+# Output to the caller is step names and PASS/FAIL only. Command output, including container logs, stays on the VPS in
+# /var/log/sophomores-deploy/<target>/.
+set -Eeuo pipefail
+umask 077
+
+MODE=swap
+[ "$(basename "$0")" = "sophomores-deploy-recover" ] && MODE=recover
+
+TARGET="${1:-}"
+case "$TARGET" in preview|production) ;; *) echo "deploy-swap: FAIL: target must be preview or production" >&2; exit 1 ;; esac
+CONF="/etc/sophomores/$TARGET/deploy.conf"
+LOG_DIR="/var/log/sophomores-deploy/$TARGET"
+STATE_DIR="/var/lib/sophomores-deploy/$TARGET"
+STATE="$STATE_DIR/state.json"
+HEALTH_PATH=/api/health
+exec 3>&1
+say() { echo "deploy-swap: $*" >&3; }
+die() { say "FAIL: $*"; exit 1; }
+
+[ "$(stat -c '%U %a' "$CONF" 2>/dev/null)" = "root 600" ] || die "config missing or unsafe (root 0600 required)"
+# shellcheck disable=SC1090
+. "$CONF"
+for key in APP_NAME APP_NETWORK APP_ALIAS ENV_FILE RUN_ARGS_FILE INGRESS_HEALTH_URL IMAGE_REPO; do
+  [ -n "${!key:-}" ] || die "$key is not set in the config"
+done
+[ "$(stat -c '%U %a' "$ENV_FILE" 2>/dev/null)" = "root 600" ] || die "env file missing or not root 0600"
+[ -f "$RUN_ARGS_FILE" ] || die "run args file missing"
+# The only image this target runs: IMAGE_REPO (e.g. ghcr.io/xnxchoi/sophomores), a plain ghcr.io repository path.
+[[ "$IMAGE_REPO" =~ ^ghcr\.io/[a-z0-9._-]+(/[a-z0-9._-]+)+$ ]] || die "IMAGE_REPO must be a ghcr.io repository path"
+BOOTSTRAP="${BOOTSTRAP:-0}"
+
+install -d -m 700 /var/log/sophomores-deploy "$LOG_DIR" /var/lib/sophomores-deploy "$STATE_DIR"
+# One swap or recovery per target at a time.
+exec 9>"$STATE_DIR/lock"
+flock -n 9 || die "another deploy or recovery for $TARGET is running"
+
+LOG="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ)-$MODE.log"
+exec >>"$LOG" 2>&1
+
+NEXT="$APP_NAME-next"
+PREVIOUS="$APP_NAME-previous"
+IMAGE=""
+OLD_ID=""
+CAND_ID=""
+NEW_RELEASE=""
+OLD_RELEASE=""
+STEP="start"
+# Every docker call is bounded; a hung daemon fails the step instead of holding the deploy open.
+d() { timeout --kill-after=10 "${DOCKER_TIMEOUT:-120}" docker "$@"; }
+exists() { d container inspect "$1" >/dev/null 2>&1; }
+aliases_of() { d container inspect -f "{{with index .NetworkSettings.Networks \"$APP_NETWORK\"}}{{.Aliases}}{{end}}" "$1"; }
+on_network() { [ -n "$(d container inspect -f "{{with index .NetworkSettings.Networks \"$APP_NETWORK\"}}x{{end}}" "$1" 2>/dev/null)" ]; }
+
+# --- state file ----------------------------------------------------------------------------------------------------
+# One "key": "value" pair per line. Every value is checked against a plain charset first, so the file never needs
+# escaping and reads back with sed alone (no jq or python on the host).
+STATE_KEYS="step image previous candidate new_release previous_release name network alias bootstrap"
+state_value() {
+  case "$1" in
+    step) echo "$STEP" ;; image) echo "$IMAGE" ;; previous) echo "$OLD_ID" ;; candidate) echo "$CAND_ID" ;;
+    new_release) echo "$NEW_RELEASE" ;; previous_release) echo "$OLD_RELEASE" ;; name) echo "$APP_NAME" ;;
+    network) echo "$APP_NETWORK" ;; alias) echo "$APP_ALIAS" ;; bootstrap) echo "$BOOTSTRAP" ;;
+  esac
+}
+write_state() {
+  local tmp="$STATE.tmp" key value sep="" body="{"
+  for key in $STATE_KEYS; do
+    value="$(state_value "$key")"
+    [[ "$value" =~ ^[A-Za-z0-9\ ._:/@()-]*$ ]] || { echo "state value for $key has unexpected characters"; return 1; }
+    body+="$sep"$'\n'"  \"$key\": \"$value\""; sep=","
+  done
+  body+=$'\n'"}"
+  printf '%s\n' "$body" > "$tmp"
+  chmod 600 "$tmp"
+  sync "$tmp"
+  mv -f "$tmp" "$STATE"
+  sync "$STATE_DIR"
+}
+read_key() { sed -n "s/^  \"$1\": \"\(.*\)\",\{0,1\}$/\1/p" "$STATE"; }
+clear_state() { rm -f "$STATE"; sync "$STATE_DIR"; }
+step() { STEP="$1"; write_state; echo "== $1"; say "$1"; }
+
+# --- checks --------------------------------------------------------------------------------------------------------
+# Read back what the swap set: the live name and the app alias on the network both belong to exactly this container.
+serving() {
+  local id="$1" name aliases holders
+  id="$(d container inspect -f '{{.Id}}' "$id")" || return 1
+  name="$(d container inspect -f '{{.Name}}' "$id" | sed 's#^/##')" || return 1
+  [ "$name" = "$APP_NAME" ] || return 1
+  aliases="$(aliases_of "$id")" || return 1
+  [[ " ${aliases//[\[\]]/ } " == *" $APP_ALIAS "* ]] || return 1
+  # No other container on the network answers to the alias. A failed inventory read is a FAIL, never "no other holder".
+  holders="$(d network inspect -f '{{range $cid, $c := .Containers}}{{$cid}} {{end}}' "$APP_NETWORK")" || return 1
+  [[ " $holders " == *" $id "* ]] || return 1
+  local other other_aliases
+  for other in $holders; do
+    [ "$other" = "$id" ] && continue
+    other_aliases="$(aliases_of "$other")" || return 1
+    [[ " ${other_aliases//[\[\]]/ } " == *" $APP_ALIAS "* ]] && return 1
+  done
+  return 0
+}
+
+# The public path: nginx on this host, through to the app, must answer 2xx and name the expected release
+# (INGRESS_HEALTH_URL, e.g. the target's https://<host>/api/health; INGRESS_CURL_OPTS may pin it to this host).
+through_ingress() {
+  local release="$1" tries=15 body code
+  while [ "$tries" -gt 0 ]; do
+    body="$(timeout 15 curl -s --max-time 10 -w '\n%{http_code}' ${INGRESS_CURL_OPTS:-} "$INGRESS_HEALTH_URL" || true)"
+    code="${body##*$'\n'}"
+    [[ "$code" =~ ^2[0-9][0-9]$ ]] && [[ "${body%$'\n'*}" == *"\"release\":\"$release\""* ]] && return 0
+    tries=$((tries - 1)); sleep 2
+  done
+  return 1
+}
+
+# 2xx from the container itself, and its /api/health names the release this container should run.
+healthy() {
+  local id="$1" release="$2" tries=30
+  [ -n "$release" ] || return 1
+  while [ "$tries" -gt 0 ]; do
+    if timeout 15 docker exec -e EXPECT="$release" "$id" node -e \
+      "fetch('http://127.0.0.1:3000$HEALTH_PATH').then(async r=>{const b=await r.json().catch(()=>null);process.exit(r.status>=200&&r.status<300&&b&&b.release===process.env.EXPECT?0:1)},()=>process.exit(1))"; then
+      return 0
+    fi
+    tries=$((tries - 1)); sleep 2
+  done
+  return 1
+}
+
+# Only after a PASS on a bootstrap run: the conf stops allowing a deploy without a live container.
+end_bootstrap() {
+  [ "$BOOTSTRAP" = 1 ] || return 0
+  local tmp="$CONF.tmp"
+  sed 's/^BOOTSTRAP=1[[:space:]]*$/BOOTSTRAP=0/' "$CONF" > "$tmp"
+  chown root:root "$tmp"; chmod 600 "$tmp"
+  mv -f "$tmp" "$CONF"
+  if grep -Eq '^[[:space:]]*BOOTSTRAP=' "$CONF" && ! grep -Eq '^BOOTSTRAP=0$' "$CONF"; then
+    BOOT_NOTE="; WARNING: BOOTSTRAP is still on in $CONF, set it to BOOTSTRAP=0 by hand"
+  fi
+  echo "conf: BOOTSTRAP flipped${BOOT_NOTE:-}"
+}
+BOOT_NOTE=""
+
+# --- restore -------------------------------------------------------------------------------------------------------
+# Idempotent: remove the candidate, give the previous container its name and alias back, start it, and confirm it
+# serves. Every action checks the current state first, so it is safe at any point, twice, and from recovery after a
+# SIGKILL. Returns 0 only when the previous container is confirmed serving (or, on a bootstrap run with no previous
+# container, once the candidate is gone).
+restore_previous() {
+  set +e
+  trap - ERR INT TERM HUP
+  echo "== restore (from: $STEP)"
+  if [ -n "$CAND_ID" ] && exists "$CAND_ID"; then d rm -f "$CAND_ID" >/dev/null || return 1; fi
+  # Killed between create and the id being recorded: the candidate is still under its -next name.
+  if exists "$NEXT" && [ "$(d container inspect -f '{{.Id}}' "$NEXT")" != "$OLD_ID" ] \
+    && [ "$(d container inspect -f '{{index .Config.Labels "co.sophomores.image"}}' "$NEXT")" = "$IMAGE" ]; then
+    d rm -f "$NEXT" >/dev/null || return 1
+  fi
+  if [ -z "$OLD_ID" ]; then
+    echo "no previous container (bootstrap); candidate removed"
+    return 0
+  fi
+  exists "$OLD_ID" || { echo "previous container $OLD_ID is gone"; return 1; }
+  local name aliases
+  name="$(d container inspect -f '{{.Name}}' "$OLD_ID" | sed 's#^/##')" || return 1
+  if [ "$name" != "$APP_NAME" ]; then
+    if exists "$APP_NAME" && [ "$(d container inspect -f '{{.Id}}' "$APP_NAME")" != "$OLD_ID" ]; then
+      echo "$APP_NAME is held by another container"; return 1
+    fi
+    d rename "$OLD_ID" "$APP_NAME" || return 1
+  fi
+  aliases="$(aliases_of "$OLD_ID")" || return 1
+  if [[ " ${aliases//[\[\]]/ } " != *" $APP_ALIAS "* ]]; then
+    on_network "$OLD_ID" && d network disconnect "$APP_NETWORK" "$OLD_ID" >/dev/null 2>&1
+    d network connect --alias "$APP_ALIAS" "$APP_NETWORK" "$OLD_ID" || return 1
+  fi
+  d start "$OLD_ID" >/dev/null || return 1
+  if [ -n "$OLD_RELEASE" ]; then
+    healthy "$OLD_ID" "$OLD_RELEASE" && serving "$OLD_ID" && through_ingress "$OLD_RELEASE"
+  else
+    # A pre-pipeline container (bootstrap) has no release label to check; confirm it runs and holds name and alias.
+    sleep 5
+    [ "$(d container inspect -f '{{.State.Running}}' "$OLD_ID")" = true ] && serving "$OLD_ID"
+  fi
+}
+
+# The swap's own failure path. The state file is cleared only once the previous container is confirmed serving.
+restore() {
+  local failed="$STEP"
+  if restore_previous; then
+    clear_state
+    say "FAIL at '$failed': rolled back; the previous container serves again"
+  else
+    STEP="restore unconfirmed (after: $failed)"; write_state
+    say "FAIL at '$failed': rolled back, but the previous container is not confirmed serving; run sophomores-deploy-recover $TARGET and check the VPS now"
+  fi
+  exit 1
+}
+
+# --- recover -------------------------------------------------------------------------------------------------------
+if [ "$MODE" = recover ]; then
+  echo "recover $TARGET"
+  [ -e "$STATE" ] || { say "PASS ($TARGET): no unresolved deploy; nothing to recover"; exit 0; }
+  STEP="$(read_key step)"; IMAGE="$(read_key image)"; OLD_ID="$(read_key previous)"; CAND_ID="$(read_key candidate)"
+  NEW_RELEASE="$(read_key new_release)"; OLD_RELEASE="$(read_key previous_release)"
+  [ -n "$STEP" ] || die "state file unreadable; inspect $STATE by hand"
+  # The state must describe this conf; a mismatch is for a person to look at.
+  [ "$(read_key name)" = "$APP_NAME" ] && [ "$(read_key network)" = "$APP_NETWORK" ] && [ "$(read_key alias)" = "$APP_ALIAS" ] \
+    || die "state file was written for a different conf; inspect $STATE by hand"
+  echo "state: step '$STEP' previous '${OLD_ID:-none}' candidate '${CAND_ID:-none}'"
+  if [ "$STEP" = "done" ]; then
+    # Every check had passed; only the bookkeeping after it was cut short.
+    BOOTSTRAP="$(read_key bootstrap)"
+    end_bootstrap
+    clear_state
+    say "PASS ($TARGET): the swap had already passed; finished${BOOT_NOTE}"
+    exit 0
+  fi
+  if restore_previous; then
+    clear_state
+    if [ -n "$OLD_ID" ]; then say "PASS ($TARGET): recovered from '$STEP'; the previous container serves again"
+    else say "PASS ($TARGET): recovered from '$STEP'; candidate removed; nothing pipeline-built was live before"; fi
+    exit 0
+  fi
+  say "FAIL ($TARGET): could not confirm the previous container serving after '$STEP'; the state file is kept; check the VPS now"
+  exit 1
+fi
+
+# --- swap ----------------------------------------------------------------------------------------------------------
+IMAGE="${2:-}"
+# Exactly this target's repository at a digest: the swap reads this target's env file, so no other image may run with it.
+[[ "$IMAGE" =~ ^(.+)@sha256:[0-9a-f]{64}$ ]] && [ "${BASH_REMATCH[1]}" = "$IMAGE_REPO" ] \
+  || die "image must be $IMAGE_REPO@sha256:<64 hex>"
+echo "target $TARGET image $IMAGE bootstrap $BOOTSTRAP"
+
+# Before the candidate exists, a failure leaves the live container untouched.
+trap 'say "FAIL at $STEP; live container untouched"' ERR
+
+say "preflight"
+[ -e "$STATE" ] && die "an earlier deploy is unresolved ($STATE); run sophomores-deploy-recover $TARGET first"
+exists "$NEXT" && die "$NEXT already exists; inspect it on the VPS before deploying again"
+if exists "$APP_NAME"; then
+  OLD_ID="$(d container inspect -f '{{.Id}}' "$APP_NAME")"
+elif [ "$BOOTSTRAP" != 1 ]; then
+  die "live container $APP_NAME not found; set BOOTSTRAP=1 in the conf for this target's first pipeline deploy"
+fi
+
+say "pull"
+IFS= read -r -t 10 registry_read || registry_read=""
+export DOCKER_CONFIG; DOCKER_CONFIG="$(mktemp -d)"
+trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+# An explicit empty GHCR auth entry disables host credential-helper discovery.
+printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
+if [ -n "${registry_read:-}" ]; then
+  printf '%s' "$registry_read" | d login ghcr.io -u token --password-stdin
+fi
+unset registry_read
+DOCKER_TIMEOUT=600 d pull --quiet "$IMAGE" || die "pull failed"
+
+# One extra docker-run argument per line (mounts, limits, user, security options), exactly as the sealed spec gives them.
+mapfile -t EXTRA < <(grep -vE '^\s*(#|$)' "$RUN_ARGS_FILE")
+
+# The release each container must report: the image label set at build (RELEASE_ID).
+NEW_RELEASE="$(d image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE")"
+[[ "$NEW_RELEASE" =~ ^[0-9a-f]{40}$ ]] || die "image has no release label"
+if [ -n "$OLD_ID" ]; then
+  OLD_RELEASE="$(d container inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$OLD_ID")" || OLD_RELEASE=""
+  [[ "$OLD_RELEASE" =~ ^[0-9a-f]{40}$ ]] || OLD_RELEASE=""
+  # Outside bootstrap the live container must be a pipeline build, or rollback could not be confirmed.
+  [ -n "$OLD_RELEASE" ] || [ "$BOOTSTRAP" = 1 ] || die "$APP_NAME has no release label; set BOOTSTRAP=1 for this cutover"
+fi
+# With the same release on both sides the checks could not tell the candidate from the old container.
+[ "$NEW_RELEASE" != "$OLD_RELEASE" ] || die "$APP_NAME already runs release $NEW_RELEASE"
+
+# From here on, any failure or trappable interruption restores the previous container and alias; a SIGKILL leaves the
+# state file for sophomores-deploy-recover.
+trap restore ERR INT TERM HUP
+
+step "start candidate"
+CAND_ID="$(d create --name "$NEXT" --network "$APP_NETWORK" --env-file "$ENV_FILE" --restart unless-stopped \
+  --label "co.sophomores.image=$IMAGE" "${EXTRA[@]}" "$IMAGE")"
+write_state
+d start "$CAND_ID"
+
+step "check candidate"
+healthy "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not 2xx with the new release)"; restore; }
+
+step "switch"
+d network disconnect "$APP_NETWORK" "$CAND_ID"
+d network connect --alias "$APP_ALIAS" "$APP_NETWORK" "$CAND_ID"
+if [ -n "$OLD_ID" ]; then
+  if on_network "$OLD_ID"; then d network disconnect "$APP_NETWORK" "$OLD_ID"; fi
+  d stop "$OLD_ID"
+  if exists "$PREVIOUS" && [ "$(d container inspect -f '{{.Id}}' "$PREVIOUS")" != "$OLD_ID" ]; then d rm -f "$PREVIOUS"; fi
+  d rename "$OLD_ID" "$PREVIOUS"
+fi
+d rename "$CAND_ID" "$APP_NAME"
+
+step "check after switch"
+healthy "$CAND_ID" "$NEW_RELEASE" || { STEP="check after switch (not 2xx with the new release)"; restore; }
+serving "$CAND_ID" || { STEP="check after switch (name or alias not on the new container)"; restore; }
+through_ingress "$NEW_RELEASE" || { STEP="check after switch (ingress not 2xx with the new release)"; restore; }
+
+trap - ERR INT TERM HUP
+STEP="done"; write_state
+end_bootstrap
+clear_state
+say "PASS ($TARGET): $APP_NAME runs the new image${OLD_ID:+; $PREVIOUS is kept stopped for rollback}${BOOT_NOTE}"

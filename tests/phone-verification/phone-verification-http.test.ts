@@ -32,6 +32,25 @@ test('HTTP: creates a separate HttpOnly local session and never trusts forwarded
   assert.match(response.headers.get('cache-control')!, /no-store/);
   assert.equal((calls[0].input as { ipKey: string }).ipKey, 'loopback');
   assert.equal((await response.json()).success, true);
+  // X-Real-IP keys the per-address limit only on a request that reached the configured trusted-proxy listener.
+  await handlers.issue(issueRequest({ 'x-real-ip': '203.0.113.9' }));
+  assert.equal((calls[1].input as { ipKey: string }).ipKey, 'loopback');
+  const proxied = 'https://shop.example.test';
+  const second = setup();
+  const behind = createPhoneVerificationHandlers({ service: second.service, deliveries: { async enqueueDelivery() { return true; } },
+    origin: proxied, webhookSecret: secret, mailboxId: '123456789', zohoUserId: '123456789', zohoIntegrationId: '234567891' });
+  const viaProxy = () => new Request('https://0.0.0.0:3000/api/phone-verification/challenges', { method: 'POST',
+    headers: { origin: proxied, host: 'shop.example.test', 'content-type': 'application/json', 'x-real-ip': '203.0.113.9' }, body: JSON.stringify({ phone: '01012345678' }) });
+  const previous = process.env.TRUSTED_PROXY_LISTENER_ORIGIN;
+  try {
+    delete process.env.TRUSTED_PROXY_LISTENER_ORIGIN;
+    assert.equal((await behind.issue(viaProxy())).status, 403, 'without the opt-in the listener is not this origin');
+    process.env.TRUSTED_PROXY_LISTENER_ORIGIN = 'https://0.0.0.0:3000';
+    assert.equal((await behind.issue(viaProxy())).status, 201);
+    assert.equal((second.calls.at(-1)!.input as { ipKey: string }).ipKey, '203.0.113.9');
+  } finally {
+    if (previous === undefined) delete process.env.TRUSTED_PROXY_LISTENER_ORIGIN; else process.env.TRUSTED_PROXY_LISTENER_ORIGIN = previous;
+  }
 });
 test('HTTP: rejects foreign/null origins, methods and non-JSON before service access', async () => {
   const { handlers, calls } = setup();

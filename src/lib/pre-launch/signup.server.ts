@@ -13,7 +13,7 @@ export function koreanMobileE164(value: string): string | null {
 export const signupInput = z.object({
   email: z.string().trim().toLowerCase().max(254).email(),
   phone: z.string().trim().max(32).optional(),
-  /** A verified OTP proof from the phone step (slice 2); without one the phone is not stored as verified. */
+  /** The phone step's single-use token (/api/phone-verification/pre-launch); without one the phone is not stored. */
   phoneProof: z.string().max(512).optional(),
   answers: z.array(z.object({ key: z.string().max(64), answer: z.string().max(1000) })).max(6),
   locale: z.enum(["ko", "en"]),

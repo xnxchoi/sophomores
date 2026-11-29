@@ -175,17 +175,28 @@ export class PhoneVerificationService {
     sessionToken: string;
     phone: string;
     proofToken: string;
+    /** Optional policy filter (the pre-launch consumer); omitted keeps the original behaviour. */
+    policies?: readonly string[];
   }) {
     this.validateEnvelope(input);
     const sessionHash = this.hash("session", requireToken(input.sessionToken));
     const phoneHash = this.hash("phone", normalizePhone(input.phone));
     const proofHash = this.hash("proof", requireToken(input.proofToken));
+    const { policies } = input;
+    if (
+      policies !== undefined &&
+      (!Array.isArray(policies) ||
+        policies.length > 16 ||
+        !policies.every((v) => typeof v === "string" && /^[\w.-]{1,100}$/.test(v)))
+    )
+      throw new VerificationError("INVALID_INPUT");
     const id = await this.storage(() =>
       this.repo.consumeProof({
         sessionHash,
         phoneHash,
         proofHash,
-        now: this.config.now()
+        now: this.config.now(),
+        ...(policies !== undefined ? { policies } : {})
       })
     );
     if (!id) throw new VerificationError("INVALID_PROOF");

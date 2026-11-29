@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 /**
  * Next dev can normalize Request.url to its loopback bind address while retaining
  * the browser's canonical Host. Native URL parses these authorities but cannot
@@ -56,4 +58,16 @@ export function hasConfiguredRequestAuthority(request: Request, origin: string, 
   const forwardedHost = request.headers.get("x-forwarded-host");
   return listener !== null && actual.origin === listener && host === expected.host
     && (forwardedHost === null || forwardedHost === expected.host);
+}
+
+/**
+ * The caller's address, trusted only as the member email-code send trusts it (src/lib/member-auth/email-entry.ts):
+ * X-Real-IP, and only when the request reached the configured trusted-proxy listener for this origin. Otherwise null,
+ * so a forged header never buys a fresh rate-limit bucket.
+ */
+export function trustedClientAddress(request: Request, origin: string, env: Env = process.env): string | null {
+  const ip = request.headers.get("x-real-ip");
+  const listener = trustedProxyListener(env);
+  return listener !== null && new URL(request.url).origin === listener && hasConfiguredRequestAuthority(request, origin, env)
+    && ip && !ip.includes("%") && isIP(ip) ? ip : null;
 }

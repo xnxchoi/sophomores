@@ -1,5 +1,5 @@
 import {
-  challengeIdSchema, trialChallengeSchema, trialStatusSchema,
+  challengeIdSchema, preLaunchProofSchema, trialChallengeSchema, trialStatusSchema,
   type TrialChallenge, type TrialSnapshot, type TrialStatus
 } from "./client-contracts";
 
@@ -43,6 +43,13 @@ export function createVerificationClient(fetcher: typeof fetch = fetch) {
       const status = trialStatusSchema.parse(await request(`${base}/${safeId}`, { method: "GET", signal }));
       if (status.id !== safeId) throw new VerificationClientError("INVALID_RESPONSE");
       return status;
+    },
+    /** The pre-launch sign-up's consumer: trades this session's verified challenge for its single-use phone token. */
+    async preLaunchProof(id: string, phone: string, signal?: AbortSignal) {
+      return preLaunchProofSchema.parse(await request("/api/phone-verification/pre-launch", {
+        method: "POST", signal,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: challengeIdSchema.parse(id), phone })
+      }));
     },
     async cancel(id: string, keepalive = false): Promise<void> {
       await request(`${base}/${challengeIdSchema.parse(id)}`, {

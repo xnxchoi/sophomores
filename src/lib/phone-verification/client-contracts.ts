@@ -12,6 +12,8 @@ export const trialStatusSchema = z.object({
   ...common,
   state: z.enum(["pending", "review", "verified", "cancelled", "expired", "consumed"])
 });
+/** The pre-launch sign-up's single-use phone token (POST /api/phone-verification/pre-launch). */
+export const preLaunchProofSchema = z.object({ proof: z.string().regex(/^[A-Za-z0-9_-]{43}$/), expiresAt: expirySchema }).strict();
 export type TrialChallenge = z.infer<typeof trialChallengeSchema>;
 export type TrialStatus = z.infer<typeof trialStatusSchema>;
 export type TrialSnapshot = {

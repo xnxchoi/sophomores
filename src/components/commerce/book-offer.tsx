@@ -8,7 +8,7 @@ import { PageInset } from "@/components/core/PageInset/PageInset";
 import { Badge } from "@/components/arc/badge/badge";
 import { ArcRoles } from "./arc-roles";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
-import { ShopHome } from "./shop/shop-home";
+import { ShopHome, type ShopEvent } from "./shop/shop-home";
 import { firstImage, pageTextures } from "./product-page/product-page";
 import { DetailPanel } from "./shop/detail-panel";
 import { readProductPageContent, type ProductPageContent } from "./product-page/_shared/content";
@@ -20,7 +20,9 @@ import { readProductPageContent, type ProductPageContent } from "./product-page/
  * `contents`: each product's page fields by product ID (art, book textures, shelf title); a product without them shows
  * its first image and a plain book.
  */
-export function CommerceShopView({ shop, contents = {}, initialOpen, initialFolio, cartPanel, cartOpen }: { shop: CommerceEditionShop | null; contents?: Record<string, ProductPageContent>;
+export function CommerceShopView({ shop, contents = {}, event, initialOpen, initialFolio, cartPanel, cartOpen }: { shop: CommerceEditionShop | null; contents?: Record<string, ProductPageContent>;
+  /** The event the bundle editions admit to, from Payload, for the section after the shelf. */
+  event?: ShopEvent | null;
   /** A product's address: the shop opens with that product's details open (stripe.press renders /book/<slug> as its home). */
   initialOpen?: string;
   /** A reading address's folio (/shop/products/<id>/page/<folio>): the product's pages open on that spread. */
@@ -41,7 +43,7 @@ export function CommerceShopView({ shop, contents = {}, initialOpen, initialFoli
   // fallback list sets its own inset (ShopFallback).
   return <main className="pt-[4.5rem] pb-24 text-foreground">
     <h1 className="sr-only">{t("book")}</h1>
-    <ShopHome initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} labels={{ featured: t("featured"), shelf: t("allProducts"), viewDetails: t("viewDetails"), toShelf: t("allProducts"),
+    <ShopHome event={event && { ...event, when: eventWhen(event.startsAt, locale) }} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} labels={{ featured: t("featured"), shelf: t("allProducts"), viewDetails: t("viewDetails"), toShelf: t("allProducts"),
       openBook: t("openBook"), closeBook: t("closeTheBook"), previousPage: t("previousPage"), nextPage: t("nextPage"),
       titles: t("titles"), sceneFailed: t("sceneFailed"), tryAgain: t("tryAgain"),
       // Templates: each book fills in its own title on the client.
@@ -50,7 +52,7 @@ export function CommerceShopView({ shop, contents = {}, initialOpen, initialFoli
       highlighter: t("highlighter"), pinkHighlighter: t("pinkHighlighter"), yellowHighlighter: t("yellowHighlighter"),
       magnifierOn: t("magnifierOn"), magnifierOff: t("magnifierOff"),
       copySpreadLink: t("copySpreadLink"), spreadLinkCopied: t("spreadLinkCopied"),
-      event: { label: t("eventLabel"), title: t("eventTitle"), when: t("eventWhen"), body: t("eventBody"), link: t("eventLink") },
+      eventLink: t("eventLink"),
       siteMenu: { menu: t("siteMenu"), toggle: t("siteMenuToggle"), products: t("siteMenuProducts"), sections: t("siteMenuSections"), cart: t("cart") } }} items={entries.map(({ product, offer, content, title, price, href }) => ({
       id: product.productID, title, price, href, stageArt: content.stageArt ?? firstImage(product), pages: pageTextures(content), pageCount: content.details?.pages ?? undefined,
       romanCount: content.details?.romanCount ?? undefined,
@@ -114,4 +116,11 @@ export function BookUnavailable({ retry }: { retry?: ReactNode }) {
       <Link href="/me/orders" className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t("orders")}</FocusShape></Link>
     </nav>
   </PageInset>;
+}
+
+/** The event's start, written out in the visitor's language at the venue's time (Seoul). */
+function eventWhen(startsAt: string, locale: string) {
+  const at = new Date(startsAt), zone = { timeZone: "Asia/Seoul" } as const;
+  return new Intl.DateTimeFormat(locale, { ...zone, weekday: "long", day: "numeric", month: "long" }).format(at) + " · "
+    + new Intl.DateTimeFormat(locale, { ...zone, hour: "numeric", minute: "2-digit" }).format(at);
 }

@@ -1,4 +1,4 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getPayload } from "payload";
@@ -10,6 +10,8 @@ import { readProductPageContent, type ProductPageContent } from "@/components/co
 import { loadProductPageDocuments } from "./products/[id]/page-documents";
 import { PrivateRoute } from "@/components/auth/private-route";
 import { loadCartProps } from "./cart/load-cart";
+import { loadShopEvent } from "./shop-event";
+import type { ShopEvent } from "@/components/commerce/shop/shop-home";
 import { ShopCartPanel } from "./cart/shop-cart-panel";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -24,6 +26,8 @@ export default async function ShopPage() {
   const contents: Record<string, ProductPageContent> = {};
   // A read that threw is a failure to show with a retry, never the closed shop (Review-B).
   let failed = false;
+  // The event the bundle editions admit to, for the section after the shelf; a failed read leaves that section empty.
+  let event: ShopEvent | null = null;
   try {
     const payload = await getPayload({ config });
     // Each edition is its own product: list them all, never pick one (owner).
@@ -32,6 +36,7 @@ export default async function ShopPage() {
       const ids = editions.products.map((entry) => entry.product.productID);
       const documents = await loadProductPageDocuments(payload, ids).catch(() => [] as unknown[]);
       for (const id of ids) contents[id] = readProductPageContent(documents.find((document) => String((document as { id?: unknown }).id) === id));
+      event = await loadShopEvent(payload, ids, await getLocale()).catch(() => null);
     }
   } catch {
     failed = true;
@@ -42,7 +47,7 @@ export default async function ShopPage() {
     <div className="min-h-dvh bg-background text-foreground">
       {failed ? <BookUnavailable retry={<CommerceLoadRetry className="mt-4" />} />
         // The cart opens in place here (/shop is session-varying, private no-store); its lines sit behind the private guard.
-        : <CommerceShopView shop={editions} contents={contents} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />}
+        : <CommerceShopView shop={editions} contents={contents} event={event} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />}
     </div>
   );
 }

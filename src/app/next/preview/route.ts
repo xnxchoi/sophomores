@@ -1,6 +1,7 @@
 import { draftMode, cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { homePageDraftViewer, homePageLocale, homePagePreviewLocation } from "@/lib/teaser/home-page-copy";
+import { previewPath } from "@/lib/content/preview-paths";
 
 /**
  * The Live Preview entry into Next draft mode (Payload docs, admin/preview: "authenticates user, and enters
@@ -8,7 +9,8 @@ import { homePageDraftViewer, homePageLocale, homePagePreviewLocation } from "@/
  * there is no shared secret, because a secret in this GET URL would land in request logs. It fails closed:
  * no verified CMS staff session, 403 and draft mode switched off. Draft mode grants nothing by itself: the
  * Home page and its JSON route re-check the staff session on every draft read.
- * Staff are always sent to the local Home page with an approved query (homePagePreviewLocation).
+ * Staff are sent to an allowed site path (`path`, lib/content/preview-paths.ts; livePreviewAt in payload/admin), else to
+ * the local Home page with an approved query (homePagePreviewLocation).
  */
 export async function GET(req: Request): Promise<Response> {
   const { searchParams } = new URL(req.url);
@@ -28,7 +30,7 @@ export async function GET(req: Request): Promise<Response> {
     }
     return new Response("You are not allowed to preview this page", { status: 403 });
   }
-  const location = homePagePreviewLocation(searchParams);
+  const location = previewPath(searchParams.get("path")) ?? homePagePreviewLocation(searchParams);
   (await draftMode()).enable();
   (await cookies()).set("NEXT_LOCALE", homePageLocale(searchParams.get("locale")), { path: "/" });
   redirect(location);

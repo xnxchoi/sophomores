@@ -2,7 +2,8 @@ import english from "../../../../messages/en.json";
 import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, Field, TextFieldSingleValidation } from "payload";
 import { revalidatePath } from "next/cache";
 import { isCmsStaff } from "@/lib/auth/access";
-import { chapters, teaser } from "@/lib/teaser/content";
+import { chapters } from "@/lib/teaser/content";
+import { eventCaptionDefaults } from "@/lib/content/event-defaults";
 import { staffWrite } from "../access";
 import { livePreviewAt } from "../../admin/live-preview";
 
@@ -33,15 +34,20 @@ const afterDelete: CollectionAfterDeleteHook = ({ doc, context }) => {
 
 /**
  * Event-dependent wording on another page (owner, 29 Nov 15:52: a caption whose wording changes with the event's date,
- * concept or theme is edited on the event). Localized, optional; the description names the exact spot and what shows
- * when it is empty, and the placeholder is today's text where there is one.
+ * concept or theme is edited on the event). Localized, optional; the description names the exact spot. Where the page
+ * had its own text before, that text is the field's default in each language (owner: today's texts become the
+ * defaults) and the placeholder, and the reader falls back to it when the field is emptied.
  */
-function caption(name: string, fieldLabel: string, description: string, placeholder?: string, long = false): Field {
+type Defaults = (locale: "en" | "ko") => string | undefined;
+function caption(name: string, fieldLabel: string, description: string, fallback?: Defaults, long = false): Field {
+  const placeholder = fallback?.("en");
   const admin = { description, ...(placeholder ? { placeholder } : {}) };
-  return long
-    ? { name, label: fieldLabel, type: "textarea", localized: true, maxLength: 280, admin }
-    : { name, label: fieldLabel, type: "text", localized: true, maxLength: 120, admin };
+  const defaultValue = fallback ? ({ locale }: { locale?: string }) => fallback(locale === "ko" ? "ko" : "en") : undefined;
+  const base = { name, label: fieldLabel, localized: true as const, admin, ...(defaultValue ? { defaultValue } : {}) };
+  return long ? { ...base, type: "textarea", maxLength: 280 } : { ...base, type: "text", maxLength: 120 };
 }
+const warp = (key: string): Defaults => (locale) => eventCaptionDefaults[locale].warp[key];
+const chapter = (key: string): Defaults => (locale) => eventCaptionDefaults[locale].chapterLabels[key];
 
 /**
  * The events the site shows (owner, 29 Nov: "an event page that shows all the events, details, and schedule, and
@@ -153,35 +159,35 @@ export const Events: CollectionConfig = {
           label: label.eventTabWarp,
           description: label.eventTabWarpDescription,
           fields: [
-            caption("preludeLeft", label.eventHomePreludeLeft, label.eventHomePreludeLeftDescription, teaser.preludeTitleLeft),
-            caption("preludeRight", label.eventHomePreludeRight, label.eventHomePreludeRightDescription, teaser.preludeTitleRight),
-            caption("passage1", label.eventHomePassage1, label.eventHomePassage1Description, teaser.warpPassageLine1, true),
-            caption("passage2", label.eventHomePassage2, label.eventHomePassage2Description, teaser.warpPassageLine2, true),
+            caption("preludeLeft", label.eventHomePreludeLeft, label.eventHomePreludeLeftDescription, warp("preludeLeft")),
+            caption("preludeRight", label.eventHomePreludeRight, label.eventHomePreludeRightDescription, warp("preludeRight")),
+            caption("passage1", label.eventHomePassage1, label.eventHomePassage1Description, warp("passage1"), true),
+            caption("passage2", label.eventHomePassage2, label.eventHomePassage2Description, warp("passage2"), true),
             caption("warpCaption", label.eventHomeWarpCaption, label.eventHomeWarpCaptionDescription),
             {
               type: "row",
               fields: [
-                caption("notice1Sender", label.eventHomeNotice1Sender, label.eventHomeNoticeSenderDescription),
+                caption("notice1Sender", label.eventHomeNotice1Sender, label.eventHomeNoticeSenderDescription, warp("notice1Sender")),
                 caption("notice1Time", label.eventHomeNotice1Time, label.eventHomeNoticeTimeDescription)
               ]
             },
-            caption("notice1Body", label.eventHomeNotice1Body, label.eventHomeNotice1BodyDescription, teaser.introduction, true),
+            caption("notice1Body", label.eventHomeNotice1Body, label.eventHomeNotice1BodyDescription, warp("notice1Body"), true),
             {
               type: "row",
               fields: [
-                caption("notice2Sender", label.eventHomeNotice2Sender, label.eventHomeNoticeSenderDescription),
-                caption("notice2Time", label.eventHomeNotice2Time, label.eventHomeNoticeTimeDescription)
+                caption("notice2Sender", label.eventHomeNotice2Sender, label.eventHomeNoticeSenderDescription, warp("notice2Sender")),
+                caption("notice2Time", label.eventHomeNotice2Time, label.eventHomeNoticeTimeDescription, warp("notice2Time"))
               ]
             },
-            caption("notice2Body", label.eventHomeNotice2Body, label.eventHomeNotice2BodyDescription, teaser.notification, true),
-            caption("centerHeadline", label.eventWarpCenterHeadline, label.eventWarpCenterHeadlineDescription, teaser.headline, true),
-            caption("skipLabel", label.eventWarpSkipLabel, label.eventWarpSkipLabelDescription, english.System.skipToStory),
+            caption("notice2Body", label.eventHomeNotice2Body, label.eventHomeNotice2BodyDescription, warp("notice2Body"), true),
+            caption("centerHeadline", label.eventWarpCenterHeadline, label.eventWarpCenterHeadlineDescription, warp("centerHeadline"), true),
+            caption("skipLabel", label.eventWarpSkipLabel, label.eventWarpSkipLabelDescription, warp("skipLabel")),
             {
               name: "chapterLabels",
               label: label.eventWarpChapterLabels,
               type: "group",
               admin: { description: label.eventWarpChapterLabelsDescription },
-              fields: chapters.map((chapter) => caption(chapter.id, chapter.label, label.eventWarpChapterLabelDescription, chapter.label))
+              fields: chapters.map((entry) => caption(entry.id, entry.label, label.eventWarpChapterLabelDescription, chapter(entry.id)))
             }
           ]
         },
@@ -199,7 +205,7 @@ export const Events: CollectionConfig = {
           label: label.eventTabTicket,
           description: label.eventTabTicketDescription,
           fields: [
-            caption("name", label.eventTicketName, label.eventTicketNameDescription, "Member Ticket"),
+            caption("name", label.eventTicketName, label.eventTicketNameDescription, (locale) => eventCaptionDefaults[locale].ticket.name),
             caption("note", label.eventTicketNote, label.eventTicketNoteDescription, undefined, true)
           ]
         }

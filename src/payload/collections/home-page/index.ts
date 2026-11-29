@@ -260,18 +260,6 @@ export const HomePage: CollectionConfig = {
       },
     },
     {
-      // The site's current event (owner, 29 Nov): its record supplies the event-dependent wording on Home, the shop
-      // and the ticket (events: tabs Home, Shop, Ticket). Read with getFeaturedEvent (lib/content/events.server).
-      name: "featuredEvent",
-      label: english.Staff.schema.homeFeaturedEvent,
-      type: "relationship",
-      relationTo: "events" as never,
-      admin: {
-        position: "sidebar",
-        description: english.Staff.schema.homeFeaturedEventDescription,
-      },
-    },
-    {
       type: "tabs",
       tabs: [
         {

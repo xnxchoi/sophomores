@@ -882,6 +882,25 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", request); window.removeEventListener("resize", request); };
   }, [hub]);
 
+  // How far the pinned footer has risen (their footerProgressLiveRef, 06w9:14839: 0 at the page's end, 1 with the whole
+  // footer in view). The rail fades with it too (their footerFade = max(footer, rowOver / 2)), so it has gone by half way.
+  const [footerRise, setFooterRise] = useState(0);
+  useEffect(() => {
+    let frame = 0;
+    const sample = () => {
+      frame = 0;
+      const end = useFooterReveal.getState().pageEnd, total = document.documentElement.scrollHeight;
+      const span = total - end;
+      setFooterRise(Number.isFinite(end) && span > 1
+        ? Math.round(40 * Math.max(0, Math.min(1, (window.scrollY + window.innerHeight - end) / span))) / 40 : 0);
+    };
+    const request = () => { if (!frame) frame = requestAnimationFrame(sample); };
+    sample();
+    window.addEventListener("scroll", request, { passive: true });
+    window.addEventListener("resize", request);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", request); window.removeEventListener("resize", request); };
+  }, []);
+
   // On the shelf the rail names the selected spine (their rail follows the spine selection there). While the selection
   // is settled the active title also stands over the face-out book, 2.5vw left of its centre (their `getActiveBookRect`,
   // 06w9:17748, read once per settle in 21ix's coverflow loop: centerPx + j(width)); at the row's ends, where the row
@@ -977,7 +996,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
       </Button>
     </div>
     <TitleRail railRef={titles} label={labels.titles} titles={items.map((entry) => entry.title)} refunds={items.map((entry) => entry.refund)} active={detail.open ?? selected ?? railIndex}
-      fade={detail.open != null ? 0 : rowOver >= 0 ? 0.5 * rowOver : Math.max(0, Math.min(1, (committed - K - 0.2) / 0.3))} shelf={committed >= J}
+      fade={detail.open != null ? 0 : Math.max(footerRise, rowOver >= 0 ? 0.5 * rowOver : Math.max(0, Math.min(1, (committed - K - 0.2) / 0.3)))} shelf={committed >= J}
       detail={detail.shifted} anchor={detail.open != null ? null : anchor}
       hidden={fadeReadingScene || phoneDetail || (geometry.mobile && detail.pending != null)}
       onPick={(index) => detail.open != null ? openRef.current(index) : index < catalogue.t ? scrollTo(bookY(index), stepMs(bookY(index))) : scrollTo(shelfY(), 1833)} />

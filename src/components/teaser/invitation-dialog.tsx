@@ -1,11 +1,11 @@
 "use client";
-import { Button } from "@/components/core/Button";
 import { useLocale, useTranslations } from "next-intl";
-
-import { useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { Button } from "@/components/arc/button/button";
+import { Input } from "@/components/arc/input/input";
+import { OtpInput } from "@/components/arc/otp-input/otp-input";
 import { BrandMark } from "@/components/core/BrandMark";
 import { useTeaserContent } from "./content-provider";
-import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { cn } from "@/lib/utils";
 
 type Step = { kind: "email" } | { kind: "phone" } | { kind: "question"; index: number } | { kind: "done" };
@@ -32,6 +32,7 @@ export function InvitationDialog({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const phone = usePhoneCode(locale);
 
   const order: Step[] = [{ kind: "email" }, { kind: "phone" }, ...questions.map((_, index) => ({ kind: "question" as const, index }))];
   const position = order.findIndex((entry) =>
@@ -55,7 +56,8 @@ export function InvitationDialog({
           email: email.trim(),
           answers: questions.map(({ key }) => ({ key, answer: answers[key] ?? "" })).filter(({ answer }) => answer.trim()),
           locale,
-          consent: true
+          consent: true,
+          ...(phone.proof ? { phone: phone.number, phoneProof: phone.proof } : {})
         })
       });
       if (!response.ok) throw new Error("signup");
@@ -84,7 +86,10 @@ export function InvitationDialog({
         if (event.target === event.currentTarget) close();
       }}
     >
-      <div className="flex flex-col gap-6 p-7">
+      {/* Arc's fields and buttons on the Teaser's ultramarine: its semantic tokens mapped to white, the way the sign-in
+          sheet maps them to its monochrome (account-phase-views.tsx). data-arc-control keeps the legacy global input rule
+          off Arc's inputs. */}
+      <div data-arc-control="" className="flex flex-col gap-6 p-7 [--accent-strong:white] [--accent-subtle:transparent] [--accent:white] [--background:var(--color-ultramarine)] [--border-strong:white] [--border:rgb(255_255_255/0.4)] [--foreground:white] [--leading-body:1.25rem] [--surface-muted:rgb(255_255_255/0.08)] [--surface:transparent] [--text-muted:var(--color-titanium)] [--text-secondary:var(--color-titanium)]">
         <div className="flex items-center gap-1 font-sans text-teaser-caption leading-[1.1] text-titanium uppercase">
           <TextButton onClick={close} autoFocus label={t("close")}>×</TextButton>
           {back && step.kind !== "done" && <TextButton onClick={back} label={t("back")}>←</TextButton>}
@@ -104,11 +109,8 @@ export function InvitationDialog({
           <form className="flex flex-col gap-5" onSubmit={onEmail} noValidate>
             <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{content.modalHeading}</h2>
             <p className="font-sans text-teaser-body leading-[1.3]">{content.modalLead}</p>
-            <Field label={t("emailLabel")}>
-              <input type="email" name="email" autoComplete="email" inputMode="email" required maxLength={254} value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className="min-h-12 w-full rounded-md border border-white/40 bg-transparent px-4 text-base text-white outline-none placeholder:text-white/50 focus-visible:border-white" />
-            </Field>
+            <Input label={t("emailLabel")} type="email" name="email" autoComplete="email" inputMode="email" required maxLength={254}
+              value={email} onChange={(event) => setEmail(event.target.value)} />
             <label className="flex min-h-11 items-start gap-3 font-sans text-teaser-label leading-[1.5]">
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1 size-4 shrink-0 accent-white" />
               <span>{t("consent")}</span>
@@ -123,15 +125,7 @@ export function InvitationDialog({
         )}
 
         {step.kind === "phone" && (
-          <div className="flex flex-col gap-5">
-            <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{t("phoneLabel")}</h2>
-            {/* Slice 2 wires the SMS code (NCP SENS). Until then the step is visibly unavailable and skippable. */}
-            <Field label={t("phoneLabel")} hint={content.preLaunchOtp ? t("phoneHint") : t("phoneUnavailable")}>
-              <input type="tel" name="phone" autoComplete="tel" inputMode="tel" disabled={!content.preLaunchOtp} placeholder="010-1234-5678"
-                className="min-h-12 w-full rounded-md border border-white/40 bg-transparent px-4 text-base text-white outline-none placeholder:text-white/50 focus-visible:border-white disabled:cursor-not-allowed disabled:opacity-50" />
-            </Field>
-            <PrimaryButton type="button" onClick={forward}>{t("skipPhone")}</PrimaryButton>
-          </div>
+          <PhoneStep available={content.preLaunchOtp === true} state={phone} onNext={forward} />
         )}
 
         {step.kind === "question" && questions[step.index] && (
@@ -200,20 +194,136 @@ function Feedback({ message }: { message: string | null }) {
   );
 }
 
-function PrimaryButton({ children, ...props }: { children: ReactNode; type: "button" | "submit"; disabled?: boolean; onClick?: () => void }) {
-  return (
-    <Button variant="bare" {...props}
-      className="group/focus min-h-12 rounded-full bg-white px-6 font-sans text-teaser-body text-ultramarine uppercase transition-opacity duration-200 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40">
-      <FocusShape className="outline-offset-4 group-focus-visible/focus:outline-current">{children}</FocusShape>
-    </Button>
-  );
+function PrimaryButton({ children, ...props }: { children: ReactNode; type: "button" | "submit"; disabled?: boolean; loading?: boolean; onClick?: () => void }) {
+  return <Button variant="primary" size="lg" className="w-full" {...props}>{children}</Button>;
 }
 
 function TextButton({ children, label, onClick, autoFocus }: { children: ReactNode; label: string; onClick: () => void; autoFocus?: boolean }) {
+  return <Button variant="ghost" size="md" onClick={onClick} autoFocus={autoFocus} aria-label={label} className="min-h-11 min-w-11">{children}</Button>;
+}
+
+type PhoneState = ReturnType<typeof usePhoneCode>;
+
+/**
+ * The phone step's state, kept with the dialog so closing and reopening resumes it. A verified number holds a
+ * single-use proof the sign-up sends with that same number; editing the number drops the proof and the code.
+ */
+function usePhoneCode(locale: "ko" | "en") {
+  const t = useTranslations("PreLaunch");
+  const [input, setInput] = useState("");
+  const [number, setNumber] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [proof, setProof] = useState<string | null>(null);
+  const [waitUntil, setWaitUntil] = useState(0);
+  const [now, setNow] = useState(0);
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState<"send" | "verify" | null>(null);
+  const wait = Math.max(0, Math.ceil((waitUntil - now) / 1000));
+
+  useEffect(() => {
+    if (waitUntil <= Date.now()) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [waitUntil]);
+
+  async function post(action: "send" | "verify", body: Record<string, string>) {
+    const response = await fetch(`/api/pre-launch/otp/${action}`, {
+      method: "POST", credentials: "same-origin", cache: "no-store",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+    return { ok: response.ok, body: (await response.json().catch(() => ({}))) as { status?: string; error?: string; retryAfter?: number; proof?: string } };
+  }
+
+  return {
+    input, number, sentTo, code, proof, wait, message, pending,
+    edit(value: string) {
+      setInput(value);
+      setNumber(koreanMobile(value));
+      if (proof || sentTo) { setProof(null); setSentTo(null); setCode(""); }
+      setMessage(null);
+    },
+    async send() {
+      const target = koreanMobile(input);
+      if (!target) return setMessage(t("phoneInvalid"));
+      if (pending || wait > 0) return;
+      setPending("send");
+      setMessage(null);
+      try {
+        const { body } = await post("send", { phone: target, locale });
+        if (typeof body.retryAfter === "number") setWaitUntil(Date.now() + body.retryAfter * 1000);
+        if (body.status === "sent") { setSentTo(target); setCode(""); }
+        else if (body.status === "cooldown") setSentTo((current) => current ?? target);
+        else setMessage(body.error === "phone" ? t("phoneInvalid") : body.status === "rate" ? t("tooMany") : t("sendFailed"));
+      } catch {
+        setMessage(t("sendFailed"));
+      } finally {
+        setPending(null);
+      }
+    },
+    async verify(value: string) {
+      setCode(value);
+      if (value.length !== 6 || !sentTo || pending) return;
+      setPending("verify");
+      setMessage(null);
+      try {
+        const { body } = await post("verify", { phone: sentTo, code: value });
+        if (body.status === "verified" && body.proof) setProof(body.proof);
+        else setMessage(body.status === "expired" ? t("codeExpired") : body.status === "wrong" ? t("codeWrong") : t("tooMany"));
+      } catch {
+        setMessage(t("sendFailed"));
+      } finally {
+        setPending(null);
+      }
+    }
+  };
+}
+
+/** The same rule the server applies (koreanMobileE164): a Korean mobile number, as digits only. */
+function koreanMobile(value: string): string | null {
+  const digits = value.replace(/[\s().-]/g, "");
+  const local = digits.startsWith("+82") ? `0${digits.slice(3)}` : digits.startsWith("82") ? `0${digits.slice(2)}` : digits;
+  return /^01[016789]\d{7,8}$/.test(local) ? local : null;
+}
+
+/**
+ * Number, then the 6-digit code, then on. Without SMS configured the step is visibly unavailable and the only action is
+ * to continue without a phone (owner, 29 Nov: unavailable actions are disabled and marked up front).
+ */
+function PhoneStep({ available, state, onNext }: { available: boolean; state: PhoneState; onNext: () => void }) {
+  const t = useTranslations("PreLaunch");
+  const verified = Boolean(state.proof);
   return (
-    <Button variant="bare" onClick={onClick} autoFocus={autoFocus} aria-label={label}
-      className="group/focus inline-flex min-h-11 min-w-11 items-center justify-center bg-transparent p-2 text-white focus-visible:outline-none">
-      <FocusShape className="outline-offset-2 group-focus-visible/focus:outline-current">{children}</FocusShape>
-    </Button>
+    <form className="flex flex-col gap-5" noValidate onSubmit={(event) => {
+      event.preventDefault();
+      if (verified) onNext();
+      else if (available && !state.sentTo) void state.send();
+    }}>
+      <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{t("phoneLabel")}</h2>
+      <Input label={t("phoneLabel")} type="tel" name="phone" autoComplete="tel-national" inputMode="tel" placeholder="010-1234-5678"
+        maxLength={16} disabled={!available} value={state.input} onChange={(event) => state.edit(event.target.value)}
+        description={!available ? t("phoneUnavailable") : verified ? t("phoneVerified") : state.sentTo ? t("codeSent", { phone: state.input.trim() }) : t("phoneHint")} />
+      {available && state.sentTo && !verified && (
+        <OtpInput label={t("codeLabel")} value={state.code} onChange={(value) => void state.verify(value)} autoFocus
+          disabled={state.pending === "verify"} error={state.message ?? undefined} />
+      )}
+      {available && !verified && (
+        state.sentTo ? (
+          <Button variant="secondary" size="lg" type="button" className="w-full" disabled={state.wait > 0}
+            loading={state.pending === "send"} onClick={() => void state.send()}>
+            {state.wait > 0 ? t("resendIn", { seconds: state.wait }) : t("resend")}
+          </Button>
+        ) : (
+          <PrimaryButton type="submit" disabled={!state.number || state.wait > 0} loading={state.pending === "send"}>
+            {state.wait > 0 ? t("resendIn", { seconds: state.wait }) : t("sendCode")}
+          </PrimaryButton>
+        )
+      )}
+      {!state.sentTo && <Feedback message={state.message} />}
+      {verified
+        ? <PrimaryButton type="submit">{t("continue")}</PrimaryButton>
+        : <Button variant="ghost" size="lg" type="button" className="w-full" onClick={onNext}>{t("skipPhone")}</Button>}
+    </form>
   );
 }

@@ -1,0 +1,61 @@
+# Build the production image on GitHub and publish it to GHCR, tagged with the commit SHA. Manual dispatch only.
+# Deploying to the VPS is a separate, later step and is not part of this workflow. No secrets live in this repository.
+name: build-image
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: build-image
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies (for the snapshot tool only)
+        run: corepack enable && corepack install && pnpm install --frozen-lockfile
+
+      # deployment/Dockerfile never builds from the repository root, only from the allowlisted snapshot.
+      - name: Allowlisted source snapshot
+        run: node --import tsx scripts/deployment/ci-snapshot.ts "ci-${GITHUB_SHA}"
+
+      - name: Image reference
+        id: ref
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The Dockerfile's own stage runs typegen, tsc and next build (and whatever test step main's Dockerfile carries).
+      - name: Build and push linux/amd64
+        uses: docker/build-push-action@v6
+        with:
+          context: .deployment/runs/ci-${{ github.sha }}/source
+          file: .deployment/runs/ci-${{ github.sha }}/source/deployment/Dockerfile
+          platforms: linux/amd64
+          build-args: RELEASE_ID=${{ github.sha }}
+          tags: ${{ steps.ref.outputs.image }}:${{ github.sha }}
+          push: true
+          provenance: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

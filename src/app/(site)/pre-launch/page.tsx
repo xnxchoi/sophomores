@@ -13,6 +13,7 @@ import { readPreLaunchQuestions } from "@/lib/pre-launch/questions.server";
 import { defaultHomeHref, warpEntryCookie } from "@/lib/content/home";
 import { warpHomeForRequest } from "@/lib/content/home-entry.server";
 import { getFeaturedEvent, type EventView } from "@/lib/content/events.server";
+import { authMode } from "@/lib/preview-auth/runtime";
 
 type HomeSearch = Promise<{ locale?: string | string[]; draftId?: string | string[] }>;
 
@@ -40,7 +41,9 @@ export default async function Home({ searchParams }: { searchParams: HomeSearch 
   // (src/lib/content/home-entry.server.ts). A cookie-less "/" never reaches this page: next.config.ts sends it to the
   // home-entry gate, which redirects before anything renders. This check covers a client navigation to "/" and a
   // cookie that no longer holds (forged, or a window pass after the window closed).
-  if (!payload || !(await warpHomeForRequest({ payload, passCookie: jar.get(warpEntryCookie)?.value, staff: staff !== null }))) {
+  // The team preview (behind the passcode gate, owner 30 Nov) always shows the Teaser; the public site keeps the window.
+  const teamPreview = (() => { try { return authMode() === "protected"; } catch { return false; } })();
+  if (!payload || !(await warpHomeForRequest({ payload, passCookie: jar.get(warpEntryCookie)?.value, staff: staff !== null || teamPreview }))) {
     redirect(defaultHomeHref);
   }
   let copy: Record<string, unknown> | null = null;

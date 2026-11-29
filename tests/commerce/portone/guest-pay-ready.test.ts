@@ -9,13 +9,15 @@ const site = "https://sophomores.example";
 const live: PortOneConfig = Object.freeze({ mode: "live", origin: site, storeId: "store-fixture", channelKey: "channel-fixture",
   apiSecret: "fixture-api", webhookSecret: "fixture-webhook", localKpnTestCheckout: false });
 const open: GuestPayReadinessSources = { config: () => live, memberOrigin: () => site, siteOrigin: () => site,
-  reviewCopy: () => false, previewRuntime: () => undefined, sandbox: () => false };
+  reviewCopy: () => false, previewRuntime: () => undefined, sandbox: () => false, testCard: () => true };
 const ready = (over: GuestPayReadinessSources = {}) => guestPayReady({ ...open, ...over });
 
 test("a configured adapter on the member and site origin is ready", () => {
   assert.equal(ready(), true);
   // The pinned sandbox preview reads the same way.
   assert.equal(ready({ previewRuntime: () => "sandbox", sandbox: () => true, config: () => ({ ...live, mode: "test" }) }), true);
+  // A TEST channel that can't record a guest card attempt here never offers a new payment (fdd86163b).
+  assert.equal(ready({ previewRuntime: () => "sandbox", sandbox: () => true, config: () => ({ ...live, mode: "test" }), testCard: () => false }), false);
 });
 
 test("payments off, held or invalid fail closed", () => {
@@ -67,4 +69,6 @@ test("the state separates closed sales from an unreachable adapter", () => {
   assert.equal(state({ memberOrigin: () => { throw new Error("runtime unavailable"); } }), "unavailable");
   assert.equal(state({ memberOrigin: () => "https://other.example" }), "unavailable");
   assert.equal(state({ siteOrigin: () => "https://other.example" }), "unavailable");
+  // TEST mode where a guest card attempt can't be recorded: recovery would be refused as well.
+  assert.equal(state({ config: () => ({ ...live, mode: "test" as const }), testCard: () => false }), "unavailable");
 });

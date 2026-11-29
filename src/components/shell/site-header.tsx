@@ -2,9 +2,10 @@
 
 import { siteLayer } from "@/constants/site-layers";
 import { MenuButton } from "@/components/UX/Menu/MenuButton";
+import { DarkmodeButton } from "@/components/UX/DarkMode/Darkmode";
 import { useFrameState, useRPStore } from "@/providers/RP_Pro";
 import { useIsMobile } from "@/providers/MiddleMan";
-import { useTheme } from "@/providers/Theme";
+import { useTheme, useThemeLocked } from "@/providers/Theme";
 import { BrandMark } from "@/components/core/BrandMark";
 import { Link } from "@/components/core/Link/Link";
 import { animate, cancelFrame, clamp, frame, mix, type AnimationPlaybackControls } from "motion";
@@ -16,7 +17,7 @@ import { SPRING_EASE, TWEEN_EASE } from "@/constants/animations";
 import { useTransitionState } from "next-transition-router";
 import { useWindowResize } from "@/utilities/use_window_resize";
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { HeaderActions, SiteHeaderActions, useCloseMenuOnNavigate } from "./header-actions";
+import { HeaderActions, HitArea, SiteHeaderActions, useCloseMenuOnNavigate } from "./header-actions";
 import { Controlbar } from "./controlbar";
 import { useFooterReveal } from "./Footer/footer-visibility";
 import { useReadingPosts } from "./reading-chrome";
@@ -234,6 +235,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
 
   const { isMobile } = useIsMobile();
   const theme = useTheme((state) => state.theme);
+  const themeLocked = useThemeLocked();
   const { top, left, right } = useFrameState();
   // The page transition's stores (useTransitionSetter writes the leave type and the wipe; Missing sets 'slide').
   const outType = useRPStore((state) => state.transitionOutType);
@@ -569,7 +571,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
         className={cn("site-header-inner relative z-20 flex h-12 lg:h-[54px] items-center justify-between", !visible && "pointer-events-none")}
         style={{ y: innerY, paddingLeft: innerPX, paddingRight: innerPX, paddingTop: innerPTop, left: innerLeft, right: innerRight }}
       >
-        <m.div id="l-side" className="z-20" style={{ opacity: internalOpacity, y: sectionY, x: sectionLX }}>
+        <m.div id="l-side" className="z-20 flex items-center gap-1" style={{ opacity: internalOpacity, y: sectionY, x: sectionLX }}>
           {/* The pill clips its rolling label, so its 44px target comes from this wrapper and its focus ring from a
               pill-sized one inside it (never around the 44px target). A tap in the wrapper's margin reaches the
               button; keyboard focus stays on the button itself. */}
@@ -583,6 +585,12 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
               <MenuButton />
             </span>
           </span>
+          {/* Keep the standard toggle out of the right group's way when the notice bell is present. */}
+          {!posts && !themeLocked && (
+            <HitArea className="max-[480px]:hidden phone:hidden">
+              <DarkmodeButton />
+            </HitArea>
+          )}
         </m.div>
         {/* The Hideaway's centred mark (#c-side, absolute in its estate.scss:137): its height is the mark's, so the
             scrub moves it -25% to -50% of its own height. The 44px target is the link's ::before; the keyboard ring

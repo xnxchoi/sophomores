@@ -13,7 +13,6 @@ import { escapeLayer, readEscape } from "./_shared/escape-layers";
 import { useTourStore } from "@/components/UX/Tour";
 import { useRPStore } from "@/providers/RP_Pro";
 import { useIsMobile } from "@/providers/MiddleMan";
-import { useThemeLocked } from "@/providers/Theme";
 import { cn } from "@/lib/utils";
 import { AnimatePresence } from "motion/react";
 import { Link } from "@/components/core/Link/Link";
@@ -148,7 +147,7 @@ export function ReadingAccountButton({ bar = false, signedIn = false, setup = fa
  * pill, never the 44px target (owner, 23 Nov); the legacy `outline: none` on the pill keeps it off the pill
  * itself, so a pill-sized inner wrapper draws it.
  */
-function HitArea({ children, className }: { children: ReactNode; className?: string }) {
+export function HitArea({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span
       className={cn("relative flex h-11 min-w-11 items-center justify-center rounded-full", className)}
@@ -523,7 +522,6 @@ export function SiteHeaderActions({ member, cart }: { member?: Promise<HeaderMem
   const nav = useTranslations("Customer.navigation");
   const { isMobile, isTouch } = useIsMobile();
   const controlbarOwnsAccount = isMobile && isTouch;
-  const themeLocked = useThemeLocked();
   const pathname = usePathname() ?? "";
   const inShop = pathname === "/shop" || pathname.startsWith("/shop/");
   return (
@@ -541,12 +539,6 @@ export function SiteHeaderActions({ member, cart }: { member?: Promise<HeaderMem
         </Suspense>
       ) : (
         <HeaderLink href="/me" label={nav("account")} icon={<UserIcon aria-hidden="true" className="size-3.5 shrink-0" />} />
-      )}
-      {!themeLocked && (
-        // Below 480px on a mouse window, a third right-hand pill would cover the centered mark.
-        <HitArea className="max-[479px]:hidden phone:hidden">
-          <DarkmodeButton />
-        </HitArea>
       )}
       {/* The site notices' bell, last in the group (owner, 29 Nov: "In the header, right group"); none without notices. */}
       <SiteNoticesBell />

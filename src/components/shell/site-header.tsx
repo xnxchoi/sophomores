@@ -542,9 +542,8 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
       }}
-      className="site-header group/header fixed left-1/2 m-0 w-full max-md:w-[calc(100%-20px)] overflow-hidden rounded-full p-0 data-[menu=open]:text-[var(--n-s-menu-i)] data-[menu=open]:[--foreground:var(--n-s-menu-i)]"
-      // Open menu (The Hideaway: HeaderClient.tsx:164-175): the mark and controls take the frame's ink,
-      // --n-s-menu-i, following the menu state.
+      className="site-header group/header fixed left-1/2 m-0 w-full max-md:w-[calc(100%-20px)] overflow-hidden rounded-full p-0 data-[menu=open]:text-foreground data-[menu=open]:[--foreground:var(--menu-open-ink)] data-[menu=open]:[--background:var(--menu-open-surface)] data-[menu=open]:[&_:where(button,a)]:text-foreground!"
+      // The mark and controls use the same ink as the open menu links, not the page theme's ink.
       data-menu={open ? "open" : "closed"}
       style={{
         top: mainTop,
@@ -560,11 +559,11 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     >
       {/* The pill's tint and blur follow the scrub (HeaderClient.tsx:555-570). They fade with the hidden header, so
           Home shows no header (owner, 19 Nov). */}
-      <div className="pointer-events-none absolute inset-0 transition-opacity duration-300 group-data-[visible=false]/header:opacity-0" aria-hidden="true">
+      <div className="pointer-events-none absolute inset-0 transition-opacity duration-300 group-data-[visible=false]/header:opacity-0 group-data-[menu=open]/header:opacity-0" aria-hidden="true">
         <m.div className="absolute top-0 left-0 z-1 h-full w-full bg-(--stone)/35 dark:bg-singer-stone/35" style={{ opacity: scrubPosition }} />
         <m.div className="absolute top-0 left-0 z-2 h-full w-full backdrop-blur-[20px]" style={{ opacity: scrubPosition }} />
       </div>
-      <HeaderFX progressRate={ssss} fxVisibility={visible} />
+      <HeaderFX progressRate={ssss} fxVisibility={visible && !open} />
       {/* Hidden: the sides fade out (The Hideaway's internalOpacity spring, HeaderClient.tsx:586-693) and take no taps;
           they stay focusable, and focus shows the header. */}
       <m.div

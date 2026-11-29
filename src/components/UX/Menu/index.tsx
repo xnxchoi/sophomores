@@ -15,7 +15,6 @@ import {
   useMenu,
   useRPStore
 } from "@/providers/RP_Pro";
-import { useTheme } from "@/providers/Theme";
 import { CornerSide, FrameSide } from "@/stores/Frame_Ctrl";
 
 import { isInternalLink } from "@/utilities/isInternalLink";
@@ -648,7 +647,8 @@ export const RP_Menu = () => {
       <div
         ref={menuWrap}
         data-site-menu
-        className={cn("menu__body", { menu__open: navIsOpen })}
+        data-open={navIsOpen}
+        className={cn("menu__body [--menu-frame-paint:var(--n-s-menu)] transition-[--menu-frame-paint] duration-300 ease-out data-[open=true]:[--menu-frame-paint:var(--menu-open-surface)] data-[open=true]:[--n-s-menu-i:var(--menu-open-ink)]", { menu__open: navIsOpen })}
       >
         <div
           className="menu__window-pos"
@@ -731,14 +731,14 @@ export const RP_Menu = () => {
         </div>
         {/* Hidden until the menu opens: the open/close sequence shows and hides it, but nothing hid it on
             first paint, so it peeked above the closed header. */}
-        <p ref={er} className="menu__year" data-themed="color" style={{ opacity: 0, visibility: "hidden" }}>
+        <p ref={er} className="menu__year text-(--n-s-menu-i)" style={{ opacity: 0, visibility: "hidden" }}>
           {`\xa9${lastAdjustRealTime}`}
         </p>
         <div>
           {frames.map((frame, ind) => {
             return (
               <m.div
-                className={cn("menu__frame", `frame-${frame}`)}
+                className={cn("menu__frame bg-(--menu-frame-paint)", `frame-${frame}`)}
                 id={`frame-${frame}`}
                 ref={(el) => {
                   if (el) {
@@ -746,7 +746,6 @@ export const RP_Menu = () => {
                     keyedFrames.current[`${frame}`] = `frame-${frame}`;
                   }
                 }}
-                data-themed="background-color"
                 key={`${frame + ind}`}
               />
             );
@@ -811,8 +810,6 @@ const CornerStone = (
 ) => {
   const { side, path, size, viewbox, pathVariants } = props;
 
-  const theme = useTheme((state) => state.theme);
-
   return (
     <m.svg
       id={`cs_${side}`}
@@ -850,13 +847,9 @@ const CornerStone = (
     >
       <m.path
         d={path}
-        data-themed={theme === "dark" ? "stroke,color" : "fill,color"}
+        className="fill-(--menu-frame-paint)"
         clipRule="evenodd"
         fillRule="evenodd"
-        strokeWidth={theme === "dark" ? 1.2 : 0}
-        stroke={
-          theme === "dark" ? "oklch(from var(--n-s-bbg) l c h/.04)" : "none"
-        }
         initial="initial"
         animate="animate"
         exit="exit"
@@ -926,7 +919,7 @@ const RP_Navigator = (
     }
   }, [isActivePage, setNavItemHovered, theKey]);
   const translateX = useMotionValue(`-102%`);
-  const opacity = useMotionValue(isActivePath ? 1 : 0.3);
+  const opacity = useMotionValue(isActivePath ? 1 : 0.7);
   const setTransitionOutType = useRPStore((r) => r.setTransitionOutType);
   const setNavIsOpen = useRPStore((r) => r.setNavIsOpen);
   const setNavPageIsTransitioning = useRPStore(
@@ -938,7 +931,7 @@ const RP_Navigator = (
     disabledRef.current = disabled;
   }, [disabled]);
   const resetElements = useCallback(
-    (op: number = 0.3) => {
+    (op: number) => {
       const comms = {
         type: "tween" as const,
         ease: TWEEN_EASE.power1.out,
@@ -954,7 +947,7 @@ const RP_Navigator = (
     [opacity, translateX]
   );
   const resetElement = useCallback(
-    (op: number = 0.3) => {
+    (op: number) => {
       const comms = {
         type: "tween" as const,
         ease: TWEEN_EASE.power1.out,
@@ -977,7 +970,7 @@ const RP_Navigator = (
     const nothingIsActive = hi === -1 && ai === -1;
     const seq: AnimationSequence = [];
     if (ai !== currentlyFocused.current) {
-      resetElements(nothingIsActive ? 1 : 0.3);
+      resetElements(nothingIsActive ? 1 : 0.7);
     }
     if (
       (hi !== -1 && hi === theKey) ||
@@ -1012,7 +1005,7 @@ const RP_Navigator = (
       (hi !== -1 && hi !== theKey) ||
       (hi === -1 && ai !== -1 && ai !== theKey)
     ) {
-      seq.push(...resetElement(0.3));
+      seq.push(...resetElement(0.7));
     }
     if (nothingIsActive) {
       seq.push(...resetElement(1));
@@ -1146,9 +1139,6 @@ const RP_Navigator = (
         )}
         {...rest}
         {...propsToPass}
-        style={{
-          opacity
-        }}
         href={href}
       >
         {children}

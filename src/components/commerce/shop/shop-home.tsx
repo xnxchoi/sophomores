@@ -2,12 +2,14 @@
 
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { useTransitionRouter } from "next-transition-router";
 import { useLenis } from "lenis/react";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/ssr";
 import { Link } from "@/components/core/Link/Link";
 import { PageInset } from "@/components/core/PageInset/PageInset";
 import { cn } from "@/lib/utils";
+import { siteLayer } from "@/constants/site-layers";
 import { NoWebglBookLayer } from "./no-webgl-book-layer";
 import { NoWebglSpineRow } from "./no-webgl-spine-row";
 import { lockedProgressFor, sceneFolios, scenePageCount, StripeScene, useStripeScene, type SceneBook, type SceneCover, type Vendored } from "./stripe-scene";
@@ -1065,19 +1067,35 @@ function Cards({ narrow, items, featured, geometry, progressRef, listeners, read
       return transition?.active && !transition.returning && transition.landingExits
         ? (transition.landingExits.bg ?? 0) * Math.max(0, Math.min(1, transition.activeProgress ?? 0)) : 0;
     };
+    // A phone's gap eases 8 <-> 16 px (exp, tau 0.2 s; 0wim) instead of switching.
+    let phoneGap = reading.current ? 16 : 8, last = performance.now();
     const write = () => {
-      const locked = progressRef.current, gap = mobile ? (reading.current ? 16 : 8) : CARD_GAP;
+      const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      phoneGap += ((reading.current ? 16 : 8) - phoneGap) * (1 - Math.exp(-dt / 0.2));
+      const locked = progressRef.current, gap = mobile ? phoneGap : CARD_GAP;
+      const opening = (hub.bookOpenTransitionLiveRef.current as { active?: boolean } | null)?.active === true;
       for (let index = 0; index < featured; index += 1) {
         const plate = plates.current[index], photo = photos.current[index];
         if (!plate) continue;
-        const lift = index === J && !reading.current ? 1.25 * height * Math.max(0, Math.min(1, (locked - J) / (0.35 / 0.6))) : 0;
-        const exit = mobile ? exitOf(index) * (1.3 * height + gap) : 0;
+        // The last featured card (0wim:431-444): while browsing it lifts 1.25 cards as the shelf arrives; in the details
+        // it lifts 0.72 of a card over the reading progress past it.
+        const lift = index !== J ? 0 : reading.current ? 0.72 * height * Math.max(0, Math.min(1, locked - J))
+          : 1.25 * height * Math.max(0, Math.min(1, (locked - J) / (0.35 / 0.6)));
+        // The card rises with its details' exit (0wim:446): linear on a phone, smoothstep on desktop.
+        const out = exitOf(index), exit = (mobile ? out : out * out * (3 - 2 * out)) * (1.3 * height + gap);
         let y = (index - locked) * (height + gap) - lift - exit;
-        // A phone's details: the card gives way to its rising slot (their clamp `L`): within 0.35 of a card above the box,
-        // its top may not climb above the slot's top + 24 px, eased out as the slot passes the box's top.
+        // A phone's small overshoot once a card is more than a quarter up (0wim:456, `y += 0.022·max(0, y − 0.5)` in
+        // their half-card units).
+        if (mobile && (reading.current || opening)) {
+          const up = -y / (height / 2);
+          if (up > 0.5) y -= 0.022 * (up - 0.5) * (height / 2);
+        }
+        // The details: the card gives way to its rising slot (their clamp `L`): within 0.35 of a card above the box,
+        // its top may not climb above the slot's top + 24 px (16 on desktop), eased out as the slot passes the box's top.
         const tops = hub.detailSectionTopsLiveRef.current as number[] | null, slot = tops?.[index];
-        if (mobile && reading.current && openRef.current != null && slot != null) {
-          const edge = slot - window.scrollY + 24 - geometry.top, room = 0.35 * box;
+        if (reading.current && openRef.current != null && slot != null) {
+          const edge = slot - window.scrollY + (mobile ? 24 : 16) - geometry.top, room = 0.35 * box;
           if (edge > -room && y < edge) {
             const n = Math.max(0, Math.min(1, -edge / room)), smooth = n * n * (3 - 2 * n);
             y += (edge - y) * (1 - smooth);
@@ -1090,7 +1108,8 @@ function Cards({ narrow, items, featured, geometry, progressRef, listeners, read
     };
     write();
     set.add(write);
-    // On a phone the carry and the open's 450 ms blend move the cards without a scroll: they follow every frame there.
+    // On a phone the carry, the open's 450 ms blend and the gap's ease move the cards without a scroll: they follow every
+    // frame there.
     let frame = 0;
     const follow = () => { write(); frame = requestAnimationFrame(follow); };
     if (mobile) frame = requestAnimationFrame(follow);
@@ -1182,6 +1201,8 @@ function TitleRail({ railRef, label, titles, refunds, active, fade, shelf, detai
  * "Close book [-]" while it is open) and "View details [+]". Raised off the window's edge, and kept while a product's
  * details are open (owner, 29 Nov: "Raise it."; theirs hides it there): beside the details column, with the book toggle
  * only, so a product page always has a visible way to open its book.
+ * It renders on the body, above the frame's foot band (siteLayer.shopCorner): inside the page it sat under the band's
+ * blur and contrast, so it was there but unreadable.
  */
 function ViewDetails({ href, label, hidden, inDetail, onOpen, book }: { href: string; label: string; hidden: boolean; inDetail: boolean;
   onOpen: () => void; book?: { label: string; open: boolean; onToggle: () => void;
@@ -1189,7 +1210,9 @@ function ViewDetails({ href, label, hidden, inDetail, onOpen, book }: { href: st
     unavailable?: string } }) {
   const [shown, setShown] = useState(false);
   useEffect(() => { const timer = window.setTimeout(() => setShown(true), 2000); return () => window.clearTimeout(timer); }, []);
-  return <div className={cn("fixed bottom-3 z-20 flex h-[30px] items-center gap-3 pointer-coarse:h-11 transition-[transform,right] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] max-[900px]:hidden",
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
+  if (!mounted) return null;
+  return createPortal(<div style={{ zIndex: siteLayer.shopCorner }} className={cn("fixed bottom-3 flex h-[30px] text-foreground items-center gap-3 pointer-coarse:h-11 transition-[transform,right] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] max-[900px]:hidden",
     inDetail ? "right-[calc(40%+16px)]" : "right-4",
     shown && !hidden ? "translate-y-0" : "translate-y-[calc(100%+36px)]")}>
     {book && <>
@@ -1202,7 +1225,7 @@ function ViewDetails({ href, label, hidden, inDetail, onOpen, book }: { href: st
     </>}
     {!inDetail && <Link href={href} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); onOpen(); }}
       className="group/focus inline-flex items-center text-xs uppercase tracking-[-0.02em] transition-opacity hover:opacity-70 pointer-coarse:min-h-11 pointer-coarse:min-w-11"><FocusShape>{label} [+]</FocusShape></Link>}
-  </div>;
+  </div>, document.body);
 }
 
 /** Their peek pill ("+ Open book +", 06w9:17934-17957): over the open book in the details, at 30 % of the width. */

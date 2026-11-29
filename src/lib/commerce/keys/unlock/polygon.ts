@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { getAddress, isAddressEqual, parseAbi, zeroAddress, type Address, type PublicClient } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
+import { POLYGON_SIGNET_LOCK } from "./edition-i";
 import { loadSignerAccount, signerDirectory, SignerLoadError } from "./signer";
 
 /*
@@ -14,7 +15,7 @@ import { loadSignerAccount, signerDirectory, SignerLoadError } from "./signer";
  *   file the owner's one-grant script reads. A key that derives any other address is refused.
  */
 export const POLYGON_CHAIN_ID = 137 as const;
-export const POLYGON_SIGNET_LOCK: Address = getAddress("0xcc95180d590365d88f8aad870c264d127b221506");
+export { POLYGON_SIGNET_LOCK };
 export const POLYGON_KEY_GRANTER: Address = getAddress("0x2cdb060e373f0efe93beffd1478cde739cbc5336");
 export const polygonKeyGranterFile = join(signerDirectory, "polygon-key-granter.env");
 

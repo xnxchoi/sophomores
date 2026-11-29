@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { guestTicketTarget, sharedEventTicketsEnabled, resolveEventTicketTarget, sameTicketTarget, matchesFrozenEventTicket } from "@/lib/commerce/event-tickets";
+import { assertEditionIMemberTicket, guestTicketTarget, sharedEventTicketsEnabled, resolveEventTicketTarget, sameTicketTarget, matchesFrozenEventTicket } from "@/lib/commerce/event-tickets";
+import { EDITION_I_EVENT_ID, POLYGON_EDITION_I_LOCK, POLYGON_MEMBER_SAFE_OWNER, POLYGON_SIGNET_LOCK } from "@/lib/commerce/keys/unlock/edition-i";
 import { ticketTokenIdentity } from "@/lib/commerce/keys/contracts";
 
 const lock = "0x" + "a".repeat(40);
 const config = { version: 1, mode: "shared", chainID: 137, eventLock: lock, guestProductID: "guest" };
 const event = { id: "e", checkInAuthority: "unlock-events", unlockTicketConfiguration: config };
 const target = { chainID: 137, lock, mode: "shared" } as const;
+
+test("a seeded Edition I bundle requires its actual Member target without a Guest SKU", () => {
+  const product = "c3a51e07-5d2b-4f6e-9a41-7e0b2d6f1002";
+  const env = { UNLOCK_SHARED_TICKET_EVENT_ID: EDITION_I_EVENT_ID, MEMBER_WALLET_CHAIN_ID: "137",
+    MEMBER_WALLET_LOCK_ADDRESS: POLYGON_SIGNET_LOCK, MEMBER_WALLET_OWNER_ADDRESS: POLYGON_MEMBER_SAFE_OWNER };
+  const member = { ...target, lock: POLYGON_EDITION_I_LOCK };
+  assert.doesNotThrow(() => assertEditionIMemberTicket(product, EDITION_I_EVENT_ID, member, env));
+  for (const invalid of [undefined, target, { ...member, chainID: 84532 as const }]) {
+    assert.throws(() => assertEditionIMemberTicket(product, EDITION_I_EVENT_ID, invalid, env));
+  }
+  assert.throws(() => assertEditionIMemberTicket(product, "other", member, env));
+  assert.throws(() => assertEditionIMemberTicket(product, EDITION_I_EVENT_ID, member, { ...env, MEMBER_WALLET_LOCK_ADDRESS: lock }));
+  assert.doesNotThrow(() => assertEditionIMemberTicket("c3a51e07-5d2b-4f6e-9a41-7e0b2d6f1001", null, undefined, {}));
+});
 
 test("separate Guest sales require both the switch and a matching Polygon allowlist; frozen targets do not follow the switch", () => {
   const guestLock = "0x" + "d".repeat(40);

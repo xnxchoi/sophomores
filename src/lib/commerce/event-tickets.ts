@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { loadWalletConfig } from "@/lib/member-auth/wallet/safe";
 import { keyGrantChains } from "./keys/contracts";
+import { EDITION_I_EVENT_ID, POLYGON_EDITION_I_LOCK, POLYGON_MEMBER_SAFE_OWNER, POLYGON_SIGNET_LOCK } from "./keys/unlock/edition-i";
 import type { CommerceDocument } from "./_shared/transaction";
 
 const lock = z.string().regex(/^0x[0-9a-f]{40}$/i).transform((value) => value.toLowerCase()).refine((value) => BigInt(value) > 1n);
@@ -52,9 +53,22 @@ export function sharedEventTicketsEnabled(eventID: string, target: EventTicketTa
   if (sharedTicketMode(target) !== "shared" || env.UNLOCK_SHARED_TICKET_EVENT_ID !== eventID ||
     !signet.success || target.lock.toLowerCase() === signet.data) return false;
   try {
-    return loadWalletConfig(env)?.chainID === target.chainID;
+    const wallet = loadWalletConfig(env);
+    if (eventID === EDITION_I_EVENT_ID && (target.chainID !== 137 ||
+      target.lock.toLowerCase() !== POLYGON_EDITION_I_LOCK.toLowerCase() || signet.data !== POLYGON_SIGNET_LOCK.toLowerCase() ||
+      wallet?.ownerAddress !== POLYGON_MEMBER_SAFE_OWNER.toLowerCase())) return false;
+    return wallet?.chainID === target.chainID;
   } catch {
     return false; // Partial or invalid wallet settings must not admit a sale.
+  }
+}
+
+/** The two seeded Edition I bundles may never fall back to a ticketless or redirected purchase. */
+export function assertEditionIMemberTicket(productID: string, eventID: string | null, target: EventTicketTarget | undefined, env: Environment = process.env) {
+  if (eventID !== EDITION_I_EVENT_ID && productID !== "c3a51e07-5d2b-4f6e-9a41-7e0b2d6f1002" &&
+    productID !== "c3a51e07-5d2b-4f6e-9a41-7e0b2d6f1003") return;
+  if (eventID !== EDITION_I_EVENT_ID || !target || !sharedEventTicketsEnabled(eventID, target, env)) {
+    throw new Error("Edition I Member Ticket configuration unavailable");
   }
 }
 

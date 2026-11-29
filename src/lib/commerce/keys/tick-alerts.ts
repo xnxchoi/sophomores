@@ -33,6 +33,8 @@ const PARK_CODES: ReadonlySet<string> = new Set([
 const FAILURE_REASONS: ReadonlySet<string> = new Set([
   "mode_invalid", "allowlist_invalid", "allowlist_in_scheduled",
   "rpc_url_in_env", ...RPC_FILE_CODES, "no_budget", "bad_event_locks", "signer_refused", "unexpected", "systemd_failed",
+  "edition_config_refused", "chain_mismatch", "insufficient_pol", "lock_version_mismatch", "role_hook_set",
+  "signer_authority_refused", "preflight_rpc_unavailable",
 ]);
 /**
  * Why the host guard (deployment/ops/kj-guard.sh) fenced the key job's egress (VPS plan v6). The guard writes these

@@ -18,7 +18,6 @@ import { useBookDetail, type BookDetailSource } from "./use-book-detail";
 import { READING_RUN_ON, useReadingScroll, type ReadingSource } from "./use-reading-scroll";
 import { useBookSounds } from "./use-book-sounds";
 import { LookInsideBar, MagnifierGlyph } from "./look-inside-bar";
-import { SiteMenu } from "./site-menu";
 import { PaperOverlays } from "./paper-overlays";
 import { SafariEdgeTints } from "./safari-edge-tints";
 import { useFooterReveal } from "@/components/shell/Footer/footer-visibility";
@@ -76,9 +75,7 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   /** The link to the event's page, in the section after the shelf (the only words there not read from the event). */
   eventLink: string;
   /** Beside a disabled "Open book" while the book's inside pages aren't uploaded. */
-  pagesToCome: string;
-  /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, and the cart row. */
-  siteMenu: { menu: string; toggle: string; products: string; sections: string; cart: string } };
+  pagesToCome: string };
 /** The event the bundle editions admit to, read from Payload (owner, 29 Nov: nothing about it written statically). */
 export type ShopEvent = { title: string; startsAt: string; venue: string | null; brief: string | null;
   /** The event's own wording for the shop (its Shop tab) and its ticket's name (its Ticket tab); null when unset. */
@@ -959,17 +956,6 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
       openBookReadable={readable} onOpenBook={noWebgl ? undefined : (index) => look.openOnHome(index)} />}
     {geometry.mobile && <ShelfPager shown={onShelf && detail.open == null && !look.open} hub={hub as unknown as ShelfHub} rects={bookRects} count={count}
       slotOf={slotOf} sectionTop={sectionTop} labels={{ group: labels.shelf, previous: labels.previousProduct, next: labels.nextProduct }} />}
-    {/* The bottom-left site menu (their BookmarkPanel, 06w9:18197): out of the way while a book is open to read or the
-        cart has the page. */}
-    <SiteMenu hidden={look.open || cart.cartMode}
-      products={items.map((entry, index) => ({ id: entry.id, label: entry.title, href: entry.href, current: index === (detail.open ?? active),
-        onSelect: () => openRef.current(index) }))}
-      sections={[
-        { id: "featured", label: labels.featured, href: "/shop", onSelect: () => { if (detail.open != null) detail.closeBook(); else scrollTo(bookY(0), stepMs(bookY(0))); } },
-        { id: "shelf", label: labels.shelf, href: "/shop", onSelect: () => { if (detail.open != null) detail.closeBook(); else scrollTo(shelfY(), 1833); } },
-        { id: "cart", label: labels.siteMenu.cart, href: "/shop/cart", onSelect: cartPanel ? () => { route.openCart(); } : undefined },
-      ]}
-      labels={labels.siteMenu} />
     {/* Out of the way while the cart has the page (their cart panel sits over it). */}
     <LookInsideBar shown={look.open && !cart.cartMode} wide={look.home} page={look.page} link={spreadAddress.address}
       folios={sceneFolios(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount, items[lookHome ?? detail.open ?? 0]?.romanCount)}

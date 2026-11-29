@@ -32,7 +32,7 @@ export function ActionField({
       icon={icon}
       meta={meta}
       className={cn(
-        tone === "danger" && "border-deep-cinnabar/20 bg-arterial-red/20 text-mauve-bone",
+        tone === "danger" && "border-deep-cinnabar/20 bg-arterial-red/20 text-bone",
         className
       )}
     >
@@ -68,7 +68,7 @@ export function ActionButton({
       className={cn(
         "inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors",
         tone === "danger"
-          ? "bg-deep-cinnabar/20 text-mauve-bone hover:bg-deep-cinnabar/30 border border-deep-cinnabar/30"
+          ? "bg-deep-cinnabar/20 text-bone hover:bg-deep-cinnabar/30 border border-deep-cinnabar/30"
           : "bg-white/10 text-white hover:bg-white/20 border border-white/10",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
         "disabled:opacity-40",

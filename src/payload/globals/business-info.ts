@@ -39,7 +39,9 @@ const fact = z.string().trim().min(1);
 const factsSchema = z.object({
   tradeName: fact, representative: fact, businessAddress: fact, bizNum: fact,
   mailOrderRegistration: fact, customerServicePhone: fact, customerServiceEmail: z.email(),
-  hostingProvider: fact.optional(),
+  // Optional: Payload stores an unfilled field as null (or a blank string), which counts as absent, so it never makes the
+  // seven required facts incomplete.
+  hostingProvider: z.preprocess((value) => (typeof value === "string" && value.trim() ? value : undefined), fact.optional()),
 });
 export type BusinessFacts = z.infer<typeof factsSchema>;
 export type BusinessPolicyKey = "terms" | "privacy" | "refund";
@@ -65,7 +67,7 @@ export function parseBusinessInformation(value: unknown): BusinessInformation {
   const facts = factsSchema.safeParse(doc);
   const policy = (key: BusinessPolicyKey) => hasText(doc[key]) ? doc[key] as SerializedEditorState : null;
   const filled = Object.fromEntries(Object.entries(factsSchema.shape)
-    .flatMap(([key, schema]) => { const value = schema.safeParse(doc[key]); return value.success ? [[key, value.data]] : []; })) as Partial<BusinessFacts>;
+    .flatMap(([key, schema]) => { const value = schema.safeParse(doc[key]); return value.success && value.data !== undefined ? [[key, value.data]] : []; })) as Partial<BusinessFacts>;
   return { facts: facts.success ? facts.data : null, filled,
     policies: { terms: policy("terms"), privacy: policy("privacy"), refund: policy("refund") } };
 }

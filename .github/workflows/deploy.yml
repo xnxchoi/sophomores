@@ -60,11 +60,18 @@ jobs:
           [[ "$image" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Not a ghcr.io digest reference." >&2; exit 1; }
           echo "image=$image" >> "$GITHUB_OUTPUT"
 
-      # Promotion check: preview leaves a receipt named after the exact OCI digest it ran (below); production deploys
-      # only a digest that has one.
+      # Production runs only from main, so the workflow file and the checks below are main's.
+      - name: Production runs from main
+        if: inputs.target == 'production'
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          [ "$REF" = refs/heads/main ] || { echo "Production deploys run from main only (this run: $REF)." >&2; exit 1; }
+
       # Promotion check: a passing preview deploy leaves a receipt named after the exact OCI digest it ran (below).
       # Production takes only a digest whose receipt (a) holds exactly that image reference and (b) came from a
-      # successful, manually dispatched run of this repository's own deploy workflow.
+      # successful, manually dispatched run of this repository's own deploy workflow, (c) dispatched on main at a
+      # commit that is in main's history, so the workflow file that issued the receipt is main's.
       - name: Preview ran this exact digest
         if: inputs.target == 'production'
         env:
@@ -80,8 +87,13 @@ jobs:
           while IFS=$'\t' read -r artifact run head_repo repo; do
             [ "$repo" = "$repo_id" ] && [ "$head_repo" = "$repo_id" ] || continue
             run_ok="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" \
-              --jq '(.path == ".github/workflows/deploy.yml") and (.event == "workflow_dispatch") and (.conclusion == "success")')"
+              --jq '(.path == ".github/workflows/deploy.yml") and (.event == "workflow_dispatch") and (.conclusion == "success") and (.head_branch == "main")')"
             [ "$run_ok" = true ] || continue
+            head_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)"
+            [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || continue
+            # The run's commit is main itself or an ancestor of it.
+            on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$head_sha...main" --jq .status)"
+            [ "$on_main" = ahead ] || [ "$on_main" = identical ] || continue
             mkdir -p "receipt-$artifact"
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "receipt-$artifact.zip"
             unzip -q -o "receipt-$artifact.zip" -d "receipt-$artifact"

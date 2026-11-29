@@ -7,14 +7,20 @@ Two workflows, both started by hand from the Actions tab until the first live cu
 - **deploy**: puts an image on the VPS.
   - **preview** → preview.sophomores.co (internal). Leave *image* empty and it builds this commit and deploys it. No
     approval.
-  - **production** → sophomores.co (public). Give the *image* digest that preview ran; the same image is promoted. A
-    passing preview deploy leaves a receipt named after that exact digest; production refuses a digest without one,
-    then waits for your approval.
-  - On the VPS, `sophomores-deploy-swap` starts the new container next to the old one, checks `GET /api/health` for a
-    2xx, moves the app alias over, then passes only when the name and alias read back on the new container alone and
-    the public path (nginx) answers 2xx. Any failure or interruption restores the old container and alias, and the
-    same read-back and ingress check run before it reports the rollback. It never runs migrations. Actions shows only step names and PASS/FAIL; logs stay on the VPS in
-    `/var/log/sophomores-deploy/<target>/`.
+  - **production** → sophomores.co (public). Runs from `main` only. Give the *image* digest that preview ran; the same
+    image is promoted. A passing preview deploy leaves a receipt named after that exact digest. Production accepts a
+    receipt only from a successful, hand-started run of this repository's deploy workflow on `main`, at a commit in
+    `main`'s history, then waits for your approval. A preview deployed from any other branch can't be promoted.
+  - On the VPS, `sophomores-deploy-swap` starts the new container next to the old one, checks that `GET /api/health`
+    answers 2xx with the new release, and moves the app alias over. It passes only when the name and alias read back on
+    the new container alone and the public path (nginx) reaches the new release. Any failure or interruption restores
+    the old container and alias, then runs the same checks before it reports the rollback. It never runs migrations.
+    Actions shows only step names and PASS/FAIL; logs stay on the VPS in `/var/log/sophomores-deploy/<target>/`.
+  - Before each step the swap writes `/var/lib/sophomores-deploy/<target>/state.json` (root 0600: step, previous and
+    candidate container ids, alias, image, releases). If the swap is killed outright (SIGKILL, lost connection to a
+    hung host, reboot), that file stays. The next deploy refuses until `sudo sophomores-deploy-recover <target>` has
+    run. Recovery restores the previous container, or finishes a swap that had already passed every check. It is safe
+    to run more than once.
 
 After the first live cutover, push-triggered preview deploys can be switched on by adding `push: branches: [main]`.
 
@@ -53,4 +59,10 @@ Environments (Settings → Environments):
    line: media volume, the read-only CA mount, memory/cpu/pids limits, user and security options), and
    `INGRESS_HEALTH_URL` (that target's `https://<host>/api/health` through nginx; `INGRESS_CURL_OPTS` may add for example
    `--resolve <host>:443:127.0.0.1` to keep the check on this host).
-4. The first cutover of each target stays manual; the script refuses when no live container of that name exists.
+4. Link `/usr/local/sbin/sophomores-deploy-recover` to the same file (`ln -s sophomores-deploy-swap ...`). It is for an
+   operator after an interrupted deploy, not for the deploy user's sudoers entry.
+5. First deploy of each target: put `BOOTSTRAP=1` on its own line in that target's `deploy.conf`. The swap then runs
+   without a pipeline-built live container. If a container named `APP_NAME` exists, it is kept stopped as
+   `APP_NAME-previous`, and a failure restores it (checked by running state, name and alias; it has no release to
+   check). After a PASS the swap sets the line to `BOOTSTRAP=0`. Without `BOOTSTRAP=1` a missing or unlabelled live
+   container is refused.

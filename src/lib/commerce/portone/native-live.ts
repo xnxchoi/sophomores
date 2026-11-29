@@ -19,6 +19,22 @@ export function nativeLiveChannelDiagnostic(env: Environment): string {
   } catch { return 'Invalid PortOne server settings; check the configured origin, channel and credential formats.' }
 }
 
+/**
+ * The protected preview's TEST checkout (owner, 29 Nov: "we can't test purchasing"): inspection only when every one
+ * of these holds: a production build; the preview origin as the channel, staff and member origin; the password gate
+ * on (PREVIEW_AUTH_MODE protected); the sandbox runtime; TEST mode in both the channel and the environment; and the
+ * pinned sandbox channel as the active configuration. Live mode never qualifies here.
+ */
+function previewTestInspection(channel: PortOneConfig, env: Environment, memberOrigin: () => string | null | undefined): boolean {
+  if (env.NODE_ENV !== 'production' || env.PORTONE_PAYMENT_MODE !== 'test' || channel.mode !== 'test' ||
+    channel.localKpnTestCheckout || env.PREVIEW_AUTH_MODE !== 'protected' || !isSandboxRuntime(env)) return false
+  if (channel.origin !== reviewEditorOrigin || staffAuthOrigin(env) !== reviewEditorOrigin ||
+    memberOrigin() !== reviewEditorOrigin) return false
+  const current = loadPortOneConfig(env)
+  return current?.mode === 'test' && current.origin === channel.origin && current.storeId === channel.storeId &&
+    current.channelKey === channel.channelKey && isPinnedSandboxChannel(current, env)
+}
+
 /** Both production states require the active public origin AND the same configured member origin. */
 export function nativeProductionCheckoutState(
   channel: PortOneConfig | null,
@@ -26,6 +42,7 @@ export function nativeProductionCheckoutState(
   memberOrigin = () => getPayloadMemberRuntime()?.config.origin,
 ): 'disabled' | 'inspection' | 'live' {
   try {
+    if (channel && previewTestInspection(channel, env, memberOrigin)) return 'inspection'
     if (!channel || channel.mode !== env.PORTONE_PAYMENT_MODE ||
       env.NODE_ENV !== 'production' || env.PREVIEW_AUTH_MODE !== 'public' || env.PREVIEW_RUNTIME !== undefined ||
       isReviewEditorProfile(channel.origin, env) || channel.localKpnTestCheckout) return 'disabled'

@@ -90,6 +90,18 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       user: "admins",
       importMap: {
         baseDir: path.resolve(dirname)
+      },
+      // Owner, 29 Nov: "stop saying payload there". Our name, mark and icon in the admin.
+      meta: {
+        titleSuffix: " · Sophomores",
+        icons: [{ rel: "icon", type: "image/x-icon", url: "/favicon.ico" }],
+        openGraph: { siteName: "Sophomores", title: "Sophomores" }
+      },
+      components: {
+        graphics: {
+          Logo: "@/payload/admin/graphics#AdminLogo",
+          Icon: "@/payload/admin/graphics#AdminIcon"
+        }
       }
     },
     collections: tapOnly ? [Admins, Users, ...nfcCollections] :

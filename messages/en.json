@@ -887,7 +887,35 @@
       "entryLinkCode": "Code",
       "entryLinkCodeLength": "This code was not made here. Remove the row and add a new one.",
       "entryLinkCodeDescription": "Made by the server when you save. Copy it after saving.",
-      "entryLinkNote": "Note"
+      "entryLinkNote": "Note",
+      "event": "Event",
+      "events": "Events",
+      "eventsDescription": "Events on /events. Publish to show one; drafts stay hidden. Sale state comes from the linked ticketing event.",
+      "eventSlug": "Address",
+      "eventSlugInvalid": "Use lowercase letters, numbers and single hyphens.",
+      "eventSlugDescription": "The page is /events/<address>, for example seoul-2026.",
+      "eventHeroImage": "Image",
+      "eventTicketEvent": "Ticketing event",
+      "eventTicketEventDescription": "Optional. Links the page to the event tickets are sold for.",
+      "eventDetails": "Details",
+      "eventTitle": "Title",
+      "eventStartsAt": "Starts",
+      "eventEndsAt": "Ends",
+      "eventStatus": "Status",
+      "eventStatusScheduled": "Scheduled",
+      "eventStatusPostponed": "Postponed",
+      "eventStatusCancelled": "Cancelled",
+      "eventBrief": "Brief",
+      "eventVenues": "Venues",
+      "eventVenueName": "Name",
+      "eventVenueAddress": "Address",
+      "eventVenueMapUrl": "Map link",
+      "eventSchedule": "Schedule",
+      "eventScheduleDescription": "The running order, one row per slot.",
+      "eventScheduleTime": "Time",
+      "eventScheduleItem": "What",
+      "eventScheduleNote": "Note",
+      "eventBody": "Body"
     }
   },
   "Customer": {
@@ -1531,7 +1559,8 @@
       "shop": "Shop",
       "help": "Help",
       "account": "Account",
-      "team": "Team"
+      "team": "Team",
+      "events": "Events"
     },
     "panelRows": {
       "profile": "Profile",
@@ -1900,6 +1929,19 @@
       "empty": "No essays yet.",
       "allEssays": "All essays",
       "latest": "Latest"
+    },
+    "events": {
+      "title": "Events",
+      "upcoming": "Upcoming",
+      "past": "Past",
+      "empty": "No events yet.",
+      "schedule": "Schedule",
+      "venue": "Venue",
+      "tickets": "Tickets",
+      "soldOut": "Sold out",
+      "postponed": "Postponed",
+      "cancelled": "Cancelled",
+      "allEvents": "All events"
     }
   },
   "System": {
@@ -2309,6 +2351,7 @@
     "orders": "Your orders — Sophomores",
     "order": "Order — Sophomores",
     "checkout": "Checkout — Sophomores",
-    "welcome": "Welcome"
+    "welcome": "Welcome",
+    "events": "Events"
   }
 }

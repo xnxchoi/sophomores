@@ -1,7 +1,7 @@
 "use client";
 
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { useTransitionRouter } from "next-transition-router";
 import { useLenis } from "lenis/react";
@@ -10,6 +10,7 @@ import { Link } from "@/components/core/Link/Link";
 import { PageInset } from "@/components/core/PageInset/PageInset";
 import { cn } from "@/lib/utils";
 import { siteLayer } from "@/constants/site-layers";
+import { CurContext } from "@/providers/RP_Pro";
 import { NoWebglBookLayer } from "./no-webgl-book-layer";
 import { NoWebglSpineRow } from "./no-webgl-spine-row";
 import { lockedProgressFor, sceneFolios, scenePageCount, StripeScene, useStripeScene, type SceneBook, type SceneCover, type Vendored } from "./stripe-scene";
@@ -809,7 +810,17 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   const quantitySource = panelQuantities ? "lines" : viewer === undefined ? null : "browser:" + (viewer ?? "signed-out");
   const removal = useStackRemoval({ cartMode: cart.cartMode, stageIndex, stageID: items[stageIndex]?.id,
     count: items[stageIndex]?.id ? (cartQuantities[items[stageIndex].id] ?? 0) : 0, source: quantitySource });
-  const sceneProps = useMemo(() => ({ skipIntro, ...lookProps,
+  // A book under the pointer shows the site cursor's hover, as a pointer would (owner, 30 Nov: hover activation wherever
+  // the cursor would have been a pointer). The scene reports it through BookStack's onBookHoverChange; this only sets and
+  // clears its own hover, so a control's state is left alone.
+  const cursorStore = useContext(CurContext);
+  const onBookHoverChange = useCallback((hovered: boolean) => {
+    const state = cursorStore?.getState();
+    if (!state) return;
+    if (hovered) { if (state.cursorState === null) state.setCursorState("FOCUS"); }
+    else if (state.cursorState === "FOCUS") state.setCursorState(null);
+  }, [cursorStore]);
+  const sceneProps = useMemo(() => ({ skipIntro, ...lookProps, onBookHoverChange,
     books: (window as unknown as { __SPBOOKS: unknown }).__SPBOOKS, scrollProgress: committed, scrollProgressLiveRef: progressRef,
     activeBookIndex: stageIndex, stackMode: "browse", onBookOpen: (index: number) => openRef.current(index),
     // Their `isDetailOpen: tx || iv` and `detailBookIndex: iv ? nI : uK`: the home's open book is posed as a detail book.
@@ -832,7 +843,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
       const rect = bookRects.current.get(lookHome ?? detail.open ?? -1);
       return rect ? { left: rect.leftPx, top: rect.topPx, width: rect.widthPx, height: rect.heightPx } : null;
     },
-  }), [skipIntro, bookRects, magnifying, footerInView, lookProps, lookHome, stageIndex, flight, removal, committed, active, detail.open, landing, sceneIndex, cart.cartMode, cart.phase, cart.layoutBlend,
+  }), [skipIntro, onBookHoverChange, bookRects, magnifying, footerInView, lookProps, lookHome, stageIndex, flight, removal, committed, active, detail.open, landing, sceneIndex, cart.cartMode, cart.phase, cart.layoutBlend,
     cart.nonCartSlide, cart.stackExit, cart.shelfSlide, cart.entry, cart.panelOpen, cart.motion, cart.clock, cart.settle, cartVeil, cartQuantities]);
 
   // The spine row seats against, and lifts out ahead of, the section after the shelf (their #home-section-films, read

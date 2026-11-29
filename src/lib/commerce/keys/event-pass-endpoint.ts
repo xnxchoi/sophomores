@@ -4,7 +4,7 @@ import { z } from "zod";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 import { assertCommerceBrowserAuthority } from "../access";
-import { readOwnedEventPassSource } from "./event-pass";
+import { authorizeOwnPassRelease, readOwnedEventPassSource } from "./event-pass";
 import { appleWalletPass, loadAppleSigner, type AppleSigner } from "./apple-wallet-pass";
 import { googleWalletSaveURL, loadGoogleWalletIssuer, passSerial, type GoogleWalletIssuer, type PassEvent } from "./google-wallet-pass";
 import { hostedBarcode, LOCKSMITH_SIGNERS, type BarcodeRefusal } from "./unlock/hosted-barcode";
@@ -145,7 +145,8 @@ export function createEventPassEndpoint({ getMemberRuntime = getPayloadMemberRun
       // Own pass: our signing material loads first, so a missing or broken key file refuses with zero fetches.
       let own: OwnPass | null = null;
       if (source.mode === "own") {
-        if (!source.event) return fail(404);
+        // Never prepare an artifact in a borrowed transaction or while its locks are held.
+        if (!source.event || await req.transactionID) return fail(404);
         try {
           own = { signer: platform === "ios" ? { apple: await appleSigner() } : { google: await googleIssuer() },
             key: source.key, event: source.event, origin: siteOrigin, signers: qrSigners };
@@ -158,7 +159,10 @@ export function createEventPassEndpoint({ getMemberRuntime = getPayloadMemberRun
           signal: AbortSignal.timeout(5000) });
         // A refused QR is logged by its fixed reason only, so the first live refusal says which check failed.
         const log = (reason: BarcodeRefusal) => req.payload.logger?.warn({ msg: "Own wallet pass: Unlock QR refused", cause: reason });
-        return own ? await serveOwnPass(upstream, own, json, fail, log) : await servePass(upstream, platform, json, fail);
+        if (!own) return await servePass(upstream, platform, json, fail);
+        const prepared = await serveOwnPass(upstream, own, json, fail, log);
+        if ((prepared.status === 200 || prepared.status === 302) && !await authorizeOwnPassRelease(req, source, platform)) return fail(404);
+        return prepared;
       } catch {
         return fail(502);
       }

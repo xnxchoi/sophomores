@@ -4,7 +4,7 @@ import { MAX_ORDER_UNITS, MEMBERSHIP_RELEASE, productMaximumPerPersonSchema } fr
 import { keyGrantStates, MEMBER_EVENT_GRANT, memberEventGrantOperationKey, parseKeyGrantTarget } from "./keys/contracts";
 import { assertGuestSponsorMembership } from "./membership";
 import { optionalRelationshipID, purchaseSnapshotSchema, reservationAllowance } from "./purchase-snapshot";
-import { resolveEventTicketTarget, guestTicketTarget, sameTicketTarget, usesUnlockEvents, unlockEventTicketConfiguration, sharedTicketMode, sharedTicketTarget, sharedEventTicketsEnabled, sharedGuestSalePin, SHARED_GUEST_LIMIT } from "./event-tickets";
+import { assertEditionIMemberTicket, resolveEventTicketTarget, guestTicketTarget, sameTicketTarget, usesUnlockEvents, unlockEventTicketConfiguration, sharedTicketMode, sharedTicketTarget, sharedEventTicketsEnabled, sharedGuestSalePin, SHARED_GUEST_LIMIT } from "./event-tickets";
 import { counter, createCommerce, findCommerce, lockCommerce, readCommerce, relationshipID, updateCommerce, type CommerceDocument } from "./_shared/transaction";
 import { RefundTermsChanged, refundPolicy, refundTerms, sameRefundTerms, type RefundTerms } from "./refund-policy";
 
@@ -161,6 +161,7 @@ export async function reservePurchase(input: ReservationInput): Promise<Commerce
   // Commerce v1 sells the membership token only: one allowance per account, across products.
   const ticket = input.ticketTarget === undefined ? null : guestTicketTarget.parse(input.ticketTarget);
   const memberTicket = input.memberTicketTarget === undefined ? null : sharedTicketTarget.parse(input.memberTicketTarget);
+  if (variantID && !ticket) assertEditionIMemberTicket(productID, eventID, memberTicket ?? undefined);
   if (memberTicket && (!eventID || !variantID || ticket)) throw new Error("Invalid Member Ticket reservation");
   if (!attemptID || !customerID || !productID || (ticket ? !eventID || !!variantID || releaseID !== productID || productID === MEMBERSHIP_RELEASE : variantID ? releaseID !== productID : !eventID || releaseID !== MEMBERSHIP_RELEASE)
     || !/^[a-f0-9]{64}$/.test(snapshotHash)) throw new Error("Invalid reservation identity or snapshot");

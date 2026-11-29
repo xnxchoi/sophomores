@@ -8,6 +8,7 @@ import { recordKeyGrantIntents } from "./intents";
 import { readMemberWalletBinding, lockMemberWallet, recordMemberWallet } from "./member-wallet";
 import { guestTicketTarget, matchesFrozenEventTicket, sameTicketTarget, sharedTicketMode, sharedEventTicketsEnabled } from "../event-tickets";
 import { purchaseSnapshotSchema } from "../purchase-snapshot";
+import { EDITION_I_EVENT_ID } from "./unlock/edition-i";
 
 const intents = "commerce-key-grant-intents";
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -82,6 +83,9 @@ async function attachLocked(req: PayloadRequest, previous: CommerceDocument, bin
   const memberEvent = intent.purpose === MEMBER_EVENT_GRANT;
   const admissionTarget = guestTicketTarget.safeParse(admission.ticketTarget);
   const sharedPrimary = !memberEvent && admission.ticketTier === "member" && admissionTarget.success && sharedTicketMode(admissionTarget.data);
+  // The paired Signet grant must not pick up a different membership lock after checkout.
+  if (sharedPrimary && relationshipID(admission.event) === EDITION_I_EVENT_ID &&
+    !sharedEventTicketsEnabled(EDITION_I_EVENT_ID, admissionTarget.data, env)) return "disabled";
   let ticketMode: "shared" | undefined;
   if (!sharedPrimary && (admission.ticketTier === "guest" || admission.ticketTier === "member")) {
     const pinned = guestTicketTarget.safeParse(admission.ticketTarget);

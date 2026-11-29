@@ -2,6 +2,7 @@ import type { PostgresAdapter } from "@payloadcms/db-postgres";
 import { writeSync } from "node:fs";
 import type { Config, SanitizedConfig } from "payload";
 import type { RpcFileCode } from "../src/lib/commerce/keys/unlock/rpc-check";
+import type { editionIPreflight } from "../src/lib/commerce/keys/unlock/edition-i-preflight";
 
 /*
  * One key-grant tick (src/lib/commerce/keys/grant-catch-up.ts): reconcile, replace, dispatch owed keys, then mark
@@ -11,8 +12,8 @@ import type { RpcFileCode } from "../src/lib/commerce/keys/unlock/rpc-check";
  * prints {"outcome":"off"} and exits before loading Payload, a signer or an RPC. It prints one JSON line and never a
  * key, an address book or an error's details. A failure prints {"outcome":"failure","reason":<fixed code>} and exits 1:
  * mode_invalid / allowlist_invalid / allowlist_in_scheduled (the run mode, keyGrantRunScope), rpc_url_in_env,
- * rpc_file_* / rpc_url_not_allowed (the owner-only RPC file), no_budget, bad_event_locks, signer_refused, or unexpected
- * (anything else, including the database).
+ * rpc_file_* / rpc_url_not_allowed (the owner-only RPC file), no_budget, edition_config_refused, signer_refused,
+ * an Edition I preflight refusal (see deployment/KEY-GRANTS.md), or unexpected (anything else, including the database).
  * The Payload logger is silent here, so a seat-sweep failure shows as seatSweepFailures in that line and as one fixed
  * stderr line, {"event":"seat_sweep_failed","count":n}; the tick still exits 0 and the next tick retries.
  */
@@ -20,7 +21,7 @@ const RUN_LOCK = "sphmrs:key-grant-tick:v1";
 
 /** A known, fixed precondition failure: its code is printed, never a message. */
 class TickRefusal extends Error {
-  constructor(readonly reason: "mode_invalid" | "allowlist_invalid" | "allowlist_in_scheduled" | "rpc_url_in_env" | RpcFileCode | "no_budget" | "bad_event_locks" | "signer_refused") { super(reason); }
+  constructor(readonly reason: "mode_invalid" | "allowlist_invalid" | "allowlist_in_scheduled" | "rpc_url_in_env" | RpcFileCode | "no_budget" | "edition_config_refused" | "signer_refused" | NonNullable<Awaited<ReturnType<typeof editionIPreflight>>>) { super(reason); }
 }
 
 const loadAlerts = () => import("../src/lib/commerce/keys/tick-alerts"); // only after the switch check: off loads nothing
@@ -44,16 +45,21 @@ async function tick() {
   try { rpc = await rpcCheck.loadPolygonRpcUrl(); } catch (error) { throw new TickRefusal(error instanceof rpcCheck.RpcFileError ? error.code : "rpc_file_missing"); }
   // Every precondition is checked before Payload or the site config is loaded.
   const { maxCostWei } = await import("../src/lib/commerce/keys/unlock/transactions");
-  if (maxCostWei(polygon.POLYGON_CHAIN_ID, process.env) === null) throw new TickRefusal("no_budget");
-  try { polygon.polygonEventLocks(process.env); } catch { throw new TickRefusal("bad_event_locks"); }
+  const budget = maxCostWei(polygon.POLYGON_CHAIN_ID, process.env);
+  if (budget === null) throw new TickRefusal("no_budget");
+  const edition = await import("../src/lib/commerce/keys/unlock/edition-i-preflight");
+  if (!edition.editionIRunnerConfigured(process.env)) throw new TickRefusal("edition_config_refused");
   // The signer next: a missing or wrong key stops the tick before any database work.
   let granter: Awaited<ReturnType<typeof polygon.loadPolygonKeyGranterAccount>>;
   try { granter = await polygon.loadPolygonKeyGranterAccount(); } catch { throw new TickRefusal("signer_refused"); }
+  const transport = rpcCheck.polygonRpcTransport(rpc);
+  const refusal = await edition.editionIPreflight(transport, budget);
+  if (refusal) throw new TickRefusal(refusal);
   const [{ default: canonical }, { getPayload }, { createUnlockKeyGrantAdapter }, { runKeyGrantTick }] = await Promise.all([
     import("../src/payload.config"), import("payload"),
     import("../src/lib/commerce/keys/unlock/adapter"), import("../src/lib/commerce/keys/grant-catch-up"),
   ]);
-  const grant = createUnlockKeyGrantAdapter({ chainID: polygon.POLYGON_CHAIN_ID, account: granter, transport: rpcCheck.polygonRpcTransport(rpc) });
+  const grant = createUnlockKeyGrantAdapter({ chainID: polygon.POLYGON_CHAIN_ID, account: granter, transport });
   const config = await canonical;
   const logger = { options: { level: "silent" } } satisfies Config["logger"];
   const payload = await getPayload({

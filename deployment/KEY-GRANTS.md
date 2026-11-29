@@ -103,15 +103,28 @@ The code is `src/lib/commerce/keys/` (worker passes, `grant-catch-up.ts`, `unloc
 | `KEY_GRANT_POLYGON_LIVE` | tick host | unset = off | Exactly `1` turns Polygon grants on. Anything else keeps them off. |
 | `KEY_GRANT_POLYGON_MAX_COST_WEI` | tick host | none. Required when on | The approved worst case for one transaction (gas limit × max fee), in wei. It must be at most 5 POL. Set it from a quote at go-live (below). Without it no Polygon transaction is built. |
 | `~/.config/sphmrs/polygon-rpc.env` (a file, not an env key) | tick host | none. Required when on | `KEY_GRANT_POLYGON_RPC_URL=https://polygon-mainnet.g.alchemy.com/v2/<key>`, 0600, read by the tick's checked loader (RPC trust, above). The env key itself must be unset. |
-| `KEY_GRANT_POLYGON_EVENT_LOCKS` | tick host (and wherever the export runs) | empty = no event locks | A comma list of event-ticket lock addresses on Polygon, one per event. Tonight it is the Edition I lock `0xef6414927acb08f4d5a35cc9e5de07b9f3255060`. Any entry that is not an address stops the tick (`bad_event_locks`). A ticket whose lock is not listed (nor Signet) parks with `lock_not_enabled`. That lock's `maxKeysPerAddress` is 1 on chain: a member plus two guests on one wallet fails until the owner sets it to 3. |
+| `KEY_GRANT_POLYGON_EVENT_LOCKS` | app and tick | required for Edition I | Exactly `0xef6414927acb08f4d5a35cc9e5de07b9f3255060`; no additional lock. The previously observed limit of one key per address is sufficient for the included Member ticket, not evidence of Guest capacity. |
 | `UNLOCK_LIVE_GRANTER_PRIVATE_KEY`, `UNLOCK_LIVE_GRANTER_ADDRESS` | `~/.config/sphmrs/polygon-key-granter.env` on the tick host, mode 0600, owned by the tick's user | none | The grant signer. These are **not** app env and **not** in the VPS env allowlist. The address must be `0x2CDb…5336`; any other is refused. |
 | `MEMBER_WALLET_LOCK_ADDRESS` (existing) | app and tick | | It must be the Signet lock above on Polygon. |
+| `MEMBER_WALLET_CHAIN_ID` / `MEMBER_WALLET_OWNER_ADDRESS` | app and tick | required for Edition I | `137` / `0xe2f6f26929a4f27cd39aa24a850dbf285ab81fc7` (the approved public Safe owner, never its key). |
+| `UNLOCK_SHARED_TICKET_EVENT_ID` | app and tick | required for Edition I | `c3a51e07-5d2b-4f6e-9a41-7e0b2d6f0003`. No Guest product pin is needed to issue a Member ticket. |
 | `KEY_GRANT_TICK_MODE` | the unit (`-e`, set by kj-guard) | `scheduled` | `scheduled` (the timer) or `first-run` (the one supervised run). Anything else stops the tick (`mode_invalid`). |
 | `KEY_GRANT_POLYGON_ALLOWED_INTENTS` | `KJ/config/live.env` only, first run only | none | The first run's exact intent UUIDs, comma-separated, from the queue receipt. Unset, empty or malformed refuses (`allowlist_invalid`); in scheduled mode its presence refuses (`allowlist_in_scheduled`). |
 
 There is **no lock-manager key on any of our hosts** (ADR-0008, ADR-0011). The owner's own wallet is the lock manager.
 
-## Go-live (the owner)
+## Edition I launch (29 Nov)
+
+Use the normal guarded scheduled unit with the approved build, its dedicated signer/RPC mounts, its existing
+fee cap and the public settings above in `config/key-job.env`. The live switch belongs only in
+`config/scheduled.env`; it is not inherited from the web app. No supervised first-run permit or preliminary
+purchase is a prerequisite. Before opening the queue, each live tick automatically checks chain 137, the signer's
+confirmed and pending POL against one transaction's approved cap, and grant-only authority on **both** pinned locks
+(no default admin, lock-manager or ownership; expected versions and no Signet role hook). A refusal exits without
+accessing the queue or broadcasting. The adapter still simulates each grant and enforces its gas/fee caps.
+These are runtime checks, not a report of the current balance, roles, installation or timer state.
+
+## Earlier commissioning record (25 Nov)
 **Live gates still open (25 Nov), each recorded here before the switch goes on:**
 1. **RPC:** the owner creates the Alchemy app and the file `~/.config/sphmrs/polygon-rpc.env` (above). Then a
    read-only validation: `node --import tsx scripts/key-grant-rpc-check.ts` must print `"outcome":"pass"`. It checks
@@ -151,8 +164,8 @@ mounts); `config/key-job.env` (DATABASE_URI with the key job's own role, its sec
 Env files are mounted read-only and loaded in-process with `node --env-file`, never `docker --env-file`.
 
 - **Run modes.** `key-grant-tick.service` (the timer's) runs in scheduled mode. Its `KEY_GRANT_POLYGON_LIVE` comes only
-  from `KJ/config/scheduled.env`, which exists only after K6g and its own owner go. `key-grant-first-run.service` is
-  the one supervised first run: it reads `KJ/config/live.env` (LIVE plus the allowlist), is started by hand with the
+  from `KJ/config/scheduled.env`. The separate `key-grant-first-run.service` remains available for a specifically
+  authorized scoped run: it reads `KJ/config/live.env` (LIVE plus the allowlist), is started by hand with the
   timer disabled, and its ExecStopPost deletes `live.env` whatever happened.
 - **Queue receipt, before every supervised run:** `kj-guard receipt <the grant signer's address from gate 1>`. It runs
   `scripts/key-grant-queue-read.ts` in a container on the DB network only, with no signer or RPC mount, from
@@ -251,7 +264,10 @@ done by the owner from the wallet that manages the Signet lock. Nothing on our h
   - `rpc_url_in_env`: `KEY_GRANT_POLYGON_RPC_URL` is set in the environment; remove it (the file is the only source).
   - `rpc_file_missing`, `rpc_file_symlink`, `rpc_file_not_regular`, `rpc_file_not_owner_only`, `rpc_file_unparsable`, `rpc_url_not_allowed`: the RPC file is absent, unsafe or not the Alchemy shape; `scripts/key-grant-rpc-check.ts` gives the same code.
   - `no_budget`: `KEY_GRANT_POLYGON_MAX_COST_WEI` is missing or invalid.
-  - `bad_event_locks`: an entry in `KEY_GRANT_POLYGON_EVENT_LOCKS` is not an address.
+  - `edition_config_refused`: the configured wallet, event ID or lock set does not match the Edition I pins above.
+  - `insufficient_pol`: confirmed or pending POL is below the approved cap for one transaction.
+  - `chain_mismatch`, `lock_version_mismatch`, `role_hook_set`, `signer_authority_refused`: unexpected chain, lock or signer authority.
+  - `preflight_rpc_unavailable`: a required read failed; the next tick rechecks without relying on an earlier pass.
   - `signer_refused`: the signer file is missing, has the wrong mode, or holds the wrong key.
   - `unexpected`: anything else, including the database.
   Fix the cause. The run changed nothing it could not resume.

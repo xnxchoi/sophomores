@@ -1,5 +1,5 @@
 import { readCommerce } from "./_shared/transaction";
-import { resolveEventTicketTarget, unlockEventTicketConfiguration, sharedEventTicketsEnabled } from "./event-tickets";
+import { assertEditionIMemberTicket, resolveEventTicketTarget, unlockEventTicketConfiguration, sharedEventTicketsEnabled } from "./event-tickets";
 import type { PayloadRequest } from "payload";
 import { z } from "zod";
 import { type ShippingAddress } from "./contracts";
@@ -59,6 +59,7 @@ export async function resolveNativeEditionTicket(req: PayloadRequest, product: N
   if (event?.unlockTicketConfiguration != null && !config.success) throw new Error("Event ticket configuration unavailable");
   if (config.success && config.data.guestProductID === product.id) throw new Error("Guest offer cannot be bought as an edition");
   const memberTicketTarget = event && config.success && "mode" in config.data ? resolveEventTicketTarget(event, "member", product.id) : undefined;
+  assertEditionIMemberTicket(product.id, eventID, memberTicketTarget);
   if (event && memberTicketTarget && !sharedEventTicketsEnabled(event.id, memberTicketTarget)) throw new Error("Shared event tickets are disabled");
   return { eventID, memberTicketTarget };
 }

@@ -3,6 +3,7 @@ import { Albums } from "./albums";
 import { Bookmarks } from "./bookmarks";
 import { Categories } from "./categories";
 import { Citations } from "./citations";
+import { Events } from "./events";
 import { ContentMedia } from "./media";
 import { Notifications } from "./notifications";
 import { Playlists } from "./playlists";
@@ -28,5 +29,6 @@ export const contentCollections: CollectionConfig[] = [
   SetlistPositions,
   Notifications,
   SiteNotices,
+  Events,
   TeamMembers
 ];

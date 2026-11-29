@@ -28,6 +28,10 @@ const allMenuLinks: MenuLink[] = [
     preview: { src: "/assets/starliner-backdrop.svg", alt: "music" }
   },
   {
+    href: "/events",
+    label: "events"
+  },
+  {
     href: "/shop",
     label: "shop"
   },

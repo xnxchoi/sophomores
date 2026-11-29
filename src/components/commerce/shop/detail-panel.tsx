@@ -9,6 +9,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { addGuestCartLine, listGuestCart, removeGuestCartLine, subscribeGuestCart } from "@/lib/commerce/browser-cart";
 import type { CommerceEditionOffer } from "@/lib/commerce/editions";
 import { editionRefundTerms } from "@/lib/commerce/refund-policy";
+import { editionPerks } from "@/lib/commerce/edition-rules";
 import { cn } from "@/lib/utils";
 import { RefundTerms } from "../refund-terms";
 import type { ProductPageContent } from "../product-page/_shared/content";
@@ -34,9 +35,13 @@ import type { ShopEvent } from "./shop-home";
  * are the site's (colour hold), with their proportions: rules at 45 %, muted text at 78 %. Detail mode plays no item
  * stagger in theirs (`noScrollFade`), so none here; the panel's slide is the stack's.
  */
-export function DetailPanel({ product, offer, content, event }: { product: EditionProduct; offer: CommerceEditionOffer; content: ProductPageContent;
+export function DetailPanel({ product, offer, content, event, picker, after }: { product: EditionProduct; offer: CommerceEditionOffer; content: ProductPageContent;
   /** The event a bundle's Member Ticket admits to, from Payload (owner, 29 Nov: nothing about it written statically). */
-  event?: (ShopEvent & { when: string }) | null }) {
+  event?: (ShopEvent & { when: string }) | null;
+  /** Edition I's edition picker, over the add row of the chosen edition (edition-panel.tsx). */
+  picker?: ReactNode;
+  /** Under the refund rule: Edition I's plain Book only link. */
+  after?: ReactNode }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
   const locale = useLocale();
   const money = new Intl.NumberFormat(locale, { style: "currency", currency: "KRW", maximumFractionDigits: 0 });
@@ -51,6 +56,7 @@ export function DetailPanel({ product, offer, content, event }: { product: Editi
   const about = content.about && (content.about.body || content.about.links.length > 0) ? content.about : null;
   // What the edition's rule includes (edition rule v1: a bundle adds membership and one Member Ticket), never typed by hand.
   const bundle = offer.editionEntitlements.membershipSignet, ticket = offer.editionEntitlements.freeLaunchTicket;
+  const perks = editionPerks(offer.editionEntitlements);
   // The ticket's name is the event's own (its Ticket tab), the shared default when unset.
   const ticketName = event?.ticketName ?? t("defaultTicketName");
   const dispatch = content.dispatchSchedule ?? null;
@@ -69,8 +75,9 @@ export function DetailPanel({ product, offer, content, event }: { product: Editi
 
       {/* Their AddToCartFrame: the formats table, then the pill row (none of ours yet; its 40 px stays). */}
       <section aria-label={t("formats")} className="flex flex-col gap-6">
-        <div className="mt-[18px] border-y border-dotted border-foreground/45">
-          <AddRow unavailable={offer.availableQuantity === 0 ? "editionSoldOut"
+        {picker}
+        <div className={cn("border-y border-dotted border-foreground/45", !picker && "mt-[18px]")}>
+          <AddRow key={product.productID} unavailable={offer.availableQuantity === 0 ? "editionSoldOut"
             : typeof offer.availableQuantity !== "number" ? "editionAvailabilityUnknown" : null}
             productID={product.productID} title={product.title} price={money.format(offer.priceKRW)} />
           {content.formats.map((format) => <PriceRow key={format.label} label={format.label} value={format.note ?? ""} url={format.url ?? undefined} />)}
@@ -79,6 +86,7 @@ export function DetailPanel({ product, offer, content, event }: { product: Editi
           {/* The refund rule beside the buy row, before any Pay (owner, 25 Nov; Review-B r2). */}
           <RefundTerms terms={editionRefundTerms(offer.editionEntitlements)} />
           {offer.maximumQuantity === 1 && <p className="mt-1">{t("onePerAccount")}.</p>}
+          {after}
         </div>
         <div aria-hidden="true" className="mb-10" />
       </section>
@@ -90,6 +98,8 @@ export function DetailPanel({ product, offer, content, event }: { product: Editi
         <PriceRow label={t("includedBook")} value="" />
         {bundle && <PriceRow label={t("includedMembership")} value="" />}
         {ticket && <PriceRow label={t("includedTicket", { ticket: ticketName })} value="" />}
+        {perks.privateBlend && <PriceRow label={t("includedPrivateBlend")} value="" />}
+        {perks.cardCustomization && <PriceRow label={t("includedCardCustomization")} value="" />}
         {content.inclusions.map((row, index) => <PriceRow key={index + row.label} label={row.label} value={row.note ?? ""} />)}
       </div>
 
@@ -152,6 +162,31 @@ export function DetailPanel({ product, offer, content, event }: { product: Editi
       {hasProduction && <Production colophon={colophon} gallery={gallery} anchor={content.praise.length === 0} labels={{ colophon: t("colophon"), expand: t("expand"), collapse: t("collapse") }} />}
     </div>
   </>;
+}
+
+/**
+ * A stand-in's details (owner, 30 Nov: the shelf's other books stand for what the event grew from: past events, then
+ * LOSTINSEOUL pieces). The same column as a book's, with nothing to buy: its kind, its title, its date or line, and a link
+ * to its page when it has one. Every word but the labels comes from the CMS.
+ */
+export function StandInPanel({ kind, title, line, when, href, external }: { kind: "event" | "piece"; title: string;
+  line: string | null; when: string | null; href: string | null; external: boolean }) {
+  const t = useTranslations("Customer.components_commerce_book_offer");
+  return <div className="in-[[data-detail-panel-index]]:min-h-[100vh]">
+    <Rule />
+    <Label>{kind === "event" ? t("pastEvent") : t("lostInSeoul")}</Label>
+    <h2 className="mt-2.5 mb-2 pl-3.5 font-display text-[length:calc(40px+16*(100vw-375px)/1353)] leading-[1.1] font-normal tracking-[-0.03em] text-balance [overflow-wrap:anywhere]">{title}</h2>
+    {when ? <p className="mb-[60px] pl-3.5 text-[21px] leading-[1.3] font-light tracking-[-0.02em] tabular-nums">{when}</p>
+      : <div aria-hidden="true" className="mb-[60px]" />}
+    <Rule />
+    {line && <BodyText><p className="whitespace-pre-line">{line}</p></BodyText>}
+    <p className="my-3.5 pl-3.5 text-[13px] leading-5 text-foreground/78">{t("notForSale")}</p>
+    {href && <div className="mt-[18px] mb-10 border-y border-dotted border-foreground/45">
+      {external ? <PriceRow label={t("eventLink")} url={href} value="" />
+        : <Link href={href} className="group/focus flex min-h-[41px] items-center justify-between text-[15px] leading-[1.4] transition-colors duration-200 ease-[ease] hover:bg-foreground/8 pointer-coarse:min-h-11">
+            <FocusShape className="flex w-full items-center justify-between"><span className="min-w-0 px-4">{t("eventLink")}</span><span className="px-4">[+]</span></FocusShape></Link>}
+    </div>}
+  </div>;
 }
 
 /** Their production band: rule, [ Colophon ] and the colophon lists on the left, the gallery on the right with its thumbs. */

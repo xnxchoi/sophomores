@@ -13,6 +13,8 @@ import { ProductPage, type ShelfEntry } from "@/components/commerce/product-page
 import { readProductPageContent, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
 import { loadProductPageDocuments } from "./page-documents";
 import { loadShopEvent } from "../../shop-event";
+import { loadShelfStandIns } from "../../shop-shelf";
+import type { ShelfStandIn } from "@/components/commerce/book-offer";
 import { draftMode, headers } from "next/headers";
 import { homePageDraftViewer } from "@/lib/teaser/home-page-copy";
 import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
@@ -42,6 +44,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
   // The shop as /shop shows it, with every listed product's page fields; null leaves the product page alone.
   let shop: CommerceEditionShop | null = null;
   let event: ShopEvent | null = null;
+  let standIns: ShelfStandIn[] = [];
   // Live Preview: a verified staff viewer in draft mode sees drafts and refreshes on every autosave.
   let staff = false;
   const contents: Record<string, ProductPageContent> = {};
@@ -62,6 +65,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
       content = contentOf(id);
       for (const entry of listed) contents[entry.product.productID] = contentOf(entry.product.productID);
       event = await loadShopEvent(payload, [id, ...listed.map((entry) => entry.product.productID)], await getLocale(), viewer).catch(() => null);
+      standIns = await loadShelfStandIns(payload, await getLocale(), viewer).catch(() => []);
       if (!listed.some((entry) => entry.product.productID === id)) shop = null;
       shelf = listed
         .map((entry, index) => ({ entry, index, own: contentOf(entry.product.productID) }))
@@ -75,7 +79,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
   return <div className="min-h-dvh bg-background text-foreground">
     {staff && <RefreshOnSave />}
     {!(product && offer) ? <><FXFrameOff /><BookUnavailable /></>
-      : shop ? <CommerceShopView shop={shop} contents={contents} event={event} initialOpen={id} initialFolio={folio} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />
+      : shop ? <CommerceShopView shop={shop} contents={contents} event={event} standIns={standIns} initialOpen={id} initialFolio={folio} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />
       : <><FXFrameOff /><ProductPage product={product} offer={offer} content={content} shelf={shelf} ticketName={event?.ticketName} /></>}
   </div>;
 }

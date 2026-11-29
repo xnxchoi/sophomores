@@ -46,6 +46,7 @@ export function CommerceInfo({ facts }: { facts: FooterSellerFacts | null }) {
             <FactLink reach="down" href={"mailto:" + facts.customerServiceEmail}>{facts.customerServiceEmail}</FactLink>
           </InfoItem>
         )}
+        {facts.hostingProvider && <InfoItem label={t("hostingProvider")}>{facts.hostingProvider}</InfoItem>}
       </dl>
     </section>
   );

@@ -14,6 +14,8 @@ export type GuestPayReadinessSources = {
   reviewCopy?: () => boolean;
   previewRuntime?: () => string | undefined;
   sandbox?: () => boolean;
+  /** Whether a TEST channel may record a guest card attempt here (native-live canRecordTestCard). */
+  testCard?: (channel: PortOneConfig) => boolean;
 };
 
 /** A new Guest payment must have a valid completion path. TEST can record a transfer, never settle as paid.
@@ -27,7 +29,8 @@ export function guestPayState(sources: GuestPayReadinessSources = {}): GuestPayS
     siteOrigin = staffAuthOrigin,
     reviewCopy = () => isReviewCopyRequest(),
     previewRuntime = () => process.env.PREVIEW_RUNTIME,
-    sandbox = () => isSandboxRuntime()
+    sandbox = () => isSandboxRuntime(),
+    testCard = (channel) => canRecordTestCard(channel, false)
   } = sources;
   try {
     if (reviewCopy() || (previewRuntime() !== undefined && !sandbox())) return "unavailable";
@@ -36,7 +39,7 @@ export function guestPayState(sources: GuestPayReadinessSources = {}): GuestPayS
     const site = siteOrigin();
     const authority = memberOrigin();
     if (!authority || authority !== site || adapter !== site) return "unavailable";
-    if (channel.mode === "test" && !canRecordTestCard(channel, false)) return "unavailable";
+    if (channel.mode === "test" && !testCard(channel)) return "unavailable";
     const origin = new URL(adapter);
     if (["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)) return channel.mode === "test" && channel.localKpnTestCheckout ? "ready" : "closed";
     return origin.protocol === "https:" ? "ready" : "closed";

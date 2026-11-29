@@ -5,6 +5,7 @@ import { z } from "zod";
 import { type ShippingAddress } from "./contracts";
 import { readNativeEditionQuote } from "./native-edition-quote";
 import { nativePurchaseSnapshotSchema } from "./native-edition-receipt";
+import { CURRENT_EDITION_RULE_VERSION } from "./edition-rules";
 import { relationshipID } from "./_shared/transaction";
 
 /** A published native edition's own record: the source of its sale window, shipping fee and revisions. */
@@ -40,7 +41,7 @@ export async function quoteNativeEditionProduct(req: PayloadRequest, product: Na
     productID, variantID, revision: product.updatedAt,
     saleStartsAt: product.saleStartsAt, saleEndsAt: product.saleEndsAt,
     shippingCountry: "KR", shippingAmount: product.shippingFeeKRW,
-    disclosureRevision: product.updatedAt, fulfillmentRevision: product.updatedAt, benefitRevision: "edition-rule-v1",
+    disclosureRevision: product.updatedAt, fulfillmentRevision: product.updatedAt, benefitRevision: "edition-rule-v" + CURRENT_EDITION_RULE_VERSION,
   }));
   return quote && quote.productVersion === product.updatedAt ? quote : null;
 }

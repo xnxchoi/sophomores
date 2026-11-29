@@ -2054,7 +2054,9 @@
         "copyLink": "Copy private receipt link",
         "benefits": "Included at purchase",
         "signet": "Membership Signet",
-        "ticket": "Launch ticket"
+        "ticket": "Launch ticket",
+        "privateBlend": "Private blend from LOSTINSEOUL",
+        "cardCustomization": "Card customisation, arranged by our staff after purchase"
       },
       "delivery": "Delivery address recorded at purchase",
       "deliveryStatus": "Delivery status: {status}",

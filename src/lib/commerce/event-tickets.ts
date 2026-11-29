@@ -63,10 +63,11 @@ export function sharedEventTicketsEnabled(eventID: string, target: EventTicketTa
   }
 }
 
-/** The two seeded Edition I bundles may never fall back to a ticketless or redirected purchase. */
+/** The seeded Edition I bundles (the production seed's fixed product IDs: personnelle 1002, Premium 1003, and since
+ * 30 Nov privée 1004 and sur mesure 1005) may never fall back to a ticketless or redirected purchase. */
+const editionIBundleProducts = new Set(["1002", "1003", "1004", "1005"].map((suffix) => "c3a51e07-5d2b-4f6e-9a41-7e0b2d6f" + suffix));
 export function assertEditionIMemberTicket(productID: string, eventID: string | null, target: EventTicketTarget | undefined, env: Environment = process.env) {
-  if (eventID !== EDITION_I_EVENT_ID && productID !== "c3a51e07-5d2b-4f6e-9a41-7e0b2d6f1002" &&
-    productID !== "c3a51e07-5d2b-4f6e-9a41-7e0b2d6f1003") return;
+  if (eventID !== EDITION_I_EVENT_ID && !editionIBundleProducts.has(productID)) return;
   if (eventID !== EDITION_I_EVENT_ID || !target || !sharedEventTicketsEnabled(eventID, target, env)) {
     throw new Error("Edition I Member Ticket configuration unavailable");
   }

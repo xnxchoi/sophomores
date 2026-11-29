@@ -13,7 +13,7 @@ const target = proofTargets.productionEditionSeed;
 const saleStartsAt = "2026-12-01T01:00:00.000Z";
 const claimCutoffAt = "2026-12-18T09:00:00.000Z";
 
-test("the live shop's three editions seed once through Payload, and a rerun or a stranger's record changes nothing", {
+test("the live shop's five editions seed once through Payload, and a rerun or a stranger's record changes nothing", {
   skip: process.env.PRODUCTION_EDITION_SEED_DATABASE_TESTS !== "1", timeout: 60_000,
 }, async (t) => {
   isolateTransport(t, target.port);
@@ -41,20 +41,20 @@ test("the live shop's three editions seed once through Payload, and a rerun or a
   assert.deepEqual(dry.editions.map(({ state }) => state), ["new", "new", "new"]);
   // Without an owner-approved claim cutoff the event would stay unapproved for publication.
   assert.deepEqual([dry.event.desired.publicationApproved, dry.event.desired.claimCutoffAt], [false, DOORS_AT]);
-  assert.deepEqual(dry.editions.map(({ product, option, variant }) => [product, option, variant]), Array(3).fill(["create", "create", "create"]));
+  assert.deepEqual(dry.editions.map(({ product, option, variant }) => [product, option, variant]), Array(5).fill(["create", "create", "create"]));
   assert.deepEqual([dry.image.action, dry.image.placeholder, dry.editionType.action, dry.event.action], ["create", true, "create", "configure"]);
   assert.equal(dry.editions[0]?.desired.product.saleEndsAt, DOORS_AT);
   assert.equal(dry.editions.some(({ desired }) => String(desired.product.description).includes("PREVIEW")), false);
-  assert.deepEqual(dry.editions.map(({ desired }) => desired.product.event ?? null), [null, productionEditionIDs.launchEvent, productionEditionIDs.launchEvent]);
-  assert.deepEqual(dry.editions.map(({ desired }) => desired.variant.inventory), [20, 50, 50]);
+  assert.deepEqual(dry.editions.map(({ desired }) => desired.product.event ?? null), [null, ...Array(4).fill(productionEditionIDs.launchEvent)]);
+  assert.deepEqual(dry.editions.map(({ desired }) => desired.variant.inventory), [20, 50, 50, 10, 10]);
   assert.deepEqual(await counts(), [0, 0, 0, 0, 0, 1]);
 
-  // Apply: the three published offers match edition rule v1, share one placeholder cover, and carry the owner's stock.
+  // Apply: the five published offers match the current edition rule (v2), share one placeholder cover, and carry the owner's stock.
   const applied = await seedProductionEditions(req, { apply: true, saleStartsAt, claimCutoffAt });
   assert.deepEqual([applied.applied, applied.status], [true, "complete"]);
   assert.deepEqual(applied.editions.map((edition) => edition.offer), productionEditions.map((edition) => ({
     title: edition.title, priceKRW: edition.priceKRW, maximumQuantity: 1,
-    membershipSignet: edition.bundle, freeLaunchTicket: edition.bundle })));
+    editionRuleVersion: 2, ...edition.entitlements })));
   const media = await db.payload.findByID({ ...local, collection: "media", id: productionEditionIDs.placeholderImage });
   assert.equal(media.filename, PLACEHOLDER_FILENAME);
   // Configuring an existing event sets only its Unlock target: its cutoff and (un)approval stay as they were.

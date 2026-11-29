@@ -20,6 +20,7 @@ const download = createReceiptPdfHandler(async (request) => {
     quantity: t("quantity"), unitPrice: t("unitPrice"), shipping: t("shippingFee"),
     total: t("recordedAmount"), delivery: t("delivery"), benefits: t("receipt.benefits"),
     signet: t("receipt.signet"), ticket: t("receipt.ticket"),
+    privateBlend: t("receipt.privateBlend"), cardCustomization: t("receipt.cardCustomization"),
   });
 });
 

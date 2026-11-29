@@ -72,6 +72,8 @@ async function InvoicePanel({ receipt }: { receipt: Omit<OrderReceipt, "address"
       <ul className="mt-3 space-y-2 text-sm">
         {benefits.membershipSignet && <li>{t("receipt.signet")}</li>}
         {benefits.freeLaunchTicket && <li>{t("receipt.ticket")}</li>}
+        {benefits.privateBlend && <li>{t("receipt.privateBlend")}</li>}
+        {benefits.cardCustomization && <li>{t("receipt.cardCustomization")}</li>}
       </ul>
       {benefits.freeLaunchTicket && <Link href={"/shop/orders/" + receipt.id} prefetch={false} className="group/focus mt-2 inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-4">{t("openAdmissions")}</FocusShape></Link>}
     </section>}

@@ -11,6 +11,8 @@ import {
   STAFF_MAGIC_LINK_PATH, STAFF_SIGN_IN_PATH
 } from "@/lib/preview-auth/staff-magic-link";
 import { isSandboxRuntime } from "@/lib/auth/review-editor-policy";
+import { ensureStaffAuthUser, sendEmail } from "@/lib/auth/staff-bootstrap.server";
+import { logAuthFailure } from "@/lib/auth/failure-log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -94,6 +96,29 @@ export async function POST(request: Request) {
   // origin and non-spoofable SDK rate-limit ingress as account discovery.
   const send = await normalizeMemberEmailEntryRequest(request, 5000, betterAuthOptions.baseURL, MEMBER_EMAIL_CODE_SEND_PATH);
   if (send instanceof Response) return send;
-  if (send === request) return handle(request);
-  return limitNormalizedEmailCodeSend(send) ?? withEmailCodeDelivery(() => handle(send));
+  if (send === request) {
+    if (url.pathname === "/api/auth/sign-in/magic-link") await bootstrapStaff(request);
+    return handle(request);
+  }
+  const limited = limitNormalizedEmailCodeSend(send);
+  if (limited) return limited;
+  await bootstrapStaff(send);
+  return withEmailCodeDelivery(() => handle(send));
+}
+
+/** A staff address with no user yet gets one before its code or link is sent (src/lib/auth/staff-bootstrap.server.ts). */
+async function bootstrapStaff(request: Request): Promise<void> {
+  try {
+    const payload = await getPayload();
+    const context = await payload.betterAuth?.$context;
+    if (!context) return;
+    const { internalAdapter } = context;
+    await ensureStaffAuthUser({
+      findUserByEmail: (email) => internalAdapter.findUserByEmail(email),
+      createUser: (user) => internalAdapter.createUser(user, { method: "staff-bootstrap" } as never)
+    }, await sendEmail(request));
+  } catch (error) {
+    // The send itself still runs and answers as before (409 when no code goes out).
+    logAuthFailure("Staff sign-in bootstrap failed.", error);
+  }
 }

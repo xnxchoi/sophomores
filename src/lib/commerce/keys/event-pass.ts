@@ -1,5 +1,7 @@
 import type { PayloadRequest } from "payload";
-import { readCommerce, relationshipID, type CommerceDocument } from "../_shared/transaction";
+import { isDeepStrictEqual } from "node:util";
+import { hasRefundRequest } from "../portone/refund";
+import { inPaymentTransaction, lockCommerce, readCommerce, relationshipID, requirePaymentTransaction, type CommerceDocument } from "../_shared/transaction";
 import { guestTicketTarget, matchesFrozenEventTicket, sameTicketTarget, sharedTicketMode, sharedEventTicketsEnabled } from "../event-tickets";
 import { purchaseSnapshotSchema } from "../purchase-snapshot";
 import { isTxHash, keyGrantOperationKey, keyGrantStates, memberEventGrantOperationKey, MEMBER_EVENT_GRANT, parseKeyGrantTarget, ticketTokenIdentity } from "./contracts";
@@ -10,7 +12,8 @@ import type { PassEvent } from "./google-wallet-pass";
 /** Not yet granted and not cancelled: the existing key_pending ticket state (keyStatusOf). */
 const issuing = new Set<string>(keyGrantStates.filter(state => state !== "granted" && state !== "cancelled"));
 type PassMode = "own" | "hosted";
-type PassSources = { kind: "ready"; mode: PassMode; applePassURL: string | null; androidPassURL: string | null; key: PassKey; event: PassEvent | null };
+type GrantIdentity = { buyer: string; order: string; admission: string; payment: string; intent: string; grantHash: string; operation: string };
+type PassSources = { identity: GrantIdentity; kind: "ready"; mode: PassMode; applePassURL: string | null; androidPassURL: string | null; key: PassKey; event: PassEvent | null };
 
 /**
  * Google Wallet has its own switch, off by default for both tiers (Cordy, 25 Nov): Unlock builds the Google object ID
@@ -78,6 +81,7 @@ async function resolveEventPassSources(req: PayloadRequest, admission: CommerceD
   const payment = await readCommerce(req, "transactions", relationshipID(intent.payment));
   if (payment.status !== "succeeded" || payment.commerceReviewHold || payment.commerceResolutionConflict ||
     relationshipID(payment.customer) !== buyer || relationshipID(payment.order) !== order.id) return null;
+  if (mode === "own" && await hasRefundRequest(req, payment.id)) return null;
   if (intent.state !== "granted") return "pending";
   if (!isTxHash(intent.settledTxHash) || !Number.isFinite(Date.parse(intent.grantedAt ?? "")) ||
     !intent.tokenID || !/^(0|[1-9][0-9]{0,77})$/.test(intent.tokenID) ||
@@ -101,6 +105,8 @@ async function resolveEventPassSources(req: PayloadRequest, admission: CommerceD
   } catch { return null; }
   const route = `/v2/pass/137/${pinned.data.lock}/${intent.tokenID}`;
   return {
+    identity: { buyer, order: order.id, admission: admission.id, payment: payment.id, intent: intent.id,
+      grantHash: intent.settledTxHash, operation: intent.operationKey },
     kind: "ready",
     mode,
     event: passEvent,
@@ -130,7 +136,7 @@ export async function readEventPassLinks(req: PayloadRequest, admission: Commerc
 }
 
 export async function readOwnedEventPassSource(req: PayloadRequest, buyer: string, orderID: string, admissionID: string,
-  platform: "ios" | "android"): Promise<{ url: string; key: PassKey; mode: PassMode; event: PassEvent | null } | null> {
+  platform: "ios" | "android") {
   const order = await req.payload.findByID({ collection: "orders", id: orderID, overrideAccess: false,
     disableErrors: true, depth: 0, req });
   if (!order || order.id !== orderID || order.commerceVersion !== "commerce-v1" || relationshipID(order.customer) !== buyer) return null;
@@ -139,5 +145,19 @@ export async function readOwnedEventPassSource(req: PayloadRequest, buyer: strin
   const sources = await resolveEventPassSources(req, admission, { ...order }, buyer);
   if (!sources || sources === "pending") return null;
   const url = platform === "ios" ? sources.applePassURL : sources.androidPassURL;
-  return url ? { url, key: sources.key, mode: sources.mode, event: sources.event } : null;
+  return url ? { url, identity: sources.identity, key: sources.key, mode: sources.mode, event: sources.event } : null;
+}
+
+// The refund writer takes this same order lock before committing its request. No issuer,
+// QR, or chain calls here: only authorize release of the exact output already prepared.
+export async function authorizeOwnPassRelease(req: PayloadRequest,
+  source: NonNullable<Awaited<ReturnType<typeof readOwnedEventPassSource>>>, platform: "ios" | "android") {
+  const { buyer, order, admission } = source.identity;
+  return inPaymentTransaction(req, async () => {
+    await requirePaymentTransaction(req);
+    await lockCommerce(req, [`order-benefits:${order}`]);
+    const current = await readOwnedEventPassSource(req, buyer, order, admission, platform);
+    await requirePaymentTransaction(req);
+    return source.mode === "own" && isDeepStrictEqual(source, current);
+  });
 }

@@ -19,7 +19,7 @@ export type NativeFixtureOptions = {
   swallowNativeRejection?: boolean;
   inherited?: boolean;
   disabledTransactions?: boolean;
-  onQuery?: (kind: string) => void | Promise<void>;
+  onQuery?: (kind: string, values?: unknown[]) => void | Promise<void>;
   body?: unknown;
   user?: Record<string, unknown> | null;
   originHeader?: string;
@@ -35,10 +35,10 @@ export async function nativeClaimFixture(action: (req: PayloadRequest) => Promis
   const events: string[] = [];
   const calls = { claim: 0, local: 0, fallback: 0 };
   const captured = new Set<PostgresAdapter["sessions"][string]>();
-  const client: FakeClient = { query: async (query) => {
+  const client: FakeClient = { query: async (query, values) => {
     const text = typeof query === "string" ? query : query.text;
     const kind = text.trim().split(/\s+/, 1)[0].toLowerCase();
-    events.push(kind); await options.onQuery?.(kind);
+    events.push(kind); await options.onQuery?.(kind, values);
     if (kind === "begin" && options.startError) throw options.startError;
     if (kind === "rollback" && options.rollbackError) throw options.rollbackError;
     if (kind === "commit" && options.commitError) throw options.commitError;

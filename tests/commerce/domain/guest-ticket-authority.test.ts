@@ -17,6 +17,7 @@ import { keyGrantOperationKey, MEMBER_EVENT_GRANT, memberEventGrantOperationKey,
 import { recordKeyGrantIntents } from "@/lib/commerce/keys/intents";
 import { guestPurchaseSnapshotSchema } from "@/lib/commerce/purchase-snapshot";
 import { commerceSnapshotHash } from "@/lib/commerce/snapshot-hash";
+import { walletPassRequestFixture } from "./wallet-pass-refund-fixture";
 import { commerceStorageFake, saleSeed } from "./storage-fake";
 
 const staff = { collection: "admins", _strategy: "staff-better-auth", role: "admin", id: "staff" };
@@ -272,7 +273,7 @@ async function memberTicket(t: { after: (fn: () => void) => void }, deps: Partia
   const member = { collection: "users", id: buyerID };
   const origin = "https://shop.example.invalid";
   const calls: string[] = [];
-  let upstream: () => Response = () => new Response(null, { status: 500 });
+  let upstream: () => Response | Promise<Response> = () => new Response(null, { status: 500 });
   const held: unknown[] = [];
   let holder: () => Promise<boolean> = async () => true;
   const endpoint = createEventPassEndpoint({
@@ -283,16 +284,20 @@ async function memberTicket(t: { after: (fn: () => void) => void }, deps: Partia
   });
   // A click on the card's link is a same-origin top-level navigation.
   const logs: unknown[] = [];
-  const open = (platform: "ios" | "android", user: object | null = member, accept?: string) =>
-    fake.transaction(member, async req => endpoint.handler(Object.assign(req, {
-      payload: Object.assign(req.payload, { logger: { warn: (entry: unknown) => logs.push(entry) } }),
+  const fence = walletPassRequestFixture(fake.rows, order.id);
+  const open = async (platform: "ios" | "android", user: object | null = member, accept?: string) =>
+    {
+      const req = await fence.ordinary();
+      Object.assign(req.payload, { logger: { warn: (entry: unknown) => logs.push(entry) } });
+      return endpoint.handler(Object.assign(req, {
       user, url: origin + "/api/commerce/wallet-pass", method: "GET",
       headers: new Headers({ "sec-fetch-site": "same-origin", ...(accept ? { accept } : { "sec-fetch-mode": "navigate" }) }),
       routeParams: { orderID: order.id, admissionID: admission.id, platform },
-    })));
+      }));
+    };
   const links = () => fake.transaction(member, req => readEventPassLinks(req, fake.rows["commerce-admissions"][0], order, buyerID));
   const back = `/shop/orders/${order.id}#wallet-pass-unavailable`;
-  return { fake, intent, open, links, calls, back, passOrigin, held, safe, origin, order, logs, setUpstream: (next: () => Response) => { upstream = next; },
+  return { fake, fence, intent, open, links, calls, back, passOrigin, held, safe, origin, order, logs, setUpstream: (next: () => Response | Promise<Response>) => { upstream = next; },
     setHolder: (next: () => Promise<boolean>) => { holder = next; },
     base: `/api/commerce/orders/${order.id}/admissions/${admission.id}/wallet-pass` };
 }

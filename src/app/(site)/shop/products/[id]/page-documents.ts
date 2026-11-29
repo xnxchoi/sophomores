@@ -8,9 +8,11 @@ import type { CollectionSlug, Payload } from "payload";
  * page shows before purchasing opens. Only the page group is read. tests/commerce/core/product-page-display.db.test.ts
  * proves that nothing unpublished, unapproved or drafted comes back, with sales closed.
  */
-export async function loadProductPageDocuments(payload: Payload, ids: readonly string[]): Promise<unknown[]> {
+export async function loadProductPageDocuments(payload: Payload, ids: readonly string[], { draft = false }: { draft?: boolean } = {}): Promise<unknown[]> {
+  // Live Preview (owner, 29 Nov 15:54): only a verified staff viewer in draft mode (`draft`) reads the latest drafts,
+  // still of approved products only; everyone else reads the published document.
   const result = await payload.find({ collection: "products" as CollectionSlug, depth: 1, limit: 20, pagination: false,
-    draft: false, overrideAccess: true, select: { page: true },
-    where: { and: [{ id: { in: [...new Set(ids)] } }, { _status: { equals: "published" } }, { publicationApproved: { equals: true } }] } });
+    draft, overrideAccess: true, select: { page: true, dispatchSchedule: true },
+    where: { and: [{ id: { in: [...new Set(ids)] } }, ...(draft ? [] : [{ _status: { equals: "published" } }]), { publicationApproved: { equals: true } }] } });
   return result.docs as unknown[];
 }

@@ -1,22 +1,23 @@
-import type { CollectionSlug, Payload } from "payload";
+import type { CollectionSlug, Payload, TypedUser } from "payload";
 import { z } from "zod";
 import type { ShopEvent } from "@/components/commerce/shop/shop-home";
+import { loadEventForTicketEvent } from "@/lib/content/events.server";
 
 const ticketEvent = z.object({ id: z.union([z.string(), z.number()]).transform(String), name: z.string().trim().min(1),
   partIStartsAt: z.string().min(1), publicationApproved: z.literal(true) });
 const productEvent = z.object({ event: ticketEvent });
-const displayEvent = z.object({ slug: z.string().trim().min(1),
-  details: z.object({ title: z.string().trim().min(1), startsAt: z.string().min(1), brief: z.string().trim().nullish(),
-    venues: z.array(z.object({ name: z.string().trim().min(1) })).nullish() }) });
 
 /**
- * Owner, 29 Nov: nothing about the event is written statically; renaming it in admin renames it here. The event comes
- * from the products' own `event` relation (only its name, start and approval are populated), and its display page
- * (UI-Shell's `events` collection, linked by `ticketEvent`) when one is published: title, start, venue, brief and its
- * /events/<slug> address. Without a display page it shows the ticketing record's name and start and links to the home
- * page. Server only; a failed or missing read shows no section.
+ * The event the bundle editions admit to, for the shop's after-shelf section and a product's [ Event ] block. Owner,
+ * 29 Nov: everything about the event is read from Payload, so renaming it in admin renames it here. The ticketing event
+ * comes from the products' own `event` relation (only its name, start and approval are populated); its wording comes
+ * from its published events page (UI-Shell's reader, lib/content/events.server.ts): title, start, venue, brief, the
+ * Shop tab's kicker and blurb, the Ticket tab's name, and its /events/<slug> address. Verified staff in Live Preview
+ * (`viewer`) see the event's draft. Without an events page the ticketing record's name and start show, linking home.
+ * Server only; a missing event shows no section.
  */
-export async function loadShopEvent(payload: Payload, productIDs: readonly string[], locale: string): Promise<ShopEvent | null> {
+export async function loadShopEvent(payload: Payload, productIDs: readonly string[], locale: string,
+  viewer?: TypedUser | null): Promise<ShopEvent | null> {
   if (productIDs.length === 0) return null;
   const products = await payload.find({ collection: "products" as CollectionSlug, depth: 1, limit: 20, pagination: false,
     draft: false, overrideAccess: true, select: { event: true },
@@ -24,11 +25,10 @@ export async function loadShopEvent(payload: Payload, productIDs: readonly strin
     where: { and: [{ id: { in: [...new Set(productIDs)] } }, { _status: { equals: "published" } }, { publicationApproved: { equals: true } }] } });
   const event = products.docs.map((doc) => productEvent.safeParse(doc)).find((parsed) => parsed.success)?.data?.event;
   if (!event) return null;
-  const display = "events" in payload.collections ? await payload.find({ collection: "events" as CollectionSlug, depth: 0, limit: 1,
-    draft: false, overrideAccess: false, locale: locale as never, where: { ticketEvent: { equals: event.id } } })
-    .then((result) => displayEvent.safeParse(result.docs[0]))
-    .then((parsed) => parsed.success ? parsed.data : null, () => null) : null;
-  if (!display) return { title: event.name, startsAt: event.partIStartsAt, venue: null, brief: null, href: "/" };
-  return { title: display.details.title, startsAt: display.details.startsAt, venue: display.details.venues?.[0]?.name ?? null,
-    brief: display.details.brief || null, href: "/events/" + encodeURIComponent(display.slug) };
+  const page = await loadEventForTicketEvent(payload, locale === "ko" ? "ko" : "en", event.id, { viewer }).catch(() => null);
+  if (!page) return { title: event.name, startsAt: event.partIStartsAt, venue: null, brief: null, kicker: null, blurb: null,
+    ticketName: null, href: "/" };
+  return { title: page.title, startsAt: page.startsAt, venue: page.venues[0]?.name || null, brief: page.brief || null,
+    kicker: page.shop.kicker || null, blurb: page.shop.blurb || null, ticketName: page.ticket.name || null,
+    href: "/events/" + encodeURIComponent(page.slug) };
 }

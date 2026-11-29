@@ -51,7 +51,9 @@ export function DetailPanel({ product, offer, content, event }: { product: Editi
   const about = content.about && (content.about.body || content.about.links.length > 0) ? content.about : null;
   // What the edition's rule includes (edition rule v1: a bundle adds membership and one Member Ticket), never typed by hand.
   const bundle = offer.editionEntitlements.membershipSignet, ticket = offer.editionEntitlements.freeLaunchTicket;
-  const bookDelivery = content.delivery?.book ?? null;
+  // The ticket's name is the event's own (its Ticket tab), the shared default when unset.
+  const ticketName = event?.ticketName ?? t("defaultTicketName");
+  const dispatch = content.dispatchSchedule ?? null;
 
   return <>
     <div className="in-[[data-detail-panel-index]]:min-h-[100vh]">
@@ -87,7 +89,7 @@ export function DetailPanel({ product, offer, content, event }: { product: Editi
       <div className="mt-[18px] mb-10 border-y border-dotted border-foreground/45">
         <PriceRow label={t("includedBook")} value="" />
         {bundle && <PriceRow label={t("includedMembership")} value="" />}
-        {ticket && <PriceRow label={t("includedTicket")} value="" />}
+        {ticket && <PriceRow label={t("includedTicket", { ticket: ticketName })} value="" />}
         {content.inclusions.map((row, index) => <PriceRow key={index + row.label} label={row.label} value={row.note ?? ""} />)}
       </div>
 
@@ -105,13 +107,13 @@ export function DetailPanel({ product, offer, content, event }: { product: Editi
         </div>
       </>}
 
-      {/* Getting it: the book's shipping or pickup as staff write it; the ticket's way to the buyer is the site's own. */}
-      {(bookDelivery || ticket) && <>
+      {/* Getting it: the product's dispatch schedule as staff write it; the ticket's way to the buyer is the site's own. */}
+      {(dispatch || ticket) && <>
         <Rule />
         <Label>{t("delivery")}</Label>
         <BodyText>
-          {bookDelivery && <Prose data={bookDelivery} />}
-          {ticket && <p>{t("ticketDelivery")}</p>}
+          {dispatch && <p className="whitespace-pre-line">{dispatch}</p>}
+          {ticket && <p>{t("ticketDelivery", { ticket: ticketName })}</p>}
         </BodyText>
         <div aria-hidden="true" className="mb-6" />
       </>}

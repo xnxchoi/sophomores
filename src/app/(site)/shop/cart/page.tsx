@@ -8,6 +8,9 @@ import { CommerceShopView } from "@/components/commerce/book-offer";
 import { readProductPageContent, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
 import { loadProductPageDocuments } from "../products/[id]/page-documents";
 import { loadShopEvent } from "../shop-event";
+import { draftMode, headers } from "next/headers";
+import { homePageDraftViewer } from "@/lib/teaser/home-page-copy";
+import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
 import type { ShopEvent } from "@/components/commerce/shop/shop-home";
 import { CartView } from "./cart-view";
 import { loadCartProps } from "./load-cart";
@@ -32,16 +35,19 @@ export default async function CartPage() {
   let shop: CommerceEditionShop | null = null;
   const contents: Record<string, ProductPageContent> = {};
   let event: ShopEvent | null = null;
+  let staff = false;
   try {
     const payload = await getPayload({ config });
     shop = await listCommerceEditionProducts(payload);
     if (shop.status === "displayable") {
       const ids = shop.products.map((entry) => entry.product.productID);
-      const documents = await loadProductPageDocuments(payload, ids).catch(() => [] as unknown[]);
+      const viewer = await homePageDraftViewer(payload, { draftMode: (await draftMode()).isEnabled, headers: await headers() });
+      staff = Boolean(viewer);
+      const documents = await loadProductPageDocuments(payload, ids, { draft: staff }).catch(() => [] as unknown[]);
       for (const id of ids) contents[id] = readProductPageContent(documents.find((document) => String((document as { id?: unknown }).id) === id));
-      event = await loadShopEvent(payload, ids, await getLocale()).catch(() => null);
+      event = await loadShopEvent(payload, ids, await getLocale(), viewer).catch(() => null);
     }
   } catch { shop = null; console.error("Published book information is unavailable."); }
   if (!shop || shop.status !== "displayable" || shop.products.length === 0) return <CartView {...cart} />;
-  return <div className="min-h-dvh bg-background text-foreground"><CommerceShopView shop={shop} contents={contents} event={event} cartOpen cartPanel={<ShopCartPanel {...cart} />} /></div>;
+  return <div className="min-h-dvh bg-background text-foreground">{staff && <RefreshOnSave />}<CommerceShopView shop={shop} contents={contents} event={event} cartOpen cartPanel={<ShopCartPanel {...cart} />} /></div>;
 }

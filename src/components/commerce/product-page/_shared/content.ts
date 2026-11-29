@@ -29,7 +29,8 @@ const contentSchema = z.object({
   })),
   formats: list(z.object({ label: z.string().min(1), url: optional(httpsURL), note: optional(z.string()), effect: optional(z.enum(["none", "hologram", "radio"])) }), 4),
   inclusions: list(z.object({ label: z.string().min(1), note: optional(z.string()) }), 8),
-  delivery: optional(z.object({ book: optional(richText) })),
+  // The product's own dispatch schedule (products.dispatchSchedule, outside the page group), under [ Delivery ].
+  dispatchSchedule: optional(z.string().trim().min(1)),
   praise: list(z.object({ quote: z.string().min(1).max(600), name: z.string().min(1), role: optional(z.string()), url: optional(httpsURL) }), 8),
   details: optional(z.object({
     trimWidthMM: optional(z.number().positive()), trimHeightMM: optional(z.number().positive()), spineMM: optional(z.number().positive()),
@@ -53,6 +54,8 @@ export type ProductMedia = z.infer<typeof media>;
 /** The `page` group of a product document (depth 1, so uploads are objects), or an empty content set. */
 export function readProductPageContent(document: unknown): ProductPageContent {
   const page = typeof document === "object" && document !== null && "page" in document ? (document as { page: unknown }).page : undefined;
-  const parsed = contentSchema.safeParse(page ?? {});
+  const dispatchSchedule = typeof document === "object" && document !== null && "dispatchSchedule" in document
+    ? (document as { dispatchSchedule: unknown }).dispatchSchedule : undefined;
+  const parsed = contentSchema.safeParse({ ...(typeof page === "object" && page !== null ? page : {}), dispatchSchedule });
   return parsed.success ? parsed.data : contentSchema.parse({});
 }

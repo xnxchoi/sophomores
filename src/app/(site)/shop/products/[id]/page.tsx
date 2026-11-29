@@ -13,6 +13,9 @@ import { ProductPage, type ShelfEntry } from "@/components/commerce/product-page
 import { readProductPageContent, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
 import { loadProductPageDocuments } from "./page-documents";
 import { loadShopEvent } from "../../shop-event";
+import { draftMode, headers } from "next/headers";
+import { homePageDraftViewer } from "@/lib/teaser/home-page-copy";
+import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
 import type { ShopEvent } from "@/components/commerce/shop/shop-home";
 // The shell's FX foot band is off here (owner: "Switch it off on certain page -> e.g. this").
 import { FXFrameOff } from "@/components/shell/Footer/footer-visibility";
@@ -39,6 +42,8 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
   // The shop as /shop shows it, with every listed product's page fields; null leaves the product page alone.
   let shop: CommerceEditionShop | null = null;
   let event: ShopEvent | null = null;
+  // Live Preview: a verified staff viewer in draft mode sees drafts and refreshes on every autosave.
+  let staff = false;
   const contents: Record<string, ProductPageContent> = {};
   try {
     const payload = await getPayload({ config });
@@ -49,12 +54,14 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
       // The page's content fields (spec 23 Nov) and the shelf. Either failing leaves the page with its facts only.
       shop = await listCommerceEditionProducts(payload).catch(() => null);
       const listed = shop?.status === "displayable" ? shop.products : [];
-      const documents = await loadProductPageDocuments(payload, [id, ...listed.map((entry) => entry.product.productID)])
+      const viewer = await homePageDraftViewer(payload, { draftMode: (await draftMode()).isEnabled, headers: await headers() });
+      staff = Boolean(viewer);
+      const documents = await loadProductPageDocuments(payload, [id, ...listed.map((entry) => entry.product.productID)], { draft: staff })
         .catch(() => [] as unknown[]);
       const contentOf = (productID: string) => readProductPageContent(documents.find((document) => String((document as { id?: unknown }).id) === productID));
       content = contentOf(id);
       for (const entry of listed) contents[entry.product.productID] = contentOf(entry.product.productID);
-      event = await loadShopEvent(payload, listed.map((entry) => entry.product.productID), await getLocale()).catch(() => null);
+      event = await loadShopEvent(payload, [id, ...listed.map((entry) => entry.product.productID)], await getLocale(), viewer).catch(() => null);
       if (!listed.some((entry) => entry.product.productID === id)) shop = null;
       shelf = listed
         .map((entry, index) => ({ entry, index, own: contentOf(entry.product.productID) }))
@@ -66,8 +73,9 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
     console.error("Published product information is unavailable.");
   }
   return <div className="min-h-dvh bg-background text-foreground">
+    {staff && <RefreshOnSave />}
     {!(product && offer) ? <><FXFrameOff /><BookUnavailable /></>
       : shop ? <CommerceShopView shop={shop} contents={contents} event={event} initialOpen={id} initialFolio={folio} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />
-      : <><FXFrameOff /><ProductPage product={product} offer={offer} content={content} shelf={shelf} /></>}
+      : <><FXFrameOff /><ProductPage product={product} offer={offer} content={content} shelf={shelf} ticketName={event?.ticketName} /></>}
   </div>;
 }

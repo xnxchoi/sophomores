@@ -66,23 +66,25 @@ export function CommerceShopView({ shop, contents = {}, event, initialOpen, init
 }
 
 /** Price, what the product includes and the per-account limit, from E1's server offer. Shared by the shop, product and checkout. */
-export function ProductFacts({ offer, className }: { offer: CommerceEditionOffer; className?: string }) {
+export function ProductFacts({ offer, ticketName, className }: { offer: CommerceEditionOffer;
+  /** The event's own name for its ticket (its Ticket tab); the shared default when unset. */
+  ticketName?: string | null; className?: string }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
   const locale = useLocale();
   return <ArcRoles><div className={className}>
     <p className="text-[15px] leading-[21px] tabular-nums">{new Intl.NumberFormat(locale, { style: "currency", currency: "KRW", maximumFractionDigits: 0 }).format(offer.priceKRW)}</p>
-    <p className="mt-2 max-w-prose text-xs leading-5 text-muted-foreground">{offer.editionEntitlements.membershipSignet ? t("includesBundle") : t("includesBookOnly")}</p>
+    <p className="mt-2 max-w-prose text-xs leading-5 text-muted-foreground">{offer.editionEntitlements.membershipSignet ? t("includesBundle", { ticket: ticketName ?? t("defaultTicketName") }) : t("includesBookOnly")}</p>
     {offer.maximumQuantity === 1 && <div className="mt-3"><Badge size="md">{t("onePerAccount")}</Badge></div>}
   </div></ArcRoles>;
 }
 
 /** Checkout for a native product while purchase is not open: the product's facts and the not-open note, with no cart or Pay.
  * The checkout page's own top link already goes back to the product page, so the summary has none. */
-export function NativeCheckoutSummary({ title, offer }: { title: string; offer: CommerceEditionOffer }) {
+export function NativeCheckoutSummary({ title, offer, ticketName }: { title: string; offer: CommerceEditionOffer; ticketName?: string | null }) {
   return <section aria-labelledby="native-checkout-heading" className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:grid-cols-[minmax(0,1fr)_28rem] lg:gap-x-16 xl:gap-x-24">
     <div className="min-w-0">
       <h2 id="native-checkout-heading" className="text-[15px] leading-[21px] [overflow-wrap:anywhere]">{title}</h2>
-      <ProductFacts offer={offer} className="mt-4" />
+      <ProductFacts offer={offer} ticketName={ticketName} className="mt-4" />
     </div>
     {/* The refund rule beside the buy row, before any Pay (owner, 25 Nov; Review-B r2). */}
     <div className="min-w-0"><PurchaseNotOpen priceKRW={offer.priceKRW} /><RefundTerms terms={editionRefundTerms(offer.editionEntitlements)} className="mt-3" /></div>

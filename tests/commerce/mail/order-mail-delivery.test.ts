@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Payload, PayloadRequest } from "payload";
-import { afterCommit, inCommerceTransaction } from "../../../src/lib/commerce/_shared/transaction";
+import { afterCommit, inPaymentTransaction } from "../../../src/lib/commerce/_shared/transaction";
 import { deliverCommerceMail, type CommerceMailDependencies } from "../../../src/lib/commerce/mail/delivery";
 import { commerceMailScope } from "../../../src/lib/commerce/mail/ledger";
 import type { MemberMailConfig, MemberMailMessage } from "../../../src/lib/member-auth/mail";
+import { nativeTransactionFixture } from "../core/native-transaction-fixture";
 
 const orderID = "0193a4f2-7c1e-7d55-9a0b-3f6e2c8d4a11";
 const buyer = "buyer@example.com";
@@ -76,28 +77,36 @@ test("a failing send never reaches the payment path or the logs, and is not retr
   const { base, logs } = deps(payload, {
     send: async () => { throw new Error(`SMTP 550 rejected ${buyer}`); },
   });
-  // The payment transaction queues the mail; the queued failure must not change its result.
-  const req = { payload } as PayloadRequest;
-  const result = await inCommerceTransaction(req, async () => {
-    afterCommit(req, (plain) => deliverCommerceMail(plain, "order-confirmation", orderID, {}, base));
-    afterCommit(req, async () => { throw new Error(`boom ${buyer}`); });
+  // The owned payment transaction (card, webhook and bank settlement) queues the mail; the queued
+  // failure must not change its result, and the task gets the plain Payload, not the guarded proxy.
+  const f = await nativeTransactionFixture();
+  const plainPayload = f.req.payload;
+  const seen: { value?: { plain: boolean; events: string[] } } = {};
+  const result = await inPaymentTransaction(f.req, async () => {
+    afterCommit(f.req, async (plain) => {
+      seen.value = { plain: plain === plainPayload, events: [...f.events] };
+      return deliverCommerceMail(payload, "order-confirmation", orderID, {}, base);
+    });
+    afterCommit(f.req, async () => { throw new Error(`boom ${buyer}`); });
     return "paid";
   });
   assert.equal(result, "paid");
-  assert.deepEqual(events, ["begin", "commit"], "no mail work inside the payment transaction");
-  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(seen.value === undefined, true, "nothing runs before the payment returns");
   await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(seen.value?.plain, true);
+  assert.deepEqual(seen.value?.events, ["begin", "commit"], "the mail runs only after commit");
+  assert.deepEqual(events, ["begin", "commit", "begin", "commit"], "claim and outcome each commit on their own");
   const [row] = [...rows.values()];
   assert.equal((row.state as { status: string }).status, "failed");
   assert.equal(logs.some((line) => line.includes(buyer)), false);
   assert.equal(logs.some((line) => line.includes(orderID)), true);
   assert.equal(await deliverCommerceMail(payload, "order-confirmation", orderID, {}, base), "skipped");
 
-  // A rolled-back payment queues nothing.
-  const rolledBack = { payload } as PayloadRequest;
+  // A rolled-back payment drops what it queued.
+  const rolledBack = await nativeTransactionFixture();
   let ran = false;
-  await assert.rejects(inCommerceTransaction(rolledBack, async () => {
-    afterCommit(rolledBack, async () => { ran = true; });
+  await assert.rejects(inPaymentTransaction(rolledBack.req, async () => {
+    afterCommit(rolledBack.req, async () => { ran = true; });
     throw new Error("payment rolled back");
   }));
   await new Promise((resolve) => setTimeout(resolve, 20));

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Body, Container, Head, Html, Img, Link, Preview, Section, Tailwind, pixelBasedPreset } from "react-email";
 import type { Locale } from "@/i18n/locales";
+import { MailWordmark } from "./mail-wordmark";
 
 /**
  * The paper card every Sophomores email sits on, after the Hideaway invoice: a calm ground, a
@@ -38,8 +39,7 @@ export function MailDocument({ locale, preview, assets, wordmark, children }: {
         <Body lang={locale} className="m-0 bg-ground px-0 py-10 font-sans text-ink">
           <Container className="mx-auto w-full max-w-[560px] border border-solid border-rule bg-paper">
             <Section className="px-10 pt-12 pb-2 text-center">
-              <Img src={`${assets.assets}/wordmark@2x.png`} width="166" height="18" alt={wordmark}
-                className="mx-auto block" />
+              <MailWordmark assets={assets.assets} label={wordmark} />
             </Section>
             <CrestDivider assets={assets} />
             <Section className="px-10 pt-2 pb-4">{children}</Section>

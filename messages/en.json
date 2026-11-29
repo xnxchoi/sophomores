@@ -2609,7 +2609,7 @@
     },
     "ticket": {
       "heading": "Your ticket is ready",
-      "body": "Show the QR code in this email at the door."
+      "body": "We’ve attached your ticket as a PDF. Show its QR code at the door."
     }
   }
 }

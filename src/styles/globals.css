@@ -358,10 +358,13 @@
   --radius-control: var(--radius-md);
   --surface-raised: var(--popover);
   --border-subtle: var(--border);
-  --background: var(--carbon-deep);
+  /* The page stands on Carbon, one step above the Carbon Deep frame and footer, so its side margins and rounded end show
+     and the page visibly lifts off the pinned footer (owner, 29 Nov: option 2, the footer stays Carbon Deep). Sign-in
+     keeps its own Carbon Deep ground (footer-visibility). */
+  --background: var(--black);
   --foreground: var(--white);
-  /* Cards and popovers stand off the Carbon Deep ground on Carbon (owner, 29 Nov: Gunmetal retired, "replace with a bit
-     darker one"); Carbon Lighter +2 is the border, so a card in it would lose its edge. */
+  /* Cards and popovers are Carbon too (owner, 29 Nov: Gunmetal retired, "replace with a bit darker one"); on the Carbon
+     ground they read flat, edged by the Carbon Lighter +2 border. */
   --card: var(--black);
   --card-foreground: var(--white);
   --popover: var(--black);

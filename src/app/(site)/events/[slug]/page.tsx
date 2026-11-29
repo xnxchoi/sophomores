@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { connection } from "next/server";
+import { draftMode, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getPayload } from "payload";
@@ -10,18 +11,23 @@ import { PageInset } from "@/components/core/PageInset/PageInset";
 import { Link } from "@/components/core/Link/Link";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { loadPublishedEvent, type EventView } from "@/lib/content/events.server";
+import { homePageDraftViewer } from "@/lib/teaser/home-page-copy";
+import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
 import { LongFormProse } from "../../_long-form/long-form";
 import { EventStatus, EventTickets, EventWhen } from "../event-parts";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
-async function readEvent(slug: string): Promise<{ event: EventView | null; locale: "en" | "ko" }> {
+async function readEvent(slug: string): Promise<{ event: EventView | null; locale: "en" | "ko"; staff: boolean }> {
   const locale = (await getLocale()) === "ko" ? "ko" : "en";
   try {
-    return { event: await loadPublishedEvent(await getPayload({ config }), locale, slug), locale };
+    const payload = await getPayload({ config });
+    // Live Preview: verified staff in draft mode see the draft; everyone else sees the published event only.
+    const viewer = await homePageDraftViewer(payload, { draftMode: (await draftMode()).isEnabled, headers: await headers() });
+    return { event: await loadPublishedEvent(payload, locale, slug, { viewer }), locale, staff: Boolean(viewer) };
   } catch {
     console.error("The event is unavailable.");
-    return { event: null, locale };
+    return { event: null, locale, staff: false };
   }
 }
 
@@ -35,11 +41,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 /** One event: when, where, the running order and the details staff wrote; tickets when the shop sells them. */
 export default async function EventPage({ params }: PageProps) {
   await connection();
-  const { event, locale } = await readEvent((await params).slug);
+  const { event, locale, staff } = await readEvent((await params).slug);
   if (!event) notFound();
   const t = await getTranslations("Customer.events");
   return (
     <div lang={locale} className="min-h-dvh bg-background text-foreground">
+      {staff ? <RefreshOnSave /> : null}
       <PageInset as="main" className="min-h-[70svh] pt-[100px] pb-[60px] sm:pt-[150px]">
         <Link href="/events" className="group/focus relative text-[11px] leading-none uppercase no-underline transition-opacity duration-200 hover:opacity-70 after:absolute after:-inset-x-1.5 after:-inset-y-3 after:content-[''] pointer-coarse:after:-inset-y-4">
           <FocusShape className="inline-flex whitespace-pre">[ {t("allEvents")} ]</FocusShape>
@@ -49,6 +56,7 @@ export default async function EventPage({ params }: PageProps) {
             <header>
               <EventWhen event={event} locale={locale} className="text-xs leading-[1.5] text-foreground/60 xl:text-sm" />
               <h1 className="mt-3 text-[36px] leading-[1.05] font-light tracking-[-0.025em] text-balance xl:text-[48px]">{event.title}</h1>
+              {event.tagline ? <p className="mt-3 text-lg leading-[1.4] font-light text-balance text-foreground/75">{event.tagline}</p> : null}
               <div className="mt-5 flex items-baseline gap-3">
                 <EventStatus event={event} />
                 <EventTickets event={event} />

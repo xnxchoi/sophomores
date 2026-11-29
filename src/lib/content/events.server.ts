@@ -1,26 +1,51 @@
 import "server-only";
-import type { CollectionSlug, Payload } from "payload";
+import type { CollectionSlug, Payload, TypedUser } from "payload";
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 import { loadPublishedCommerceEditions } from "@/lib/commerce/editions";
+import { resolveHomePageCopy } from "@/lib/teaser/home-page-copy";
 
-/** What /events and /events/[slug] receive: published display values only. */
+/** Event-dependent wording for other pages, each "" when staff left it empty (the page then shows its own text). */
+export type EventCaptions = {
+  warp: {
+    preludeLeft: string; preludeRight: string; passage1: string; passage2: string; warpCaption: string;
+    notice1Sender: string; notice1Time: string; notice1Body: string;
+    notice2Sender: string; notice2Time: string; notice2Body: string;
+    centerHeadline: string; skipLabel: string;
+    chapterLabels: { hero: string; origin: string; strategy: string; people: string; contacts: string };
+  };
+  shop: { kicker: string; blurb: string };
+  ticket: { name: string; note: string };
+};
+
+/** What the event pages (and the home, shop and ticket surfaces) receive: display values only. */
 export type EventView = {
+  id: string;
   slug: string;
   title: string;
   startsAt: string;
   endsAt: string | null;
   status: "scheduled" | "postponed" | "cancelled";
+  tagline: string;
+  concept: string;
+  theme: string;
   brief: string;
   venues: { name: string; address: string; mapUrl: string }[];
   schedule: { time: string; item: string; note: string }[];
   image: { url: string; alt: string; width?: number; height?: number } | null;
   body: SerializedEditorState | null;
+  /** The linked ticketing event's id (commerce-events), or null. */
+  ticketEvent: string | null;
   /** The linked ticketing event's sale, from the shop's own edition reader; null when nothing is on sale for it. */
   tickets: { href: string; soldOut: boolean } | null;
-};
+} & EventCaptions;
+
+/** Who reads: a visitor (published only), or verified staff in Live Preview / draft mode (drafts too). */
+export type EventReader = { viewer?: TypedUser | null };
 
 type MediaRef = { url?: string | null; alt?: string | null; width?: number | null; height?: number | null };
+type Texts = Record<string, string | null | undefined> | null | undefined;
 type EventDoc = {
+  id?: string | number;
   slug?: string | null;
   heroImage?: MediaRef | string | number | null;
   ticketEvent?: string | number | { id?: string | number } | null;
@@ -29,11 +54,17 @@ type EventDoc = {
     startsAt?: string | null;
     endsAt?: string | null;
     status?: string | null;
+    tagline?: string | null;
+    concept?: string | null;
+    theme?: string | null;
     brief?: string | null;
     venues?: { name?: string | null; address?: string | null; mapUrl?: string | null }[] | null;
     schedule?: { time?: string | null; item?: string | null; note?: string | null }[] | null;
     body?: SerializedEditorState | null;
   } | null;
+  warp?: (Record<string, unknown> & { chapterLabels?: Texts }) | null;
+  shop?: Texts;
+  ticket?: Texts;
 };
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
@@ -47,21 +78,30 @@ const safeLink = (value: unknown) => {
   return url.protocol === "https:" && !url.username && !url.password ? url.href : "";
 };
 const statuses = new Set(["scheduled", "postponed", "cancelled"]);
+const pick = <K extends string>(source: Texts, keys: readonly K[]) =>
+  Object.fromEntries(keys.map((key) => [key, text(source?.[key])])) as Record<K, string>;
+const warpKeys = ["preludeLeft", "preludeRight", "passage1", "passage2", "warpCaption", "notice1Sender", "notice1Time",
+  "notice1Body", "notice2Sender", "notice2Time", "notice2Body", "centerHeadline", "skipLabel"] as const;
+const chapterKeys = ["hero", "origin", "strategy", "people", "contacts"] as const;
 
 function toEventView(doc: EventDoc, tickets: EventView["tickets"]): EventView | null {
   const slug = text(doc.slug);
   const title = text(doc.details?.title);
   const startsAt = text(doc.details?.startsAt);
-  if (!slug || !title || !Number.isFinite(Date.parse(startsAt))) return null;
+  if (doc.id == null || !slug || !title || !Number.isFinite(Date.parse(startsAt))) return null;
   const endsAt = text(doc.details?.endsAt);
   const status = text(doc.details?.status);
   const image = doc.heroImage && typeof doc.heroImage === "object" && text(doc.heroImage.url) ? doc.heroImage : null;
   return {
+    id: String(doc.id),
     slug,
     title,
     startsAt,
     endsAt: Number.isFinite(Date.parse(endsAt)) ? endsAt : null,
     status: statuses.has(status) ? (status as EventView["status"]) : "scheduled",
+    tagline: text(doc.details?.tagline),
+    concept: text(doc.details?.concept),
+    theme: text(doc.details?.theme),
     brief: text(doc.details?.brief),
     venues: (doc.details?.venues ?? [])
       .map((venue) => ({ name: text(venue.name), address: text(venue.address), mapUrl: safeLink(venue.mapUrl) }))
@@ -73,7 +113,11 @@ function toEventView(doc: EventDoc, tickets: EventView["tickets"]): EventView | 
       ? { url: text(image.url), alt: text(image.alt), ...(image.width && image.height ? { width: image.width, height: image.height } : {}) }
       : null,
     body: doc.details?.body ?? null,
-    tickets
+    ticketEvent: id(doc.ticketEvent),
+    tickets,
+    warp: { ...pick(doc.warp as Texts, warpKeys), chapterLabels: pick(doc.warp?.chapterLabels, chapterKeys) },
+    shop: pick(doc.shop, ["kicker", "blurb"] as const),
+    ticket: pick(doc.ticket, ["name", "note"] as const)
   };
 }
 
@@ -103,17 +147,18 @@ async function ticketsFor(payload: Payload, ticketEvent: string | null): Promise
   }
 }
 
-async function readEvents(payload: Payload, locale: "en" | "ko", slug?: string): Promise<EventView[]> {
-  // No user is passed and access is enforced, so this is the visitor's read: published events only.
+async function readEvents(payload: Payload, locale: "en" | "ko", where: Record<string, unknown> | undefined, limit: number, { viewer }: EventReader = {}): Promise<EventView[]> {
+  // Access is always enforced. A visitor (no user) gets published events; verified staff in draft mode get drafts.
   const { docs } = await payload.find({
     collection: "events" as CollectionSlug,
     locale,
-    draft: false,
+    draft: Boolean(viewer),
+    ...(viewer ? { user: viewer } : {}),
     depth: 1,
-    limit: slug ? 1 : 100,
+    limit,
     sort: "details.startsAt",
     overrideAccess: false,
-    ...(slug ? { where: { slug: { equals: slug } } } : {})
+    ...(where ? { where: where as never } : {})
   });
   const events = await Promise.all(
     (docs as EventDoc[]).map(async (doc) => toEventView(doc, await ticketsFor(payload, id(doc.ticketEvent))))
@@ -121,13 +166,36 @@ async function readEvents(payload: Payload, locale: "en" | "ko", slug?: string):
   return events.filter((event): event is EventView => event !== null);
 }
 
-/** Every published event, earliest first. A failed read throws. */
-export const loadPublishedEvents = (payload: Payload, locale: "en" | "ko") => readEvents(payload, locale);
+/** Every published event, earliest first (drafts too for staff in Live Preview). A failed read throws. */
+export const loadPublishedEvents = (payload: Payload, locale: "en" | "ko", reader?: EventReader) =>
+  readEvents(payload, locale, undefined, 100, reader);
 
-/** One published event by its address, or null. */
-export async function loadPublishedEvent(payload: Payload, locale: "en" | "ko", slug: string): Promise<EventView | null> {
+/** One event by its address, or null. */
+export async function loadPublishedEvent(payload: Payload, locale: "en" | "ko", slug: string, reader?: EventReader): Promise<EventView | null> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
-  return (await readEvents(payload, locale, slug))[0] ?? null;
+  return (await readEvents(payload, locale, { slug: { equals: slug } }, 1, reader))[0] ?? null;
+}
+
+/** The event linked to a ticketing event (commerce-events id), for the shop and ticket surfaces, or null. */
+export async function loadEventForTicketEvent(payload: Payload, locale: "en" | "ko", ticketEvent: string, reader?: EventReader): Promise<EventView | null> {
+  if (!ticketEvent) return null;
+  return (await readEvents(payload, locale, { ticketEvent: { equals: ticketEvent } }, 1, reader))[0] ?? null;
+}
+
+/**
+ * The site's current event (home-page.featuredEvent on the home copy the visitor sees), or null when none is set or it
+ * isn't published. Pass `homeCopy` when the caller has already resolved it, to skip the second read.
+ */
+export async function getFeaturedEvent(
+  payload: Payload,
+  locale: "en" | "ko",
+  { viewer = null, homeCopy }: EventReader & { homeCopy?: Record<string, unknown> | null } = {}
+): Promise<EventView | null> {
+  const copy = homeCopy !== undefined ? homeCopy : await resolveHomePageCopy(payload, { locale, staff: viewer });
+  const featured = copy?.featuredEvent as EventDoc["ticketEvent"];
+  const eventID = id(featured);
+  if (!eventID) return null;
+  return (await readEvents(payload, locale, { id: { equals: eventID } }, 1, { viewer }))[0] ?? null;
 }
 
 /** Upcoming (not yet ended) first, earliest first; then past events, latest first. */

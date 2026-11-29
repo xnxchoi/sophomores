@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { draftMode, headers } from "next/headers";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getPayload } from "payload";
 import config from "@payload-config";
@@ -7,6 +8,8 @@ import { PageInset } from "@/components/core/PageInset/PageInset";
 import { Link } from "@/components/core/Link/Link";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { loadPublishedEvents, splitEvents, type EventView } from "@/lib/content/events.server";
+import { homePageDraftViewer } from "@/lib/teaser/home-page-copy";
+import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
 import { EventStatus, EventTickets, EventWhen } from "./event-parts";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -43,14 +46,20 @@ export default async function EventsPage() {
   const locale = (await getLocale()) === "ko" ? "ko" : "en";
   const t = await getTranslations("Customer.events");
   let events: EventView[] = [];
+  let staff = false;
   try {
-    events = await loadPublishedEvents(await getPayload({ config }), locale);
+    const payload = await getPayload({ config });
+    // Live Preview: verified staff in draft mode see drafts; everyone else sees published events only.
+    const viewer = await homePageDraftViewer(payload, { draftMode: (await draftMode()).isEnabled, headers: await headers() });
+    staff = Boolean(viewer);
+    events = await loadPublishedEvents(payload, locale, { viewer });
   } catch {
     console.error("Events are unavailable.");
   }
   const { upcoming, past } = splitEvents(events);
   return (
     <div lang={locale} className="min-h-dvh bg-background text-foreground">
+      {staff ? <RefreshOnSave /> : null}
       <PageInset as="main" className="min-h-[70svh] pt-[100px] pb-[60px] sm:pt-[150px]">
         <h1 className="text-[36px] leading-[1.05] font-light tracking-[-0.025em] xl:text-[48px]">{t("title")}</h1>
         {events.length === 0 ? <p className="mt-10 text-sm text-foreground/60">{t("empty")}</p> : null}

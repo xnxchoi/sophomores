@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { GATE_PATH, safeNextPath } from "./gate-path";
 import {
   clearCookie, cookieToken, issueSession, sessionCookie,
   validateConfig, verifyCredentials, verifySession, type PreviewAuthConfig,
@@ -12,6 +13,8 @@ export interface PreviewLoginForm {
   readonly username: string;
   readonly password: string;
   readonly remember?: "yes";
+  /** Where to return after the gate: a same-origin path from safeNextPath, else "/". */
+  readonly next?: string;
 }
 export interface AuthOptions {
   readonly clock?: () => number;
@@ -46,12 +49,14 @@ export function parseForm(body: string): PreviewLoginForm {
     return [decode(part.slice(0, equal)), decode(part.slice(equal + 1))];
   });
   if (new Set(entries.map(([key]) => key)).size !== entries.length
-    || entries.some(([key]) => !["username", "password", "remember"].includes(key))) throw new Error("Invalid form");
+    || entries.some(([key]) => !["username", "password", "remember", "next"].includes(key))) throw new Error("Invalid form");
   const form: Record<string, string> = Object.fromEntries(entries);
   if (!form.username || form.username.length > 128 || !form.password || form.password.length > 1024
     || ("remember" in form && form.remember !== "yes")) throw new Error("Invalid form");
+  const next = safeNextPath(form.next);
   return Object.freeze({ username: form.username, password: form.password,
     ...(form.remember === "yes" ? { remember: "yes" as const } : {}),
+    ...(next ? { next } : {}),
   });
 }
 class BodyTooLarge extends Error {}
@@ -112,11 +117,14 @@ async function authenticate(req: Request, context: AuthContext): Promise<Respons
   let valid: boolean;
   try { valid = await verifyPassword(config, form.username, form.password); }
   finally { hashes.release(); }
-  if (!valid) return respond(303, "", { Location: "/preview-sign-in?error=credentials" });
+  if (!valid) {
+    const back = new URLSearchParams({ error: "credentials", ...(form.next ? { next: form.next } : {}) });
+    return respond(303, "", { Location: `${GATE_PATH}?${back.toString()}` });
+  }
   limiter.reset(ip);
   const now = Math.floor(clock() / 1000);
   const remember = form.remember === "yes";
-  return respond(303, "", { Location: "/", "Set-Cookie": sessionCookie(issueSession(config, remember, now), remember, now) });
+  return respond(303, "", { Location: form.next ?? "/", "Set-Cookie": sessionCookie(issueSession(config, remember, now), remember, now) });
 }
 async function safe(operation: () => Response | Promise<Response>): Promise<Response> {
   try { return await operation(); }
@@ -129,7 +137,7 @@ export function createAuthHandlers(config: unknown, { clock = Date.now, verifyPa
     logout: (req: Request): Promise<Response> => safe(() => {
       if (req.method !== "POST") return respond(405, "", { Allow: "POST" });
       if (!sameOrigin(req, context.config.origin)) return respond(403, "Request rejected.");
-      return respond(303, "", { Location: "/preview-sign-in", "Set-Cookie": clearCookie() });
+      return respond(303, "", { Location: GATE_PATH, "Set-Cookie": clearCookie() });
     }),
     verify: (req: Request): Promise<Response> => safe(() => {
       if (!["GET", "HEAD"].includes(req.method)) return respond(405, "", { Allow: "GET, HEAD" });

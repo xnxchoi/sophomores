@@ -215,7 +215,7 @@ test("wrong credentials redirect to a fixed error without echo or a Basic challe
   const call = fixture();
   const response = await call("/api/session", login({ body: "username=team&password=secret-must-not-echo" }));
   assert.equal(response.status, 303);
-  assert.equal(response.headers.get("location"), "/preview-sign-in?error=credentials");
+  assert.equal(response.headers.get("location"), "/enter?error=credentials");
   assert.doesNotMatch(await response.text(), /secret-must-not-echo/);
   assert.equal(response.headers.get("www-authenticate"), null);
   assert.equal(response.headers.get("set-cookie"), null);
@@ -313,7 +313,7 @@ test("logout requires an exact-origin POST and clears the existing cookie", asyn
   assert.equal((await call("/api/session/logout", { method: "POST" })).status, 403);
   const response = await call("/api/session/logout", { method: "POST", headers: { origin: config.origin } });
   assert.equal(response.status, 303);
-  assert.equal(response.headers.get("location"), "/preview-sign-in");
+  assert.equal(response.headers.get("location"), "/enter");
   assert.match(response.headers.get("set-cookie") ?? "", /Max-Age=0/);
 });
 test("runtime defaults protected, rejects invalid modes and lazily caches config and handlers", async (t) => {

@@ -1,0 +1,110 @@
+# Deploy an image to the VPS: preview (preview.sophomores.co, internal) or production (sophomores.co, public).
+# - preview: with no image given, builds this commit (build-image.yml) and deploys it. No approval.
+# - production: deploys an image digest that preview already ran successfully (the same digest is promoted), and waits
+#   for the 'production' environment's approval.
+# Manual dispatch only until the first live cutover. Off until the repository variable DEPLOY_ENABLED is 'true'.
+# No secrets live in this repository; see deployment/GITHUB-DEPLOY.md.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Where to deploy"
+        type: choice
+        options: [preview, production]
+        default: preview
+      image:
+        description: "Image digest (ghcr.io/...@sha256:...). Empty on preview: build this commit. Required for production: the digest preview ran."
+        type: string
+        default: ""
+
+concurrency:
+  group: deploy-${{ inputs.target }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: vars.DEPLOY_ENABLED == 'true' && inputs.target == 'preview' && inputs.image == ''
+    uses: ./.github/workflows/build-image.yml
+    permissions:
+      contents: read
+      packages: write
+
+  deploy:
+    needs: build
+    if: always() && vars.DEPLOY_ENABLED == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-24.04
+    # 'production' has required reviewers (the owner); 'preview' has none. Each environment carries its own DEPLOY_HOST.
+    environment:
+      name: ${{ inputs.target }}
+      url: ${{ inputs.target == 'production' && 'https://sophomores.co' || 'https://preview.sophomores.co' }}
+    permissions:
+      contents: read
+      packages: read
+      deployments: read
+    steps:
+      - name: Image to deploy
+        id: image
+        env:
+          GIVEN: ${{ inputs.image }}
+          BUILT: ${{ needs.build.outputs.image }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          image="${GIVEN:-$BUILT}"
+          if [ "$TARGET" = production ] && [ -z "$GIVEN" ]; then
+            echo "Production deploys a digest preview already ran; give it as the image input." >&2; exit 1
+          fi
+          [[ "$image" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Not a ghcr.io digest reference." >&2; exit 1; }
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        if: inputs.target == 'production'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Promotion check: the image's commit (its RELEASE_ID label) must have a successful preview deployment.
+      - name: Preview ran this image
+        if: inputs.target == 'production'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          commit="$(docker buildx imagetools inspect "$IMAGE" --format '{{ index .Image.Config.Labels "org.opencontainers.image.version" }}')"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "Image has no release commit label." >&2; exit 1; }
+          id="$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=preview&sha=$commit&per_page=1" --jq '.[0].id // empty')"
+          [ -n "$id" ] || { echo "No preview deployment of this image's commit." >&2; exit 1; }
+          state="$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state // empty')"
+          [ "$state" = success ] || { echo "The preview deployment of this commit did not succeed." >&2; exit 1; }
+
+      - name: SSH key and pinned host key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
+
+      # The VPS runs its installed swap for this target. The registry token goes over stdin, never argv. Output is step
+      # names and PASS/FAIL only; logs stay on the VPS.
+      - name: Swap on the VPS (rolls back on failure)
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          TARGET: ${{ inputs.target }}
+          IMAGE: ${{ steps.image.outputs.image }}
+          GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+        run: |
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER"
+          printf '%s\n' "$GHCR_READ_TOKEN" | timeout 900 ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=15 "$DEPLOY_USER@$DEPLOY_HOST" "sudo -n /usr/local/sbin/sophomores-deploy-swap '$TARGET' '$IMAGE'"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy

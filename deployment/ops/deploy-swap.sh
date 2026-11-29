@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# sophomores-deploy-swap <preview|production> <ghcr.io/...@sha256:...>   (GHCR read token on stdin)
+#
+# Installed on the VPS as /usr/local/sbin/sophomores-deploy-swap (root 0755), run by the deploy user via sudo -n.
+# Starts the new image next to the live container, checks GET /api/health for a 2xx, moves the app alias over, checks
+# again, and restores the previous container and alias on ANY failure or interruption from then on.
+# Two targets (owner, 29 Nov): preview (preview.sophomores.co, internal) and production (sophomores.co, public). Each
+# reads its own root-only /etc/sophomores/<target>/deploy.conf; nothing here is a default, so it refuses to run until
+# the sealed launch spec has filled that file. The same image digest is promoted preview -> production. No migrations.
+# Output to the caller (GitHub Actions) is step names and pass/fail only. Command output, including container logs,
+# stays on the VPS in /var/log/sophomores-deploy/. A SIGKILL cannot be trapped: the log names the step it reached.
+set -Eeuo pipefail
+umask 077
+
+TARGET="${1:-}"
+case "$TARGET" in preview|production) ;; *) echo "deploy-swap: FAIL: target must be preview or production" >&2; exit 1 ;; esac
+CONF="/etc/sophomores/$TARGET/deploy.conf"
+LOG_DIR="/var/log/sophomores-deploy/$TARGET"
+HEALTH_PATH=/api/health
+exec 3>&1
+say() { echo "deploy-swap: $*" >&3; }
+die() { say "FAIL: $*"; exit 1; }
+
+[ "$(stat -c '%U %a' "$CONF" 2>/dev/null)" = "root 600" ] || die "config missing or unsafe (root 0600 required)"
+# shellcheck disable=SC1090
+. "$CONF"
+for key in APP_NAME APP_NETWORK APP_ALIAS ENV_FILE RUN_ARGS_FILE; do
+  [ -n "${!key:-}" ] || die "$key is not set in the config"
+done
+[ "$(stat -c '%U %a' "$ENV_FILE" 2>/dev/null)" = "root 600" ] || die "env file missing or not root 0600"
+[ -f "$RUN_ARGS_FILE" ] || die "run args file missing"
+
+IMAGE="${2:-}"
+[[ "$IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || die "image must be a ghcr.io digest reference"
+
+install -d -m 700 /var/log/sophomores-deploy "$LOG_DIR"
+LOG="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ).log"
+exec >>"$LOG" 2>&1
+echo "target $TARGET image $IMAGE"
+
+NEXT="$APP_NAME-next"
+PREVIOUS="$APP_NAME-previous"
+OLD_ID=""
+CAND_ID=""
+STEP="start"
+# Every docker call is bounded; a hung daemon fails the step instead of holding the deploy open.
+d() { timeout --kill-after=10 "${DOCKER_TIMEOUT:-120}" docker "$@"; }
+exists() { d container inspect "$1" >/dev/null 2>&1; }
+step() { STEP="$1"; echo "== $1"; say "$1"; }
+
+# Idempotent: remove the candidate, give the previous container its name and alias back, and start it.
+# Each action checks the current state first, so it is safe at any point and safe to run twice.
+restore() {
+  set +e
+  trap - ERR INT TERM HUP
+  echo "== restore (failed at: $STEP)"
+  [ -n "$CAND_ID" ] && d rm -f "$CAND_ID"
+  if [ -n "$OLD_ID" ] && d container inspect "$OLD_ID" >/dev/null 2>&1; then
+    name="$(d container inspect -f '{{.Name}}' "$OLD_ID" | sed 's#^/##')"
+    [ "$name" != "$APP_NAME" ] && d rename "$OLD_ID" "$APP_NAME"
+    aliases="$(d container inspect -f "{{with index .NetworkSettings.Networks \"$APP_NETWORK\"}}{{.Aliases}}{{end}}" "$OLD_ID")"
+    if [[ " ${aliases//[\[\]]/ } " != *" $APP_ALIAS "* ]]; then
+      d network disconnect "$APP_NETWORK" "$OLD_ID" >/dev/null 2>&1
+      d network connect --alias "$APP_ALIAS" "$APP_NETWORK" "$OLD_ID"
+    fi
+    d start "$OLD_ID"
+    if healthy "$OLD_ID"; then say "FAIL at '$STEP': rolled back to the previous container"
+    else say "FAIL at '$STEP': rolled back, but the previous container is not healthy; check the VPS log"; fi
+  else
+    say "FAIL at '$STEP': no previous container to restore; check the VPS log"
+  fi
+  exit 1
+}
+
+healthy() {
+  local id="$1" tries=30
+  while [ "$tries" -gt 0 ]; do
+    if timeout 15 docker exec "$id" node -e \
+      "fetch('http://127.0.0.1:3000$HEALTH_PATH').then(r=>process.exit(r.status>=200&&r.status<300?0:1),()=>process.exit(1))"; then
+      return 0
+    fi
+    tries=$((tries - 1)); sleep 2
+  done
+  return 1
+}
+
+# Before the candidate exists, a failure leaves the live container untouched.
+trap 'say "FAIL at $STEP; live container untouched"' ERR
+
+step "preflight"
+exists "$NEXT" && die "$NEXT already exists; inspect it on the VPS before deploying again"
+exists "$APP_NAME" || die "live container $APP_NAME not found; the first cutover is manual"
+OLD_ID="$(d container inspect -f '{{.Id}}' "$APP_NAME")"
+
+step "pull"
+IFS= read -r -t 10 registry_read || true
+[ -n "${registry_read:-}" ] || die "no registry token on stdin"
+export DOCKER_CONFIG; DOCKER_CONFIG="$(mktemp -d)"
+trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+printf '%s' "$registry_read" | d login ghcr.io -u token --password-stdin
+unset registry_read
+DOCKER_TIMEOUT=600 d pull --quiet "$IMAGE" || die "pull failed"
+d logout ghcr.io
+
+# One extra docker-run argument per line (mounts, limits, user, security options), exactly as the sealed spec gives them.
+mapfile -t EXTRA < <(grep -vE '^\s*(#|$)' "$RUN_ARGS_FILE")
+
+# From here on, any failure or interruption restores the previous container and alias.
+trap restore ERR INT TERM HUP
+
+step "start candidate"
+CAND_ID="$(d create --name "$NEXT" --network "$APP_NETWORK" --env-file "$ENV_FILE" --restart unless-stopped \
+  --label "co.sophomores.image=$IMAGE" "${EXTRA[@]}" "$IMAGE")"
+d start "$CAND_ID"
+
+step "check candidate"
+healthy "$CAND_ID" || { STEP="check candidate (not 2xx)"; restore; }
+
+step "switch"
+d network disconnect "$APP_NETWORK" "$CAND_ID"
+d network connect --alias "$APP_ALIAS" "$APP_NETWORK" "$CAND_ID"
+d network disconnect "$APP_NETWORK" "$OLD_ID"
+d stop "$OLD_ID"
+if exists "$PREVIOUS"; then d rm -f "$PREVIOUS"; fi
+d rename "$OLD_ID" "$PREVIOUS"
+d rename "$CAND_ID" "$APP_NAME"
+
+step "check after switch"
+healthy "$CAND_ID" || { STEP="check after switch (not 2xx)"; restore; }
+
+trap - ERR INT TERM HUP
+say "PASS ($TARGET): $APP_NAME runs the new image; $PREVIOUS is kept stopped for rollback"

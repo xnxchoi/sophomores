@@ -1,9 +1,14 @@
-# Build the production image on GitHub and publish it to GHCR, tagged with the commit SHA. Manual dispatch only.
-# Deploying to the VPS is a separate, later step and is not part of this workflow. No secrets live in this repository.
+# Build the production image on GitHub and publish it to GHCR, tagged with the commit SHA. Manual dispatch, or called by
+# deploy.yml for a preview deploy. No secrets live in this repository.
 name: build-image
 
 on:
   workflow_dispatch:
+  workflow_call:
+    outputs:
+      image:
+        description: "The pushed image as a digest reference (ghcr.io/...@sha256:...)"
+        value: ${{ jobs.build.outputs.image }}
 
 concurrency:
   group: build-image
@@ -18,6 +23,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      image: ${{ steps.ref.outputs.image }}@${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +55,7 @@ jobs:
 
       # The Dockerfile's own stage runs typegen, tsc and next build (and whatever test step main's Dockerfile carries).
       - name: Build and push linux/amd64
+        id: push
         uses: docker/build-push-action@v6
         with:
           context: .deployment/runs/ci-${{ github.sha }}/source
@@ -59,3 +67,9 @@ jobs:
           provenance: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Record the digest
+        env:
+          IMAGE: ${{ steps.ref.outputs.image }}@${{ steps.push.outputs.digest }}
+        run: |
+          echo "Image digest for deploy: $IMAGE" >> "$GITHUB_STEP_SUMMARY"

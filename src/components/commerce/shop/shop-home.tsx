@@ -753,7 +753,9 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
   // The site footer is showing (their `l4`, footer progress past 0.001; ours, the page's end marker in the window,
   // footer-visibility.tsx): their canvas lifts from 10300 to 20100, over the page's own chrome, and the scene gets it as
   // `footerInView` (recovered/factory-10174.tsx:22). The page cover already stacks the scene over the footer itself.
-  const footerInView = useFooterReveal((state) => state.revealed);
+  // An open product keeps its reading content above the scene all the way to the end.
+  const footerRevealed = useFooterReveal((state) => state.revealed);
+  const footerInView = footerRevealed && detail.open == null;
   const lookProps = look.sceneProps, lookHome = look.home && look.homeIndex != null ? look.homeIndex : null;
   const stageIndex = lookHome ?? (detail.open != null ? (sceneIndex ?? detail.open) : active);
   // The cart's add and remove motion (their cart-motion hook, 06w9:621355-622500): the add row starts a fly of its book
@@ -1218,11 +1220,8 @@ function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boo
   }, []);
   return <aside ref={stack} data-reading-details="" aria-hidden={!shown} inert={!shown} style={{ height: "min(" + height + "px, var(--reading-end, " + height + "px))" }}
     className={cn("absolute top-0 right-0 z-30 w-[40%] rounded-l-[8px] bg-background text-foreground [overflow:clip]",
-      // A phone (0ckg:125-183): full width, under the book (canvas, z-10), no slide. Above the card here, not under it as
-      // theirs (slot 10099 < card 10200): the card's exit can lag the scroll, and under it the text showed through a band
-      // of card (owner, 29 Nov, iPhone: "the white band that's supposed to be bg is in FRONT"). So the stack is clear and
-      // each slot paints the page only from where its text starts (DetailSlot), and the card shows in the book window.
-      "max-[900px]:z-[3] max-[900px]:bg-transparent max-[900px]:w-full max-[900px]:rounded-none max-[900px]:translate-x-0 max-[900px]:transition-opacity max-[900px]:duration-300",
+      // On phones, details sit above both the card and the book (z-10). The clear book window still passes input through.
+      "max-[900px]:pointer-events-none max-[900px]:z-[11] max-[900px]:bg-transparent max-[900px]:w-full max-[900px]:rounded-none max-[900px]:translate-x-0 max-[900px]:transition-opacity max-[900px]:duration-300",
       shown ? "translate-x-0 transition-transform duration-600 ease-[cubic-bezier(0.16,1,0.3,1)]" : "translate-x-full transition-transform duration-300 ease-[cubic-bezier(0.32,0,0.67,0)] max-[900px]:opacity-0")}>
     <div className={cn("relative h-full transition-transform duration-[810ms] ease-[ease-out] max-[900px]:translate-x-0", shown ? "translate-x-0" : "translate-x-[5vw]")}>
       {/* Under the site header (which overlays the top 72 px), where their 46 px under their own nav would be covered. On a
@@ -1266,13 +1265,14 @@ function DetailSlot({ index, top, active, onMeasured, anchors, children }: { ind
     observer.observe(element);
     return () => { observer.disconnect(); anchors.current.delete(index); };
   }, [index, onMeasured, anchors]);
-  // A phone: clear down to the end of the book window (118 px + the gap), the page's ground from there to the slot's end.
-  return <div inert={!active} aria-hidden={!active || undefined} className="absolute inset-x-0 top-0 px-6 pt-[calc(118px+var(--shop-drop,0px))] pb-[260px] max-[900px]:px-4 max-[900px]:pt-[118px] max-[900px]:bg-[linear-gradient(to_bottom,transparent_calc(118px+94vh-185px),var(--color-background)_calc(118px+94vh-185px))]" style={{ transform: "translateY(" + top + "px)" }}>
-    {/* A phone: the details start under a window for the book (MobileBookViewGap, calc(94vh − 185px)), inside the
-        measured block, which is at least a screen tall (theirs). */}
+  // The phone slot paints only from the end of the book window. Inert slots stay measured without painting over it.
+  return <div inert={!active} aria-hidden={!active || undefined} className={cn(
+    "absolute inset-x-0 top-0 px-6 pt-[calc(118px+var(--shop-drop,0px))] pb-[260px] max-[900px]:px-4 max-[900px]:pt-(--detail-top) max-[900px]:[--detail-top:118px] max-[900px]:[--book-window:max(0px,calc(94vh-185px))]",
+    active && "max-[900px]:bg-[linear-gradient(to_bottom,transparent_calc(var(--detail-top)+var(--book-window)),var(--color-background)_calc(var(--detail-top)+var(--book-window)))]"
+  )} style={{ transform: "translateY(" + top + "px)" }}>
     <div ref={content} data-detail-panel-index={index} className="max-[900px]:min-h-[100vh]">
-      <div aria-hidden="true" className="hidden h-[calc(94vh-185px)] max-[900px]:block" />
-      {children}
+      <div aria-hidden="true" className="hidden h-(--book-window) max-[900px]:block" />
+      <div className="contents max-[900px]:pointer-events-auto">{children}</div>
     </div>
   </div>;
 }

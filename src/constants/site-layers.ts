@@ -7,8 +7,7 @@
  * 3  a focused portrait. It covers the page, including the header, and stays under dialogs.
  * 5  the shared canvas while the menu is open, so the gradient sits above the page.
  * 6  the menu frame. The window in the middle shows the gradient and the item preview.
- * 11 the Help pill, just above the FXFrame band (z-10) at the window's foot; the shop's corner (Open book / View
- *    details) at the same height, so the band's blur never covers it.
+ * 11 the Help pill, just above the FXFrame band (z-10) at the window's foot.
  * 28 the touch-phone Controlbar drawer and its backdrop (shell/controlbar), over the page and header.
  * 29 the Controlbar strip, over its drawer's foot. Both stay under the in-app browser help (30).
  * 40 the site cursor. Above the page, under dialogs at 50.
@@ -28,7 +27,12 @@ export const siteLayer = {
   notices: 2,
   focus: 3,
   helpPill: 11,
-  shopCorner: 11,
+  /**
+   * The shop's corner (Open book / View details) sits in the frame's foot strip, as stripe.press's sits in the strip under
+   * its card. The closed menu paints that strip (menu body, 248), so the corner takes the same 248 later in the document
+   * (it renders at the end of the body) and hides while the menu is open.
+   */
+  shopCorner: 248,
   menuCanvas: 5,
   menu: 6,
   /**

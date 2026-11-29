@@ -10,7 +10,7 @@ import { Link } from "@/components/core/Link/Link";
 import { PageInset } from "@/components/core/PageInset/PageInset";
 import { cn } from "@/lib/utils";
 import { siteLayer } from "@/constants/site-layers";
-import { CurContext } from "@/providers/RP_Pro";
+import { CurContext, useRPStore } from "@/providers/RP_Pro";
 import { NoWebglBookLayer } from "./no-webgl-book-layer";
 import { NoWebglSpineRow } from "./no-webgl-spine-row";
 import { lockedProgressFor, sceneFolios, scenePageCount, StripeScene, useStripeScene, type SceneBook, type SceneCover, type Vendored } from "./stripe-scene";
@@ -1231,8 +1231,8 @@ function TitleRail({ railRef, label, titles, refunds, active, fade, shelf, detai
  * "Close book [-]" while it is open) and "View details [+]". Raised off the window's edge, and kept while a product's
  * details are open (owner, 29 Nov: "Raise it."; theirs hides it there): beside the details column, with the book toggle
  * only, so a product page always has a visible way to open its book.
- * It renders on the body, above the frame's foot band (siteLayer.shopCorner): inside the page it sat under the band's
- * blur and contrast, so it was there but unreadable.
+ * It renders at the end of the body in the frame's foot strip (siteLayer.shopCorner): inside the page it sat under the
+ * FXFrame band's blur and the closed menu's frame paint, so it was there but unreadable. Hidden while the menu is open.
  */
 function ViewDetails({ href, label, hidden, inDetail, onOpen, book }: { href: string; label: string; hidden: boolean; inDetail: boolean;
   onOpen: () => void; book?: { label: string; open: boolean; onToggle: () => void;
@@ -1241,10 +1241,11 @@ function ViewDetails({ href, label, hidden, inDetail, onOpen, book }: { href: st
   const [shown, setShown] = useState(false);
   useEffect(() => { const timer = window.setTimeout(() => setShown(true), 2000); return () => window.clearTimeout(timer); }, []);
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
+  const menuOpen = useRPStore((state) => state.navIsOpen);
   if (!mounted) return null;
   return createPortal(<div style={{ zIndex: siteLayer.shopCorner }} className={cn("fixed bottom-3 flex h-[30px] text-foreground items-center gap-3 pointer-coarse:h-11 transition-[transform,right] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] max-[900px]:hidden",
     inDetail ? "right-[calc(40%+16px)]" : "right-4",
-    shown && !hidden ? "translate-y-0" : "translate-y-[calc(100%+36px)]")}>
+    shown && !hidden && !menuOpen ? "translate-y-0" : "translate-y-[calc(100%+36px)]")}>
     {book && <>
       {book.unavailable
         ? <Button variant="bare" type="button" disabled className="text-xs uppercase tracking-[-0.02em] opacity-45 cursor-not-allowed pointer-coarse:min-h-11">

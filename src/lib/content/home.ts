@@ -9,14 +9,14 @@ export const defaultHomeHref = "/shop";
 /** The first-party cookie that keeps the Warp home for a visit (signed; see home-entry.server.ts). */
 export const warpEntryCookie = "sphmrs_warp";
 
-/** The route that decides where a cookie-less "/" goes (next.config.ts rewrites "/" to it). */
+/** The Teaser's own address (owner, 29 Nov: "pre-launch intended path name"); it is not the home. */
+export const preLaunchPath = "/pre-launch";
+
+/** The route that decides where "/" goes (next.config.ts rewrites "/" to it). */
 export const homeEntryGatePath = "/home-entry";
 
 /** Entry links: /w/<code>. Kept out of the request log (next.config.ts). */
 export const entryLinkPrefix = "/w/";
 
-/**
- * Marks the gate's own way back to "/" inside an open window, so that request skips the gate (next.config.ts) and is
- * never sent round again, even when the browser refuses the cookie. The page drops it from the address bar.
- */
+/** Kept for old "/?entry=1" addresses: the Teaser drops it from the address bar. The gate no longer uses it. */
 export const homeEntryMarker = "entry";

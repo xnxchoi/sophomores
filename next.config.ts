@@ -3,7 +3,7 @@ import { withPayload } from "@payloadcms/next/withPayload";
 import createNextIntlPlugin from "next-intl/plugin";
 import { essaysEnabled } from "./src/lib/content/essays";
 import { nfcSensitiveTarget } from "./src/lib/nfc/ingress-classifier";
-import { homeEntryGatePath, homeEntryMarker, warpEntryCookie } from "./src/lib/content/home";
+import { homeEntryGatePath } from "./src/lib/content/home";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -42,18 +42,10 @@ const nextConfig: NextConfig = {
           source: `/:section(shop|me)/orders/:id((?!(?:${orderId})$)[^/]+)`,
           destination: siteNotFound
         },
-        // "/" without the Warp cookie, and not a staff draft preview, is decided by the home-entry gate before any
-        // page renders: the Warp home inside the owner's window, otherwise the default home (src/lib/content/home.ts).
-        {
-          source: "/",
-          missing: [
-            { type: "cookie", key: warpEntryCookie },
-            { type: "cookie", key: "__prerender_bypass" },
-            // The gate's own way back inside an open window: never sent round again.
-            { type: "query", key: homeEntryMarker }
-          ],
-          destination: homeEntryGatePath
-        },
+        // "/" is always decided by the home-entry gate before any page renders (owner, 29 Nov: the Teaser lives at
+        // /pre-launch and is not the home): /pre-launch inside the owner's window or with an entry pass, otherwise the
+        // default home (src/lib/content/home.ts).
+        { source: "/", destination: homeEntryGatePath },
         // Essays are switched off (src/lib/content/essays.ts): every /essays URL is the site's 404.
         ...(essaysEnabled
           ? []

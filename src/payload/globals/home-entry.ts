@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import english from "../../../messages/en.json";
 import type { FieldHook, GlobalConfig } from "payload";
-import { staffWrite, teamRead } from "../collections/access";
+import { staffField, staffWrite, teamRead } from "../collections/access";
 
 const label = english.Staff.schema;
 const seoul = { defaultTimezone: "Asia/Seoul", supportedTimezones: [{ label: "Seoul", value: "Asia/Seoul" }] };
@@ -57,6 +57,8 @@ export const HomeEntry: GlobalConfig = {
         // field the admin form holds for a new row.
         { name: "code", type: "text", label: label.entryLinkCode, required: true,
           admin: { readOnly: true, description: label.entryLinkCodeDescription },
+          // The code opens the Teaser: staff, editors and super admins see it; Team (view only) does not.
+          access: { read: staffField },
           hooks: { beforeValidate: [serverCode] },
           validate: (value: unknown) => value === undefined || value === null || value === "" || (typeof value === "string" && entryCodePattern.test(value)) ? true : label.entryLinkCodeLength },
         { name: "note", type: "text", label: label.entryLinkNote }

@@ -10,6 +10,9 @@ export function safeNextPath(value: unknown): string | null {
   if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\u0000-\u001f\u007f]/.test(value)) return null;
   let url: URL;
   try { url = new URL(value, "https://gate.invalid"); } catch { return null; }
-  if (url.origin !== "https://gate.invalid" || url.pathname === GATE_PATH) return null;
-  return `${url.pathname}${url.search}`;
+  // Check what is returned, not only what came in: "/.//x" and "/a/..//x" normalize to "//x", a protocol-relative
+  // address another site would answer.
+  const path = `${url.pathname}${url.search}`;
+  if (url.origin !== "https://gate.invalid" || url.pathname === GATE_PATH || path.startsWith("//") || path.includes("\\")) return null;
+  return path;
 }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { CollectionSlug, Payload } from "payload";
-import { preLaunchConsentVersion } from "@/payload/globals/pre-launch-form";
+import { preLaunchConsentVersion, preLaunchMessageConsentVersion } from "@/payload/globals/pre-launch-form";
 import type { PreLaunchQuestion } from "./questions.server";
 
 /** A Korean mobile number as +8210XXXXXXXX (010-1234-5678, 01012345678, +82 10 1234 5678), or null. */
@@ -17,7 +17,10 @@ export const signupInput = z.object({
   phoneProof: z.string().max(512).optional(),
   answers: z.array(z.object({ key: z.string().max(64), answer: z.string().max(1000) })).max(6),
   locale: z.enum(["ko", "en"]),
-  consent: z.literal(true)
+  /** The required privacy consent (collection and use). */
+  consent: z.literal(true),
+  /** The separate, optional opt-in to promotional messages (정보통신망법 §50); off unless the visitor ticked it. */
+  messageConsent: z.boolean().default(false)
 }).strict();
 
 export type SignupInput = z.infer<typeof signupInput>;
@@ -48,7 +51,10 @@ export async function recordSignup(payload: Pick<Payload, "create" | "find">, in
   try {
     await payload.create({ collection: "pre-launch-signups" as CollectionSlug, overrideAccess: true, data: {
       email: input.email, ...(verifiedPhone ? { phone: verifiedPhone, phoneVerifiedAt: now.toISOString() } : {}),
-      answers, locale: input.locale, consentAt: now.toISOString(), consentVersion: preLaunchConsentVersion, source: "pre-launch-modal"
+      answers, locale: input.locale, consentAt: now.toISOString(), consentVersion: preLaunchConsentVersion,
+      messageConsent: input.messageConsent,
+      ...(input.messageConsent ? { messageConsentAt: now.toISOString(), messageConsentVersion: preLaunchMessageConsentVersion } : {}),
+      source: "pre-launch-modal"
     } as never });
   } catch (error) {
     // A concurrent sign-up with the same email or phone lost the unique race: same answer as a new sign-up.

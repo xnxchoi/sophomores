@@ -73,6 +73,10 @@ export const enum__home_page_v_published_locale = pgEnum(
   "enum__home_page_v_published_locale",
   ["en", "ko"]
 );
+export const enum_pre_launch_signups_locale = pgEnum(
+  "enum_pre_launch_signups_locale",
+  ["ko", "en"]
+);
 export const enum_posts_status = pgEnum("enum_posts_status", [
   "draft",
   "published"
@@ -369,9 +373,39 @@ export const enum_commerce_key_grant_intents_state = pgEnum(
     "cancelled"
   ]
 );
+export const enum_exports_format = pgEnum("enum_exports_format", [
+  "csv",
+  "json"
+]);
+export const enum_exports_sort_order = pgEnum("enum_exports_sort_order", [
+  "asc",
+  "desc"
+]);
+export const enum_exports_locale = pgEnum("enum_exports_locale", [
+  "all",
+  "en",
+  "ko"
+]);
+export const enum_exports_drafts = pgEnum("enum_exports_drafts", ["yes", "no"]);
+export const enum_imports_import_mode = pgEnum("enum_imports_import_mode", [
+  "create",
+  "update",
+  "upsert"
+]);
+export const enum_imports_status = pgEnum("enum_imports_status", [
+  "pending",
+  "completed",
+  "partial",
+  "failed"
+]);
 export const enum_payload_jobs_log_task_slug = pgEnum(
   "enum_payload_jobs_log_task_slug",
-  ["inline", "member-wallet-catch-up"]
+  [
+    "inline",
+    "member-wallet-catch-up",
+    "createCollectionExport",
+    "createCollectionImport"
+  ]
 );
 export const enum_payload_jobs_log_state = pgEnum(
   "enum_payload_jobs_log_state",
@@ -379,7 +413,12 @@ export const enum_payload_jobs_log_state = pgEnum(
 );
 export const enum_payload_jobs_task_slug = pgEnum(
   "enum_payload_jobs_task_slug",
-  ["inline", "member-wallet-catch-up"]
+  [
+    "inline",
+    "member-wallet-catch-up",
+    "createCollectionExport",
+    "createCollectionImport"
+  ]
 );
 export const enum_commerce_publication_shipping_countries = pgEnum(
   "enum_commerce_publication_shipping_countries",
@@ -867,6 +906,47 @@ export const home_page_stories_locales = pgTable(
   ]
 );
 
+export const home_page_messages = pgTable(
+  "home_page_messages",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: varchar("id").primaryKey()
+  },
+  (columns) => [
+    index("home_page_messages_order_idx").on(columns._order),
+    index("home_page_messages_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [home_page.id],
+      name: "home_page_messages_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const home_page_messages_locales = pgTable(
+  "home_page_messages_locales",
+  {
+    from: varchar("from"),
+    text: varchar("text"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("home_page_messages_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("home_page_messages_locales_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [home_page_messages.id],
+      name: "home_page_messages_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const home_page_principles = pgTable(
   "home_page_principles",
   {
@@ -909,43 +989,42 @@ export const home_page_principles_locales = pgTable(
   ]
 );
 
-export const home_page_messages = pgTable(
-  "home_page_messages",
+export const home_page_texts = pgTable(
+  "home_page_texts",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: varchar("id").primaryKey()
   },
   (columns) => [
-    index("home_page_messages_order_idx").on(columns._order),
-    index("home_page_messages_parent_id_idx").on(columns._parentID),
+    index("home_page_texts_order_idx").on(columns._order),
+    index("home_page_texts_parent_id_idx").on(columns._parentID),
     foreignKey({
       columns: [columns["_parentID"]],
       foreignColumns: [home_page.id],
-      name: "home_page_messages_parent_id_fk"
+      name: "home_page_texts_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
 
-export const home_page_messages_locales = pgTable(
-  "home_page_messages_locales",
+export const home_page_texts_locales = pgTable(
+  "home_page_texts_locales",
   {
-    from: varchar("from"),
     text: varchar("text"),
     id: serial("id").primaryKey(),
     _locale: enum__locales("_locale").notNull(),
     _parentID: varchar("_parent_id").notNull()
   },
   (columns) => [
-    uniqueIndex("home_page_messages_locales_locale_parent_id_unique").on(
+    uniqueIndex("home_page_texts_locales_locale_parent_id_unique").on(
       columns._locale,
       columns._parentID
     ),
-    index("home_page_messages_locales_parent_id_idx").on(columns._parentID),
+    index("home_page_texts_locales_parent_id_idx").on(columns._parentID),
     foreignKey({
       columns: [columns["_parentID"]],
-      foreignColumns: [home_page_messages.id],
-      name: "home_page_messages_locales_parent_id_fk"
+      foreignColumns: [home_page_texts.id],
+      name: "home_page_texts_locales_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -1047,6 +1126,15 @@ export const home_page_locales = pgTable(
     centerHeadline: varchar("center_headline").default(
       "It Didn’t Begin With A Club.\nIt Began With A Question."
     ),
+    orbitReturn: varchar("orbit_return"),
+    commentaryLine1: varchar("commentary_line1"),
+    commentaryLine2: varchar("commentary_line2"),
+    closingHeadline: varchar("closing_headline"),
+    lightLine: varchar("light_line"),
+    eventPitch: varchar("event_pitch"),
+    ticketsOpenLabel: varchar("tickets_open_label"),
+    perksLine: varchar("perks_line"),
+    preRegisterLabel: varchar("pre_register_label"),
     peopleHeadline: varchar("people_headline").default(
       "Experienced Enough To Know Better. Curious Enough To Go Anyway."
     ),
@@ -1132,6 +1220,49 @@ export const _home_page_v_version_stories_locales = pgTable(
   ]
 );
 
+export const _home_page_v_version_messages = pgTable(
+  "_home_page_v_version_messages",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    _uuid: varchar("_uuid")
+  },
+  (columns) => [
+    index("_home_page_v_version_messages_order_idx").on(columns._order),
+    index("_home_page_v_version_messages_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_home_page_v.id],
+      name: "_home_page_v_version_messages_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _home_page_v_version_messages_locales = pgTable(
+  "_home_page_v_version_messages_locales",
+  {
+    from: varchar("from"),
+    text: varchar("text"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_home_page_v_version_messages_locales_locale_parent_id_uniqu"
+    ).on(columns._locale, columns._parentID),
+    index("_home_page_v_version_messages_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_home_page_v_version_messages.id],
+      name: "_home_page_v_version_messages_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const _home_page_v_version_principles = pgTable(
   "_home_page_v_version_principles",
   {
@@ -1178,8 +1309,8 @@ export const _home_page_v_version_principles_locales = pgTable(
   ]
 );
 
-export const _home_page_v_version_messages = pgTable(
-  "_home_page_v_version_messages",
+export const _home_page_v_version_texts = pgTable(
+  "_home_page_v_version_texts",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
@@ -1187,20 +1318,19 @@ export const _home_page_v_version_messages = pgTable(
     _uuid: varchar("_uuid")
   },
   (columns) => [
-    index("_home_page_v_version_messages_order_idx").on(columns._order),
-    index("_home_page_v_version_messages_parent_id_idx").on(columns._parentID),
+    index("_home_page_v_version_texts_order_idx").on(columns._order),
+    index("_home_page_v_version_texts_parent_id_idx").on(columns._parentID),
     foreignKey({
       columns: [columns["_parentID"]],
       foreignColumns: [_home_page_v.id],
-      name: "_home_page_v_version_messages_parent_id_fk"
+      name: "_home_page_v_version_texts_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
 
-export const _home_page_v_version_messages_locales = pgTable(
-  "_home_page_v_version_messages_locales",
+export const _home_page_v_version_texts_locales = pgTable(
+  "_home_page_v_version_texts_locales",
   {
-    from: varchar("from"),
     text: varchar("text"),
     id: serial("id").primaryKey(),
     _locale: enum__locales("_locale").notNull(),
@@ -1208,15 +1338,15 @@ export const _home_page_v_version_messages_locales = pgTable(
   },
   (columns) => [
     uniqueIndex(
-      "_home_page_v_version_messages_locales_locale_parent_id_uniqu"
+      "_home_page_v_version_texts_locales_locale_parent_id_unique"
     ).on(columns._locale, columns._parentID),
-    index("_home_page_v_version_messages_locales_parent_id_idx").on(
+    index("_home_page_v_version_texts_locales_parent_id_idx").on(
       columns._parentID
     ),
     foreignKey({
       columns: [columns["_parentID"]],
-      foreignColumns: [_home_page_v_version_messages.id],
-      name: "_home_page_v_version_messages_locales_parent_id_fk"
+      foreignColumns: [_home_page_v_version_texts.id],
+      name: "_home_page_v_version_texts_locales_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -1357,6 +1487,15 @@ export const _home_page_v_locales = pgTable(
     version_centerHeadline: varchar("version_center_headline").default(
       "It Didn’t Begin With A Club.\nIt Began With A Question."
     ),
+    version_orbitReturn: varchar("version_orbit_return"),
+    version_commentaryLine1: varchar("version_commentary_line1"),
+    version_commentaryLine2: varchar("version_commentary_line2"),
+    version_closingHeadline: varchar("version_closing_headline"),
+    version_lightLine: varchar("version_light_line"),
+    version_eventPitch: varchar("version_event_pitch"),
+    version_ticketsOpenLabel: varchar("version_tickets_open_label"),
+    version_perksLine: varchar("version_perks_line"),
+    version_preRegisterLabel: varchar("version_pre_register_label"),
     version_peopleHeadline: varchar("version_people_headline").default(
       "Experienced Enough To Know Better. Curious Enough To Go Anyway."
     ),
@@ -1452,6 +1591,76 @@ export const account_recovery_requests = pgTable(
     index("account_recovery_requests_expires_at_idx").on(columns.expiresAt),
     index("account_recovery_requests_updated_at_idx").on(columns.updatedAt),
     index("account_recovery_requests_created_at_idx").on(columns.createdAt)
+  ]
+);
+
+export const pre_launch_signups_answers = pgTable(
+  "pre_launch_signups_answers",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: varchar("id").primaryKey(),
+    key: varchar("key").notNull(),
+    question: varchar("question").notNull(),
+    answer: varchar("answer")
+  },
+  (columns) => [
+    index("pre_launch_signups_answers_order_idx").on(columns._order),
+    index("pre_launch_signups_answers_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [pre_launch_signups.id],
+      name: "pre_launch_signups_answers_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const pre_launch_signups = pgTable(
+  "pre_launch_signups",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    email: varchar("email").notNull(),
+    phone: varchar("phone"),
+    phoneVerifiedAt: timestamp("phone_verified_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    locale: enum_pre_launch_signups_locale("locale").notNull().default("ko"),
+    consentAt: timestamp("consent_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }).notNull(),
+    consentVersion: varchar("consent_version").notNull(),
+    messageConsent: boolean("message_consent").default(false),
+    messageConsentAt: timestamp("message_consent_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    messageConsentVersion: varchar("message_consent_version"),
+    source: varchar("source").default("pre-launch-modal"),
+    updatedAt: timestamp("updated_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull()
+  },
+  (columns) => [
+    uniqueIndex("pre_launch_signups_email_idx").on(columns.email),
+    uniqueIndex("pre_launch_signups_phone_idx").on(columns.phone),
+    index("pre_launch_signups_updated_at_idx").on(columns.updatedAt),
+    index("pre_launch_signups_created_at_idx").on(columns.createdAt)
   ]
 );
 
@@ -2807,9 +3016,7 @@ export const products_page_formats = pgTable(
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: varchar("id").primaryKey(),
-    label: varchar("label"),
     url: varchar("url"),
-    note: varchar("note"),
     effect: enum_products_page_formats_effect("effect").default("none")
   },
   (columns) => [
@@ -2823,14 +3030,35 @@ export const products_page_formats = pgTable(
   ]
 );
 
+export const products_page_formats_locales = pgTable(
+  "products_page_formats_locales",
+  {
+    label: varchar("label"),
+    note: varchar("note"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("products_page_formats_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("products_page_formats_locales_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products_page_formats.id],
+      name: "products_page_formats_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const products_page_inclusions = pgTable(
   "products_page_inclusions",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
-    id: varchar("id").primaryKey(),
-    label: varchar("label"),
-    note: varchar("note")
+    id: varchar("id").primaryKey()
   },
   (columns) => [
     index("products_page_inclusions_order_idx").on(columns._order),
@@ -2843,13 +3071,37 @@ export const products_page_inclusions = pgTable(
   ]
 );
 
+export const products_page_inclusions_locales = pgTable(
+  "products_page_inclusions_locales",
+  {
+    label: varchar("label"),
+    note: varchar("note"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("products_page_inclusions_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("products_page_inclusions_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products_page_inclusions.id],
+      name: "products_page_inclusions_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const products_page_about_links = pgTable(
   "products_page_about_links",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: varchar("id").primaryKey(),
-    label: varchar("label"),
     url: varchar("url")
   },
   (columns) => [
@@ -2863,15 +3115,36 @@ export const products_page_about_links = pgTable(
   ]
 );
 
+export const products_page_about_links_locales = pgTable(
+  "products_page_about_links_locales",
+  {
+    label: varchar("label"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("products_page_about_links_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("products_page_about_links_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products_page_about_links.id],
+      name: "products_page_about_links_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const products_page_praise = pgTable(
   "products_page_praise",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: varchar("id").primaryKey(),
-    quote: varchar("quote"),
-    name: varchar("name"),
-    role: varchar("role"),
     url: varchar("url")
   },
   (columns) => [
@@ -2881,6 +3154,30 @@ export const products_page_praise = pgTable(
       columns: [columns["_parentID"]],
       foreignColumns: [products.id],
       name: "products_page_praise_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const products_page_praise_locales = pgTable(
+  "products_page_praise_locales",
+  {
+    quote: varchar("quote"),
+    name: varchar("name"),
+    role: varchar("role"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("products_page_praise_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("products_page_praise_locales_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products_page_praise.id],
+      name: "products_page_praise_locales_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -2910,8 +3207,7 @@ export const products_page_materials = pgTable(
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
-    id: varchar("id").primaryKey(),
-    item: varchar("item")
+    id: varchar("id").primaryKey()
   },
   (columns) => [
     index("products_page_materials_order_idx").on(columns._order),
@@ -2924,13 +3220,36 @@ export const products_page_materials = pgTable(
   ]
 );
 
+export const products_page_materials_locales = pgTable(
+  "products_page_materials_locales",
+  {
+    item: varchar("item"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("products_page_materials_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("products_page_materials_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products_page_materials.id],
+      name: "products_page_materials_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const products_page_techniques = pgTable(
   "products_page_techniques",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
-    id: varchar("id").primaryKey(),
-    item: varchar("item")
+    id: varchar("id").primaryKey()
   },
   (columns) => [
     index("products_page_techniques_order_idx").on(columns._order),
@@ -2943,6 +3262,30 @@ export const products_page_techniques = pgTable(
   ]
 );
 
+export const products_page_techniques_locales = pgTable(
+  "products_page_techniques_locales",
+  {
+    item: varchar("item"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("products_page_techniques_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("products_page_techniques_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products_page_techniques.id],
+      name: "products_page_techniques_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const products_page_gallery = pgTable(
   "products_page_gallery",
   {
@@ -2951,8 +3294,7 @@ export const products_page_gallery = pgTable(
     id: varchar("id").primaryKey(),
     image: uuid("image_id").references(() => media.id, {
       onDelete: "set null"
-    }),
-    caption: varchar("caption")
+    })
   },
   (columns) => [
     index("products_page_gallery_order_idx").on(columns._order),
@@ -2962,6 +3304,28 @@ export const products_page_gallery = pgTable(
       columns: [columns["_parentID"]],
       foreignColumns: [products.id],
       name: "products_page_gallery_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const products_page_gallery_locales = pgTable(
+  "products_page_gallery_locales",
+  {
+    caption: varchar("caption"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("products_page_gallery_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("products_page_gallery_locales_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products_page_gallery.id],
+      name: "products_page_gallery_locales_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -3042,16 +3406,10 @@ export const products = pgTable(
     reservedQuantity: numeric("reserved_quantity", { mode: "number" }).default(
       0
     ),
-    page_shelfTitle: varchar("page_shelf_title"),
     page_shelfOrder: numeric("page_shelf_order", { mode: "number" }),
     page_stageArt: uuid("page_stage_art_id").references(() => media.id, {
       onDelete: "set null"
     }),
-    page_kicker: varchar("page_kicker"),
-    page_byline: varchar("page_byline"),
-    page_longDescription: jsonb("page_long_description"),
-    page_about_heading: varchar("page_about_heading"),
-    page_about_body: jsonb("page_about_body"),
     page_details_trimWidthMM: numeric("page_details_trim_width_m_m", {
       mode: "number"
     }),
@@ -3167,6 +3525,33 @@ export const products = pgTable(
   ]
 );
 
+export const products_locales = pgTable(
+  "products_locales",
+  {
+    page_shelfTitle: varchar("page_shelf_title"),
+    page_kicker: varchar("page_kicker"),
+    page_byline: varchar("page_byline"),
+    page_longDescription: jsonb("page_long_description"),
+    page_about_heading: varchar("page_about_heading"),
+    page_about_body: jsonb("page_about_body"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("products_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("products_locales_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products.id],
+      name: "products_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const products_rels = pgTable(
   "products_rels",
   {
@@ -3223,9 +3608,7 @@ export const _products_v_version_page_formats = pgTable(
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    label: varchar("label"),
     url: varchar("url"),
-    note: varchar("note"),
     effect:
       enum__products_v_version_page_formats_effect("effect").default("none"),
     _uuid: varchar("_uuid")
@@ -3243,14 +3626,36 @@ export const _products_v_version_page_formats = pgTable(
   ]
 );
 
+export const _products_v_version_page_formats_locales = pgTable(
+  "_products_v_version_page_formats_locales",
+  {
+    label: varchar("label"),
+    note: varchar("note"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_products_v_version_page_formats_locales_locale_parent_id_un"
+    ).on(columns._locale, columns._parentID),
+    index("_products_v_version_page_formats_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v_version_page_formats.id],
+      name: "_products_v_version_page_formats_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const _products_v_version_page_inclusions = pgTable(
   "_products_v_version_page_inclusions",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    label: varchar("label"),
-    note: varchar("note"),
     _uuid: varchar("_uuid")
   },
   (columns) => [
@@ -3266,13 +3671,36 @@ export const _products_v_version_page_inclusions = pgTable(
   ]
 );
 
+export const _products_v_version_page_inclusions_locales = pgTable(
+  "_products_v_version_page_inclusions_locales",
+  {
+    label: varchar("label"),
+    note: varchar("note"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_products_v_version_page_inclusions_locales_locale_parent_id"
+    ).on(columns._locale, columns._parentID),
+    index("_products_v_version_page_inclusions_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v_version_page_inclusions.id],
+      name: "_products_v_version_page_inclusions_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const _products_v_version_page_about_links = pgTable(
   "_products_v_version_page_about_links",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    label: varchar("label"),
     url: varchar("url"),
     _uuid: varchar("_uuid")
   },
@@ -3289,15 +3717,35 @@ export const _products_v_version_page_about_links = pgTable(
   ]
 );
 
+export const _products_v_version_page_about_links_locales = pgTable(
+  "_products_v_version_page_about_links_locales",
+  {
+    label: varchar("label"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_products_v_version_page_about_links_locales_locale_parent_i"
+    ).on(columns._locale, columns._parentID),
+    index("_products_v_version_page_about_links_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v_version_page_about_links.id],
+      name: "_products_v_version_page_about_links_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const _products_v_version_page_praise = pgTable(
   "_products_v_version_page_praise",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    quote: varchar("quote"),
-    name: varchar("name"),
-    role: varchar("role"),
     url: varchar("url"),
     _uuid: varchar("_uuid")
   },
@@ -3310,6 +3758,31 @@ export const _products_v_version_page_praise = pgTable(
       columns: [columns["_parentID"]],
       foreignColumns: [_products_v.id],
       name: "_products_v_version_page_praise_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _products_v_version_page_praise_locales = pgTable(
+  "_products_v_version_page_praise_locales",
+  {
+    quote: varchar("quote"),
+    name: varchar("name"),
+    role: varchar("role"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_products_v_version_page_praise_locales_locale_parent_id_uni"
+    ).on(columns._locale, columns._parentID),
+    index("_products_v_version_page_praise_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v_version_page_praise.id],
+      name: "_products_v_version_page_praise_locales_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -3343,7 +3816,6 @@ export const _products_v_version_page_materials = pgTable(
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    item: varchar("item"),
     _uuid: varchar("_uuid")
   },
   (columns) => [
@@ -3359,13 +3831,35 @@ export const _products_v_version_page_materials = pgTable(
   ]
 );
 
+export const _products_v_version_page_materials_locales = pgTable(
+  "_products_v_version_page_materials_locales",
+  {
+    item: varchar("item"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_products_v_version_page_materials_locales_locale_parent_id_"
+    ).on(columns._locale, columns._parentID),
+    index("_products_v_version_page_materials_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v_version_page_materials.id],
+      name: "_products_v_version_page_materials_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const _products_v_version_page_techniques = pgTable(
   "_products_v_version_page_techniques",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    item: varchar("item"),
     _uuid: varchar("_uuid")
   },
   (columns) => [
@@ -3381,6 +3875,29 @@ export const _products_v_version_page_techniques = pgTable(
   ]
 );
 
+export const _products_v_version_page_techniques_locales = pgTable(
+  "_products_v_version_page_techniques_locales",
+  {
+    item: varchar("item"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_products_v_version_page_techniques_locales_locale_parent_id"
+    ).on(columns._locale, columns._parentID),
+    index("_products_v_version_page_techniques_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v_version_page_techniques.id],
+      name: "_products_v_version_page_techniques_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const _products_v_version_page_gallery = pgTable(
   "_products_v_version_page_gallery",
   {
@@ -3390,7 +3907,6 @@ export const _products_v_version_page_gallery = pgTable(
     image: uuid("image_id").references(() => media.id, {
       onDelete: "set null"
     }),
-    caption: varchar("caption"),
     _uuid: varchar("_uuid")
   },
   (columns) => [
@@ -3403,6 +3919,29 @@ export const _products_v_version_page_gallery = pgTable(
       columns: [columns["_parentID"]],
       foreignColumns: [_products_v.id],
       name: "_products_v_version_page_gallery_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _products_v_version_page_gallery_locales = pgTable(
+  "_products_v_version_page_gallery_locales",
+  {
+    caption: varchar("caption"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_products_v_version_page_gallery_locales_locale_parent_id_un"
+    ).on(columns._locale, columns._parentID),
+    index("_products_v_version_page_gallery_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v_version_page_gallery.id],
+      name: "_products_v_version_page_gallery_locales_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -3508,7 +4047,6 @@ export const _products_v = pgTable(
     version_reservedQuantity: numeric("version_reserved_quantity", {
       mode: "number"
     }).default(0),
-    version_page_shelfTitle: varchar("version_page_shelf_title"),
     version_page_shelfOrder: numeric("version_page_shelf_order", {
       mode: "number"
     }),
@@ -3518,11 +4056,6 @@ export const _products_v = pgTable(
         onDelete: "set null"
       }
     ),
-    version_page_kicker: varchar("version_page_kicker"),
-    version_page_byline: varchar("version_page_byline"),
-    version_page_longDescription: jsonb("version_page_long_description"),
-    version_page_about_heading: varchar("version_page_about_heading"),
-    version_page_about_body: jsonb("version_page_about_body"),
     version_page_details_trimWidthMM: numeric(
       "version_page_details_trim_width_m_m",
       { mode: "number" }
@@ -3677,6 +4210,33 @@ export const _products_v = pgTable(
     index("_products_v_published_locale_idx").on(columns.publishedLocale),
     index("_products_v_latest_idx").on(columns.latest),
     index("_products_v_autosave_idx").on(columns.autosave)
+  ]
+);
+
+export const _products_v_locales = pgTable(
+  "_products_v_locales",
+  {
+    version_page_shelfTitle: varchar("version_page_shelf_title"),
+    version_page_kicker: varchar("version_page_kicker"),
+    version_page_byline: varchar("version_page_byline"),
+    version_page_longDescription: jsonb("version_page_long_description"),
+    version_page_about_heading: varchar("version_page_about_heading"),
+    version_page_about_body: jsonb("version_page_about_body"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("_products_v_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("_products_v_locales_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v.id],
+      name: "_products_v_locales_parent_id_fk"
+    }).onDelete("cascade")
   ]
 );
 
@@ -4832,6 +5392,116 @@ export const commerce_key_grant_intents = pgTable(
   ]
 );
 
+export const exports = pgTable(
+  "exports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: varchar("name"),
+    format: enum_exports_format("format").notNull().default("csv"),
+    limit: numeric("limit", { mode: "number" }),
+    page: numeric("page", { mode: "number" }).default(1),
+    sort: varchar("sort"),
+    sortOrder: enum_exports_sort_order("sort_order"),
+    locale: enum_exports_locale("locale").default("all"),
+    drafts: enum_exports_drafts("drafts").default("yes"),
+    collectionSlug: varchar("collection_slug")
+      .notNull()
+      .default("pre-launch-signups"),
+    where: jsonb("where").default(sql`'{}'::jsonb`),
+    updatedAt: timestamp("updated_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    url: varchar("url"),
+    thumbnailURL: varchar("thumbnail_u_r_l"),
+    filename: varchar("filename"),
+    mimeType: varchar("mime_type"),
+    filesize: numeric("filesize", { mode: "number" }),
+    width: numeric("width", { mode: "number" }),
+    height: numeric("height", { mode: "number" }),
+    focalX: numeric("focal_x", { mode: "number" }),
+    focalY: numeric("focal_y", { mode: "number" })
+  },
+  (columns) => [
+    index("exports_updated_at_idx").on(columns.updatedAt),
+    index("exports_created_at_idx").on(columns.createdAt),
+    uniqueIndex("exports_filename_idx").on(columns.filename)
+  ]
+);
+
+export const exports_texts = pgTable(
+  "exports_texts",
+  {
+    id: serial("id").primaryKey(),
+    order: integer("order").notNull(),
+    parent: uuid("parent_id").notNull(),
+    path: varchar("path").notNull(),
+    text: varchar("text")
+  },
+  (columns) => [
+    index("exports_texts_order_parent").on(columns.order, columns.parent),
+    foreignKey({
+      columns: [columns["parent"]],
+      foreignColumns: [exports.id],
+      name: "exports_texts_parent_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const imports = pgTable(
+  "imports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    collectionSlug: varchar("collection_slug").notNull(),
+    importMode: enum_imports_import_mode("import_mode"),
+    matchField: varchar("match_field").default("id"),
+    status: enum_imports_status("status").default("pending"),
+    summary_imported: numeric("summary_imported", { mode: "number" }),
+    summary_updated: numeric("summary_updated", { mode: "number" }),
+    summary_total: numeric("summary_total", { mode: "number" }),
+    summary_issues: numeric("summary_issues", { mode: "number" }),
+    summary_issueDetails: jsonb("summary_issue_details"),
+    updatedAt: timestamp("updated_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    url: varchar("url"),
+    thumbnailURL: varchar("thumbnail_u_r_l"),
+    filename: varchar("filename"),
+    mimeType: varchar("mime_type"),
+    filesize: numeric("filesize", { mode: "number" }),
+    width: numeric("width", { mode: "number" }),
+    height: numeric("height", { mode: "number" }),
+    focalX: numeric("focal_x", { mode: "number" }),
+    focalY: numeric("focal_y", { mode: "number" })
+  },
+  (columns) => [
+    index("imports_updated_at_idx").on(columns.updatedAt),
+    index("imports_created_at_idx").on(columns.createdAt),
+    uniqueIndex("imports_filename_idx").on(columns.filename)
+  ]
+);
+
 export const payload_kv = pgTable(
   "payload_kv",
   {
@@ -4969,6 +5639,7 @@ export const payload_locked_documents_rels = pgTable(
     "admin-invitationsID": uuid("admin_invitations_id"),
     "home-pageID": uuid("home_page_id"),
     "account-recovery-requestsID": uuid("account_recovery_requests_id"),
+    "pre-launch-signupsID": uuid("pre_launch_signups_id"),
     tagsID: uuid("tags_id"),
     categoriesID: uuid("categories_id"),
     mediaID: uuid("media_id"),
@@ -5029,6 +5700,9 @@ export const payload_locked_documents_rels = pgTable(
     ),
     index("payload_locked_documents_rels_account_recovery_requests__idx").on(
       columns["account-recovery-requestsID"]
+    ),
+    index("payload_locked_documents_rels_pre_launch_signups_id_idx").on(
+      columns["pre-launch-signupsID"]
     ),
     index("payload_locked_documents_rels_tags_id_idx").on(columns.tagsID),
     index("payload_locked_documents_rels_categories_id_idx").on(
@@ -5158,6 +5832,11 @@ export const payload_locked_documents_rels = pgTable(
       columns: [columns["account-recovery-requestsID"]],
       foreignColumns: [account_recovery_requests.id],
       name: "payload_locked_documents_rels_account_recovery_requests_fk"
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [columns["pre-launch-signupsID"]],
+      foreignColumns: [pre_launch_signups.id],
+      name: "payload_locked_documents_rels_pre_launch_signups_fk"
     }).onDelete("cascade"),
     foreignKey({
       columns: [columns["tagsID"]],
@@ -5541,14 +6220,10 @@ export const _commerce_publication_v = pgTable(
 
 export const business_info = pgTable("business_info", {
   id: uuid("id").defaultRandom().primaryKey(),
-  tradeName: varchar("trade_name"),
-  representative: varchar("representative"),
-  businessAddress: varchar("business_address"),
   bizNum: varchar("biz_num"),
   mailOrderRegistration: varchar("mail_order_registration"),
   customerServicePhone: varchar("customer_service_phone"),
   customerServiceEmail: varchar("customer_service_email"),
-  hostingProvider: varchar("hosting_provider"),
   updatedAt: timestamp("updated_at", {
     mode: "string",
     withTimezone: true,
@@ -5564,6 +6239,10 @@ export const business_info = pgTable("business_info", {
 export const business_info_locales = pgTable(
   "business_info_locales",
   {
+    tradeName: varchar("trade_name"),
+    representative: varchar("representative"),
+    businessAddress: varchar("business_address"),
+    hostingProvider: varchar("hosting_provider"),
     terms: jsonb("terms"),
     privacy: jsonb("privacy"),
     refund: jsonb("refund"),
@@ -5743,6 +6422,65 @@ export const home_entry = pgTable("home_entry", {
   })
 });
 
+export const pre_launch_form_questions = pgTable(
+  "pre_launch_form_questions",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: varchar("id").primaryKey(),
+    key: varchar("key").notNull(),
+    required: boolean("required").default(false)
+  },
+  (columns) => [
+    index("pre_launch_form_questions_order_idx").on(columns._order),
+    index("pre_launch_form_questions_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [pre_launch_form.id],
+      name: "pre_launch_form_questions_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const pre_launch_form_questions_locales = pgTable(
+  "pre_launch_form_questions_locales",
+  {
+    label: varchar("label").notNull(),
+    placeholder: varchar("placeholder"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("pre_launch_form_questions_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("pre_launch_form_questions_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [pre_launch_form_questions.id],
+      name: "pre_launch_form_questions_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const pre_launch_form = pgTable("pre_launch_form", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  updatedAt: timestamp("updated_at", {
+    mode: "string",
+    withTimezone: true,
+    precision: 3
+  }),
+  createdAt: timestamp("created_at", {
+    mode: "string",
+    withTimezone: true,
+    precision: 3
+  })
+});
+
 export const nfc_tap_handoffs = pgTable(
   "nfc_tap_handoffs",
   {
@@ -5859,6 +6597,29 @@ export const relations_home_page_stories = relations(
     })
   })
 );
+export const relations_home_page_messages_locales = relations(
+  home_page_messages_locales,
+  ({ one }) => ({
+    _parentID: one(home_page_messages, {
+      fields: [home_page_messages_locales._parentID],
+      references: [home_page_messages.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_home_page_messages = relations(
+  home_page_messages,
+  ({ one, many }) => ({
+    _parentID: one(home_page, {
+      fields: [home_page_messages._parentID],
+      references: [home_page.id],
+      relationName: "messages"
+    }),
+    _locales: many(home_page_messages_locales, {
+      relationName: "_locales"
+    })
+  })
+);
 export const relations_home_page_principles_locales = relations(
   home_page_principles_locales,
   ({ one }) => ({
@@ -5882,25 +6643,25 @@ export const relations_home_page_principles = relations(
     })
   })
 );
-export const relations_home_page_messages_locales = relations(
-  home_page_messages_locales,
+export const relations_home_page_texts_locales = relations(
+  home_page_texts_locales,
   ({ one }) => ({
-    _parentID: one(home_page_messages, {
-      fields: [home_page_messages_locales._parentID],
-      references: [home_page_messages.id],
+    _parentID: one(home_page_texts, {
+      fields: [home_page_texts_locales._parentID],
+      references: [home_page_texts.id],
       relationName: "_locales"
     })
   })
 );
-export const relations_home_page_messages = relations(
-  home_page_messages,
+export const relations_home_page_texts = relations(
+  home_page_texts,
   ({ one, many }) => ({
     _parentID: one(home_page, {
-      fields: [home_page_messages._parentID],
+      fields: [home_page_texts._parentID],
       references: [home_page.id],
-      relationName: "messages"
+      relationName: "texts"
     }),
-    _locales: many(home_page_messages_locales, {
+    _locales: many(home_page_texts_locales, {
       relationName: "_locales"
     })
   })
@@ -5942,11 +6703,14 @@ export const relations_home_page = relations(home_page, ({ many }) => ({
   stories: many(home_page_stories, {
     relationName: "stories"
   }),
+  messages: many(home_page_messages, {
+    relationName: "messages"
+  }),
   principles: many(home_page_principles, {
     relationName: "principles"
   }),
-  messages: many(home_page_messages, {
-    relationName: "messages"
+  texts: many(home_page_texts, {
+    relationName: "texts"
   }),
   values: many(home_page_values, {
     relationName: "values"
@@ -5978,6 +6742,29 @@ export const relations__home_page_v_version_stories = relations(
     })
   })
 );
+export const relations__home_page_v_version_messages_locales = relations(
+  _home_page_v_version_messages_locales,
+  ({ one }) => ({
+    _parentID: one(_home_page_v_version_messages, {
+      fields: [_home_page_v_version_messages_locales._parentID],
+      references: [_home_page_v_version_messages.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__home_page_v_version_messages = relations(
+  _home_page_v_version_messages,
+  ({ one, many }) => ({
+    _parentID: one(_home_page_v, {
+      fields: [_home_page_v_version_messages._parentID],
+      references: [_home_page_v.id],
+      relationName: "version_messages"
+    }),
+    _locales: many(_home_page_v_version_messages_locales, {
+      relationName: "_locales"
+    })
+  })
+);
 export const relations__home_page_v_version_principles_locales = relations(
   _home_page_v_version_principles_locales,
   ({ one }) => ({
@@ -6001,25 +6788,25 @@ export const relations__home_page_v_version_principles = relations(
     })
   })
 );
-export const relations__home_page_v_version_messages_locales = relations(
-  _home_page_v_version_messages_locales,
+export const relations__home_page_v_version_texts_locales = relations(
+  _home_page_v_version_texts_locales,
   ({ one }) => ({
-    _parentID: one(_home_page_v_version_messages, {
-      fields: [_home_page_v_version_messages_locales._parentID],
-      references: [_home_page_v_version_messages.id],
+    _parentID: one(_home_page_v_version_texts, {
+      fields: [_home_page_v_version_texts_locales._parentID],
+      references: [_home_page_v_version_texts.id],
       relationName: "_locales"
     })
   })
 );
-export const relations__home_page_v_version_messages = relations(
-  _home_page_v_version_messages,
+export const relations__home_page_v_version_texts = relations(
+  _home_page_v_version_texts,
   ({ one, many }) => ({
     _parentID: one(_home_page_v, {
-      fields: [_home_page_v_version_messages._parentID],
+      fields: [_home_page_v_version_texts._parentID],
       references: [_home_page_v.id],
-      relationName: "version_messages"
+      relationName: "version_texts"
     }),
-    _locales: many(_home_page_v_version_messages_locales, {
+    _locales: many(_home_page_v_version_texts_locales, {
       relationName: "_locales"
     })
   })
@@ -6068,11 +6855,14 @@ export const relations__home_page_v = relations(
     version_stories: many(_home_page_v_version_stories, {
       relationName: "version_stories"
     }),
+    version_messages: many(_home_page_v_version_messages, {
+      relationName: "version_messages"
+    }),
     version_principles: many(_home_page_v_version_principles, {
       relationName: "version_principles"
     }),
-    version_messages: many(_home_page_v_version_messages, {
-      relationName: "version_messages"
+    version_texts: many(_home_page_v_version_texts, {
+      relationName: "version_texts"
     }),
     version_values: many(_home_page_v_version_values, {
       relationName: "version_values"
@@ -6085,6 +6875,24 @@ export const relations__home_page_v = relations(
 export const relations_account_recovery_requests = relations(
   account_recovery_requests,
   () => ({})
+);
+export const relations_pre_launch_signups_answers = relations(
+  pre_launch_signups_answers,
+  ({ one }) => ({
+    _parentID: one(pre_launch_signups, {
+      fields: [pre_launch_signups_answers._parentID],
+      references: [pre_launch_signups.id],
+      relationName: "answers"
+    })
+  })
+);
+export const relations_pre_launch_signups = relations(
+  pre_launch_signups,
+  ({ many }) => ({
+    answers: many(pre_launch_signups_answers, {
+      relationName: "answers"
+    })
+  })
 );
 export const relations_tags = relations(tags, () => ({}));
 export const relations_categories = relations(categories, () => ({}));
@@ -6492,43 +7300,95 @@ export const relations_products_images = relations(
     })
   })
 );
+export const relations_products_page_formats_locales = relations(
+  products_page_formats_locales,
+  ({ one }) => ({
+    _parentID: one(products_page_formats, {
+      fields: [products_page_formats_locales._parentID],
+      references: [products_page_formats.id],
+      relationName: "_locales"
+    })
+  })
+);
 export const relations_products_page_formats = relations(
   products_page_formats,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(products, {
       fields: [products_page_formats._parentID],
       references: [products.id],
       relationName: "page_formats"
+    }),
+    _locales: many(products_page_formats_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_products_page_inclusions_locales = relations(
+  products_page_inclusions_locales,
+  ({ one }) => ({
+    _parentID: one(products_page_inclusions, {
+      fields: [products_page_inclusions_locales._parentID],
+      references: [products_page_inclusions.id],
+      relationName: "_locales"
     })
   })
 );
 export const relations_products_page_inclusions = relations(
   products_page_inclusions,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(products, {
       fields: [products_page_inclusions._parentID],
       references: [products.id],
       relationName: "page_inclusions"
+    }),
+    _locales: many(products_page_inclusions_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_products_page_about_links_locales = relations(
+  products_page_about_links_locales,
+  ({ one }) => ({
+    _parentID: one(products_page_about_links, {
+      fields: [products_page_about_links_locales._parentID],
+      references: [products_page_about_links.id],
+      relationName: "_locales"
     })
   })
 );
 export const relations_products_page_about_links = relations(
   products_page_about_links,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(products, {
       fields: [products_page_about_links._parentID],
       references: [products.id],
       relationName: "page_about_links"
+    }),
+    _locales: many(products_page_about_links_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_products_page_praise_locales = relations(
+  products_page_praise_locales,
+  ({ one }) => ({
+    _parentID: one(products_page_praise, {
+      fields: [products_page_praise_locales._parentID],
+      references: [products_page_praise.id],
+      relationName: "_locales"
     })
   })
 );
 export const relations_products_page_praise = relations(
   products_page_praise,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(products, {
       fields: [products_page_praise._parentID],
       references: [products.id],
       relationName: "page_praise"
+    }),
+    _locales: many(products_page_praise_locales, {
+      relationName: "_locales"
     })
   })
 );
@@ -6542,33 +7402,72 @@ export const relations_products_page_typefaces = relations(
     })
   })
 );
+export const relations_products_page_materials_locales = relations(
+  products_page_materials_locales,
+  ({ one }) => ({
+    _parentID: one(products_page_materials, {
+      fields: [products_page_materials_locales._parentID],
+      references: [products_page_materials.id],
+      relationName: "_locales"
+    })
+  })
+);
 export const relations_products_page_materials = relations(
   products_page_materials,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(products, {
       fields: [products_page_materials._parentID],
       references: [products.id],
       relationName: "page_materials"
+    }),
+    _locales: many(products_page_materials_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_products_page_techniques_locales = relations(
+  products_page_techniques_locales,
+  ({ one }) => ({
+    _parentID: one(products_page_techniques, {
+      fields: [products_page_techniques_locales._parentID],
+      references: [products_page_techniques.id],
+      relationName: "_locales"
     })
   })
 );
 export const relations_products_page_techniques = relations(
   products_page_techniques,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(products, {
       fields: [products_page_techniques._parentID],
       references: [products.id],
       relationName: "page_techniques"
+    }),
+    _locales: many(products_page_techniques_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_products_page_gallery_locales = relations(
+  products_page_gallery_locales,
+  ({ one }) => ({
+    _parentID: one(products_page_gallery, {
+      fields: [products_page_gallery_locales._parentID],
+      references: [products_page_gallery.id],
+      relationName: "_locales"
     })
   })
 );
 export const relations_products_page_gallery = relations(
   products_page_gallery,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(products, {
       fields: [products_page_gallery._parentID],
       references: [products.id],
       relationName: "page_gallery"
+    }),
+    _locales: many(products_page_gallery_locales, {
+      relationName: "_locales"
     }),
     image: one(media, {
       fields: [products_page_gallery.image],
@@ -6599,6 +7498,16 @@ export const relations_products_page_book_pages = relations(
       fields: [products_page_book_pages.image],
       references: [media.id],
       relationName: "image"
+    })
+  })
+);
+export const relations_products_locales = relations(
+  products_locales,
+  ({ one }) => ({
+    _parentID: one(products, {
+      fields: [products_locales._parentID],
+      references: [products.id],
+      relationName: "_locales"
     })
   })
 );
@@ -6688,6 +7597,9 @@ export const relations_products = relations(products, ({ one, many }) => ({
   page_book_pages: many(products_page_book_pages, {
     relationName: "page_book_pages"
   }),
+  _locales: many(products_locales, {
+    relationName: "_locales"
+  }),
   _rels: many(products_rels, {
     relationName: "_rels"
   })
@@ -6707,43 +7619,95 @@ export const relations__products_v_version_images = relations(
     })
   })
 );
+export const relations__products_v_version_page_formats_locales = relations(
+  _products_v_version_page_formats_locales,
+  ({ one }) => ({
+    _parentID: one(_products_v_version_page_formats, {
+      fields: [_products_v_version_page_formats_locales._parentID],
+      references: [_products_v_version_page_formats.id],
+      relationName: "_locales"
+    })
+  })
+);
 export const relations__products_v_version_page_formats = relations(
   _products_v_version_page_formats,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(_products_v, {
       fields: [_products_v_version_page_formats._parentID],
       references: [_products_v.id],
       relationName: "version_page_formats"
+    }),
+    _locales: many(_products_v_version_page_formats_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__products_v_version_page_inclusions_locales = relations(
+  _products_v_version_page_inclusions_locales,
+  ({ one }) => ({
+    _parentID: one(_products_v_version_page_inclusions, {
+      fields: [_products_v_version_page_inclusions_locales._parentID],
+      references: [_products_v_version_page_inclusions.id],
+      relationName: "_locales"
     })
   })
 );
 export const relations__products_v_version_page_inclusions = relations(
   _products_v_version_page_inclusions,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(_products_v, {
       fields: [_products_v_version_page_inclusions._parentID],
       references: [_products_v.id],
       relationName: "version_page_inclusions"
+    }),
+    _locales: many(_products_v_version_page_inclusions_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__products_v_version_page_about_links_locales = relations(
+  _products_v_version_page_about_links_locales,
+  ({ one }) => ({
+    _parentID: one(_products_v_version_page_about_links, {
+      fields: [_products_v_version_page_about_links_locales._parentID],
+      references: [_products_v_version_page_about_links.id],
+      relationName: "_locales"
     })
   })
 );
 export const relations__products_v_version_page_about_links = relations(
   _products_v_version_page_about_links,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(_products_v, {
       fields: [_products_v_version_page_about_links._parentID],
       references: [_products_v.id],
       relationName: "version_page_about_links"
+    }),
+    _locales: many(_products_v_version_page_about_links_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__products_v_version_page_praise_locales = relations(
+  _products_v_version_page_praise_locales,
+  ({ one }) => ({
+    _parentID: one(_products_v_version_page_praise, {
+      fields: [_products_v_version_page_praise_locales._parentID],
+      references: [_products_v_version_page_praise.id],
+      relationName: "_locales"
     })
   })
 );
 export const relations__products_v_version_page_praise = relations(
   _products_v_version_page_praise,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(_products_v, {
       fields: [_products_v_version_page_praise._parentID],
       references: [_products_v.id],
       relationName: "version_page_praise"
+    }),
+    _locales: many(_products_v_version_page_praise_locales, {
+      relationName: "_locales"
     })
   })
 );
@@ -6757,33 +7721,72 @@ export const relations__products_v_version_page_typefaces = relations(
     })
   })
 );
+export const relations__products_v_version_page_materials_locales = relations(
+  _products_v_version_page_materials_locales,
+  ({ one }) => ({
+    _parentID: one(_products_v_version_page_materials, {
+      fields: [_products_v_version_page_materials_locales._parentID],
+      references: [_products_v_version_page_materials.id],
+      relationName: "_locales"
+    })
+  })
+);
 export const relations__products_v_version_page_materials = relations(
   _products_v_version_page_materials,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(_products_v, {
       fields: [_products_v_version_page_materials._parentID],
       references: [_products_v.id],
       relationName: "version_page_materials"
+    }),
+    _locales: many(_products_v_version_page_materials_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__products_v_version_page_techniques_locales = relations(
+  _products_v_version_page_techniques_locales,
+  ({ one }) => ({
+    _parentID: one(_products_v_version_page_techniques, {
+      fields: [_products_v_version_page_techniques_locales._parentID],
+      references: [_products_v_version_page_techniques.id],
+      relationName: "_locales"
     })
   })
 );
 export const relations__products_v_version_page_techniques = relations(
   _products_v_version_page_techniques,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(_products_v, {
       fields: [_products_v_version_page_techniques._parentID],
       references: [_products_v.id],
       relationName: "version_page_techniques"
+    }),
+    _locales: many(_products_v_version_page_techniques_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__products_v_version_page_gallery_locales = relations(
+  _products_v_version_page_gallery_locales,
+  ({ one }) => ({
+    _parentID: one(_products_v_version_page_gallery, {
+      fields: [_products_v_version_page_gallery_locales._parentID],
+      references: [_products_v_version_page_gallery.id],
+      relationName: "_locales"
     })
   })
 );
 export const relations__products_v_version_page_gallery = relations(
   _products_v_version_page_gallery,
-  ({ one }) => ({
+  ({ one, many }) => ({
     _parentID: one(_products_v, {
       fields: [_products_v_version_page_gallery._parentID],
       references: [_products_v.id],
       relationName: "version_page_gallery"
+    }),
+    _locales: many(_products_v_version_page_gallery_locales, {
+      relationName: "_locales"
     }),
     image: one(media, {
       fields: [_products_v_version_page_gallery.image],
@@ -6814,6 +7817,16 @@ export const relations__products_v_version_page_book_pages = relations(
       fields: [_products_v_version_page_book_pages.image],
       references: [media.id],
       relationName: "image"
+    })
+  })
+);
+export const relations__products_v_locales = relations(
+  _products_v_locales,
+  ({ one }) => ({
+    _parentID: one(_products_v, {
+      fields: [_products_v_locales._parentID],
+      references: [_products_v.id],
+      relationName: "_locales"
     })
   })
 );
@@ -6915,6 +7928,9 @@ export const relations__products_v = relations(
     ),
     version_page_book_pages: many(_products_v_version_page_book_pages, {
       relationName: "version_page_book_pages"
+    }),
+    _locales: many(_products_v_locales, {
+      relationName: "_locales"
     }),
     _rels: many(_products_v_rels, {
       relationName: "_rels"
@@ -7234,6 +8250,19 @@ export const relations_commerce_key_grant_intents = relations(
     })
   })
 );
+export const relations_exports_texts = relations(exports_texts, ({ one }) => ({
+  parent: one(exports, {
+    fields: [exports_texts.parent],
+    references: [exports.id],
+    relationName: "_texts"
+  })
+}));
+export const relations_exports = relations(exports, ({ many }) => ({
+  _texts: many(exports_texts, {
+    relationName: "_texts"
+  })
+}));
+export const relations_imports = relations(imports, () => ({}));
 export const relations_payload_kv = relations(payload_kv, () => ({}));
 export const relations_payload_jobs_log = relations(
   payload_jobs_log,
@@ -7307,6 +8336,11 @@ export const relations_payload_locked_documents_rels = relations(
       fields: [payload_locked_documents_rels["account-recovery-requestsID"]],
       references: [account_recovery_requests.id],
       relationName: "account-recovery-requests"
+    }),
+    "pre-launch-signupsID": one(pre_launch_signups, {
+      fields: [payload_locked_documents_rels["pre-launch-signupsID"]],
+      references: [pre_launch_signups.id],
+      relationName: "pre-launch-signups"
     }),
     tagsID: one(tags, {
       fields: [payload_locked_documents_rels.tagsID],
@@ -7614,6 +8648,37 @@ export const relations_home_entry = relations(home_entry, ({ many }) => ({
     relationName: "entryLinks"
   })
 }));
+export const relations_pre_launch_form_questions_locales = relations(
+  pre_launch_form_questions_locales,
+  ({ one }) => ({
+    _parentID: one(pre_launch_form_questions, {
+      fields: [pre_launch_form_questions_locales._parentID],
+      references: [pre_launch_form_questions.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_pre_launch_form_questions = relations(
+  pre_launch_form_questions,
+  ({ one, many }) => ({
+    _parentID: one(pre_launch_form, {
+      fields: [pre_launch_form_questions._parentID],
+      references: [pre_launch_form.id],
+      relationName: "questions"
+    }),
+    _locales: many(pre_launch_form_questions_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_pre_launch_form = relations(
+  pre_launch_form,
+  ({ many }) => ({
+    questions: many(pre_launch_form_questions, {
+      relationName: "questions"
+    })
+  })
+);
 
 type DatabaseSchema = {
   enum__locales: typeof enum__locales;
@@ -7628,6 +8693,7 @@ type DatabaseSchema = {
   enum__home_page_v_version_stories_tone: typeof enum__home_page_v_version_stories_tone;
   enum__home_page_v_version_status: typeof enum__home_page_v_version_status;
   enum__home_page_v_published_locale: typeof enum__home_page_v_published_locale;
+  enum_pre_launch_signups_locale: typeof enum_pre_launch_signups_locale;
   enum_posts_status: typeof enum_posts_status;
   enum_bookmarks_kind: typeof enum_bookmarks_kind;
   enum_tracks_sync_status: typeof enum_tracks_sync_status;
@@ -7682,6 +8748,12 @@ type DatabaseSchema = {
   enum_commerce_key_grant_intents_purpose: typeof enum_commerce_key_grant_intents_purpose;
   enum_commerce_key_grant_intents_recipient_mode: typeof enum_commerce_key_grant_intents_recipient_mode;
   enum_commerce_key_grant_intents_state: typeof enum_commerce_key_grant_intents_state;
+  enum_exports_format: typeof enum_exports_format;
+  enum_exports_sort_order: typeof enum_exports_sort_order;
+  enum_exports_locale: typeof enum_exports_locale;
+  enum_exports_drafts: typeof enum_exports_drafts;
+  enum_imports_import_mode: typeof enum_imports_import_mode;
+  enum_imports_status: typeof enum_imports_status;
   enum_payload_jobs_log_task_slug: typeof enum_payload_jobs_log_task_slug;
   enum_payload_jobs_log_state: typeof enum_payload_jobs_log_state;
   enum_payload_jobs_task_slug: typeof enum_payload_jobs_task_slug;
@@ -7705,25 +8777,31 @@ type DatabaseSchema = {
   member_wallet_catch_up: typeof member_wallet_catch_up;
   home_page_stories: typeof home_page_stories;
   home_page_stories_locales: typeof home_page_stories_locales;
-  home_page_principles: typeof home_page_principles;
-  home_page_principles_locales: typeof home_page_principles_locales;
   home_page_messages: typeof home_page_messages;
   home_page_messages_locales: typeof home_page_messages_locales;
+  home_page_principles: typeof home_page_principles;
+  home_page_principles_locales: typeof home_page_principles_locales;
+  home_page_texts: typeof home_page_texts;
+  home_page_texts_locales: typeof home_page_texts_locales;
   home_page_values: typeof home_page_values;
   home_page_values_locales: typeof home_page_values_locales;
   home_page: typeof home_page;
   home_page_locales: typeof home_page_locales;
   _home_page_v_version_stories: typeof _home_page_v_version_stories;
   _home_page_v_version_stories_locales: typeof _home_page_v_version_stories_locales;
-  _home_page_v_version_principles: typeof _home_page_v_version_principles;
-  _home_page_v_version_principles_locales: typeof _home_page_v_version_principles_locales;
   _home_page_v_version_messages: typeof _home_page_v_version_messages;
   _home_page_v_version_messages_locales: typeof _home_page_v_version_messages_locales;
+  _home_page_v_version_principles: typeof _home_page_v_version_principles;
+  _home_page_v_version_principles_locales: typeof _home_page_v_version_principles_locales;
+  _home_page_v_version_texts: typeof _home_page_v_version_texts;
+  _home_page_v_version_texts_locales: typeof _home_page_v_version_texts_locales;
   _home_page_v_version_values: typeof _home_page_v_version_values;
   _home_page_v_version_values_locales: typeof _home_page_v_version_values_locales;
   _home_page_v: typeof _home_page_v;
   _home_page_v_locales: typeof _home_page_v_locales;
   account_recovery_requests: typeof account_recovery_requests;
+  pre_launch_signups_answers: typeof pre_launch_signups_answers;
+  pre_launch_signups: typeof pre_launch_signups;
   tags: typeof tags;
   categories: typeof categories;
   media: typeof media;
@@ -7762,29 +8840,45 @@ type DatabaseSchema = {
   addresses: typeof addresses;
   products_images: typeof products_images;
   products_page_formats: typeof products_page_formats;
+  products_page_formats_locales: typeof products_page_formats_locales;
   products_page_inclusions: typeof products_page_inclusions;
+  products_page_inclusions_locales: typeof products_page_inclusions_locales;
   products_page_about_links: typeof products_page_about_links;
+  products_page_about_links_locales: typeof products_page_about_links_locales;
   products_page_praise: typeof products_page_praise;
+  products_page_praise_locales: typeof products_page_praise_locales;
   products_page_typefaces: typeof products_page_typefaces;
   products_page_materials: typeof products_page_materials;
+  products_page_materials_locales: typeof products_page_materials_locales;
   products_page_techniques: typeof products_page_techniques;
+  products_page_techniques_locales: typeof products_page_techniques_locales;
   products_page_gallery: typeof products_page_gallery;
+  products_page_gallery_locales: typeof products_page_gallery_locales;
   products_page_book_draft_pages: typeof products_page_book_draft_pages;
   products_page_book_pages: typeof products_page_book_pages;
   products: typeof products;
+  products_locales: typeof products_locales;
   products_rels: typeof products_rels;
   _products_v_version_images: typeof _products_v_version_images;
   _products_v_version_page_formats: typeof _products_v_version_page_formats;
+  _products_v_version_page_formats_locales: typeof _products_v_version_page_formats_locales;
   _products_v_version_page_inclusions: typeof _products_v_version_page_inclusions;
+  _products_v_version_page_inclusions_locales: typeof _products_v_version_page_inclusions_locales;
   _products_v_version_page_about_links: typeof _products_v_version_page_about_links;
+  _products_v_version_page_about_links_locales: typeof _products_v_version_page_about_links_locales;
   _products_v_version_page_praise: typeof _products_v_version_page_praise;
+  _products_v_version_page_praise_locales: typeof _products_v_version_page_praise_locales;
   _products_v_version_page_typefaces: typeof _products_v_version_page_typefaces;
   _products_v_version_page_materials: typeof _products_v_version_page_materials;
+  _products_v_version_page_materials_locales: typeof _products_v_version_page_materials_locales;
   _products_v_version_page_techniques: typeof _products_v_version_page_techniques;
+  _products_v_version_page_techniques_locales: typeof _products_v_version_page_techniques_locales;
   _products_v_version_page_gallery: typeof _products_v_version_page_gallery;
+  _products_v_version_page_gallery_locales: typeof _products_v_version_page_gallery_locales;
   _products_v_version_page_book_draft_pages: typeof _products_v_version_page_book_draft_pages;
   _products_v_version_page_book_pages: typeof _products_v_version_page_book_pages;
   _products_v: typeof _products_v;
+  _products_v_locales: typeof _products_v_locales;
   _products_v_rels: typeof _products_v_rels;
   carts_items: typeof carts_items;
   carts: typeof carts;
@@ -7807,6 +8901,9 @@ type DatabaseSchema = {
   commerce_redemptions: typeof commerce_redemptions;
   commerce_reconciliations: typeof commerce_reconciliations;
   commerce_key_grant_intents: typeof commerce_key_grant_intents;
+  exports: typeof exports;
+  exports_texts: typeof exports_texts;
+  imports: typeof imports;
   payload_kv: typeof payload_kv;
   payload_jobs_log: typeof payload_jobs_log;
   payload_jobs: typeof payload_jobs;
@@ -7828,6 +8925,9 @@ type DatabaseSchema = {
   site_editorial_locales: typeof site_editorial_locales;
   home_entry_entry_links: typeof home_entry_entry_links;
   home_entry: typeof home_entry;
+  pre_launch_form_questions: typeof pre_launch_form_questions;
+  pre_launch_form_questions_locales: typeof pre_launch_form_questions_locales;
+  pre_launch_form: typeof pre_launch_form;
   nfc_tap_handoffs: typeof nfc_tap_handoffs;
   relations_admins: typeof relations_admins;
   relations_users_role: typeof relations_users_role;
@@ -7842,25 +8942,31 @@ type DatabaseSchema = {
   relations_member_wallet_catch_up: typeof relations_member_wallet_catch_up;
   relations_home_page_stories_locales: typeof relations_home_page_stories_locales;
   relations_home_page_stories: typeof relations_home_page_stories;
-  relations_home_page_principles_locales: typeof relations_home_page_principles_locales;
-  relations_home_page_principles: typeof relations_home_page_principles;
   relations_home_page_messages_locales: typeof relations_home_page_messages_locales;
   relations_home_page_messages: typeof relations_home_page_messages;
+  relations_home_page_principles_locales: typeof relations_home_page_principles_locales;
+  relations_home_page_principles: typeof relations_home_page_principles;
+  relations_home_page_texts_locales: typeof relations_home_page_texts_locales;
+  relations_home_page_texts: typeof relations_home_page_texts;
   relations_home_page_values_locales: typeof relations_home_page_values_locales;
   relations_home_page_values: typeof relations_home_page_values;
   relations_home_page_locales: typeof relations_home_page_locales;
   relations_home_page: typeof relations_home_page;
   relations__home_page_v_version_stories_locales: typeof relations__home_page_v_version_stories_locales;
   relations__home_page_v_version_stories: typeof relations__home_page_v_version_stories;
-  relations__home_page_v_version_principles_locales: typeof relations__home_page_v_version_principles_locales;
-  relations__home_page_v_version_principles: typeof relations__home_page_v_version_principles;
   relations__home_page_v_version_messages_locales: typeof relations__home_page_v_version_messages_locales;
   relations__home_page_v_version_messages: typeof relations__home_page_v_version_messages;
+  relations__home_page_v_version_principles_locales: typeof relations__home_page_v_version_principles_locales;
+  relations__home_page_v_version_principles: typeof relations__home_page_v_version_principles;
+  relations__home_page_v_version_texts_locales: typeof relations__home_page_v_version_texts_locales;
+  relations__home_page_v_version_texts: typeof relations__home_page_v_version_texts;
   relations__home_page_v_version_values_locales: typeof relations__home_page_v_version_values_locales;
   relations__home_page_v_version_values: typeof relations__home_page_v_version_values;
   relations__home_page_v_locales: typeof relations__home_page_v_locales;
   relations__home_page_v: typeof relations__home_page_v;
   relations_account_recovery_requests: typeof relations_account_recovery_requests;
+  relations_pre_launch_signups_answers: typeof relations_pre_launch_signups_answers;
+  relations_pre_launch_signups: typeof relations_pre_launch_signups;
   relations_tags: typeof relations_tags;
   relations_categories: typeof relations_categories;
   relations_media: typeof relations_media;
@@ -7898,29 +9004,45 @@ type DatabaseSchema = {
   relations_nfc_card_events: typeof relations_nfc_card_events;
   relations_addresses: typeof relations_addresses;
   relations_products_images: typeof relations_products_images;
+  relations_products_page_formats_locales: typeof relations_products_page_formats_locales;
   relations_products_page_formats: typeof relations_products_page_formats;
+  relations_products_page_inclusions_locales: typeof relations_products_page_inclusions_locales;
   relations_products_page_inclusions: typeof relations_products_page_inclusions;
+  relations_products_page_about_links_locales: typeof relations_products_page_about_links_locales;
   relations_products_page_about_links: typeof relations_products_page_about_links;
+  relations_products_page_praise_locales: typeof relations_products_page_praise_locales;
   relations_products_page_praise: typeof relations_products_page_praise;
   relations_products_page_typefaces: typeof relations_products_page_typefaces;
+  relations_products_page_materials_locales: typeof relations_products_page_materials_locales;
   relations_products_page_materials: typeof relations_products_page_materials;
+  relations_products_page_techniques_locales: typeof relations_products_page_techniques_locales;
   relations_products_page_techniques: typeof relations_products_page_techniques;
+  relations_products_page_gallery_locales: typeof relations_products_page_gallery_locales;
   relations_products_page_gallery: typeof relations_products_page_gallery;
   relations_products_page_book_draft_pages: typeof relations_products_page_book_draft_pages;
   relations_products_page_book_pages: typeof relations_products_page_book_pages;
+  relations_products_locales: typeof relations_products_locales;
   relations_products_rels: typeof relations_products_rels;
   relations_products: typeof relations_products;
   relations__products_v_version_images: typeof relations__products_v_version_images;
+  relations__products_v_version_page_formats_locales: typeof relations__products_v_version_page_formats_locales;
   relations__products_v_version_page_formats: typeof relations__products_v_version_page_formats;
+  relations__products_v_version_page_inclusions_locales: typeof relations__products_v_version_page_inclusions_locales;
   relations__products_v_version_page_inclusions: typeof relations__products_v_version_page_inclusions;
+  relations__products_v_version_page_about_links_locales: typeof relations__products_v_version_page_about_links_locales;
   relations__products_v_version_page_about_links: typeof relations__products_v_version_page_about_links;
+  relations__products_v_version_page_praise_locales: typeof relations__products_v_version_page_praise_locales;
   relations__products_v_version_page_praise: typeof relations__products_v_version_page_praise;
   relations__products_v_version_page_typefaces: typeof relations__products_v_version_page_typefaces;
+  relations__products_v_version_page_materials_locales: typeof relations__products_v_version_page_materials_locales;
   relations__products_v_version_page_materials: typeof relations__products_v_version_page_materials;
+  relations__products_v_version_page_techniques_locales: typeof relations__products_v_version_page_techniques_locales;
   relations__products_v_version_page_techniques: typeof relations__products_v_version_page_techniques;
+  relations__products_v_version_page_gallery_locales: typeof relations__products_v_version_page_gallery_locales;
   relations__products_v_version_page_gallery: typeof relations__products_v_version_page_gallery;
   relations__products_v_version_page_book_draft_pages: typeof relations__products_v_version_page_book_draft_pages;
   relations__products_v_version_page_book_pages: typeof relations__products_v_version_page_book_pages;
+  relations__products_v_locales: typeof relations__products_v_locales;
   relations__products_v_rels: typeof relations__products_v_rels;
   relations__products_v: typeof relations__products_v;
   relations_carts_items: typeof relations_carts_items;
@@ -7944,6 +9066,9 @@ type DatabaseSchema = {
   relations_commerce_redemptions: typeof relations_commerce_redemptions;
   relations_commerce_reconciliations: typeof relations_commerce_reconciliations;
   relations_commerce_key_grant_intents: typeof relations_commerce_key_grant_intents;
+  relations_exports_texts: typeof relations_exports_texts;
+  relations_exports: typeof relations_exports;
+  relations_imports: typeof relations_imports;
   relations_payload_kv: typeof relations_payload_kv;
   relations_payload_jobs_log: typeof relations_payload_jobs_log;
   relations_payload_jobs: typeof relations_payload_jobs;
@@ -7965,6 +9090,9 @@ type DatabaseSchema = {
   relations_site_editorial: typeof relations_site_editorial;
   relations_home_entry_entry_links: typeof relations_home_entry_entry_links;
   relations_home_entry: typeof relations_home_entry;
+  relations_pre_launch_form_questions_locales: typeof relations_pre_launch_form_questions_locales;
+  relations_pre_launch_form_questions: typeof relations_pre_launch_form_questions;
+  relations_pre_launch_form: typeof relations_pre_launch_form;
 };
 
 declare module "@payloadcms/db-postgres" {

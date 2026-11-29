@@ -4,12 +4,12 @@ import { useEffect, useRef } from "react";
 import { useLenis } from "lenis/react";
 import { useMotionValue } from "motion/react";
 import type { ChapterId } from "@/lib/teaser/choreography";
-import { Conversation, Invitation, People } from "./narrative";
+import { Closing, Commentary, Conversation, Invitation } from "./narrative";
 import { InvitationDialog } from "./invitation-dialog";
 import SceneLoader from "./scene-loader";
 import { useHydrated } from "./use-device-flags";
 
-/** The original page after Story; Warp remains the sole entry and scroll owner. */
+/** The page after the orbit (texts, commentary, closing, the light); Warp remains the sole entry and scroll owner. */
 export function TeaserContinuation({
   onActive
 }: {
@@ -42,7 +42,8 @@ export function TeaserContinuation({
   return (
     <div className="w-full" data-teaser-continuation="">
       <Conversation onActive={onActive} />
-      <People onActive={onActive} />
+      <Commentary onActive={onActive} />
+      <Closing onActive={onActive} />
       <Invitation
         onActive={onActive}
         onOpen={openInvitation}

@@ -86,6 +86,7 @@ export interface Config {
     'member-wallet-catch-up': MemberWalletCatchUp;
     'home-page': HomePage;
     'account-recovery-requests': AccountRecoveryRequest;
+    'pre-launch-signups': PreLaunchSignup;
     tags: Tag;
     categories: Category;
     media: Media;
@@ -121,6 +122,8 @@ export interface Config {
     'commerce-redemptions': CommerceRedemption;
     'commerce-reconciliations': CommerceReconciliation;
     'commerce-key-grant-intents': CommerceKeyGrantIntent;
+    exports: Export;
+    imports: Import;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -156,6 +159,7 @@ export interface Config {
     'member-wallet-catch-up': MemberWalletCatchUpSelect<false> | MemberWalletCatchUpSelect<true>;
     'home-page': HomePageSelect<false> | HomePageSelect<true>;
     'account-recovery-requests': AccountRecoveryRequestsSelect<false> | AccountRecoveryRequestsSelect<true>;
+    'pre-launch-signups': PreLaunchSignupsSelect<false> | PreLaunchSignupsSelect<true>;
     tags: TagsSelect<false> | TagsSelect<true>;
     categories: CategoriesSelect<false> | CategoriesSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
@@ -191,6 +195,8 @@ export interface Config {
     'commerce-redemptions': CommerceRedemptionsSelect<false> | CommerceRedemptionsSelect<true>;
     'commerce-reconciliations': CommerceReconciliationsSelect<false> | CommerceReconciliationsSelect<true>;
     'commerce-key-grant-intents': CommerceKeyGrantIntentsSelect<false> | CommerceKeyGrantIntentsSelect<true>;
+    exports: ExportsSelect<false> | ExportsSelect<true>;
+    imports: ImportsSelect<false> | ImportsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -208,6 +214,7 @@ export interface Config {
     'help-content': HelpContent;
     'site-editorial': SiteEditorial;
     'home-entry': HomeEntry;
+    'pre-launch-form': PreLaunchForm;
   };
   globalsSelect: {
     'commerce-publication': CommercePublicationSelect<false> | CommercePublicationSelect<true>;
@@ -216,6 +223,7 @@ export interface Config {
     'help-content': HelpContentSelect<false> | HelpContentSelect<true>;
     'site-editorial': SiteEditorialSelect<false> | SiteEditorialSelect<true>;
     'home-entry': HomeEntrySelect<false> | HomeEntrySelect<true>;
+    'pre-launch-form': PreLaunchFormSelect<false> | PreLaunchFormSelect<true>;
   };
   locale: 'en' | 'ko';
   widgets: {
@@ -225,6 +233,8 @@ export interface Config {
   jobs: {
     tasks: {
       'member-wallet-catch-up': TaskMemberWalletCatchUp;
+      createCollectionExport: TaskCreateCollectionExport;
+      createCollectionImport: TaskCreateCollectionImport;
       inline: {
         input: unknown;
         output: unknown;
@@ -565,7 +575,7 @@ export interface Product {
      */
     formats?:
       | {
-          label: string;
+          label?: string | null;
           url?: string | null;
           note?: string | null;
           effect?: ('none' | 'hologram' | 'radio') | null;
@@ -577,7 +587,7 @@ export interface Product {
      */
     inclusions?:
       | {
-          label: string;
+          label?: string | null;
           note?: string | null;
           id?: string | null;
         }[]
@@ -607,7 +617,7 @@ export interface Product {
       } | null;
       links?:
         | {
-            label: string;
+            label?: string | null;
             url: string;
             id?: string | null;
           }[]
@@ -618,8 +628,8 @@ export interface Product {
      */
     praise?:
       | {
-          quote: string;
-          name: string;
+          quote?: string | null;
+          name?: string | null;
           role?: string | null;
           url?: string | null;
           id?: string | null;
@@ -658,7 +668,7 @@ export interface Product {
      */
     materials?:
       | {
-          item: string;
+          item?: string | null;
           id?: string | null;
         }[]
       | null;
@@ -667,7 +677,7 @@ export interface Product {
      */
     techniques?:
       | {
-          item: string;
+          item?: string | null;
           id?: string | null;
         }[]
       | null;
@@ -1049,6 +1059,9 @@ export interface HomePage {
    * Large center serif statement revealed on scroll.
    */
   centerHeadline: string;
+  /**
+   * No longer shown on the page.
+   */
   stories?:
     | {
         title: string;
@@ -1057,6 +1070,19 @@ export interface HomePage {
         id?: string | null;
       }[]
     | null;
+  /**
+   * No longer shown on the page.
+   */
+  messages?:
+    | {
+        from: string;
+        text: string;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * The loop's three stages, in order.
+   */
   principles?:
     | {
         title: string;
@@ -1065,23 +1091,73 @@ export interface HomePage {
         id?: string | null;
       }[]
     | null;
-  messages?:
+  /**
+   * The line after the third stage, as the loop comes back to the first.
+   */
+  orbitReturn?: string | null;
+  /**
+   * Texts from sophomores, shown one at a time.
+   */
+  texts?:
     | {
-        from: string;
         text: string;
         id?: string | null;
       }[]
     | null;
-  peopleHeadline: string;
+  /**
+   * Shown after the texts.
+   */
+  commentaryLine1?: string | null;
+  /**
+   * Shown after the texts.
+   */
+  commentaryLine2?: string | null;
+  /**
+   * The closing heading before the light.
+   */
+  closingHeadline?: string | null;
+  /**
+   * Typed out before the flame lights.
+   */
+  lightLine?: string | null;
+  /**
+   * Shown in the flame's light, under the event's name, date and place.
+   */
+  eventPitch?: string | null;
+  /**
+   * Shown before the ticket opening date. Hidden when the event has no sale date.
+   */
+  ticketsOpenLabel?: string | null;
+  /**
+   * Beside the pre-register button.
+   */
+  perksLine?: string | null;
+  /**
+   * The button that opens the pre-registration.
+   */
+  preRegisterLabel?: string | null;
+  /**
+   * No longer shown on the page.
+   */
+  peopleHeadline?: string | null;
   values?:
     | {
         body: string;
         id?: string | null;
       }[]
     | null;
-  invitationHeadline: string;
-  rsvpButtonLabel: string;
-  rsvpButtonSubtext: string;
+  /**
+   * No longer shown on the page.
+   */
+  invitationHeadline?: string | null;
+  /**
+   * No longer shown on the page.
+   */
+  rsvpButtonLabel?: string | null;
+  /**
+   * No longer shown on the page.
+   */
+  rsvpButtonSubtext?: string | null;
   footerCopyright: string;
   footerDomain: string;
   modalHeading: string;
@@ -1126,6 +1202,41 @@ export interface AccountRecoveryRequest {
     | boolean
     | null;
   expiresAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * People who signed up on the Teaser page. Rows come only from the sign-up form; only staff see email and phone.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pre-launch-signups".
+ */
+export interface PreLaunchSignup {
+  id: string;
+  email: string;
+  /**
+   * International format (+82…). Empty when the phone step was skipped.
+   */
+  phone?: string | null;
+  phoneVerifiedAt?: string | null;
+  /**
+   * Each answer keeps the question as it was asked.
+   */
+  answers?:
+    | {
+        key: string;
+        question: string;
+        answer?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  locale: 'ko' | 'en';
+  consentAt: string;
+  consentVersion: string;
+  messageConsent?: boolean | null;
+  messageConsentAt?: string | null;
+  messageConsentVersion?: string | null;
+  source?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1816,6 +1927,7 @@ export interface Order {
   transferAccountNumber?: string | null;
   transferConfirmedAt?: string | null;
   transferConfirmedBy?: string | null;
+  transferDisposition?: string | null;
   commerceVersion: 'legacy' | 'commerce-v1';
   commerceAttemptID?: string | null;
   commerceSnapshot?:
@@ -2130,6 +2242,81 @@ export interface CommerceKeyGrantIntent {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "exports".
+ */
+export interface Export {
+  id: string;
+  name?: string | null;
+  format: 'csv' | 'json';
+  limit?: number | null;
+  page?: number | null;
+  sort?: string | null;
+  sortOrder?: ('asc' | 'desc') | null;
+  locale?: ('all' | 'en' | 'ko') | null;
+  drafts?: ('yes' | 'no') | null;
+  selectionToUse?: ('currentSelection' | 'currentFilters' | 'all') | null;
+  fields?: string[] | null;
+  collectionSlug: string;
+  where?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "imports".
+ */
+export interface Import {
+  id: string;
+  collectionSlug: string;
+  importMode?: ('create' | 'update' | 'upsert') | null;
+  matchField?: string | null;
+  status?: ('pending' | 'completed' | 'partial' | 'failed') | null;
+  summary?: {
+    imported?: number | null;
+    updated?: number | null;
+    total?: number | null;
+    issues?: number | null;
+    issueDetails?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -2197,7 +2384,7 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'member-wallet-catch-up';
+        taskSlug: 'inline' | 'member-wallet-catch-up' | 'createCollectionExport' | 'createCollectionImport';
         taskID: string;
         input?:
           | {
@@ -2230,7 +2417,7 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'member-wallet-catch-up') | null;
+  taskSlug?: ('inline' | 'member-wallet-catch-up' | 'createCollectionExport' | 'createCollectionImport') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -2283,6 +2470,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'account-recovery-requests';
         value: string | AccountRecoveryRequest;
+      } | null)
+    | ({
+        relationTo: 'pre-launch-signups';
+        value: string | PreLaunchSignup;
       } | null)
     | ({
         relationTo: 'tags';
@@ -2643,6 +2834,13 @@ export interface HomePageSelect<T extends boolean = true> {
         tone?: T;
         id?: T;
       };
+  messages?:
+    | T
+    | {
+        from?: T;
+        text?: T;
+        id?: T;
+      };
   principles?:
     | T
     | {
@@ -2651,13 +2849,21 @@ export interface HomePageSelect<T extends boolean = true> {
         color?: T;
         id?: T;
       };
-  messages?:
+  orbitReturn?: T;
+  texts?:
     | T
     | {
-        from?: T;
         text?: T;
         id?: T;
       };
+  commentaryLine1?: T;
+  commentaryLine2?: T;
+  closingHeadline?: T;
+  lightLine?: T;
+  eventPitch?: T;
+  ticketsOpenLabel?: T;
+  perksLine?: T;
+  preRegisterLabel?: T;
   peopleHeadline?: T;
   values?:
     | T
@@ -2695,6 +2901,32 @@ export interface AccountRecoveryRequestsSelect<T extends boolean = true> {
   reviewedAt?: T;
   reviewLog?: T;
   expiresAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pre-launch-signups_select".
+ */
+export interface PreLaunchSignupsSelect<T extends boolean = true> {
+  email?: T;
+  phone?: T;
+  phoneVerifiedAt?: T;
+  answers?:
+    | T
+    | {
+        key?: T;
+        question?: T;
+        answer?: T;
+        id?: T;
+      };
+  locale?: T;
+  consentAt?: T;
+  consentVersion?: T;
+  messageConsent?: T;
+  messageConsentAt?: T;
+  messageConsentVersion?: T;
+  source?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -3322,6 +3554,7 @@ export interface OrdersSelect<T extends boolean = true> {
   transferAccountNumber?: T;
   transferConfirmedAt?: T;
   transferConfirmedBy?: T;
+  transferDisposition?: T;
   commerceVersion?: T;
   commerceAttemptID?: T;
   commerceSnapshot?: T;
@@ -3608,6 +3841,65 @@ export interface CommerceKeyGrantIntentsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "exports_select".
+ */
+export interface ExportsSelect<T extends boolean = true> {
+  name?: T;
+  format?: T;
+  limit?: T;
+  page?: T;
+  sort?: T;
+  sortOrder?: T;
+  locale?: T;
+  drafts?: T;
+  selectionToUse?: T;
+  fields?: T;
+  collectionSlug?: T;
+  where?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "imports_select".
+ */
+export interface ImportsSelect<T extends boolean = true> {
+  collectionSlug?: T;
+  importMode?: T;
+  matchField?: T;
+  status?: T;
+  summary?:
+    | T
+    | {
+        imported?: T;
+        updated?: T;
+        total?: T;
+        issues?: T;
+        issueDetails?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv_select".
  */
 export interface PayloadKvSelect<T extends boolean = true> {
@@ -3858,6 +4150,35 @@ export interface HomeEntry {
   createdAt?: string | null;
 }
 /**
+ * The questions in the sign-up on the Teaser page, after the phone step.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pre-launch-form".
+ */
+export interface PreLaunchForm {
+  id: string;
+  /**
+   * One step each, in this order. Up to 6.
+   */
+  questions?:
+    | {
+        /**
+         * Fixed ID for this question, such as working-on. Keep it when you reword the question.
+         */
+        key: string;
+        /**
+         * Shown as the step's heading.
+         */
+        label: string;
+        placeholder?: string | null;
+        required?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "commerce-publication_select".
  */
@@ -3964,6 +4285,24 @@ export interface HomeEntrySelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pre-launch-form_select".
+ */
+export interface PreLaunchFormSelect<T extends boolean = true> {
+  questions?:
+    | T
+    | {
+        key?: T;
+        label?: T;
+        placeholder?: T;
+        required?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "collections_widget".
  */
 export interface CollectionsWidget {
@@ -3985,6 +4324,106 @@ export interface TaskMemberWalletCatchUp {
     conflicts: number;
     cycleComplete: boolean;
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskCreateCollectionExport".
+ */
+export interface TaskCreateCollectionExport {
+  input: {
+    id: string;
+    name: string;
+    batchSize?: number | null;
+    collectionSlug:
+      | 'admins'
+      | 'users'
+      | 'sessions'
+      | 'accounts'
+      | 'verifications'
+      | 'passkeys'
+      | 'rateLimit'
+      | 'admin-invitations'
+      | 'member-wallets'
+      | 'member-wallet-catch-up'
+      | 'home-page'
+      | 'account-recovery-requests'
+      | 'pre-launch-signups'
+      | 'tags'
+      | 'categories'
+      | 'media'
+      | 'posts'
+      | 'bookmarks'
+      | 'citations'
+      | 'albums'
+      | 'tracks'
+      | 'playlists'
+      | 'setlists'
+      | 'setlist-positions'
+      | 'notifications'
+      | 'site-notices'
+      | 'events'
+      | 'team-members'
+      | 'nfc-cards'
+      | 'nfc-card-epochs'
+      | 'nfc-member-welcome'
+      | 'nfc-card-events'
+      | 'addresses'
+      | 'products'
+      | 'carts'
+      | 'orders'
+      | 'transactions'
+      | 'variants'
+      | 'variantTypes'
+      | 'variantOptions'
+      | 'commerce-events'
+      | 'commerce-reservations'
+      | 'commerce-allowances'
+      | 'commerce-admissions'
+      | 'commerce-claims'
+      | 'commerce-redemptions'
+      | 'commerce-reconciliations'
+      | 'commerce-key-grant-intents'
+      | 'exports'
+      | 'imports';
+    drafts?: ('yes' | 'no') | null;
+    exportCollection: string;
+    fields?: string[] | null;
+    format: 'csv' | 'json';
+    limit?: number | null;
+    locale?: string | null;
+    maxLimit?: number | null;
+    page?: number | null;
+    sort?: string | null;
+    userCollection?: string | null;
+    userID?: string | null;
+    where?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+  };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskCreateCollectionImport".
+ */
+export interface TaskCreateCollectionImport {
+  input: {
+    importId: string;
+    importCollection: string;
+    userID?: string | null;
+    userCollection?: string | null;
+    batchSize?: number | null;
+    debug?: boolean | null;
+    defaultVersionStatus?: ('draft' | 'published') | null;
+    maxLimit?: number | null;
+  };
+  output?: unknown;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

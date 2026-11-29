@@ -13,12 +13,15 @@ import type { TrialChallenge, TrialSnapshot } from "@/lib/phone-verification/cli
 import { buildMessageHref, messagingPlatform, normalizeKoreanMobile, type MessagingPlatform } from "@/lib/phone-verification/model";
 import { useTeaserContent } from "./content-provider";
 
-type Step = { kind: "email" } | { kind: "phone" } | { kind: "question"; index: number } | { kind: "done" };
+type Step = { kind: "email" } | { kind: "phone" } | { kind: "question"; index: number } | { kind: "messages" } | { kind: "done" };
 
 /**
- * The Teaser's sign-up at the end of the sequence (owner, 29 Nov: "Lead them sign up email and phone number, and just
- * ask few questions"): email and consent, phone, the admin-editable questions, then done. Closing keeps everything
- * typed so far in memory (never browser storage); reopening resumes the same step. Close and Back sit on the left.
+ * The Teaser's pre-registration at the end of the sequence (owner, 29 Nov: "Lead them sign up email and phone number,
+ * and just ask few questions"; 30 Nov: as many sign-ups, answers and message opt-ins as possible): email with the
+ * required privacy consent, phone (skippable), the admin-editable questions one per screen with their own count, then
+ * the message opt-in on its own screen, unticked (promotional messages need a separate consent, 정보통신망법 §50), then
+ * done, which says what we will send and when. Closing keeps everything typed so far in memory (never browser
+ * storage); reopening resumes the same step. Close and Back sit on the left.
  */
 export function InvitationDialog({
   dialogRef,
@@ -34,13 +37,18 @@ export function InvitationDialog({
   const [step, setStep] = useState<Step>({ kind: "email" });
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
+  const [messageConsent, setMessageConsent] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const phone = useMailHerePhone();
   const advancedFor = useRef<string | null>(null);
+  // Texts go only to a verified number; without one, email only.
+  const channel = phone.proof ? "both" : "email";
+  const opensOn = content.eventSummary?.ticketsOpen ?? "";
 
-  const order: Step[] = [{ kind: "email" }, { kind: "phone" }, ...questions.map((_, index) => ({ kind: "question" as const, index }))];
+  const order: Step[] = [{ kind: "email" }, { kind: "phone" }, ...questions.map((_, index) => ({ kind: "question" as const, index })),
+    { kind: "messages" }];
   const position = order.findIndex((entry) =>
     entry.kind === step.kind && (entry.kind !== "question" || (step.kind === "question" && entry.index === step.index)));
   const close = () => dialogRef.current?.close();
@@ -63,6 +71,7 @@ export function InvitationDialog({
           answers: questions.map(({ key }) => ({ key, answer: answers[key] ?? "" })).filter(({ answer }) => answer.trim()),
           locale,
           consent: true,
+          messageConsent,
           ...(phone.proof ? { phone: phone.proof.phone, phoneProof: phone.proof.token } : {})
         })
       });
@@ -113,21 +122,21 @@ export function InvitationDialog({
           </span>
         </div>
 
-        {step.kind !== "done" && (
+        {step.kind === "question" && (
           <p className="font-sans text-teaser-label text-titanium tabular-nums" aria-live="polite">
-            {t("step", { current: position + 1, total: order.length })}
+            {t("questionStep", { current: step.index + 1, total: questions.length })}
           </p>
         )}
 
         {step.kind === "email" && (
           <form className="flex flex-col gap-5" onSubmit={onEmail} noValidate>
             <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{content.modalHeading}</h2>
-            <p className="font-sans text-teaser-body leading-[1.3]">{content.modalLead}</p>
+            <p className="font-sans text-teaser-body leading-[1.3]">{t("emailLead")}</p>
             <Input label={t("emailLabel")} type="email" name="email" autoComplete="email" inputMode="email" required maxLength={254}
               value={email} onChange={(event) => setEmail(event.target.value)} />
-            <Checkbox label={t("consent")} checked={consent} onCheckedChange={(next) => setConsent(next === true)} />
+            <Checkbox label={t("privacyConsent")} checked={consent} onCheckedChange={(next) => setConsent(next === true)} />
             <p className="font-sans text-teaser-label leading-[1.5] text-titanium">
-              {t("consentDetails")}{" "}
+              {t("privacyDetails")}{" "}
               <a href="/privacy" target="_blank" rel="noopener" className="underline underline-offset-4">{t("privacy")}</a>
             </p>
             <Feedback message={error} />
@@ -142,19 +151,31 @@ export function InvitationDialog({
         {step.kind === "question" && questions[step.index] && (
           <QuestionStep
             question={questions[step.index]}
-            last={step.index === questions.length - 1}
             value={answers[questions[step.index].key] ?? ""}
             onChange={(value) => setAnswers((current) => ({ ...current, [questions[step.index].key]: value }))}
             onNext={forward}
-            busy={busy}
-            error={error}
           />
+        )}
+
+        {step.kind === "messages" && (
+          <form className="flex flex-col gap-5" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+            <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{t("messagesTitle")}</h2>
+            <Checkbox label={t("messagesConsent", { channel })} checked={messageConsent}
+              onCheckedChange={(next) => setMessageConsent(next === true)} />
+            <p className="font-sans text-teaser-label leading-[1.5] text-titanium">{t("messagesDetails")}</p>
+            <Feedback message={error} />
+            <PrimaryButton type="submit" loading={busy} disabled={busy}>{t("register")}</PrimaryButton>
+          </form>
         )}
 
         {step.kind === "done" && (
           <div className="flex flex-col gap-5">
-            <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{t("doneTitle")}</h2>
-            <p className="font-sans text-teaser-body leading-[1.3]">{t("doneBody")}</p>
+            <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{t("doneRegistered")}</h2>
+            <p className="font-sans text-teaser-body leading-[1.3]">
+              {messageConsent
+                ? opensOn ? t("doneMessagesDated", { channel, date: opensOn }) : t("doneMessages", { channel })
+                : opensOn ? t("doneQuietDated", { date: opensOn }) : t("doneQuiet")}
+            </p>
             <PrimaryButton type="button" onClick={close}>{t("close")}</PrimaryButton>
           </div>
         )}
@@ -163,14 +184,11 @@ export function InvitationDialog({
   );
 }
 
-function QuestionStep({ question, last, value, onChange, onNext, busy, error }: {
+function QuestionStep({ question, value, onChange, onNext }: {
   question: { key: string; label: string; placeholder: string; required: boolean };
-  last: boolean;
   value: string;
   onChange: (value: string) => void;
   onNext: () => void;
-  busy: boolean;
-  error: string | null;
 }) {
   const t = useTranslations("PreLaunch");
   return (
@@ -179,8 +197,7 @@ function QuestionStep({ question, last, value, onChange, onNext, busy, error }: 
       <Textarea label={question.required ? t("answerLabel") : `${t("answerLabel")} · ${t("optional")}`} name={question.key} rows={4}
         maxLength={1000} required={question.required} placeholder={question.placeholder} value={value}
         onChange={(event) => onChange(event.target.value)} />
-      <Feedback message={error} />
-      <PrimaryButton type="submit" disabled={busy || (question.required && !value.trim())}>{last ? t("submit") : t("continue")}</PrimaryButton>
+      <PrimaryButton type="submit" disabled={question.required && !value.trim()}>{t("continue")}</PrimaryButton>
     </form>
   );
 }

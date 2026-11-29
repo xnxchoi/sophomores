@@ -13,6 +13,7 @@ import { readPreLaunchQuestions } from "@/lib/pre-launch/questions.server";
 import { defaultHomeHref, warpEntryCookie } from "@/lib/content/home";
 import { warpHomeForRequest } from "@/lib/content/home-entry.server";
 import { getFeaturedEvent, type EventView } from "@/lib/content/events.server";
+import { eventChapterSlots } from "@/lib/content/event-defaults";
 import { authMode } from "@/lib/preview-auth/runtime";
 
 type HomeSearch = Promise<{ locale?: string | string[]; draftId?: string | string[] }>;
@@ -62,8 +63,8 @@ export default async function Home({ searchParams }: { searchParams: HomeSearch 
   // The built defaults fill what a stored document doesn't carry (notice 1's time), in this locale; the featured
   // event's Warp wording (events.warp, owner 29 Nov) replaces each line it fills.
   const preLaunchQuestions = await readPreLaunchQuestions(payload, locale);
-  const content: Record<string, unknown> = { ...homePageDefaultsResponse(locale), ...copy, ...(event ? eventWarp(event) : {}), preLaunchQuestions,
-    preLaunchPhone: await preLaunchPhoneAvailable() };
+  const content: Record<string, unknown> = { ...homePageDefaultsResponse(locale), ...filled(copy), ...(event ? eventWarp(event) : {}),
+    eventSummary: event ? eventSummary(event, locale) : null, preLaunchQuestions, preLaunchPhone: await preLaunchPhoneAvailable() };
   return (
     <>
       <DropEntryMarker />
@@ -81,5 +82,33 @@ function eventWarp({ warp }: EventView): Record<string, unknown> {
     notice2Sender: warp.notice2Sender, notice2Time: warp.notice2Time, notice2Body: warp.notice2Body,
     centerHeadline: warp.centerHeadline, skipLabel: warp.skipLabel
   };
-  return { ...Object.fromEntries(Object.entries(lines).filter(([, value]) => value)), chapterLabels: warp.chapterLabels };
+  // The event's chapter-name slots keep their stored names; each names one of the page's chapters (event-defaults).
+  const chapterLabels = Object.fromEntries(eventChapterSlots.flatMap((slot) =>
+    slot.chapter ? [[slot.chapter, warp.chapterLabels[slot.id]]] : []));
+  return { ...Object.fromEntries(Object.entries(lines).filter(([, value]) => value)), chapterLabels };
+}
+
+/**
+ * The stored copy without its unset fields: a field added after the copy was saved comes back empty (null, '' or no
+ * rows), and must not hide that field's built default in this language.
+ */
+function filled(copy: Record<string, unknown> | null): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(copy ?? {}).filter(([, value]) =>
+    value !== null && value !== undefined && value !== "" && !(Array.isArray(value) && value.length === 0)));
+}
+
+const SEOUL = "Asia/Seoul";
+
+/** The featured event's facts for the closing (name, date, place, ticket opening), formatted here; a missing fact is left out. */function eventSummary(event: EventView, locale: "en" | "ko") {
+  const tag = locale === "ko" ? "ko-KR" : "en-GB";
+  const day = new Intl.DateTimeFormat(tag, { timeZone: SEOUL, weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const moment = new Intl.DateTimeFormat(tag, { timeZone: SEOUL, weekday: "short", day: "numeric", month: "short", hour: "2-digit",
+    minute: "2-digit", hour12: false });
+  return {
+    name: event.title,
+    date: day.format(new Date(event.startsAt)),
+    place: event.venues[0]?.name ?? "",
+    // Only an opening still ahead: past it, "tickets open on …" (and the sign-up's "we'll tell you then") would be false.
+    ticketsOpen: event.ticketsOpenAt && Date.parse(event.ticketsOpenAt) > Date.now() ? moment.format(new Date(event.ticketsOpenAt)) : ""
+  };
 }

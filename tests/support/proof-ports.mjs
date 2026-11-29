@@ -34,6 +34,7 @@ export const proofTargets = Object.freeze({
   receiptBrowser: Object.freeze({ container: "sphmrs-receipt-browser-", port: 45524, database: "receipt_fixture" }),
   ticketEmail: Object.freeze({ container: "sphmrs-ticket-email-20261128", port: 45526, database: "ticket_email_proof" }),
   walletRunner: Object.freeze({ container: "sphmrs-wallet-runner-", port: 45525, database: "wallet_runner_proof" }),
+  productionEditionSeed: Object.freeze({ container: "sphmrs-production-edition-seed-20261129", port: 45527, database: "production_edition_seed_proof" }),
 });
 
 const ephemeralStart = 49152;

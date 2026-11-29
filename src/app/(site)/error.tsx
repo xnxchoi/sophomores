@@ -1,12 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useTransition } from "react";
-import { usePathname } from "next/navigation";
-import { useTranslations } from "next-intl";
-import { PageInset } from "@/components/core/PageInset/PageInset";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { SiteErrorView } from "./_site-error/site-error-view";
+import { consumeRetryAttempt, leaveRetryAttempt, retryAttemptFor, startRetryAttempt, type RetryAttempt } from "./_site-error/retry-handoff";
 
 // Pages that only read published content: re-fetching them repeats no purchase, sign-in, session or
 // account work, so they offer Try again in place. Every other page keeps navigation-only recovery
@@ -14,60 +11,52 @@ import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 const retryablePaths = [/^\/$/, /^\/team$/, /^\/help(\/shipping)?$/, /^\/(privacy|refund|terms)$/];
 
 /** Descendant route errors only; the owning layout keeps its existing providers. */
-export default function SiteError({ retry }: { error: unknown; retry: () => void }) {
-  const t = useTranslations("System");
+export default function SiteError({ error, reset }: { error: unknown; reset: () => void }) {
   const pathname = usePathname();
   const retryable = pathname !== null && retryablePaths.some((path) => path.test(pathname));
-  const [retrying, startRetry] = useTransition();
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const router = useRouter();
+  // Next's retry() refreshes and resets at once, so the segment remounts and the route's loading.tsx
+  // replaces this page before "Trying again…" can show. Here the refresh runs first while this page
+  // stays up with the action busy in place; when it settles, reset() hands the segment back before the
+  // next paint (layout effect, so the idle label never flashes). If the page is still streaming, the
+  // loading state holds the attempt and shows this same page, still busy (retry-handoff).
+  const [refreshing, startRefresh] = useTransition();
+  const refreshStarted = useRef(false);
+  const attempt = useRef<RetryAttempt | null>(null);
+  // Each failure this page shows, and whether it is a retry's failure: that one focuses the retry action again, a fresh
+  // failure the heading. A retry that fails without suspending comes back to this same instance with a new error, so
+  // this follows the error, not the mount; `shown` remounts the view so focus moves for every failure.
+  const [failure, setFailure] = useState(() => ({ error, retried: retryAttemptFor(pathname), shown: 0 }));
+  if (failure.error !== error) setFailure({ error, retried: retryAttemptFor(pathname), shown: failure.shown + 1 });
 
+  // A retry's failure is where that attempt ends.
   useEffect(() => {
-    headingRef.current?.focus();
+    if (failure.retried) consumeRetryAttempt(failure.retried);
+  }, [failure]);
+
+  // This page no longer shows the attempt it started; a loading state that rendered it holds it from here.
+  useLayoutEffect(() => () => {
+    if (attempt.current) leaveRetryAttempt(attempt.current);
   }, []);
 
+  useLayoutEffect(() => {
+    if (refreshing) {
+      refreshStarted.current = true;
+      return;
+    }
+    if (!refreshStarted.current) return;
+    refreshStarted.current = false;
+    if (pathname !== null) attempt.current = startRetryAttempt(pathname);
+    reset();
+  }, [pathname, refreshing, reset]);
+
   return (
-    <PageInset as="main" className="relative flex min-h-[70svh] flex-col justify-center py-24 text-foreground">
-      <h1 ref={headingRef} tabIndex={-1} className="max-w-[35rem] font-display text-4xl leading-tight font-normal tracking-tight focus:outline-none md:text-6xl">
-        {t("routeErrorTitle")}
-      </h1>
-      <p className="mt-6 max-w-[35rem] text-base leading-relaxed text-foreground/70">
-        {retryable ? t("routeErrorRetryDescription") : t("routeErrorDescription")}
-      </p>
-      <div className="mt-8 flex max-w-[35rem] flex-wrap items-center gap-x-6 gap-y-3">
-        {retryable && (
-          <Button
-            type="button"
-            variant="outline"
-            // aria-disabled, not disabled: the focused button keeps focus while the page reloads.
-            aria-disabled={retrying}
-            onClick={() => {
-              if (!retrying) startRetry(() => retry());
-            }}
-            className="min-h-12 rounded-full px-6 text-sm aria-disabled:opacity-50"
-          >
-            {/* Both labels share one cell, so the button keeps its width while the label swaps. */}
-            <span className="grid">
-              <span className={cn("col-start-1 row-start-1", retrying && "invisible")}>{t("routeErrorRetry")}</span>
-              <span className={cn("col-start-1 row-start-1", !retrying && "invisible")}>{t("routeErrorRetrying")}</span>
-            </span>
-          </Button>
-        )}
-        {retryable && (
-          <span role="status" aria-live="polite" className="sr-only">
-            {retrying ? t("routeErrorRetrying") : null}
-          </span>
-        )}
-        <nav aria-label={t("notFoundNavigation")} className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Recovery must bypass the failed client route. */}
-          <a href="/" className="group/focus inline-flex min-h-12 items-center underline underline-offset-4">
-            <FocusShape className="outline-offset-4 group-focus-visible/focus:outline-current">{t("returnHome")}</FocusShape>
-          </a>
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Recovery must bypass the failed client route. */}
-          <a href="/help" className="group/focus inline-flex min-h-12 items-center underline underline-offset-4">
-            <FocusShape className="outline-offset-4 group-focus-visible/focus:outline-current">{t("routeErrorHelp")}</FocusShape>
-          </a>
-        </nav>
-      </div>
-    </PageInset>
+    <SiteErrorView
+      key={failure.shown}
+      retryable={retryable}
+      pending={refreshing}
+      onRetry={() => startRefresh(() => router.refresh())}
+      focus={failure.retried ? "retry" : "heading"}
+    />
   );
 }

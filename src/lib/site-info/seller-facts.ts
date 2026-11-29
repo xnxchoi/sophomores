@@ -1,7 +1,7 @@
 import type { BusinessFacts } from "@/payload/globals/business-info";
 import type { SellerInformation } from "@/lib/commerce/disclosures";
 
-/** The facts the footer shows, in the Korean shop-form order; the hosting provider is the global's alone. */
+/** The seven required facts the footer shows, in the Korean shop-form order. */
 export const sellerFields = [
   "tradeName",
   "representative",
@@ -9,8 +9,7 @@ export const sellerFields = [
   "mailOrderRegistration",
   "businessAddress",
   "customerServicePhone",
-  "customerServiceEmail",
-  "hostingProvider"
+  "customerServiceEmail"
 ] as const satisfies readonly (keyof BusinessFacts)[];
 export type FooterSellerFacts = Partial<BusinessFacts>;
 
@@ -36,5 +35,7 @@ export function mergeSellerFacts(
       return value ? [[field, value]] : [];
     })
   ) as FooterSellerFacts;
+  // Optional and the global's alone: never part of the required set, the disclosure fallback or the missing-fact log.
+  if (filled.hostingProvider) merged.hostingProvider = filled.hostingProvider;
   return Object.keys(merged).length ? merged : null;
 }

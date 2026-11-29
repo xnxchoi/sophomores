@@ -3,7 +3,7 @@
     "home": "Home",
     "origin": "Origin",
     "idea": "발상",
-    "firstNight": "모임",
+    "gathering": "모임",
     "people": "사람들",
     "invitation": "초대",
     "account": "계정",
@@ -2061,8 +2061,7 @@
     "routeErrorHelp": "",
     "routeErrorRetryDescription": "",
     "routeErrorRetry": "",
-    "routeErrorRetrying": "",
-    "warpCaption": "들어오세요."
+    "routeErrorRetrying": ""
   },
   "Interface": {
     "tour": {

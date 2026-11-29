@@ -921,7 +921,7 @@ export const Warp = () => {
         href="#origin"
         className="fixed top-2 left-2 z-50 -translate-y-24 bg-white p-3 text-black focus:translate-y-0"
       >
-        {t("skipToStory")}
+        {copy.skipLabel || t("skipToStory")}
       </Link>
 
       <section
@@ -1044,13 +1044,15 @@ export const Warp = () => {
               <PassageWords text={copy.warpPassageLine2} line={2} />
             </span>
           </motion.p>
-          <p
-            className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-white [text-shadow:0_2px_12px_color-mix(in_oklab,var(--color-carbon-deep)_53%,transparent)] md:inset-x-[30vw]"
-            data-warp-caption=""
-            data-sequence-clips="passageTravel warpApproach"
-          >
-            <CaptionWords text={t("warpCaption")} fade={captionFade} />
-          </p>
+          {copy.warpCaption && (
+            <p
+              className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-white [text-shadow:0_2px_12px_color-mix(in_oklab,var(--color-carbon-deep)_53%,transparent)] md:inset-x-[30vw]"
+              data-warp-caption=""
+              data-sequence-clips="passageTravel warpApproach"
+            >
+              <CaptionWords text={copy.warpCaption} fade={captionFade} />
+            </p>
+          )}
         </div>
         <div
           className={

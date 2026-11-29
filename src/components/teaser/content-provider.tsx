@@ -3,7 +3,9 @@
 import React, { createContext, useContext, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshRouteOnSave } from "@payloadcms/live-preview-react";
+import { useTranslations } from "next-intl";
 import {
+  chapters,
   messages as defaultMessages,
   principles as defaultPrinciples,
   stories as defaultStories,
@@ -18,6 +20,12 @@ export type HomePageContent = Record<string, unknown> & {
   preludeTitleRight?: string;
   warpPassageLine1?: string;
   warpPassageLine2?: string;
+  /** The featured event's Warp caption; empty hides the line. */
+  warpCaption?: string;
+  /** The featured event's skip link label; empty uses the catalogue's. */
+  skipLabel?: string;
+  /** The featured event's chapter menu names, by chapter id; an empty name uses the catalogue's. */
+  chapterLabels?: Partial<Record<(typeof chapters)[number]["id"], string>>;
   notice1Sender?: string;
   notice1Time?: string;
   notice1Body?: string;
@@ -118,6 +126,8 @@ export function useTeaserContent() {
       content?.warpPassageLine2,
       defaultTeaser.warpPassageLine2
     ),
+    warpCaption: pick(content?.warpCaption, ""),
+    skipLabel: pick(content?.skipLabel, ""),
     notice1Sender: pick(content?.notice1Sender, "From: sophomores"),
     notice1Time: pick(content?.notice1Time, "Now"),
     notice1Body: pick(content?.notice1Body, defaultTeaser.introduction),
@@ -197,4 +207,14 @@ export function useTeaserContent() {
       "Back to the story →"
     )
   };
+}
+
+/** The catalogue key for each chapter's menu name, used when the featured event leaves it empty. */
+const chapterKeys = { hero: "home", origin: "origin", strategy: "gathering", people: "people", contacts: "invitation" } as const;
+
+/** The home chapters with their menu names: the featured event's, else the catalogue's (Navigation). */
+export function useTeaserChapters() {
+  const t = useTranslations("Navigation");
+  const labels = useContext(TeaserContentContext)?.chapterLabels;
+  return chapters.map((chapter) => ({ ...chapter, label: pick(labels?.[chapter.id], t(chapterKeys[chapter.id])) }));
 }

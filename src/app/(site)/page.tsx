@@ -10,6 +10,7 @@ import { HomeView } from "./_home/home-view";
 import { DropEntryMarker } from "./_home/drop-entry-marker";
 import { defaultHomeHref, warpEntryCookie } from "@/lib/content/home";
 import { warpHomeForRequest } from "@/lib/content/home-entry.server";
+import { getFeaturedEvent, type EventView } from "@/lib/content/events.server";
 
 type HomeSearch = Promise<{ locale?: string | string[]; draftId?: string | string[] }>;
 
@@ -47,12 +48,31 @@ export default async function Home({ searchParams }: { searchParams: HomeSearch 
     // As the copy route did, an unreadable copy store shows the built defaults.
     console.error("Home page copy is unavailable; showing the built defaults.");
   }
-  // The built defaults fill what a stored document doesn't carry (notice 1's time), in this locale.
-  const content: Record<string, unknown> = { ...homePageDefaultsResponse(locale), ...copy };
+  let event: EventView | null = null;
+  try {
+    event = await getFeaturedEvent(payload, locale, { viewer: staff, homeCopy: copy });
+  } catch {
+    // No readable featured event: the home copy below stands alone, and the event-only lines stay hidden.
+  }
+  // The built defaults fill what a stored document doesn't carry (notice 1's time), in this locale; the featured
+  // event's Warp wording (events.warp, owner 29 Nov) replaces each line it fills.
+  const content: Record<string, unknown> = { ...homePageDefaultsResponse(locale), ...copy, ...(event ? eventWarp(event) : {}) };
   return (
     <>
       <DropEntryMarker />
       <HomeView content={content as HomePageContent} />
     </>
   );
+}
+
+/** The featured event's Warp wording as home copy: only the lines it fills ('' means not set). */
+function eventWarp({ warp }: EventView): Record<string, unknown> {
+  const lines: Record<string, string> = {
+    preludeTitleLeft: warp.preludeLeft, preludeTitleRight: warp.preludeRight,
+    warpPassageLine1: warp.passage1, warpPassageLine2: warp.passage2, warpCaption: warp.warpCaption,
+    notice1Sender: warp.notice1Sender, notice1Time: warp.notice1Time, notice1Body: warp.notice1Body,
+    notice2Sender: warp.notice2Sender, notice2Time: warp.notice2Time, notice2Body: warp.notice2Body,
+    centerHeadline: warp.centerHeadline, skipLabel: warp.skipLabel
+  };
+  return { ...Object.fromEntries(Object.entries(lines).filter(([, value]) => value)), chapterLabels: warp.chapterLabels };
 }

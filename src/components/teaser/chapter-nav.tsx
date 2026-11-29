@@ -15,7 +15,7 @@ import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { ChevronUp } from "lucide-react";
 import { ControlbarCentre, useControlbarCentre } from "@/components/shell/controlbar/slot";
 import type { ChapterId } from "@/lib/teaser/choreography";
-import { chapters } from "@/lib/teaser/content";
+import { useTeaserChapters } from "./content-provider";
 import { motionTokens } from "@/lib/motion-tokens";
 import { cn } from "@/lib/utils";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
@@ -59,6 +59,7 @@ export function ChapterNav({
   onHome: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const t = useTranslations("System");
+  const chapters = useTeaserChapters();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLElement>(null);

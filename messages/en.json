@@ -3,7 +3,7 @@
     "home": "Home",
     "origin": "Origin",
     "idea": "The idea",
-    "firstNight": "The gathering",
+    "gathering": "The gathering",
     "people": "The people",
     "invitation": "The invitation",
     "account": "Account",
@@ -2061,8 +2061,7 @@
     "routeErrorHelp": "Open Help",
     "routeErrorRetryDescription": "An unexpected error interrupted this page. Try again, open Help for support, or return home.",
     "routeErrorRetry": "Try again",
-    "routeErrorRetrying": "Trying again…",
-    "warpCaption": "Come in."
+    "routeErrorRetrying": "Trying again…"
   },
   "Interface": {
     "tour": {

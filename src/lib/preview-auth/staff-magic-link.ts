@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { EncryptJWT, jwtDecrypt } from "jose";
 import { cmsAdminCallbackPath } from "@/lib/auth/cms-login";
+import { MEMBER_ACCOUNT_CONTINUATION_PATH, MEMBER_ACCOUNT_PATH } from "@/lib/member-auth/paths";
 import type { PreviewAuthConfig } from "./session";
 
 export const STAFF_MAGIC_LINK_PATH = "/api/auth/magic-link/verify";
@@ -10,6 +11,14 @@ const maxAge = 300;
 const callbackKeys = ["callbackURL", "newUserCallbackURL", "errorCallbackURL"];
 const validToken = (value: unknown): value is string =>
   typeof value === "string" && /^[A-Za-z0-9_-]{20,512}$/.test(value);
+
+export function isMagicLinkVerifyPath(pathname: string): boolean {
+  try {
+    return decodeURIComponent(pathname).replace(/\/+$/, "") === STAFF_MAGIC_LINK_PATH;
+  } catch {
+    return false;
+  }
+}
 
 /** null is a different flow; false is a malformed preview staff link. */
 export function staffLinkToken(url: URL, origin: string): string | null | false {
@@ -27,6 +36,20 @@ export function staffLinkToken(url: URL, origin: string): string | null | false 
     if (!callbackKeys.includes(key) || !isStaffCallback(query.get(key))) return false;
   }
   return token;
+}
+
+/** In preview, only the existing member-account callbacks can take the SDK path. */
+export function isMemberMagicLink(url: URL, origin: string): boolean {
+  const query = url.searchParams;
+  const keys = [...query.keys()];
+  if (url.search.length > 2048 || !validToken(query.get("token")) ||
+      !query.has("callbackURL") || new Set(keys).size !== keys.length) return false;
+  return keys.every(key => {
+    if (key === "token") return true;
+    if (!callbackKeys.includes(key)) return false;
+    const paths = key === "errorCallbackURL" ? [MEMBER_ACCOUNT_PATH] : [MEMBER_ACCOUNT_PATH, MEMBER_ACCOUNT_CONTINUATION_PATH];
+    return paths.some(path => query.get(key) === path || query.get(key) === origin + path);
+  });
 }
 
 export function isStaffLinkNavigation(request: Request): boolean {

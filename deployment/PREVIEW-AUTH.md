@@ -179,9 +179,31 @@ The emailed Better Auth link still contains a one-time credential on the
 initial verification GET and may appear in browser or email-client history.
 The app moves it into an encrypted, host-only, Secure/HttpOnly cookie for
 at most five minutes; the `/enter` return target and the resume GET are
-queryless. Only an admitted browser can resume; the route clears the
-handoff and uses Better Auth's original expiry and atomic consumption.
-A missing handoff returns to `/vault/sign-in` for a new link.
+queryless. The verification route checks preview admission before handling
+any protected request and clears denied or completed handoffs. Review
+preview accepts only staged staff links; the sandbox's explicitly allowed
+member account callbacks still use the SDK after admission. A missing
+handoff returns to `/vault/sign-in` for a new link.
+The sandbox distinguishes these requests by their allowed callbacks;
+Better Auth does not bind the stored credential to the issuance callback.
+
+On the Payload runtime, the magic-link endpoint replaces the adapter's
+read-then-delete with one parameterized PostgreSQL `DELETE ... RETURNING`
+by the existing hashed verification identifier on the primary. The SDK
+receives a verification only when exactly one unexpired row was actually
+deleted. Concurrent consumers cannot both receive the same row; duplicate
+rows are discarded rather than accepted. Expiry is checked against the
+database clock, with the original stored expiry. This path does not rely
+on cookie deletion or a process-local lock for single use. It replaces
+only magic-link consumption (no verification delete hooks are configured);
+Better Auth still enforces the rest of the sign-in policy.
+
+This is a source-level guarantee, not an executed concurrency result.
+Before rollout, check two pinned-runtime instances against one disposable
+database and a synthetic link, with exactly one session created. Verify
+rejected and expired handoffs, and confirm review and sandbox routing.
+Do not run mixed old/new verifiers on the same database during cutover:
+the old adapter does not enforce the same consumption contract.
 
 **Do not deploy the handoff until Maintenance verifies the effective ingress.**
 Next's development request log ignores the verification endpoint, but that

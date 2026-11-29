@@ -1,7 +1,7 @@
 import english from "../../../../messages/en.json";
 import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, Field, TextFieldSingleValidation } from "payload";
 import { revalidatePath } from "next/cache";
-import { isCmsStaff } from "@/lib/auth/access";
+import { isCmsTeam } from "@/lib/auth/access";
 import { chapters } from "@/lib/teaser/content";
 import { eventCaptionDefaults } from "@/lib/content/event-defaults";
 import { staffWrite } from "../access";
@@ -9,8 +9,8 @@ import { livePreviewAt } from "../../admin/live-preview";
 
 const label = english.Staff.schema;
 
-/** Visitors read published events only; drafts never reach the site. Staff read everything. */
-const publishedOrStaff: Access = ({ req }) => (isCmsStaff(req.user) ? true : { _status: { equals: "published" } });
+/** Visitors read published events only; drafts never reach the site. The team (view only included) reads everything. */
+const publishedOrTeam: Access = ({ req }) => (isCmsTeam(req.user) ? true : { _status: { equals: "published" } });
 
 const validateSlug: TextFieldSingleValidation = (value) =>
   typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) ? true : label.eventSlugInvalid;
@@ -66,7 +66,7 @@ export const Events: CollectionConfig = {
     livePreview: livePreviewAt(({ data }) => (typeof data?.slug === "string" && data.slug ? `/events/${data.slug}` : "/events"))
   },
   versions: { drafts: { autosave: true }, maxPerDoc: 50 },
-  access: { read: publishedOrStaff, readVersions: ({ req }) => isCmsStaff(req.user), create: staffWrite, update: staffWrite, delete: staffWrite },
+  access: { read: publishedOrTeam, readVersions: ({ req }) => isCmsTeam(req.user), create: staffWrite, update: staffWrite, delete: staffWrite },
   hooks: { afterChange: [afterChange], afterDelete: [afterDelete] },
   fields: [
     {

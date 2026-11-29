@@ -33,6 +33,7 @@ import { superAdminEnsurePlugin } from "@/payload/seed/super-admin";
 import { homePageEnsurePlugin } from "@/payload/seed/home-page";
 import { teamMemberDeleteContract } from "@/payload/collections/team-members";
 import { serverChosenIDsPlugin } from "@/payload/server-chosen-ids";
+import { restrictDocumentLocks } from "@/payload/admin/document-locks";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -114,7 +115,7 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       afterSchemaInit: [nfcHandoffChecks],
       push: false
     })
-  });
+  }).then(restrictDocumentLocks);
 };
 
 export default buildSiteConfig("site");

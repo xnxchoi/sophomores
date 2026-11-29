@@ -118,6 +118,16 @@ function isHealthProbe(request: NextRequest): boolean {
   );
 }
 
+/**
+ * The email images (src/components/mail): mail apps fetch them with no preview session, so the gate would break every
+ * email sent from the preview. Exactly these two public files, GET or HEAD, no query.
+ */
+const MAIL_IMAGES = new Set(["/mail/wordmark@2x.png", "/mail/crests@2x.png"]);
+function isMailImage(request: NextRequest): boolean {
+  return (request.method === "GET" || request.method === "HEAD") && MAIL_IMAGES.has(request.nextUrl.pathname) &&
+    !request.nextUrl.search && !isRsc(request);
+}
+
 // A member's own pages, and public pages that vary by session (src/lib/member-auth/private-pages.ts), are never stored by a browser or shared cache, as
 // documents or as RSC payloads. Only Cache-Control: these pages keep their referrer for the payment provider.
 function privatePageResponse(request: NextRequest, response: Response): Response {
@@ -143,6 +153,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
     if (isPortOneWebhook(request)) return privateResponse(NextResponse.next());
     if (isAppleCallback(request)) return privateResponse(NextResponse.next());
     if (isHealthProbe(request)) return privateResponse(NextResponse.next());
+    if (isMailImage(request)) return NextResponse.next();
     const token = cookieToken(request.headers.get("cookie"));
     const now = Math.floor(Date.now() / 1000);
     const admitted = verifySession(config, token, now);

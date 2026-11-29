@@ -190,6 +190,14 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   const emptyCover = useMemo<SceneCover>(() => ({}), []);
   useEditionFinish({ vendored, enabled: !noWebgl, bookID: editionBook?.id ?? null, base: editionBook?.cover ?? emptyCover,
     finish: (chosenEdition && editionBook?.editions?.finishes[chosenEdition]) || null });
+  // A book's address while its details are open; Edition I's is its chosen edition's, so a reload keeps the choice.
+  const chosenRef = useRef(chosenEdition);
+  useEffect(() => { chosenRef.current = chosenEdition; }, [chosenEdition]);
+  const addressOf = (index: number) => {
+    const entry = items[index];
+    if (!entry) return null;
+    return entry.editions && chosenRef.current ? "/shop/products/" + encodeURIComponent(chosenRef.current) : entry.href;
+  };
   // The book rects the scene (or the 2D row) writes each frame (module 50883 `i`), and the row's slot order: what the
   // shelf's pills and pager place themselves by.
   const bookRects = useMemo(() => (vendored.module(50883) as { i: { current: Map<number, { leftPx: number; topPx: number; widthPx: number; heightPx: number }> } }).i, [vendored]);
@@ -380,7 +388,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   const detailSource = useRef<BookDetailSource>({ rawProgress: () => 0, hrefOf: () => null, home: "/shop", placeOf: () => 0, shelfAt: () => null,
     pin: () => undefined, unpin: () => undefined, pagesOpen: () => false, cartHoldsShift: () => cartOn.current });
   useEffect(() => { detailSource.current = { rawProgress: () => hub.scrollProgressDirectLiveRef.current as number,
-    hrefOf: (index) => items[index]?.href ?? null, home: "/shop", placeOf: bookY, shelfAt: seatY, pagesOpen: () => lookOpen.current,
+    hrefOf: addressOf, home: "/shop", placeOf: bookY, shelfAt: seatY, pagesOpen: () => lookOpen.current,
     cartHoldsShift: () => cartOn.current,
     // The scene poses an open book by the progress in its details: at the open book's own index, the top of them. As
     // theirs (06w9:15271-15273), the scene's row smoother snaps to it (snap 6 frames, row seed 3) instead of easing
@@ -416,7 +424,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   // The reading scroll (use-reading-scroll.tsx): while a book is open the page scrolls every book's details, and that
   // scroll moves the scene (the reading book's exit, the next one's arrival) and the cards; the address follows.
   const readingSource = useRef<ReadingSource>({ hrefOf: () => null, onIndex: () => undefined, onProgress: () => undefined, onCommit: () => undefined });
-  useEffect(() => { readingSource.current = { hrefOf: (index) => items[index]?.href ?? null, onIndex: (index) => detail.setReading(index),
+  useEffect(() => { readingSource.current = { hrefOf: addressOf, onIndex: (index) => detail.setReading(index),
     onProgress: (locked) => { progressRef.current = cardsRef.current = locked; listeners.current.forEach((listener) => listener()); },
     onCommit: (locked) => setCommitted(locked) }; });
   const page = useRef<HTMLDivElement>(null);

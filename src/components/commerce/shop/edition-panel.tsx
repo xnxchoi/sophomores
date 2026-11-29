@@ -53,7 +53,8 @@ export function EditionPanel({ bookID, editions, bookOnly, initial, event }: { b
         className="flex min-h-[41px] cursor-pointer items-center justify-between gap-3 border-t border-dotted border-foreground/45 text-[15px] leading-[1.4] transition-colors duration-200 ease-[ease] first:border-t-0 hover:bg-foreground/8 has-checked:bg-foreground/8 has-disabled:cursor-not-allowed has-disabled:opacity-60 has-disabled:hover:bg-transparent pointer-coarse:min-h-11">
         <span className="flex min-w-0 items-center gap-3 pl-4">
           <input type="radio" name={"edition-" + bookID} value={entry.product.productID} checked={entry === chosen}
-            disabled={soldOut || unknown} onChange={() => pick(entry)}
+            // Choosing only shows an edition; its add row says up front when it can't be bought. Sold out can't be chosen.
+            disabled={soldOut} onChange={() => pick(entry)}
             className="size-3.5 shrink-0 accent-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-current" />
           <span className="min-w-0 [overflow-wrap:anywhere]">{entry.product.title}</span>
           {(soldOut || unknown || (left !== null && left <= LIMITED)) && <span className="shrink-0 text-[12px] leading-[1.5] text-foreground/78">

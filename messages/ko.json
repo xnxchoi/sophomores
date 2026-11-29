@@ -1250,7 +1250,7 @@
       "editions": "에디션",
       "editionSoldOut": "품절",
       "editionUnknown": "재고를 확인할 수 없어요",
-      "editionLimited": "{count}명 한정",
+      "editionLimited": "{count}부 남음",
       "bookOnlyLink": "책만 사기 · {price}",
       "pastEvent": "지난 이벤트",
       "lostInSeoul": "LOSTINSEOUL",

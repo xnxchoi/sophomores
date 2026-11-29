@@ -95,6 +95,7 @@ export function useEditionFinish({ vendored, enabled, bookID, base, finish }: { 
   base: SceneCover; finish: EditionFinish | null }) {
   const state = useRef<{ surface: Surface | null; sticker: EditionSticker | null; diffuse: string | null }>({ surface: null, sticker: null, diffuse: null });
   const textures = useRef(new Map<string, Promise<Texture | null>>());
+  const drawn = useRef<Texture | null>(null);
   useEffect(() => {
     if (!enabled || !bookID || !finish) return;
     const global = globalThis as { __bookMaterialOverrideLiveRef?: Overrides; __bookTextureOverrideLiveRef?: Overrides };
@@ -162,8 +163,14 @@ export function useEditionFinish({ vendored, enabled, bookID, base, finish }: { 
         wake();
         if (t < 1) { frame = requestAnimationFrame(step); return; }
         state.current.sticker = after; state.current.diffuse = diffuse;
+        // The cover map the last swap drew is replaced now: free it.
+        if (canvasMap && drawn.current && drawn.current !== canvasMap) drawn.current.dispose();
+        if (canvasMap) drawn.current = canvasMap;
         // Back to the shared book exactly as built: their material returns to its own numbers and maps.
-        if (plain) { material.current.delete(bookID); maps.current.delete(bookID); state.current.surface = null; wake(); }
+        if (plain) {
+          material.current.delete(bookID); maps.current.delete(bookID); state.current.surface = null; wake();
+          drawn.current?.dispose(); drawn.current = null;
+        }
       };
       frame = requestAnimationFrame(step);
     })();

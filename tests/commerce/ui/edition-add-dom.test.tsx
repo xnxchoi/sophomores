@@ -15,7 +15,7 @@ let DetailPanel: typeof import("../../../src/components/commerce/shop/detail-pan
 let CartFlyContext: typeof import("../../../src/components/commerce/shop/cart-fly").CartFlyContext;
 type Props = Parameters<typeof DetailPanel>[0];
 const product = { productID: "e1", title: "Edition one", description: "" } as unknown as Props["product"];
-const offer = { priceKRW: 82000, maximumQuantity: 1,
+const offer = { priceKRW: 82000, availableQuantity: 50, maximumQuantity: 1,
   editionEntitlements: { membershipSignet: false, refundable: true } } as unknown as Props["offer"];
 const realFetch = globalThis.fetch;
 

@@ -8,7 +8,8 @@ import type { RefundTerms } from '../refund-policy'
 import { currentRefundTerms } from './refund-terms'
 import { readOwnedPortOneTransaction } from './adapter'
 import { projectLocalResult } from './result'
-import { expireOwnedTransfer } from '../bank-transfer'
+import { expireOwnedTransferHold } from '../bank-transfer'
+import { isRetiredInspectionAttempt } from './inspection-retirement'
 
 const uuid = z.uuid().transform((value) => value.toLowerCase())
 const relation = z.union([uuid, z.object({ id: uuid })]).transform((value) => typeof value === 'string' ? value : value.id)
@@ -71,19 +72,23 @@ export function createPendingEndpoint(authorize: (req: PayloadRequest) => Promis
         // cancellation already settled no longer holds the account.
         if (terminal && await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: row.portone.paymentID,
           customerID, cartID: row.cart, snapshotHash: row.portone.snapshotHash }, row.commerceResolutionConflict === true)) continue
+        if (row.status === 'cancelled' && await isRetiredInspectionAttempt(req,
+          await readOwnedPortOneTransaction(req, row.portone.paymentID, customerID))) continue
         let awaitingOrderID: string | undefined
+        let linkedReview = false
         if (row.order && row.status === 'processing' && !row.commerceReviewHold && !row.commerceResolutionConflict) {
-          await expireOwnedTransfer(req, row.order)
+          await expireOwnedTransferHold(req, row.order)
           const current = await readOwnedPortOneTransaction(req, row.portone.paymentID, customerID)
           const result = await projectLocalResult(req, current)
           if (result.outcome === 'local-terminal' || result.outcome === 'confirmed') continue
-          if (result.outcome !== 'awaiting-transfer' || result.orderID !== row.order) throw new Error('Transfer requires review')
-          awaitingOrderID = result.orderID
+          if (result.outcome === 'awaiting-transfer' && result.orderID === row.order) awaitingOrderID = result.orderID
+          else if (result.outcome === 'review-required' && result.orderID === row.order) linkedReview = true
+          else throw new Error('Transfer linkage mismatch')
         }
         ordinaryAttempts.push({ transactionID: row.id, paymentID: row.portone.paymentID, cartID: row.cart, productID: item.product,
           ...(awaitingOrderID ? { awaitingTransfer: true, orderID: awaitingOrderID } : {}),
           quantity: item.quantity, totalAmount: row.amount, currency: row.currency, status: row.status, orderName: row.portone.snapshot?.orderName?.trim() || null,
-          refundTerms: await termsOf(row.portone.snapshot), reviewHold: row.commerceReviewHold === true, resolutionConflict: row.commerceResolutionConflict === true })
+          refundTerms: await termsOf(row.portone.snapshot), reviewHold: linkedReview || row.commerceReviewHold === true, resolutionConflict: row.commerceResolutionConflict === true })
       }
       const attempts = new Map(ordinaryAttempts.map(attempt => [attempt.transactionID, attempt]))
       for (const row of await loadOwnPaidReviewAttempts(req, customerID)) {

@@ -105,8 +105,11 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
         const units = z.array(z.int().min(1).max(3)).max(3).parse(result[key]);
         if (Object.keys(result).length !== 1 || new Set(units).size !== units.length || units.some((unit) => !(command.units as number[]).includes(unit))) throw new Error("receipt");
       } else if (command.action === "bank-transfer") {
-        const { status } = z.strictObject({ status: z.enum(["awaiting-transfer", "cancelled", "processing"]) }).parse(receipt);
-        refundFeedback = status === "processing" ? transfer("received") : status === "cancelled" ? transfer("cancelled") : transfer("notDue");
+        const { status } = z.strictObject({ status: z.enum(["awaiting-transfer", "cancelled"]) }).parse(receipt);
+        refundFeedback = status === "cancelled" ? transfer("cancelled") : transfer("notDue");
+      } else if (command.action === "bank-transfer-received") {
+        const { status } = z.strictObject({ status: z.enum(["processing", "refund-required", "receipt-review"]) }).parse(receipt);
+        refundFeedback = transfer(status === "processing" ? "received" : status === "refund-required" ? "receivedRefundRequired" : "receivedNeedsReview");
       } else if (command.action === "refund") {
         const result = z.object({ outcome: z.enum(["requested", "already-cancelled", "refunded", "unknown", "refused", "closed"]),
           providerType: z.string().max(100).optional(), reason: z.enum(["personalised-edition", "not-refundable-product", "other-payment-channel"]).optional(), cutoffAt: z.iso.datetime().nullable().optional() }).parse(receipt);

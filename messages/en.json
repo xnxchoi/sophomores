@@ -489,6 +489,12 @@
       "notDue": "The deadline has not passed. The reservation remains held.",
       "newDeadline": "New deadline (Korea time)",
       "updateDeadline": "Update deadline",
+      "receivedAtKST": "Deposit date and time (Korea time)",
+      "reservationReleased": "Reservation released",
+      "releasedReceiptHelp": "If the customer already paid, record the deposit. The order will be restored if stock and capacity allow. Otherwise, refund the transfer.",
+      "receivedRefundRequired": "Deposit recorded. This order cannot be fulfilled. Refund the transfer manually.",
+      "receivedNeedsReview": "Deposit recorded. Check whether the order can be fulfilled before shipping or refunding it.",
+      "retrySettlement": "Recheck fulfillment",
       "verifyCancel": "Cancel this order and release its reservation."
     },
     "admissionControls": {

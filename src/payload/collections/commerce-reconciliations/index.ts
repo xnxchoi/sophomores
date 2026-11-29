@@ -4,6 +4,7 @@ import { attemptAccountingSchema, gateSchema, reconciliationEventSchema, reconci
 import { isVerifiedPaymentCancellation } from '@/lib/commerce/portone/review'
 import { refundRequestSchema, refundRequestScope } from '@/lib/commerce/portone/refund'
 import { seatSweepSchema, seatSweepScope } from '@/lib/commerce/seat-release'
+import { isTransferDispositionDecision, isTransferReceiptDecision, transferDispositionSchema, transferDispositionScope, transferReceiptSchema, transferReceiptScope } from '@/lib/commerce/bank-transfer'
 import type { CollectionConfig } from 'payload'
 
 /** Independent of plugin settlement, so pre-dispatch debits survive its rollback. */
@@ -60,6 +61,16 @@ export const CommerceReconciliations: CollectionConfig = {
       if (operation !== 'create') throw new Error('Refund request is immutable')
       const request = refundRequestSchema.parse(data.state)
       if (scope !== refundRequestScope(request.transactionID)) throw new Error('Refund request scope mismatch')
+    }
+    else if (scope.startsWith('bank-transfer-receipt:')) {
+      const receipt = transferReceiptSchema.parse(data.state)
+      if (operation !== 'create' || scope !== transferReceiptScope(receipt.orderID) ||
+        !isTransferReceiptDecision(req, receipt)) throw new Error('Authorized transfer receipt required')
+    }
+    else if (scope.startsWith('bank-transfer-disposition:')) {
+      const disposition = transferDispositionSchema.parse(data.state)
+      if (operation !== 'create' || scope !== transferDispositionScope(disposition.orderID) ||
+        !isTransferDispositionDecision(req, disposition)) throw new Error('Authorized transfer disposition required')
     }
     else if (scope === 'reconciliation-provider-global') gateSchema.parse(data.state)
     else throw new Error('Invalid reconciliation scope')

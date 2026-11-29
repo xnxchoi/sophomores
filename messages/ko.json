@@ -489,6 +489,12 @@
       "notDue": "",
       "newDeadline": "",
       "updateDeadline": "",
+      "receivedAtKST": "입금 일시 (한국 시간)",
+      "reservationReleased": "예약 해제",
+      "releasedReceiptHelp": "이미 입금된 금액이 있다면 입금 내역을 기록해 주세요. 재고와 잔여 좌석이 있으면 주문을 복구합니다. 복구할 수 없으면 입금액을 환불해 주세요.",
+      "receivedRefundRequired": "입금 내역을 기록했습니다. 이 주문은 진행할 수 없으니 입금액을 직접 환불해 주세요.",
+      "receivedNeedsReview": "입금 내역을 기록했습니다. 발송하거나 환불하기 전에 주문을 진행할 수 있는지 확인해 주세요.",
+      "retrySettlement": "주문 진행 가능 여부 다시 확인",
       "verifyCancel": ""
     },
     "admissionControls": {

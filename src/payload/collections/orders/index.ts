@@ -2,6 +2,7 @@ import english from "../../../../messages/en.json";
 import type { CollectionConfig, Field } from "payload";
 import { v7 as uuidv7 } from "uuid";
 import { isCmsSuperAdmin, orderAccess, serverOwnedField } from "@/lib/auth/access";
+import { readTransferDisposition } from "@/lib/commerce/bank-transfer";
 
 const transfer = english.Staff.bankTransfer;
 
@@ -18,10 +19,17 @@ export const paymentRecordFields: Field[] = [
   { name: "transferDeadline", label: transfer.deadline, type: "date", index: true, admin: { date: { pickerAppearance: "dayAndTime" } } },
   { name: "transferBankName", label: transfer.bankName, type: "text", maxLength: 100 },
   { name: "transferHolder", label: transfer.holder, type: "text", maxLength: 120 },
-  { name: "transferAccountNumber", label: transfer.accountNumber, type: "text", maxLength: 80 },
+  { name: "transferAccountNumber", label: transfer.accountNumber, type: "text", maxLength: 80, hidden: true,
+    access: { read: () => false } },
   { name: "transferConfirmedAt", label: transfer.confirmedAt, type: "date" },
   { name: "transferConfirmedBy", label: transfer.confirmedBy, type: "text", maxLength: 128,
     access: { read: ({ req }) => isCmsSuperAdmin(req.user) } },
+  { name: "transferDisposition", type: "text", virtual: true, admin: { hidden: true },
+    access: { read: ({ req }) => isCmsSuperAdmin(req.user) },
+    hooks: { afterRead: [({ req, siblingData }) => siblingData.status === "held" && siblingData.transferConfirmedAt &&
+      typeof siblingData.id === "string" && typeof siblingData.commerceAttemptID === "string"
+      ? readTransferDisposition(req, siblingData.id, siblingData.commerceAttemptID)
+      : undefined] } },
 ];
 
 export const Orders: CollectionConfig = {

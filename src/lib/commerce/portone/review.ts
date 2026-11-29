@@ -15,6 +15,7 @@ import { providerPaymentId } from '../../tickets/portone/payment-id'
 import { assertReconciliationFence, retainReconciliationRisk, assertOrdinaryReconciliation, readUnresolvedSettlementProof, assertResultIdentity, listPaidReviewCases, listContradictedAttempts, paidReviewCustomerLock, recordVerifiedCancellation, recordPaymentContradiction, isClosedByVerifiedCancellation } from './accounting'
 import { projectLocalResult } from './result'
 import { acceptsPortOneAttempt } from './native-live'
+import { isRetiredInspectionAttempt } from './inspection-retirement'
 
 const inputSchema = z.strictObject({ transactionID: z.uuid(), paymentID: providerPaymentId })
 const failedEvidence = z.object({ id: providerPaymentId, status: z.literal('FAILED'), storeId: z.string(),
@@ -82,6 +83,7 @@ async function loadIdentifiedAttempts(req: PayloadRequest, customerID: string,
 }
 
 export async function hasUnresolvedPaidReview(req: PayloadRequest, row: Awaited<ReturnType<typeof readPortOneTransaction>>) {
+  if (await isRetiredInspectionAttempt(req, row)) return false
   // A verified full cancellation of this exact payment closes the case, whatever
   // the local status (settled, retired or released), unless a contradiction followed.
   const snapshot = row.portone.snapshot
@@ -115,7 +117,7 @@ export async function assertPurchaseWithoutPaidReview(req: PayloadRequest,
   const contradicted = (await listContradictedAttempts(req, snapshot.customerID)).filter(identity => !withCase.has(identity.transactionID))
   for (const row of await loadIdentifiedAttempts(req, snapshot.customerID, contradicted, transactionsSlug)) {
     const prior = row.portone.snapshot
-    if (related(prior) && !await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: row.portone.paymentID,
+    if (related(prior) && !await isRetiredInspectionAttempt(req, row) && !await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: row.portone.paymentID,
       customerID: prior.customerID, cartID: prior.cartID, snapshotHash: row.portone.snapshotHash },
     row.commerceResolutionConflict === true)) throw new PaymentReviewRequired()
   }

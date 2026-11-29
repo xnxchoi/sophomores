@@ -28,12 +28,18 @@ export const PLACEHOLDER_FILENAME = "edition-cover-placeholder-v1.png";
 // begins at 20:30", "Part I : 2030-2230", "Event date is december 18th"; 29 Nov: "50 people max", "event can stay".
 // Transport covers every admission. The guest claim cutoff has no record: it is an explicit input, and the event is
 // approved for publication (a reservation prerequisite, reservations.ts:200) only when that input is given. Without it
-// the cutoff placeholder is doors and the event stays unapproved. The Unlock ticket target (a lock address, immutable
-// once set) is left for staff.
+// the cutoff placeholder is doors and the event stays unapproved. Its Unlock ticket target is Auth's (29 Nov,
+// msg_273a22b8432a): the shared Edition I event lock on Polygon, members first, with no guest lock or guest product
+// until a real authorized Guest exists. The target is immutable once set (commerce-events hook), so an event of ours
+// without one gets exactly these two fields, one that has this target is left alone, and any other target stops the run.
+export const editionIEventTarget = {
+  checkInAuthority: "unlock-events",
+  unlockTicketConfiguration: { version: 1, mode: "shared", chainID: 137, eventLock: "0xef6414927acb08f4d5a35cc9e5de07b9f3255060" },
+} as const;
 export function launchEvent(claimCutoffAt?: string) {
   return { id: productionEditionIDs.launchEvent, name: "Sophomores Edition I", capacity: 50, transportCapacity: 50,
     partIStartsAt: DOORS_AT, partIEndsAt: "2026-12-18T13:30:00.000Z",
-    claimCutoffAt: claimCutoffAt ?? DOORS_AT, publicationApproved: claimCutoffAt !== undefined };
+    claimCutoffAt: claimCutoffAt ?? DOORS_AT, publicationApproved: claimCutoffAt !== undefined, ...editionIEventTarget };
 }
 
 // Prices and entitlements are edition rule v1 (src/lib/commerce/edition-rules.ts); every published offer is checked
@@ -61,7 +67,7 @@ export type EditionSeedOptions = {
   claimCutoffAt?: string;
 };
 
-type Action = "create" | "exists" | "reuse";
+type Action = "create" | "exists" | "reuse" | "configure";
 type Offer = { title: string; priceKRW: number; maximumQuantity: number; membershipSignet: boolean; freeLaunchTicket: boolean };
 export type EditionSeedReport = {
   /** "planned" for a dry run; "complete" when every edition's published offer matches rule v1; else "attention". */
@@ -135,8 +141,16 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
     const storedEvent = events.docs[0];
     refuse(events.totalDocs === 0 || (events.totalDocs === 1 && storedEvent?.id === event.id),
       `another commerce event already holds "${event.name}" or its ID.`);
-    const eventReport: EditionSeedReport["event"] = { id: event.id, action: storedEvent ? "exists" : "create", desired: event,
-      drift: storedEvent ? driftOf(storedEvent, event) : [] };
+    let eventAction: Action = storedEvent ? "exists" : "create";
+    if (storedEvent) {
+      const authority = Reflect.get(storedEvent, "checkInAuthority"), target = Reflect.get(storedEvent, "unlockTicketConfiguration");
+      if (authority == null && target == null) eventAction = "configure";
+      else refuse(authority === editionIEventTarget.checkInAuthority
+        && isDeepStrictEqual(comparable(target), comparable(editionIEventTarget.unlockTicketConfiguration)),
+      `${event.name} already has a different Unlock ticket target; it is immutable, so the seed will not touch it.`);
+    }
+    const eventReport: EditionSeedReport["event"] = { id: event.id, action: eventAction, desired: event,
+      drift: storedEvent ? driftOf(storedEvent, event).filter((key) => eventAction !== "configure" || !(key in editionIEventTarget)) : [] };
 
     // One shared "edition" type: the shop reads variantTypes by that name (editions.ts). Reuse a sole existing one,
     // and a type holding the fixed ID must still be that edition type.
@@ -194,9 +208,10 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
       "Initial stock: Book only 20, édition personnelle 50, Premium 50; the launch event's capacity of 50 caps the "
         + "two bundles together. Adjust it in the CMS.",
       ...(image.placeholder ? ["Every edition shows the grey labelled placeholder cover: replace the image in the CMS."] : []),
-      ...(event.publicationApproved ? [] : ["Launch event Sophomores Edition I is not approved for publication, so the bundle "
+      // An existing event keeps its own approval; the seed only approves an event it creates.
+      ...((storedEvent ? Reflect.get(storedEvent, "publicationApproved") === true : event.publicationApproved) ? []
+        : ["Launch event Sophomores Edition I is not approved for publication, so the bundle "
         + "editions can't be reserved: rerun with --claim-cutoff=<owner-approved instant>, or set the cutoff and approve it in the CMS."]),
-      "Launch event: its Unlock ticket target is unset: set it in the CMS.",
       "Per-person maximum is unset on every edition (no limit beyond one per order): set it in the CMS if wanted.",
       "The sale window ends at doors, 18 Dec 2026 20:30 KST: change Sale starts/ends in the CMS if that's wrong.",
     ];
@@ -219,6 +234,9 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
         file: { name: PLACEHOLDER_FILENAME, mimetype: "image/png", size: data.length, data } });
     }
     if (planned.event.action === "create") await create("commerce-events", event.id, { ...event });
+    // Only the two target fields, on our own event that has none; nothing else of it is rewritten.
+    if (planned.event.action === "configure") await req.payload.update({ ...local, collection: "commerce-events" as CollectionSlug,
+      id: event.id, data: { ...editionIEventTarget } as never });
     if (planned.editionType.action === "create") {
       await create("variantTypes", planned.editionType.id, { id: planned.editionType.id, name: "edition", label: "Edition" });
     }

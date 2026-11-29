@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { GATE_PATH, safeNextPath } from "./gate-path";
+import { staffLinkCookie } from "./staff-magic-link";
 import {
   clearCookie, cookieToken, issueSession, sessionCookie,
   validateConfig, verifyCredentials, verifySession, type PreviewAuthConfig,
@@ -137,7 +138,9 @@ export function createAuthHandlers(config: unknown, { clock = Date.now, verifyPa
     logout: (req: Request): Promise<Response> => safe(() => {
       if (req.method !== "POST") return respond(405, "", { Allow: "POST" });
       if (!sameOrigin(req, context.config.origin)) return respond(403, "Request rejected.");
-      return respond(303, "", { Location: GATE_PATH, "Set-Cookie": clearCookie() });
+      const response = respond(303, "", { Location: GATE_PATH, "Set-Cookie": clearCookie() });
+      response.headers.append("Set-Cookie", staffLinkCookie(""));
+      return response;
     }),
     verify: (req: Request): Promise<Response> => safe(() => {
       if (!["GET", "HEAD"].includes(req.method)) return respond(405, "", { Allow: "GET, HEAD" });

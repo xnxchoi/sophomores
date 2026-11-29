@@ -27,7 +27,8 @@ const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   // Entry links (/w/<code>) carry a secret code, so they are left out of the request log too.
   // Dev request log: every spelling of /nfc (raw-target classifier), so a SUN query never reaches it.
-  logging: { incomingRequests: { ignore: [nfcSensitiveTarget, /^\/+w(?:[/?\\]|$)/i] } },
+  // A mailed verification link still carries a credential on its initial request.
+  logging: { incomingRequests: { ignore: [nfcSensitiveTarget, /^\/+w(?:[/?\\]|$)/i, /^\/+api\/auth\/magic-link\/verify(?:[/?]|$)/i] } },
   // Three route groups each own a root layout and none is the app root, so a thrown notFound() has no
   // root not-found to render and is served as Next's bare error shell. Unmatched URLs get
   // src/app/global-not-found.tsx instead, a whole document that holds dark from its first frame.

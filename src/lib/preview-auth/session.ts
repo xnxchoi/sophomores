@@ -76,11 +76,12 @@ export function verifySession(config: PreviewAuthConfig, token: unknown, now: nu
   } catch { return false; }
 }
 
-export function cookieToken(header: unknown): string | null {
+export function cookieToken(header: unknown, name = COOKIE_NAME): string | null {
   if (typeof header !== 'string' || header.length > 4096) return null;
-  const values = header.split(';').map(value => value.trim()).filter(value => value.startsWith(`${COOKIE_NAME}=`));
+  const prefix = `${name}=`;
+  const values = header.split(';').map(value => value.trim()).filter(value => value.startsWith(prefix));
   if (values.length !== 1) return null;
-  const token = values[0].slice(COOKIE_NAME.length + 1);
+  const token = values[0].slice(prefix.length);
   return token && /^[A-Za-z0-9_.-]+$/.test(token) ? token : null;
 }
 

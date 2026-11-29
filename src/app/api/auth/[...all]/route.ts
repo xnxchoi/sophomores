@@ -4,6 +4,13 @@ import { authHandlerFailed, authUnavailable, memberJson, memberSafeAuthRedirect 
 import { getPayload } from "@/payload";
 import { withEmailCodeDelivery } from "@/lib/member-auth/email-code-delivery.server";
 import { clearAppleProfile, restoreAppleProfile, stashAppleProfile } from "@/lib/member-auth/apple-profile.server";
+import { authMode, getPreviewConfig, isPreviewHost } from "@/lib/preview-auth/runtime";
+import { cookieToken, verifySession } from "@/lib/preview-auth/session";
+import {
+  isMagicLinkVerifyPath, isMemberMagicLink, isStaffLinkNavigation, openStaffLink, staffLinkCookie, staffLinkVerification, STAFF_LINK_COOKIE,
+  STAFF_MAGIC_LINK_PATH, STAFF_SIGN_IN_PATH
+} from "@/lib/preview-auth/staff-magic-link";
+import { isSandboxRuntime } from "@/lib/auth/review-editor-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,8 +45,51 @@ async function answer(normalized: Request, discovery: boolean, request: Request)
   return authUnavailable(discovery);
 }
 
-export const GET = handle;
+async function protectedMagicLink(request: Request, url: URL): Promise<Response | undefined> {
+  try {
+    if (authMode() === "public" && !isPreviewHost(request)) return;
+    const config = getPreviewConfig();
+    const cookies = request.headers.get("cookie");
+    if (!verifySession(config, cookieToken(cookies), Math.floor(Date.now() / 1000))) {
+      return finishStaffLink(new Response(null, { status: 401 }));
+    }
+    if (request.method !== "GET" || url.pathname !== STAFF_MAGIC_LINK_PATH) {
+      return finishStaffLink(new Response(null, { status: 404 }));
+    }
+    if (url.search) {
+      // No direct staff verification from an external query, even after gate entry.
+      if (isSandboxRuntime() && isMemberMagicLink(url, config.origin)) return handle(request);
+      return finishStaffLink(new Response(null, { status: 400 }));
+    }
+    if (!isStaffLinkNavigation(request)) return finishStaffLink(new Response(null, { status: 400 }));
+    const token = await openStaffLink(cookieToken(cookies, STAFF_LINK_COOKIE), config);
+    return finishStaffLink(token ? await handle(staffLinkVerification(request, token))
+      : new Response(null, { status: 303, headers: { Location: STAFF_SIGN_IN_PATH } }));
+  } catch (error) {
+    const failure = authHandlerFailed(false, error);
+    return finishStaffLink(request.method === "HEAD" ? new Response(null, failure) : failure);
+  }
+}
+
+function finishStaffLink(result: Response): Response {
+  const headers = new Headers(result.headers);
+  headers.append("Set-Cookie", staffLinkCookie(""));
+  headers.set("Cache-Control", "private, no-store");
+  headers.set("Referrer-Policy", "no-referrer");
+  return new Response(result.body, { status: result.status, statusText: result.statusText, headers });
+}
+
+export async function GET(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  return (isMagicLinkVerifyPath(url.pathname) ? await protectedMagicLink(request, url) : undefined) ?? handle(request);
+}
+
 export async function POST(request: Request) {
+  const url = new URL(request.url);
+  if (isMagicLinkVerifyPath(url.pathname)) {
+    const result = await protectedMagicLink(request, url);
+    if (result) return result;
+  }
   // The send result now reflects account/transport state. Use the same bounded
   // origin and non-spoofable SDK rate-limit ingress as account discovery.
   const send = await normalizeMemberEmailEntryRequest(request, 5000, betterAuthOptions.baseURL, MEMBER_EMAIL_CODE_SEND_PATH);

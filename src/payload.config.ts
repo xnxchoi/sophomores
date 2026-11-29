@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { buildConfig } from "payload";
 import { en } from "payload/i18n/en";
 import { ko } from "payload/i18n/ko";
-import { postgresAdapter } from "@payloadcms/db-postgres";
+import { postgresAdapter, type PostgresAdapter } from "@payloadcms/db-postgres";
 import { lexicalEditor } from "@payloadcms/richtext-lexical";
 import { betterAuthPlugin } from "payload-auth/better-auth";
 
@@ -19,7 +19,7 @@ import { AccountRecoveryRequests } from "@/payload/collections/account-recovery-
 import { nfcCollections } from "@/payload/collections/nfc";
 import { nfcDeleteContract, nfcHandoffChecks, nfcHandoffSchema } from "@/payload/collections/nfc/schema";
 import { contentCollections } from "@/payload/collections";
-import { betterAuthPluginOptions } from "@/lib/auth/options";
+import { betterAuthOptions, betterAuthPluginOptions } from "@/lib/auth/options";
 import { staffCmsLoginPlugin } from "@/payload/admin/staff-login-plugin";
 import { payloadEnvironmentSchema } from "@/payload/configuration";
 import { commercePlugin } from "@/lib/commerce/ecommerce";
@@ -36,6 +36,7 @@ import { homePageEnsurePlugin } from "@/payload/seed/home-page";
 import { teamMemberDeleteContract } from "@/payload/collections/team-members";
 import { serverChosenIDsPlugin } from "@/payload/server-chosen-ids";
 import { restrictDocumentLocks } from "@/payload/admin/document-locks";
+import { atomicMagicLink } from "@/payload/auth/atomic-magic-link";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -48,10 +49,16 @@ const { DATABASE_URI, PAYLOAD_SECRET } = environment.data;
 const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
   const tapOnly = mode !== "site";
   const readOnly = mode === "nfc-read";
+  let authPool: PostgresAdapter["pool"] | undefined;
+  const consumeMagicLink = atomicMagicLink(() => {
+    if (!authPool) throw new Error("Magic-link storage is unavailable.");
+    return authPool;
+  });
   return buildConfig({
     telemetry: false,
     onInit: (payload) => {
       const pool = payload.db.pool;
+      authPool = pool;
       const reportError = () => { console.error("Payload storage is unavailable."); };
       const attached = new WeakSet<object>();
       const attachClient = (client: { on(event: "error", listener: () => void): unknown }) => {
@@ -83,7 +90,13 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       [Admins, Users, MemberWallets, MemberWalletCatchUp, HomePage, AccountRecoveryRequests, ...contentCollections, ...nfcCollections],
     ...(tapOnly ? {} : { jobs: walletCatchUpJobs, globals: [CommercePublication, BusinessInfo, BankTransferSettings, HelpContent, SiteEditorial, HomeEntry] }),
     plugins: [
-      betterAuthPlugin(betterAuthPluginOptions),
+      betterAuthPlugin({
+        ...betterAuthPluginOptions,
+        betterAuthOptions: {
+          ...betterAuthOptions,
+          plugins: [...betterAuthOptions.plugins, consumeMagicLink]
+        }
+      }),
       ...(tapOnly ? [] : [staffCmsLoginPlugin, commercePlugin, commerceDomainPlugin, editorialEnsurePlugin, superAdminEnsurePlugin, homePageEnsurePlugin]),
       serverChosenIDsPlugin,
     ],

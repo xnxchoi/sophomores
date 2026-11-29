@@ -1155,7 +1155,7 @@ const RP_Navigator = (
       </MotionLink>
       <span className="menu__item-line-container">
         <m.span
-          className="absolute top-0 left-0 h-full w-full bg-background"
+          className="absolute top-0 left-0 h-full w-full bg-(--n-s-menu-i)"
           data-themed="background-color"
           style={{
             x: translateX

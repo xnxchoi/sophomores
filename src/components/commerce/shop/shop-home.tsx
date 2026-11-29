@@ -13,6 +13,7 @@ import { siteLayer } from "@/constants/site-layers";
 import { CurContext, useRPStore } from "@/providers/RP_Pro";
 import { NoWebglBookLayer } from "./no-webgl-book-layer";
 import { NoWebglSpineRow } from "./no-webgl-spine-row";
+import { FoilSheen } from "./foil-sheen";
 import { lockedProgressFor, sceneFolios, scenePageCount, StripeScene, useStripeScene, type SceneBook, type SceneCover, type Vendored } from "./stripe-scene";
 import { useLookInside, type LookInsideSource } from "./use-look-inside";
 import { useReadingAddress } from "./use-reading-address";
@@ -1062,7 +1063,9 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     <DetailStack shown={readingOpen && !detail.leaving} height={readingOpen ? readingHeight : 0} toShelf={labels.toShelf} onClose={() => detail.closeBook()}>
       {readingOpen && items.map((entry, index) => <DetailSlot key={entry.id} index={index} top={(reading.layout.tops[index] ?? 0) - reading.detailOffset}
         active={READING_RUN_ON || index === detail.open}
-        onMeasured={reading.measured} anchors={reading.anchors}>{entry.details}</DetailSlot>)}
+        onMeasured={reading.measured} anchors={reading.anchors}
+        sheen={entry.cover?.foil ? { id: entry.id, swatch: entry.cover.diffuse ?? entry.cover.foil, normal: hub.focusBookCoverNormalLiveRef as unknown as { current: { x: number; y: number } } } : null}>
+        {entry.details}</DetailSlot>)}
     </DetailStack>
     </div>
   </div></CartFlyContext>;
@@ -1334,10 +1337,12 @@ function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boo
  * of tail; its content measured (height + 300, theirs) for the reading scroll's sections, and its exit anchor
  * registered: the top of its full-width section (praise, details), when it has one.
  */
-function DetailSlot({ index, top, active, onMeasured, anchors, children }: { index: number; top: number;
+function DetailSlot({ index, top, active, onMeasured, anchors, sheen, children }: { index: number; top: number;
   /** False for the other products' panels while the run-on is off: measured, but out of reach (inert). */
   active: boolean; onMeasured: (index: number, px: number) => void;
-  anchors: { current: Map<number, HTMLElement> }; children: ReactNode }) {
+  anchors: { current: Map<number, HTMLElement> };
+  /** A foil book's sheen (their slot gradient), behind its details; on a phone it starts below the book window. */
+  sheen: { id: string; swatch: string; normal: { current: { x: number; y: number } } } | null; children: ReactNode }) {
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = content.current;
@@ -1351,10 +1356,11 @@ function DetailSlot({ index, top, active, onMeasured, anchors, children }: { ind
     return () => { observer.disconnect(); anchors.current.delete(index); };
   }, [index, onMeasured, anchors]);
   // The phone slot paints only from the end of the book window. Inert slots stay measured without painting over it.
-  return <div inert={!active} aria-hidden={!active || undefined} className={cn(
+  return <div data-detail-slot="" inert={!active} aria-hidden={!active || undefined} className={cn(
     "absolute inset-x-0 top-0 px-6 pt-[calc(var(--detail-top)+var(--shop-drop,0px))] pb-[260px] max-[900px]:px-4 max-[900px]:pt-(--detail-top) max-[900px]:[--book-window:max(0px,calc(94vh-185px))]",
     active ? "max-[900px]:bg-[linear-gradient(to_bottom,transparent_calc(var(--detail-top)+var(--book-window)),var(--color-background)_calc(var(--detail-top)+var(--book-window)))]" : "invisible"
   )} style={{ transform: "translateY(" + top + "px)" }}>
+    {sheen && <FoilSheen {...sheen} className="pointer-events-none absolute inset-0 -z-1 overflow-hidden max-[900px]:top-[calc(var(--detail-top)+var(--book-window))]" />}
     <div ref={content} data-detail-panel-index={index} className="max-[900px]:min-h-[100vh]">
       <div aria-hidden="true" className="hidden h-(--book-window) max-[900px]:block" />
       <div className="contents max-[900px]:pointer-events-auto">{children}</div>

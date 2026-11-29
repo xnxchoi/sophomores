@@ -49,7 +49,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           />
           {t("remember")}
         </label>
-        <SubmitButton className="mt-2">{t("preview")}</SubmitButton>
+        <SubmitButton className="mt-2">{t("signIn")}</SubmitButton>
       </form>
     </>
   );

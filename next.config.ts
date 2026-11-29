@@ -87,6 +87,18 @@ const nextConfig: NextConfig = {
         source: "/:path((?!ie-incompatible.html$|[Nn][Ff][Cc](?:/|$)).*)" // all pages except the incompatibility page
       },
       {
+        // Owner 29 Nov: "Sign in", never "login", addresses included. Redirects run before Proxy, so the old
+        // addresses reach their new pages without the preview gate catching them first.
+        source: "/login",
+        destination: "/preview-sign-in",
+        permanent: false
+      },
+      {
+        source: "/vault/login",
+        destination: "/vault/sign-in",
+        permanent: false
+      },
+      {
         source: "/read/:path*",
         destination: "/essays/:path*",
         permanent: true

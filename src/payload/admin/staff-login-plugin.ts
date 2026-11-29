@@ -18,6 +18,8 @@ export function staffCmsLoginPlugin(config: Config): Config {
     collections: withStaffAuthFirst(config),
     admin: {
       ...config.admin,
+      // Owner 29 Nov: "Sign in", never "login", addresses included. /vault/login redirects here (next.config.ts).
+      routes: { ...config.admin?.routes, login: "/sign-in" },
       components: {
         ...config.admin?.components,
         views: {
@@ -25,7 +27,7 @@ export function staffCmsLoginPlugin(config: Config): Config {
           adminLogin: {
             ...(current && typeof current === "object" ? current : {}),
             Component: "/payload/admin/staff-login#StaffLogin",
-            path: "/login"
+            path: "/sign-in"
           }
         }
       }

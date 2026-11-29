@@ -681,7 +681,6 @@
       "rightHalfOfOpeningSplitHeadline": "오프닝 분할 헤드라인의 오른쪽 문구입니다.",
       "firstPassingLineDuringWarpTravel": "워프 이동 중 지나가는 첫 번째 문구입니다.",
       "secondPassingLineDuringWarpTravel": "워프 이동 중 지나가는 두 번째 문구입니다.",
-      "shortLineCentredAsTheWarpArrives": "지나가는 문구 다음, 워프가 도착할 때 가운데에 뜨는 짧은 문구입니다.",
       "largeCenterSerifStatementRevealedOnScroll": "스크롤 시 나타나는 중앙 대형 세리프 문구입니다.",
       "act2StoryConversation": "Act 2: 스토리 및 대화",
       "fourCardOriginSequenceAndThreeCardFirst": "4장의 Origin 카드 시퀀스와 3장의 First Night 대화 스트림입니다.",
@@ -2003,7 +2002,8 @@
     "routeErrorHelp": "",
     "routeErrorRetryDescription": "",
     "routeErrorRetry": "",
-    "routeErrorRetrying": ""
+    "routeErrorRetrying": "",
+    "warpCaption": "들어오세요."
   },
   "Interface": {
     "tour": {

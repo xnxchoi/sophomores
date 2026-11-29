@@ -1049,7 +1049,7 @@ export const Warp = () => {
             data-warp-caption=""
             data-sequence-clips="passageTravel warpApproach"
           >
-            <CaptionWords text={copy.warpCaption} fade={captionFade} />
+            <CaptionWords text={t("warpCaption")} fade={captionFade} />
           </p>
         </div>
         <div

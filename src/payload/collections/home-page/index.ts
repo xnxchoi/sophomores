@@ -328,15 +328,6 @@ export const HomePage: CollectionConfig = {
               ],
             },
             {
-              name: "warpCaption",
-              type: "text",
-              localized: true,
-              defaultValue: "Come in.",
-              admin: {
-                description: english.Staff.schema.shortLineCentredAsTheWarpArrives,
-              },
-            },
-            {
               name: "notice1Sender",
               type: "text",
               localized: true,

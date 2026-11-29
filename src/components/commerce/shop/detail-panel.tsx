@@ -61,7 +61,9 @@ export function DetailPanel({ product, offer, content }: { product: EditionProdu
       {/* Their AddToCartFrame: the formats table, then the pill row (none of ours yet; its 40 px stays). */}
       <section aria-label={t("formats")} className="flex flex-col gap-6">
         <div className="mt-[18px] border-y border-dotted border-foreground/45">
-          <AddRow soldOut={offer.availableQuantity === 0} productID={product.productID} title={product.title} price={money.format(offer.priceKRW)} />
+          <AddRow unavailable={offer.availableQuantity === 0 ? "editionSoldOut"
+            : typeof offer.availableQuantity !== "number" ? "editionAvailabilityUnknown" : null}
+            productID={product.productID} title={product.title} price={money.format(offer.priceKRW)} />
           {content.formats.map((format) => <PriceRow key={format.label} label={format.label} value={format.note ?? ""} url={format.url ?? undefined} />)}
         </div>
         <div className="pl-3.5 text-[13px] leading-5 text-foreground/78 text-pretty">
@@ -199,7 +201,10 @@ function Prose({ data }: { data: SerializedEditorState }) {
  * helpers, and is awaited. The book flies and the row turns only on a confirmed add for the viewer still looking; a
  * refusal says so in place, without the fly. One action at a time.
  */
-function AddRow({ productID, title, price, soldOut }: { productID: string; title: string; price: string; soldOut: boolean }) {
+// Owner, 29 Nov: an unavailable option is disabled and says why up front, never refused after the click. Sold out, or
+// stock that can't be confirmed (for a bundle, also its launch event's places), is that: checkout refuses both.
+function AddRow({ productID, title, price, unavailable }: { productID: string; title: string; price: string;
+  unavailable: "editionSoldOut" | "editionAvailabilityUnknown" | null }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
   const cart = useTranslations("Customer.components_commerce_cart");
   const viewer = useShopViewer();
@@ -213,7 +218,7 @@ function AddRow({ productID, title, price, soldOut }: { productID: string; title
   const failure = failed && failed.viewer === viewer ? failed.kind : null;
 
   async function change(kind: "add" | "remove") {
-    if (pending || !known || (soldOut && kind === "add")) return;
+    if (pending || !known || (unavailable && kind === "add")) return;
     const before = viewer;
     setPending(true);
     setFailed(null);
@@ -246,11 +251,11 @@ function AddRow({ productID, title, price, soldOut }: { productID: string; title
     {note}
   </div>;
   return <div>
-    <Button variant="bare" type="button" disabled={pending || !known || soldOut} onClick={() => void change("add")}
+    <Button variant="bare" type="button" disabled={pending || !known || !!unavailable} onClick={() => void change("add")}
       className="group/focus flex min-h-[41px] w-full items-center border-t border-dotted border-foreground/45 text-left text-[15px] leading-[1.4] transition-colors duration-200 ease-[ease] first:border-t-0 hover:bg-foreground/8 disabled:opacity-60 pointer-coarse:min-h-11">
       <FocusShape className="flex w-full items-center justify-between"><span className="min-w-0 px-4">{t("addToCart")}</span><span className="shrink-0 px-4 tabular-nums">{price}</span></FocusShape>
     </Button>
-    {soldOut && <p className="px-4 pb-2 text-[12px] leading-[1.5] text-muted-foreground">{cart("editionSoldOut")}</p>}
+    {unavailable && <p className="px-4 pb-2 text-[12px] leading-[1.5] text-muted-foreground">{cart(unavailable)}</p>}
     {note}
   </div>;
 }

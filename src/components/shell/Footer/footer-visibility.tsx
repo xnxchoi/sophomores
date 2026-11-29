@@ -39,6 +39,15 @@ export function pathFooterInFlow(pathname: string): boolean {
   return FOOTER_IN_FLOW_PATTERNS.some((pattern) => pattern.test(pathname));
 }
 
+/** Pages with no footer on any host, even where every other page has one (owner, 30 Nov: "Team page should NOT have
+ * the footer"). */
+export const FOOTERLESS_EVERYWHERE: ReadonlyArray<RegExp> = [/^\/the-team(\/|$)/];
+
+/** Whether this page goes without the footer: the list above everywhere, the hidden list only on the shop's host. */
+export function footerHidden(pathname: string, commerce: boolean): boolean {
+  return FOOTERLESS_EVERYWHERE.some((pattern) => pattern.test(pathname)) || (commerce && pathHidesFooter(pathname));
+}
+
 export function pathHidesFooter(pathname: string): boolean {
   return FOOTER_HIDDEN_PATTERNS.some((pattern) => pattern.test(pathname));
 }
@@ -129,10 +138,10 @@ export function FXFrameOff() {
  */
 export function FooterGate({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
-  // Off the shop's host the footer shows on every page (owner, 30 Nov: "we need to show the footer for everything");
-  // the hidden list above applies only where the shop's interface shows.
+  // Off the shop's host the footer shows on every page (owner, 30 Nov: "we need to show the footer for everything")
+  // except the team page; the hidden list above applies only where the shop's interface shows.
   const commerce = useShowsCommerce();
-  if (commerce && pathHidesFooter(pathname)) return null;
+  if (footerHidden(pathname, commerce)) return null;
   // In the flow (sign-in): on the page's near-black ground, which also fills the footer's mt-1.5 gap, so the screen
   // reads as one surface. data-footer marks it for the footer's compact phone form (footer-shell, commerce-info).
   if (pathFooterInFlow(pathname)) return <div data-footer="in-flow" className="bg-noir [--footer-ground:var(--noir)]">{children}</div>;
@@ -164,8 +173,8 @@ export function PageCover({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.toggleAttribute("data-frame-fullscreen", fullscreen);
   }, [fullscreen]);
-  // Matches FooterGate: off the shop's host every page has the footer, so every page is covered.
-  if (commerce && pathHidesFooter(pathname)) return <FooterlessPage>{children}</FooterlessPage>;
+  // Matches FooterGate.
+  if (footerHidden(pathname, commerce)) return <FooterlessPage>{children}</FooterlessPage>;
   if (pathFooterInFlow(pathname)) return <InFlowPage>{children}</InFlowPage>;
   return <CoveredPage>{children}</CoveredPage>;
 }

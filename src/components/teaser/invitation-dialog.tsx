@@ -2,11 +2,12 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/arc/button/button";
+import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { Input } from "@/components/arc/input/input";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
+import { Textarea } from "@/components/arc/textarea/textarea";
 import { BrandMark } from "@/components/core/BrandMark";
 import { useTeaserContent } from "./content-provider";
-import { cn } from "@/lib/utils";
 
 type Step = { kind: "email" } | { kind: "phone" } | { kind: "question"; index: number } | { kind: "done" };
 
@@ -111,10 +112,7 @@ export function InvitationDialog({
             <p className="font-sans text-teaser-body leading-[1.3]">{content.modalLead}</p>
             <Input label={t("emailLabel")} type="email" name="email" autoComplete="email" inputMode="email" required maxLength={254}
               value={email} onChange={(event) => setEmail(event.target.value)} />
-            <label className="flex min-h-11 items-start gap-3 font-sans text-teaser-label leading-[1.5]">
-              <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1 size-4 shrink-0 accent-white" />
-              <span>{t("consent")}</span>
-            </label>
+            <Checkbox label={t("consent")} checked={consent} onCheckedChange={(next) => setConsent(next === true)} />
             <p className="font-sans text-teaser-label leading-[1.5] text-titanium">
               {t("consentDetails")}{" "}
               <a href="/privacy" target="_blank" rel="noopener" className="underline underline-offset-4">{t("privacy")}</a>
@@ -165,24 +163,12 @@ function QuestionStep({ question, last, value, onChange, onNext, busy, error }: 
   return (
     <form className="flex flex-col gap-5" onSubmit={(event) => { event.preventDefault(); onNext(); }}>
       <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{question.label}</h2>
-      <Field label={question.required ? question.label : `${question.label} · ${t("optional")}`} hideLabel>
-        <textarea name={question.key} rows={4} maxLength={1000} required={question.required} placeholder={question.placeholder}
-          value={value} onChange={(event) => onChange(event.target.value)}
-          className="w-full resize-none rounded-md border border-white/40 bg-transparent px-4 py-3 text-base text-white outline-none placeholder:text-white/50 focus-visible:border-white" />
-      </Field>
+      <Textarea label={question.required ? t("answerLabel") : `${t("answerLabel")} · ${t("optional")}`} name={question.key} rows={4}
+        maxLength={1000} required={question.required} placeholder={question.placeholder} value={value}
+        onChange={(event) => onChange(event.target.value)} />
       <Feedback message={error} />
       <PrimaryButton type="submit" disabled={busy || (question.required && !value.trim())}>{last ? t("submit") : t("continue")}</PrimaryButton>
     </form>
-  );
-}
-
-function Field({ label, hint, hideLabel, children }: { label: string; hint?: string; hideLabel?: boolean; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-2 font-sans text-teaser-label">
-      <span className={cn("text-titanium uppercase", hideLabel && "sr-only")}>{label}</span>
-      {children}
-      {hint && <span className="leading-[1.5] text-titanium">{hint}</span>}
-    </label>
   );
 }
 
@@ -252,10 +238,11 @@ function usePhoneCode(locale: "ko" | "en") {
       setMessage(null);
       try {
         const { body } = await post("send", { phone: target, locale });
-        if (typeof body.retryAfter === "number") setWaitUntil(Date.now() + body.retryAfter * 1000);
+        // A countdown only for the short resend wait; an hour-long limit shows the too-many message instead.
+        if ((body.status === "sent" || body.status === "cooldown") && typeof body.retryAfter === "number") setWaitUntil(Date.now() + body.retryAfter * 1000);
         if (body.status === "sent") { setSentTo(target); setCode(""); }
-        else if (body.status === "cooldown") setSentTo((current) => current ?? target);
-        else setMessage(body.error === "phone" ? t("phoneInvalid") : body.status === "rate" ? t("tooMany") : t("sendFailed"));
+        // A cooldown after a failed send never opens the code field for an SMS that did not go out.
+        else if (body.status !== "cooldown") setMessage(body.error === "phone" ? t("phoneInvalid") : body.status === "rate" ? t("tooMany") : t("sendFailed"));
       } catch {
         setMessage(t("sendFailed"));
       } finally {

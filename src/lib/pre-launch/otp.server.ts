@@ -38,7 +38,15 @@ export function preLaunchOtp(env: Env = process.env) {
     // The text comes from the catalogue (PreLaunch.smsText) through the send route.
     deliver: async (phone, text) => {
       if (mode === "test" || !sens) return;
-      await sendSensSms(sens, phone, text);
+      try {
+        await sendSensSms(sens, phone, text);
+      } catch (error) {
+        // One fixed line with the provider's HTTP status at most: no number, text or code (the first live send is
+        // otherwise undiagnosable, since the route answers only "failed").
+        const status = error instanceof Error && /\b\d{3}\b/.exec(error.message)?.[0];
+        console.error(`Pre-launch SMS send failed${status ? ` (HTTP ${status})` : ""}.`);
+        throw error;
+      }
     }
   });
   return service;

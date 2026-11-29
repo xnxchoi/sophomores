@@ -487,6 +487,7 @@
     "codeWrong": "That code didn't match. Check it and try again.",
     "codeExpired": "That code expired. Send a new one.",
     "tooMany": "Too many tries. Wait a moment and try again.",
+    "answerLabel": "Your answer",
     "optional": "Optional",
     "submit": "Sign up",
     "submitFailed": "We couldn't save your sign-up. Try again.",

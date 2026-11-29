@@ -1,7 +1,8 @@
-import { getIP } from "@better-auth/core/utils/ip";
+import { isIP } from "node:net";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { staffAuthOrigin } from "@/lib/auth/review-editor-policy";
+import { hasConfiguredRequestAuthority, trustedProxyListener } from "@/lib/phone-verification/server/local-request";
 import { preLaunchOtp } from "@/lib/pre-launch/otp.server";
 import { koreanMobileE164 } from "@/lib/pre-launch/signup.server";
 
@@ -32,7 +33,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   if (raw.length > MAX_BODY) return reply(413, { error: "size" });
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return reply(400, { error: "invalid" }); }
-  const address = getIP(request, {}) ?? "unknown";
+  const address = clientAddress(request);
   try {
     if (action === "send") {
       const parsed = sendInput.safeParse(body);
@@ -53,4 +54,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     console.error("Pre-launch phone code failed.");
     return reply(503, { error: "unavailable" });
   }
+}
+
+/**
+ * The caller's address for the per-address limits, trusted only as the member email-code send trusts it
+ * (src/lib/member-auth/email-entry.ts): X-Real-IP from the configured proxy listener. Anything else shares one bucket,
+ * so a forged header can never buy a fresh limit (each send costs an SMS).
+ */
+function clientAddress(request: Request): string {
+  const ip = request.headers.get("x-real-ip");
+  const trusted = hasConfiguredRequestAuthority(request, staffAuthOrigin()) && new URL(request.url).origin === trustedProxyListener(process.env);
+  return trusted && ip && !ip.includes("%") && isIP(ip) ? ip : "unverified";
 }

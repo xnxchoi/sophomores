@@ -923,6 +923,7 @@
       "productInclusions": "추가 구성",
       "productInclusionsHelp": "",
       "productPageHelp": "",
+      "editingLanguage": "{language} 버전을 편집하고 있습니다. 글은 이 언어에만 저장되고, 숫자·링크·이미지는 두 언어에 함께 적용됩니다.",
       "productSectionShelf": "",
       "productSectionTop": "",
       "productSectionBuy": "",

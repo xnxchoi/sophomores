@@ -121,15 +121,13 @@ function Maker({ id, source }: { id: string; source: Source }) {
     return String(body.doc.id);
   }
 
-  /** Writes the new list onto the product's draft, keeping every other page field as saved. */
+  /** Writes the new list onto the product's draft. Only the book's own (shared) fields are sent: Payload keeps every field a
+   * request leaves out, and re-sending the page's per-language text read with fallback would copy one language's
+   * text into the other (owner, 29 Nov 23:20). */
   async function savePages(mediaIDs: string[]) {
-    const url = api(`/products/${encodeURIComponent(id)}?draft=true&depth=0`);
-    const current = await fetch(url, { credentials: "same-origin", cache: "no-store" });
-    if (!current.ok) throw new Error(`read ${current.status}`);
-    const doc = await current.json() as { page?: { book?: Record<string, unknown> } & Record<string, unknown> };
-    const page = { ...(doc.page ?? {}), book: { ...(doc.page?.book ?? {}), insideSource: source, pages: mediaIDs.map((image) => ({ image })) } };
-    const response = await fetch(url, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ page }) });
+    const response = await fetch(api(`/products/${encodeURIComponent(id)}?draft=true&depth=0`), {
+      method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page: { book: { insideSource: source, pages: mediaIDs.map((image) => ({ image })) } } }) });
     if (!response.ok) throw new Error(`save ${response.status}`);
   }
 

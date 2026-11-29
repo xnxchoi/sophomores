@@ -56,7 +56,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
       const listed = shop?.status === "displayable" ? shop.products : [];
       const viewer = await homePageDraftViewer(payload, { draftMode: (await draftMode()).isEnabled, headers: await headers() });
       staff = Boolean(viewer);
-      const documents = await loadProductPageDocuments(payload, [id, ...listed.map((entry) => entry.product.productID)], { draft: staff })
+      const documents = await loadProductPageDocuments(payload, [id, ...listed.map((entry) => entry.product.productID)], { draft: staff, locale: await getLocale() })
         .catch(() => [] as unknown[]);
       const contentOf = (productID: string) => readProductPageContent(documents.find((document) => String((document as { id?: unknown }).id) === productID));
       content = contentOf(id);

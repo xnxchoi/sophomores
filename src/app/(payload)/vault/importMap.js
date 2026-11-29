@@ -36,6 +36,7 @@ import { InsidePagesMakerField as InsidePagesMakerField_a8d9498430da3e6b3d8f0165
 import { OrderOperationsField as OrderOperationsField_46effbc591fa0c531a7ccfee04875f68 } from '@/payload/admin/commerce/fields'
 import { VariantOptionsSelector as VariantOptionsSelector_b91672ccd6e8b071c11142ab941fedfb } from '@payloadcms/plugin-ecommerce/rsc'
 import { EventManifestField as EventManifestField_46effbc591fa0c531a7ccfee04875f68 } from '@/payload/admin/commerce/fields'
+import { EditingLanguage as EditingLanguage_5f472915fdfae8643e7675cac9554f2c } from '@/payload/admin/localization/editing-language'
 import { AdmissionOperationsField as AdmissionOperationsField_46effbc591fa0c531a7ccfee04875f68 } from '@/payload/admin/commerce/fields'
 import { FormatField as FormatField_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
 import { LimitField as LimitField_cdf7e044479f899a31f804427d568b36 } from '@payloadcms/plugin-import-export/rsc'
@@ -102,6 +103,7 @@ export const importMap = {
   "@/payload/admin/commerce/fields#OrderOperationsField": OrderOperationsField_46effbc591fa0c531a7ccfee04875f68,
   "@payloadcms/plugin-ecommerce/rsc#VariantOptionsSelector": VariantOptionsSelector_b91672ccd6e8b071c11142ab941fedfb,
   "@/payload/admin/commerce/fields#EventManifestField": EventManifestField_46effbc591fa0c531a7ccfee04875f68,
+  "@/payload/admin/localization/editing-language#EditingLanguage": EditingLanguage_5f472915fdfae8643e7675cac9554f2c,
   "@/payload/admin/commerce/fields#AdmissionOperationsField": AdmissionOperationsField_46effbc591fa0c531a7ccfee04875f68,
   "@payloadcms/plugin-import-export/rsc#FormatField": FormatField_cdf7e044479f899a31f804427d568b36,
   "@payloadcms/plugin-import-export/rsc#LimitField": LimitField_cdf7e044479f899a31f804427d568b36,

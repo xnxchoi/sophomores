@@ -23,7 +23,7 @@ input.code-field:not([type="checkbox"]) {
   letter-spacing: 0.2em;
   text-align: center;
   background: transparent;
-  border: 1px solid var(--light-grey); /* the control rule (Pewter), as --color-control-rule */
+  border: 1px solid var(--color-muted-foreground);  
   border-radius: 8px;
 }
 
@@ -37,12 +37,12 @@ input.code-field:not([type="checkbox"]) {
     width: 100%;
     font: inherit;
     background: transparent;
-    color: color-mix(in oklab, var(--color-pewter) 76%, transparent);
+    color: color-mix(in oklab, var(--color-muted-foreground) 76%, transparent);
     border: 0;
     border-radius: 0;
     padding: 12px;
     margin-top: 6px;
-    border-bottom: 1px solid color-mix(in oklab, var(--color-carbon-lighter-2) 94%, transparent);
+    border-bottom: 1px solid color-mix(in oklab, var(--color-muted-foreground) 94%, transparent);
     letter-spacing: 0.25em;
     font-weight: 200;
   }
@@ -759,7 +759,7 @@ input.code-field:not([type="checkbox"]) {
   margin: 0;
   padding: 0 0 13.6px;
   border: 0;
-  border-bottom: 1px solid var(--light-grey); /* the control rule (Pewter), as --color-control-rule */
+  border-bottom: 1px solid var(--color-muted-foreground);
   border-radius: 0;
   background: transparent;
   color: inherit;

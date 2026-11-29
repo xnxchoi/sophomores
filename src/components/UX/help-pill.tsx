@@ -218,9 +218,9 @@ export function HelpPill({
             aria-controls={open ? listId : undefined}
             onClick={toggle}
             className={cn(
-              "group group/focus flex touch-manipulation items-center justify-center rounded-full text-[oklch(from_var(--foreground)_l_c_h_/_0.7)] transition-[color,opacity] hover:text-foreground",
+              "group group/focus flex touch-manipulation items-center justify-center rounded-full text-[oklch(from_var(--foreground)_l_c_h/0.7)] transition-[color,opacity] hover:text-foreground",
               inRow
-                ? "size-(--bar-target) active:opacity-60 [&>*]:translate-y-[calc((var(--bar-target)_-_var(--frame-bottom))/2)]"
+                ? "size-(--bar-target) active:opacity-60 *:translate-y-[calc((var(--bar-target)-var(--frame-bottom))/2)]"
                 : "size-11 active:text-foreground",
               open && "text-foreground"
             )}
@@ -231,11 +231,11 @@ export function HelpPill({
               className={cn(
                 "flex items-center justify-center rounded-full group-focus-visible/focus:outline-current",
                 !inRow &&
-                  "size-8 bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] backdrop-blur-xl"
+                  "size-8 bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h/0.75)] backdrop-blur-xl"
               )}
             >
               <CircleQuestionMark
-                className={cn(inRow ? "size-[15px]" : "size-4")}
+                className={cn(inRow ? "size-3.75" : "size-4")}
                 strokeWidth={1.5}
               />
             </FocusShape>
@@ -257,7 +257,7 @@ export function HelpPill({
         isMobile && isTouch
           ? "bottom-[calc(env(safe-area-inset-bottom)+79px)] left-[22px]"
           : isMobile
-            ? "bottom-[42px] left-[22px]"
+            ? "bottom-[42px] left-5.5"
             : "bottom-[44px] left-[24px]"
       )}
     >

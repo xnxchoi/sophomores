@@ -10,7 +10,7 @@ import { FocusShape } from "@/components/core/FocusShape/FocusShape";
  */
 export function FormatRow({ label, note, url }: { label: string; note?: string | null; url?: string | null; effect?: "none" | "hologram" | "radio" | null }) {
   const content: ReactNode = <>
-    <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+    <span className="min-w-0 wrap-anywhere">{label}</span>
     <span className="flex shrink-0 items-center gap-2 text-muted-foreground tabular-nums">{note}{url && <ArrowUpRightIcon aria-hidden="true" className="size-3.5" />}</span>
   </>;
   return <li className="border-b border-dotted border-foreground/40">

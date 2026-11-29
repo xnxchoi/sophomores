@@ -439,11 +439,3 @@
     transition-duration: var(--theme-transition-duration);
   }
 }
-@layer components {
-  input:not([type="checkbox"]):is(.w-input, .code-field) {
-    @apply border-control-rule bg-transparent text-inherit;
-  }
-  input.w-input {
-    @apply mt-0 border-b p-0 pb-3.5 leading-none font-medium;
-  }
-}

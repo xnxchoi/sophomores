@@ -115,14 +115,16 @@ export function ClientLayout({ children, headerMember, headerCart, contactEmail 
         <SitePage>{children}</SitePage>
         {/* The bottom bar's depth: it is the frame's foot, its 44 px row plus the safe area (controlbar/index.tsx,
             RP_Pro), so the page's end clears it. */}
-        {controlbar && <div aria-hidden="true" className="h-[calc(max(var(--bar-target),var(--frame-bottom))_+_env(safe-area-inset-bottom))]" />}
+        {controlbar && <div aria-hidden="true" className="h-[calc(max(var(--bar-target),var(--frame-bottom))+env(safe-area-inset-bottom))]" />}
         {/* Without the bar, the frame's 30 px bottom rail closes the viewport at every width (Menu/index.tsx). From md the
             footer's own 32 px bottom padding clears it; below md (24 px) the page ends 30 px later so nothing sits under it. */}
-        {!controlbar && <div aria-hidden="true" className="h-[30px] md:hidden" />}
+        {!controlbar && <div aria-hidden="true" className="h-7.5 md:hidden" />}
         <SiteMenuLinks />
         <RP_Menu />
         <FXFrame />
-        {contactEmail && <HelpPill contactEmail={contactEmail} />}
+        {/* 
+        because this looks retarded, will be gone till fixed
+        {contactEmail && <HelpPill contactEmail={contactEmail} />} */}
         <InAppBrowserHelp />
         {mounted && <TourOrchestrator />}
         <CanvasBoundary>

@@ -210,7 +210,7 @@ export function useTeaserContent() {
 }
 
 /** The catalogue key for each chapter's menu name, used when the featured event leaves it empty. */
-const chapterKeys = { hero: "home", origin: "origin", strategy: "gathering", people: "people", contacts: "invitation" } as const;
+const chapterKeys = { hero: "home", origin: "origin", strategy: "firstNight", people: "people", contacts: "invitation" } as const;
 
 /** The home chapters with their menu names: the featured event's, else the catalogue's (Navigation). */
 export function useTeaserChapters() {

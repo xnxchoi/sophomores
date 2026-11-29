@@ -91,6 +91,8 @@ export const segmentNamespaces = {
     "Customer.settingsControls",
     "Customer.settingsSections"
   ],
+  // The Teaser's sign-up (owner, 29 Nov: /pre-launch).
+  "pre-launch": ["PreLaunch"],
   privacy: ["Customer.policy"],
   refund: ["Customer.policy"],
   shop: [

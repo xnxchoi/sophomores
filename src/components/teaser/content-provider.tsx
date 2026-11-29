@@ -50,6 +50,10 @@ export type HomePageContent = Record<string, unknown> & {
   modalDisclaimer1?: string;
   modalDisclaimer2?: string;
   modalReturnButton?: string;
+  /** The Teaser sign-up's questions (pre-launch-form global), resolved on the server in this language. */
+  preLaunchQuestions?: Array<{ key: string; label: string; placeholder: string; required: boolean }>;
+  /** Whether the phone step can send a code here (slice 2: NCP SENS or the fenced preview test mode). */
+  preLaunchOtp?: boolean;
 };
 
 const TeaserContentContext = createContext<HomePageContent | null>(null);
@@ -205,7 +209,9 @@ export function useTeaserContent() {
     modalReturnButton: pick(
       content?.modalReturnButton,
       "Back to the story →"
-    )
+    ),
+    preLaunchQuestions: Array.isArray(content?.preLaunchQuestions) ? content.preLaunchQuestions : [],
+    preLaunchOtp: content?.preLaunchOtp === true
   };
 }
 

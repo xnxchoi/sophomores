@@ -3,7 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { Payload } from "payload";
 import { entryCodePattern } from "@/payload/globals/home-entry";
 import { hitWindow, windowTable } from "@/utils/server/fixed-window";
-import { defaultHomeHref, homeEntryMarker, warpEntryCookie } from "./home";
+import { defaultHomeHref, preLaunchPath, warpEntryCookie } from "./home";
 
 /** How long an entry link or an open window keeps the Warp home for a visitor. */
 export const warpVisitSeconds = 6 * 60 * 60;
@@ -137,7 +137,7 @@ export async function entryLinkResponse({ loadEntry, code, now, address }: {
   const wait = hitWindow(entryLinkAttempts, address, { ...entryLinkLimit, now });
   if (wait !== null) return new Response(null, { status: 429, headers: { ...noStore, "Retry-After": String(wait) } });
   const entry = await loadEntry();
-  const headers = new Headers({ ...noStore, Location: "/" });
+  const headers = new Headers({ ...noStore, Location: preLaunchPath });
   if (entryCodeMatches(entry, code)) {
     const cookie = warpCookie(issueWarpPass({ kind: "link", expires: now + warpVisitSeconds * 1000 }), warpVisitSeconds);
     headers.append("Set-Cookie", serializeCookie(cookie));
@@ -146,20 +146,21 @@ export async function entryLinkResponse({ loadEntry, code, now, address }: {
 }
 
 /**
- * The gate for a cookie-less "/": outside the window, the default home. Inside it, one pass back to "/?entry=1", which
- * the gate never catches (next.config.ts), so a browser that refuses the cookie still lands on the Warp home, once,
- * instead of being sent round. The window pass rides along when at least a whole second of the window is left.
+ * The gate for "/": the Teaser (/pre-launch) inside the owner's window or with a valid entry pass, otherwise the default
+ * home. Inside the window a window pass rides along when at least a whole second of the window is left, so the Teaser
+ * page's own check holds for the visit.
  */
-export function homeGateResponse({ entry, now }: { entry: HomeEntryState; now: number }) {
-  if (!warpWindowOpen(entry, now)) {
+export function homeGateResponse({ entry, now, passCookie }: { entry: HomeEntryState; now: number; passCookie?: string }) {
+  const pass = readWarpPass(passCookie, now);
+  if (!warpHomeAllowed({ entry, pass, now, staff: false })) {
     return new Response(null, { status: 307, headers: { ...noStore, Location: defaultHomeHref } });
   }
-  const expires = Math.min(entry.warpEnd ?? now, now + warpVisitSeconds * 1000);
-  // A non-empty value: Next's `missing` check tests the query value's truthiness (prepare-destination matchHas), so a
-  // bare "?entry" ("") would still be caught and sent round.
-  const headers = new Headers({ ...noStore, Location: `/?${homeEntryMarker}=1` });
-  const seconds = Math.floor((expires - now) / 1000);
-  if (seconds >= 1) headers.append("Set-Cookie", serializeCookie(warpCookie(issueWarpPass({ kind: "window", expires }), seconds)));
+  const headers = new Headers({ ...noStore, Location: preLaunchPath });
+  if (!pass && warpWindowOpen(entry, now)) {
+    const expires = Math.min(entry.warpEnd ?? now, now + warpVisitSeconds * 1000);
+    const seconds = Math.floor((expires - now) / 1000);
+    if (seconds >= 1) headers.append("Set-Cookie", serializeCookie(warpCookie(issueWarpPass({ kind: "window", expires }), seconds)));
+  }
   return new Response(null, { status: 303, headers });
 }
 

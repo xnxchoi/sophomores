@@ -1,6 +1,8 @@
 import config from "@payload-config";
 import { getPayload } from "payload";
+import { cookies } from "next/headers";
 import { homeGateResponse, readHomeEntry } from "@/lib/content/home-entry.server";
+import { warpEntryCookie } from "@/lib/content/home";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +16,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const entry = await readHomeEntry(() => getPayload({ config }));
-  return homeGateResponse({ entry, now: Date.now() });
+  return homeGateResponse({ entry, now: Date.now(), passCookie: (await cookies()).get(warpEntryCookie)?.value });
 }
 
 export const HEAD = GET;

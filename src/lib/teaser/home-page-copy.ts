@@ -85,5 +85,5 @@ export function homePagePreviewLocation(params: URLSearchParams): string {
   const target = new URLSearchParams({ locale: homePageLocale(params.get("locale")) });
   const id = homePageDraftId(params.get("draftId"));
   if (id) target.set("draftId", id);
-  return `/?${target.toString()}`;
+  return `/pre-launch?${target.toString()}`;
 }

@@ -5,6 +5,7 @@
  */
 const allowed: readonly RegExp[] = [
   /^\/$/,
+  /^\/pre-launch$/,
   /^\/events$/,
   /^\/events\/[a-z0-9]+(?:-[a-z0-9]+)*$/,
   /^\/shop$/,

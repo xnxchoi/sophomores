@@ -1,7 +1,7 @@
 import english from "../messages/en.json";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildConfig } from "payload";
+import { buildConfig, type CollectionSlug } from "payload";
 import { en } from "payload/i18n/en";
 import { ko } from "payload/i18n/ko";
 import { postgresAdapter, type PostgresAdapter } from "@payloadcms/db-postgres";
@@ -30,6 +30,10 @@ import { BankTransferSettings } from "@/payload/globals/bank-transfer-settings";
 import { HelpContent } from "@/payload/globals/help-content";
 import { HomeEntry } from "@/payload/globals/home-entry";
 import { SiteEditorial } from "@/payload/globals/site-editorial";
+import { PreLaunchForm } from "@/payload/globals/pre-launch-form";
+import { PreLaunchSignups } from "@/payload/collections/pre-launch-signups";
+import { importExportPlugin } from "@payloadcms/plugin-import-export";
+import { isCmsSuperAdmin } from "@/lib/auth/access";
 import { editorialEnsurePlugin } from "@/payload/seed/editorial";
 import { superAdminEnsurePlugin } from "@/payload/seed/super-admin";
 import { homePageEnsurePlugin } from "@/payload/seed/home-page";
@@ -45,6 +49,8 @@ if (!environment.success) {
   throw new Error(`Missing or invalid Payload configuration: ${environment.error.issues.map((issue) => issue.path.join(".")).join(", ")}`);
 }
 const { DATABASE_URI, PAYLOAD_SECRET } = environment.data;
+
+const superAdmin = ({ req }: { req: { user?: unknown } }) => isCmsSuperAdmin(req.user);
 
 const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
   const tapOnly = mode !== "site";
@@ -87,8 +93,8 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       }
     },
     collections: tapOnly ? [Admins, Users, ...nfcCollections] :
-      [Admins, Users, MemberWallets, MemberWalletCatchUp, HomePage, AccountRecoveryRequests, ...contentCollections, ...nfcCollections],
-    ...(tapOnly ? {} : { jobs: walletCatchUpJobs, globals: [CommercePublication, BusinessInfo, BankTransferSettings, HelpContent, SiteEditorial, HomeEntry] }),
+      [Admins, Users, MemberWallets, MemberWalletCatchUp, HomePage, AccountRecoveryRequests, PreLaunchSignups, ...contentCollections, ...nfcCollections],
+    ...(tapOnly ? {} : { jobs: walletCatchUpJobs, globals: [CommercePublication, BusinessInfo, BankTransferSettings, HelpContent, SiteEditorial, HomeEntry, PreLaunchForm] }),
     plugins: [
       betterAuthPlugin({
         ...betterAuthPluginOptions,
@@ -97,7 +103,10 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
           plugins: [...betterAuthOptions.plugins, consumeMagicLink]
         }
       }),
-      ...(tapOnly ? [] : [staffCmsLoginPlugin, commercePlugin, commerceDomainPlugin, editorialEnsurePlugin, superAdminEnsurePlugin, homePageEnsurePlugin]),
+      ...(tapOnly ? [] : [staffCmsLoginPlugin, commercePlugin, commerceDomainPlugin, editorialEnsurePlugin, superAdminEnsurePlugin, homePageEnsurePlugin,
+        // Owner, 29 Nov: easy export of the pre-launch sign-ups; super admins only, export only.
+        importExportPlugin({ collections: [{ slug: "pre-launch-signups" as CollectionSlug, import: false, export: { disableJobsQueue: true,
+          overrideCollection: ({ collection }) => ({ ...collection, access: { read: superAdmin, create: superAdmin, update: superAdmin, delete: superAdmin } }) } }] })]),
       serverChosenIDsPlugin,
     ],
     // Korean is the default (owner, 29 Nov: "Koreans are usually the target, so we need to be default Korean"). A field

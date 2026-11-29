@@ -64,6 +64,14 @@ export function useShopViewer(): Viewer {
   return useSyncExternalStore(subscribe, () => viewer, () => undefined);
 }
 
+export function recheckShopViewer() {
+  epoch += 1;
+  set(undefined);
+  return read();
+}
+
+export const currentShopViewer = () => viewer;
+
 /**
  * Verify the viewer afresh before a change. Undefined means it could not be confirmed: change nothing. Otherwise the
  * confirmed viewer with its generation; `isCurrent` stays true only while that same check is the latest one (no later

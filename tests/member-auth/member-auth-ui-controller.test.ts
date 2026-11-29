@@ -87,6 +87,26 @@ test("email identity precedes phone and only acknowledged binding activates memb
   assert.equal(s.snapshot().status?.authenticated, false);
 });
 
+test("an acknowledged sign-in can refresh the site header after its initiating flow closes", async () => {
+  const c = client();
+  let finish!: () => void;
+  c.value.verifyEmailCode = async () => {
+    await new Promise<void>((resolve) => { finish = resolve; });
+    c.setStatus(active);
+  };
+  let notifications = 0;
+  const session = createMemberSession(c.value, () => {}, () => { notifications += 1; });
+  await session.initialize();
+  assert.equal(notifications, 0, "initializing does not imply an auth change");
+  await session.sendCode("member@example.com");
+  const verification = session.verifyCode("member@example.com", "A1B2C3");
+  session.dispose();
+  finish();
+  await verification;
+  assert.equal(notifications, 1);
+  assert.equal(session.snapshot().status?.authenticated, false, "the closed flow is not updated");
+});
+
 test("phone preflight refreshes authority and never sends an automatic email or binds", async () => {
   const c = client();
   c.setStatus(pending);

@@ -18,6 +18,7 @@ import { InAppBrowserHelp } from "@/components/shell/in-app-browser-help";
 import { HeaderMemberContext, hidesHeader, SiteHeader } from "@/components/shell/site-header";
 import { NotificationProvider } from "@/components/notifications/notification-inbox";
 import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
+import type { HeaderCartSnapshot } from "@/lib/commerce/header-cart-count.server";
 import { menuLinks } from "@/lib/content/menu";
 import { useRPStore } from "@/providers/RP_Pro";
 import { useIsMobile } from "@/providers/MiddleMan";
@@ -77,7 +78,7 @@ function SitePage({ children }: { children: ReactNode }) {
   );
 }
 
-export function ClientLayout({ children, headerMember, contactEmail }: { children: ReactNode; headerMember?: Promise<HeaderMemberState>; contactEmail?: Promise<string | null> }) {
+export function ClientLayout({ children, headerMember, headerCart, contactEmail }: { children: ReactNode; headerMember?: Promise<HeaderMemberState>; headerCart?: Promise<HeaderCartSnapshot>; contactEmail?: Promise<string | null> }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname() || "/";
   // The page's transition sets the header's visibility when it finishes entering (RPage headerVisibility,
@@ -106,7 +107,7 @@ export function ClientLayout({ children, headerMember, contactEmail }: { childre
       <ViewportHeight />
       <div ref={frameRef} className="has-site-cursor">
         {/* The one header, on every page, first in the document (The Hideaway: app/(frontend)/layout.tsx:96). */}
-        <SiteHeader member={headerMember} />
+        <SiteHeader member={headerMember} cart={headerCart} />
         {/* The open menu's preview: The Hideaway's gradient in the menu window (app/(frontend)/layout.tsx:102). */}
         <MenuMediaPreview>
           <VGradient />

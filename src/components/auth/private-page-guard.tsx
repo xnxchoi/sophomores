@@ -2,6 +2,7 @@
 
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { readSignedInMemberID, watchPrivateView } from "@/lib/member-auth/private-view";
+import { useHeaderCartRefresh } from "./header-cart-refresh";
 
 const reloadPage = () => window.location.reload();
 
@@ -61,6 +62,7 @@ type Props = {
  * overlays portal into a host inside that wrapper (usePrivatePortalContainer), so they are hidden with it.
  */
 export function PrivatePageGuard({ children, principal, reload = reloadPage, readPrincipal = readSignedInMemberID }: Props) {
+  const refreshHeader = useHeaderCartRefresh();
   const content = useRef<HTMLDivElement>(null);
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
   useEffect(() => (portalHost ? registerHost(portalHost) : undefined), [portalHost]);
@@ -92,6 +94,7 @@ export function PrivatePageGuard({ children, principal, reload = reloadPage, rea
       if (disposed) return;
       leaving = true;
       setHidden(true);
+      refreshHeader?.("leaving");
       reload();
     };
     const recheck = async () => {
@@ -118,7 +121,7 @@ export function PrivatePageGuard({ children, principal, reload = reloadPage, rea
       check += 1;
       stop();
     };
-  }, [principal, reload, readPrincipal]);
+  }, [principal, reload, readPrincipal, refreshHeader]);
   return <div ref={content} data-private-page="" className="contents data-concealed:invisible">
     <PrivatePortalHost.Provider value={portalHost}>{children}</PrivatePortalHost.Provider>
     <div ref={setPortalHost} data-private-portal-host="" className="contents" />

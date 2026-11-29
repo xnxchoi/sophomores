@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCart, useEcommerce } from "@payloadcms/plugin-ecommerce/client/react";
 import { useTranslations } from "next-intl";
-import { listGuestCart, removeGuestCartLine, subscribeGuestCart, type GuestCartLine } from "@/lib/commerce/browser-cart";
+import { listGuestCart, removeGuestCartLine, removeSavedCartLine, subscribeGuestCart, type GuestCartLine } from "@/lib/commerce/browser-cart";
 import type { CartProduct } from "@/lib/commerce/cart-products";
 import type { Cart } from "@/payload-types";
+import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
+import { currentShopViewer } from "./shop/use-shop-viewer";
 
 type CartAction =
   | { kind: "local-remove-error" }
-  | { kind: "removing" | "removed-or-unconfirmed" | "remove-error"; itemID: string; cartID: string }
+  | { kind: "removing" | "removed" | "removal-unconfirmed" | "remove-error"; itemID: string }
   | { kind: "refreshing" | "refreshed" | "refresh-error" }
   | null;
 
@@ -61,15 +63,24 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   editionCheckoutHref?: string;
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
-  const { cart, isLoading, removeItem, refreshCart } = useCart();
+  const { cart, isLoading, refreshCart } = useCart();
   const { user } = useEcommerce();
   const memberID = signedIn && user?.id != null ? String(user.id) : undefined;
+  const refreshHeader = useHeaderCartRefresh();
   const guestLines = useSyncExternalStore(subscribeGuestCart, () => readGuestLines(memberID), () => noGuestLines);
   const guest = !signedIn;
   // A signed-in member's cart arrives after the provider reads the member; until then (or while the cart it named loads) it's loading, not empty.
   const savedCarts = (user as { cart?: { docs?: unknown[] } } | null | undefined)?.cart?.docs?.length ?? 0;
   const [action, setAction] = useState<CartAction>(null);
   const changing = useRef(false);
+  const mounted = useRef(false);
+  const cartID = cart?.id == null ? undefined : String(cart.id);
+  const current = useRef({ memberID, cartID });
+  useLayoutEffect(() => { current.current = { memberID, cartID }; }, [memberID, cartID]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const browserItems: NonNullable<Cart["items"]> = guestLines.map((line) => ({ id: line.productID, product: line.productID, quantity: line.quantity }));
   const items: NonNullable<Cart["items"]> = guest ? browserItems : cart?.items ?? [];
   // Signed in, what the browser's cart still holds is what its transfer kept back or the account's cart refused
@@ -156,26 +167,41 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   let feedback = "";
   if (action?.kind === "removing") feedback = t("removing");
   else if (action?.kind === "remove-error" || action?.kind === "local-remove-error") feedback = t("removeFailed");
-  else if (action?.kind === "removed-or-unconfirmed") {
-    // The installed SDK catches removal errors. Only observed same-cart state confirms removal.
-    feedback = cart?.id === action.cartID && !items.some((item) => item.id === action.itemID)
-      ? t("removed") : t("removalUnconfirmed");
-  } else if (action?.kind === "refreshing") feedback = t("refreshing");
+  else if (action?.kind === "removed") feedback = t("removed");
+  else if (action?.kind === "removal-unconfirmed") feedback = t("removalUnconfirmed");
+  else if (action?.kind === "refreshing") feedback = t("refreshing");
   else if (action?.kind === "refreshed") feedback = t("refreshed");
   else if (action?.kind === "refresh-error") feedback = t("refreshFailed");
 
+  function stillHere() {
+    const viewer = currentShopViewer();
+    return mounted.current && current.current.memberID === memberID && current.current.cartID === cartID
+      && (viewer === undefined || viewer === memberID);
+  }
+
   async function remove(lineID: string) {
     if (guest) { await removeLocal(lineID); return; }
-    if (changing.current || busy || !cart?.id) return;
+    if (changing.current || busy || !cartID || !memberID || !stillHere() || !items.some((item) => item.id === lineID)) return;
     changing.current = true;
-    const cartID = String(cart.id);
-    setAction({ kind: "removing", itemID: lineID, cartID });
-    let failed = false;
-    try { await removeItem(lineID); }
-    catch { failed = true; }
+    setAction({ kind: "removing", itemID: lineID });
+    try {
+      if (!await removeSavedCartLine(memberID, cartID, lineID)) {
+        if (stillHere()) setAction({ kind: "removal-unconfirmed", itemID: lineID });
+        return;
+      }
+      // The layout can still use this receipt after the cart panel closes.
+      refreshHeader?.("cart", memberID);
+      if (!stillHere()) return;
+      try {
+        await refreshCart();
+        if (stillHere()) setAction({ kind: "removed", itemID: lineID });
+      } catch {
+        if (stillHere()) setAction({ kind: "refresh-error" });
+      }
+    } catch { if (stillHere()) setAction({ kind: "remove-error", itemID: lineID }); }
     finally {
       changing.current = false;
-      setAction({ kind: failed ? "remove-error" : "removed-or-unconfirmed", itemID: lineID, cartID });
+      if (mounted.current && !stillHere()) setAction(null);
     }
   }
 
@@ -186,9 +212,11 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   }
 
   async function refresh() {
-    if (changing.current || busy || !cart?.id) return;
+    if (changing.current || busy || !cartID || !memberID || !stillHere()) return;
     changing.current = true;
     setAction({ kind: "refreshing" });
+    // Refresh is an independent server reread, not an acknowledgement of a write.
+    refreshHeader?.("cart", memberID);
     try {
       await refreshCart();
       // Manual refresh rechecks stock even for a line already named or a previous failed lookup.
@@ -197,10 +225,13 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       setNamed([]);
       setSettled(new Set());
       setRefreshVersion(stockRead.current);
-      setAction({ kind: "refreshed" });
+      if (stillHere()) setAction({ kind: "refreshed" });
     }
-    catch { setAction({ kind: "refresh-error" }); }
-    finally { changing.current = false; }
+    catch { if (stillHere()) setAction({ kind: "refresh-error" }); }
+    finally {
+      changing.current = false;
+      if (mounted.current && !stillHere()) setAction(null);
+    }
   }
 
   return {

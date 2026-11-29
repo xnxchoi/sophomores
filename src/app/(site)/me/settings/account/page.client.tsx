@@ -7,6 +7,7 @@ import { LogOut } from "lucide-react";
 import type { User } from "@/payload-types";
 import { authClient } from "@/lib/auth/client";
 import { signOutAndLeave } from "@/lib/member-auth/browser-copies";
+import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
 import { SubRouteHeader } from "@/components/settings/SubRouteHeader";
 import { ActionButton } from "@/components/settings/ActionField";
 
@@ -18,11 +19,12 @@ export default function AccountSectionClient({ user }: AccountSectionClientProps
   const t = useTranslations('Customer.app_site_me_settings_account_page_client');
   const accountHome = useTranslations("Customer.app_site_me_page");
   const [signingOut, setSigningOut] = useState(false);
+  const refreshHeader = useHeaderCartRefresh();
 
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
-      if (!(await signOutAndLeave(() => authClient.signOut()))) setSigningOut(false);
+      if (!(await signOutAndLeave(() => authClient.signOut(), undefined, undefined, () => refreshHeader?.("leaving")))) setSigningOut(false);
     } catch {
       setSigningOut(false);
     }

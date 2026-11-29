@@ -25,6 +25,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
+import type { HeaderCartSnapshot } from "@/lib/commerce/header-cart-count.server";
 
 // The header's scroll scrub (The Hideaway: components/Shells/Header/headerMotion.ts and HeaderClient.tsx:440-450).
 const HEADER_SCROLL_DISTANCE = 350;
@@ -201,7 +202,7 @@ function HeaderFX({ progressRate, fxVisibility }: { progressRate: MotionValue<nu
 /** The request's member state for the header's account entry (R-P17b), provided by the site frame. */
 export const HeaderMemberContext = createContext<Promise<HeaderMemberState> | undefined>(undefined);
 
-export function SiteHeader({ member: memberProp }: { member?: Promise<HeaderMemberState> }) {
+export function SiteHeader({ member: memberProp, cart }: { member?: Promise<HeaderMemberState>; cart?: Promise<HeaderCartSnapshot> }) {
   const provided = useContext(HeaderMemberContext);
   const member = memberProp ?? provided;
   const posts = useReadingPosts();
@@ -599,7 +600,7 @@ export function SiteHeader({ member: memberProp }: { member?: Promise<HeaderMemb
         <m.div id="r-side" className="z-20" style={{ opacity: internalOpacity, y: sectionY, x: sectionRX }}>
           {posts
             ? <HeaderActions posts={posts} notifications={notifications} member={member} />
-            : <SiteHeaderActions member={member} />}
+            : <SiteHeaderActions member={member} cart={cart} />}
         </m.div>
       </m.div>
     </m.header>

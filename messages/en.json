@@ -1119,6 +1119,8 @@
       "notifications": "Notifications",
       "account": "Account",
       "cart": "Cart",
+      "cartCount": "Cart, {count, plural, one {# item} other {# items}}",
+      "cartLoading": "Cart, loading",
       "logIn": "Sign in",
       "controlbar": "Shortcuts"
     },

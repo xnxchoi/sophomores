@@ -6,6 +6,8 @@ import { setupCartDom } from "../../fixtures/commerce/cart-dom";
 import { CART_EXPECTED_MEMBER_HEADER, cartRefusalMessage } from "../../../src/lib/commerce/cart-refusal";
 import { listGuestCart, readGuestCartCount, readGuestCartIntentKey } from "../../../src/lib/commerce/browser-cart";
 import { signOutAndLeave } from "../../../src/lib/member-auth/browser-copies";
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { HeaderCartRefresh } from "../../../src/components/auth/header-cart-refresh";
 
 // Auth-editions HOLD, 27 Nov: the browser cart's transfer after sign-in, seen through the cart page itself (CartView):
 // a refused line and a line added while its write was acknowledged stay on this browser with a same-member Try again,
@@ -31,6 +33,7 @@ after(async () => { await env.restore(); });
 function server(...replies: Array<() => Response | Promise<Response>>) {
   const calls: { url: string; method: string; member: string | null; body: unknown }[] = [];
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url) === "/api/users/me?depth=0&select[id]=true") return Response.json({ user: { id: "u1" } });
     calls.push({ url: String(url), method: init?.method ?? "GET", member: new Headers(init?.headers).get(CART_EXPECTED_MEMBER_HEADER),
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
     const next = replies.shift();
@@ -50,18 +53,43 @@ const stored = () => lines().map((line) => line.productID);
 const screen = () => env.ui.screen;
 const tryAgain = () => screen().queryByRole("button", { name: "Try again" });
 
-function renderSignedIn(memberID = "u1") {
+function renderSignedIn(memberID = "u1", refresh?: () => void) {
   env.ecommerce.setFakeEcommerce({ user: { id: memberID, cart: { docs: [] } }, cart: undefined });
-  return env.ui.render(<MemberAuthProviders><CartView products={[]} signedIn initialCapabilities={capabilities} signInOffInReview={false}
-    copy={{ title: "Cart", signInTitle: "Sign in", backToCart: "Back to cart" }} /></MemberAuthProviders>);
+  const view = <CartView products={[]} signedIn initialCapabilities={capabilities} signInOffInReview={false}
+    copy={{ title: "Cart", signInTitle: "Sign in", backToCart: "Back to cart" }} />;
+  const router: AppRouterInstance = {
+    back() {}, forward() {}, push() {}, replace() {}, prefetch() {}, bfcacheId: "cart-transfer-refresh",
+    refresh() { refresh?.(); },
+  };
+  const count = Promise.resolve({ viewer: memberID, count: 0 });
+  const tree = (open: boolean) => <MemberAuthProviders>{refresh
+    ? <AppRouterContext.Provider value={router}><HeaderCartRefresh cart={count}>{open ? view : null}</HeaderCartRefresh></AppRouterContext.Provider>
+    : open ? view : null}</MemberAuthProviders>;
+  const rendered = env.ui.render(tree(true));
+  return { ...rendered, closeCart: () => rendered.rerender(tree(false)) };
 }
+
+test("an acknowledged transfer still refreshes the header after the cart closes", async () => {
+  seedCart(env.dom.window.localStorage, [{ productID: "e1", quantity: 1 }]);
+  let finish!: (receipt: Response) => void;
+  const api = server(me("u1"), () => new Promise<Response>((resolve) => { finish = resolve; }));
+  let refreshes = 0;
+  const view = renderSignedIn("u1", () => { refreshes += 1; });
+  await env.ui.waitFor(() => assert.equal(api.calls.at(-1)?.method, "POST"));
+  view.closeCart();
+  await env.ui.act(async () => { finish(ack("e1")()); });
+  await env.ui.waitFor(() => assert.equal(refreshes, 1));
+  assert.deepEqual(stored(), []);
+});
 
 test("a refused line stays on this browser, and the same member's Try again sends only what is left", async () => {
   seedCart(env.dom.window.localStorage, [{ productID: "e1", quantity: 1 }, { productID: "e2", quantity: 1 }]);
   const api = server(me("u1"), ack("e1"), refused("membership-in-cart"));
-  renderSignedIn();
+  let refreshes = 0;
+  renderSignedIn("u1", () => { refreshes += 1; });
   assert.ok(await screen().findByText("Your cart can hold only one edition that includes membership."));
   assert.deepEqual(stored(), ["e2"], "the acknowledged line left the browser; the refused one stayed");
+  await env.ui.waitFor(() => assert.equal(refreshes, 1, "an acknowledged partial transfer refreshes the header"));
   assert.ok(screen().getByRole("region", { name: "Only on this browser" }));
   assert.deepEqual(api.calls.map((call) => call.member), [null, "u1", "u1"], "every write is pinned to the member");
   api.more(me("u1", ["c1"]), ack("e2"));
@@ -70,6 +98,7 @@ test("a refused line stays on this browser, and the same member's Try again send
   assert.deepEqual(api.calls.slice(3).map((call) => [call.method, call.member, call.body]),
     [["GET", null, undefined], ["PATCH", "u1", { items: [{ product: "e2", quantity: 1 }] }]], "the retry sent only the line left");
   await env.ui.waitFor(() => assert.equal(screen().queryByRole("region", { name: "Only on this browser" }) === null, true));
+  await env.ui.waitFor(() => assert.equal(refreshes, 2));
 });
 
 test("while the transfer runs, the browser's lines say they're being added, and stay removable", async () => {

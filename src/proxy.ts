@@ -98,6 +98,19 @@ function isPortOneWebhook(request: NextRequest): boolean {
   );
 }
 
+/**
+ * The VPS swap's liveness probe (deployment/ops/deploy-swap.sh): a GET or HEAD of exactly `/api/health`, with no query
+ * and no prefix, so a deploy can check the candidate behind the preview gate. The route returns only {ok, release}.
+ */
+function isHealthProbe(request: NextRequest): boolean {
+  return (
+    (request.method === "GET" || request.method === "HEAD") &&
+    request.nextUrl.pathname === "/api/health" &&
+    !request.nextUrl.search &&
+    !isRsc(request)
+  );
+}
+
 // A member's own pages, and public pages that vary by session (src/lib/member-auth/private-pages.ts), are never stored by a browser or shared cache, as
 // documents or as RSC payloads. Only Cache-Control: these pages keep their referrer for the payment provider.
 function privatePageResponse(request: NextRequest, response: Response): Response {
@@ -129,6 +142,7 @@ export function proxy(request: NextRequest): Response {
       return privateResponse(NextResponse.next());
     if (isPortOneWebhook(request)) return privateResponse(NextResponse.next());
     if (isAppleCallback(request)) return privateResponse(NextResponse.next());
+    if (isHealthProbe(request)) return privateResponse(NextResponse.next());
     if (
       verifySession(
         config,

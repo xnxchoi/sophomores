@@ -121,7 +121,7 @@ export function SetlistTracklist({
                     </span>
 
                     {/* Artwork + Play button */}
-                    <div className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-gunmetal border border-white/10">
+                    <div className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-carbon border border-white/10">
                       {track.coverUrl ? (
                         <Image
                           src={track.coverUrl}

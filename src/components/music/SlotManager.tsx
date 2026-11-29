@@ -246,7 +246,7 @@ export function SlotManager({
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3.5 min-w-0">
                     {/* Artwork with Play/Pause button */}
-                    <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-gunmetal border border-white/10">
+                    <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-carbon border border-white/10">
                       {slot.track?.coverUrl ? (
                         <Image
                           src={slot.track.coverUrl}
@@ -323,7 +323,7 @@ export function SlotManager({
                         disabled={isRemoving}
                         onClick={() => handleRemove(slot.position)}
                         title={t("slots.removeTrack")}
-                        className="flex size-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-pewter transition-colors hover:bg-gunmetal hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                        className="flex size-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-pewter transition-colors hover:bg-carbon hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                       >
                         <TrashIcon className="size-4" />
                         <span className="sr-only">{t("slots.remove")}</span>

@@ -1,6 +1,6 @@
 .ticket-study {
   --ticket-paper: var(--color-titanium);
-  --ticket-ink: var(--color-gunmetal);
+  --ticket-ink: var(--color-carbon);
   --ticket-rule: var(--color-singer-stone);
   min-height: 100svh;
   background: var(--ticket-paper);

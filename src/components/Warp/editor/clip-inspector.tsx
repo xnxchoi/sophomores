@@ -137,7 +137,7 @@ export default function ClipInspector({ draft, selected, onChange }: Props) {
             enablePreview={false}
             innerAreaColor={PALETTE.carbon.hex}
             outerAreaColor={PALETTE.carbon.hex}
-            rowColor={PALETTE.gunmetal.hex}
+            rowColor={PALETTE.carbon.hex}
             curveLineColor={PALETTE.titanium.hex}
             startHandleColor={PALETTE.singerStone.hex}
             endHandleColor={PALETTE.pewter.hex}

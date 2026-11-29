@@ -76,7 +76,7 @@
 }
 
 .pv-phone-field[data-slot="input-group"]:focus-within {
-    border-color: var(--color-gunmetal);
+    border-color: var(--color-carbon);
     outline: none;
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-carbon) 5%, transparent);
 }
@@ -190,7 +190,7 @@
 }
 
 .pv-primary:hover:not(:disabled) {
-    background: var(--color-gunmetal);
+    background: var(--color-carbon);
 }
 
 .pv-primary:disabled {

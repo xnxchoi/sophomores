@@ -41,14 +41,17 @@ export async function generateMetadata(): Promise<Metadata> {
     robots: { index: false, follow: false }
   };
   try {
-    const site = await loadSiteEditorial(
-      await getPayload({ config }),
-      (await getLocale()) === "ko" ? "ko" : "en"
-    );
+    const locale = (await getLocale()) === "ko" ? "ko" : "en";
+    const site = await loadSiteEditorial(await getPayload({ config }), locale);
     return {
       ...base,
       ...(site.title ? { title: site.title } : {}),
-      ...(site.description ? { description: site.description } : {})
+      ...(site.description ? { description: site.description } : {}),
+      openGraph: {
+        locale: locale === "ko" ? "ko_KR" : "en_US",
+        ...(site.title ? { title: site.title } : {}),
+        ...(site.description ? { description: site.description } : {})
+      }
     };
   } catch {
     console.error("Site details are unavailable.");

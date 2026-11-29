@@ -113,7 +113,8 @@ test("private pages are sent private, no-store, as documents and as RSC payloads
   t.after(() => { if (previous === undefined) delete process.env.PREVIEW_AUTH_MODE; else process.env.PREVIEW_AUTH_MODE = previous; });
   process.env.PREVIEW_AUTH_MODE = "public";
   const { proxy } = await import("../../src/proxy");
-  const call = (pathname: string, headers: Record<string, string>) => proxy(new NextRequest(`https://sophomores.co${pathname}`, { headers }));
+  const cacheControl = async (pathname: string, headers: Record<string, string>) =>
+    (await proxy(new NextRequest(`https://sophomores.co${pathname}`, { headers }))).headers.get("cache-control");
   const requests: Record<string, string>[] = [
     { accept: "text/html" },
     { rsc: "1" },
@@ -123,15 +124,15 @@ test("private pages are sent private, no-store, as documents and as RSC payloads
   ];
   for (const headers of requests) {
     for (const pathname of ["/me", "/me/settings/account", "/account", "/shop/checkout", "/shop/payment", "/shop/orders/2f7c", "/tickets/payment", "/welcome"]) {
-      assert.equal(call(pathname, headers).headers.get("cache-control"), "private, no-store", `${pathname} ${JSON.stringify(headers)}`);
+      assert.equal(await cacheControl(pathname, headers), "private, no-store", `${pathname} ${JSON.stringify(headers)}`);
     }
     // The shop (Cordy, 26 Nov, Hamlet's cart mode): the cart opens in place on /shop and /shop/products/* (a shallow push
     // to /shop/cart), so those pages carry the member's cart and are sent private, no-store too.
     for (const pathname of ["/music", "/setlists/spring-2026", "/essays", "/essays/on-wanting", "/essays/in/2", "/shop", "/shop/products/e1"]) {
-      assert.equal(call(pathname, headers).headers.get("cache-control"), "private, no-store", `session-varying ${pathname}`);
+      assert.equal(await cacheControl(pathname, headers), "private, no-store", `session-varying ${pathname}`);
     }
     for (const pathname of ["/", "/shopx", "/shopping", "/tickets", "/meet", "/musical", "/essaysx"]) {
-      assert.equal(call(pathname, headers).headers.get("cache-control"), null, pathname);
+      assert.equal(await cacheControl(pathname, headers), null, pathname);
     }
   }
 });

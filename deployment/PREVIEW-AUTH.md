@@ -173,6 +173,28 @@ change alone does not revoke existing tokens. Individual revocation is not offer
 
 ## Local checks and future activation
 
+### Staff magic-link handoff release gate
+
+The emailed Better Auth link still contains a one-time credential on the
+initial verification GET and may appear in browser or email-client history.
+The app moves it into an encrypted, host-only, Secure/HttpOnly cookie for
+at most five minutes; the `/enter` return target and the resume GET are
+queryless. Only an admitted browser can resume; the route clears the
+handoff and uses Better Auth's original expiry and atomic consumption.
+A missing handoff returns to `/vault/sign-in` for a new link.
+
+**Do not deploy the handoff until Maintenance verifies the effective ingress.**
+Next's development request log ignores the verification endpoint, but that
+does not protect the original request at Nginx, a CDN, error sinks or tracing.
+In the effective preview config, exclude the verification request's raw
+target, query, Referer and cookie/Set-Cookie values from every access and error
+sink, including rejected/redirected requests and later requests carrying a
+Referer. Preserve the app's `Referrer-Policy: no-referrer` on the first hop:
+the checked-in Nginx template currently replaces it with `same-origin`.
+Check both HTTP listeners, any upstream proxies and telemetry with a
+non-credential marker under separately approved deployment verification.
+Do not infer redaction from the application change or test with a real link.
+
 For ordinary UI development without shared-preview credentials, explicitly use
 public mode **on loopback only**:
 

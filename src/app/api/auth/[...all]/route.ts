@@ -4,6 +4,12 @@ import { authHandlerFailed, authUnavailable, memberJson, memberSafeAuthRedirect 
 import { getPayload } from "@/payload";
 import { withEmailCodeDelivery } from "@/lib/member-auth/email-code-delivery.server";
 import { clearAppleProfile, restoreAppleProfile, stashAppleProfile } from "@/lib/member-auth/apple-profile.server";
+import { authMode, getPreviewConfig, isPreviewHost } from "@/lib/preview-auth/runtime";
+import { cookieToken, verifySession } from "@/lib/preview-auth/session";
+import {
+  isStaffLinkNavigation, openStaffLink, staffLinkCookie, staffLinkVerification, STAFF_LINK_COOKIE,
+  STAFF_MAGIC_LINK_PATH, STAFF_SIGN_IN_PATH
+} from "@/lib/preview-auth/staff-magic-link";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,7 +44,28 @@ async function answer(normalized: Request, discovery: boolean, request: Request)
   return authUnavailable(discovery);
 }
 
-export const GET = handle;
+export async function GET(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname !== STAFF_MAGIC_LINK_PATH || url.search || !isStaffLinkNavigation(request)) return handle(request);
+
+  let result: Response;
+  try {
+    if (authMode() === "public" && !isPreviewHost(request)) return handle(request);
+    const config = getPreviewConfig();
+    const cookies = request.headers.get("cookie");
+    const admitted = verifySession(config, cookieToken(cookies), Math.floor(Date.now() / 1000));
+    const token = admitted ? await openStaffLink(cookieToken(cookies, STAFF_LINK_COOKIE), config) : null;
+    result = token ? await handle(staffLinkVerification(request, token))
+      : new Response(null, { status: 303, headers: { Location: STAFF_SIGN_IN_PATH } });
+  } catch (error) {
+    result = authHandlerFailed(false, error);
+  }
+  const headers = new Headers(result.headers);
+  headers.append("Set-Cookie", staffLinkCookie(""));
+  headers.set("Cache-Control", "private, no-store");
+  headers.set("Referrer-Policy", "no-referrer");
+  return new Response(result.body, { status: result.status, statusText: result.statusText, headers });
+}
 export async function POST(request: Request) {
   // The send result now reflects account/transport state. Use the same bounded
   // origin and non-spoofable SDK rate-limit ingress as account discovery.

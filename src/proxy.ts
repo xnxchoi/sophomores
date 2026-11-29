@@ -1,12 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { authMode, getPreviewConfig } from "@/lib/preview-auth/runtime";
+import { authMode, getPreviewConfig, isPreviewHost } from "@/lib/preview-auth/runtime";
 import { cookieToken, renewedSessionCookie, verifySession } from "@/lib/preview-auth/session";
 import { GATE_PATH, safeNextPath } from "@/lib/preview-auth/gate-path";
 import { nfcProxy } from "@/lib/nfc/page-request";
 import { APPLE_CALLBACK_PATH } from "@/lib/auth/social-providers";
 import { isNoStorePagePath, privatePageCacheControl } from "@/lib/member-auth/private-pages";
+import {
+  isStaffLinkNavigation, sealStaffLink, staffLinkCookie, staffLinkToken, STAFF_MAGIC_LINK_PATH
+} from "@/lib/preview-auth/staff-magic-link";
 
-const previewHost = "preview.sophomores.co";
 const authPageCsp =
   "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
@@ -125,16 +127,9 @@ function privatePageResponse(request: NextRequest, response: Response): Response
 
 // No matcher exclusion: configuration is validated before the narrow compiled
 // CSS exception. JS/fonts/images and arbitrary public files remain private.
-export function proxy(request: NextRequest): Response {
+export async function proxy(request: NextRequest): Promise<Response> {
   try {
-    const mode = authMode();
-    const host = request.headers
-      .get("host")
-      ?.split(":")[0]
-      .toLowerCase()
-      .replace(/\.$/, "");
-    const urlHost = request.nextUrl.hostname.toLowerCase().replace(/\.$/, "");
-    if (mode === "public" && host !== previewHost && urlHost !== previewHost)
+    if (authMode() === "public" && !isPreviewHost(request))
       return privatePageResponse(request, nfcProxy(request) ?? NextResponse.next());
     const config = getPreviewConfig();
     if (isAuthEndpoint(request)) {
@@ -150,7 +145,19 @@ export function proxy(request: NextRequest): Response {
     if (isHealthProbe(request)) return privateResponse(NextResponse.next());
     const token = cookieToken(request.headers.get("cookie"));
     const now = Math.floor(Date.now() / 1000);
-    if (verifySession(config, token, now)) {
+    const admitted = verifySession(config, token, now);
+    const staffToken = staffLinkToken(request.nextUrl, config.origin);
+    if (staffToken === false) return privateResponse(new NextResponse(null, { status: 400 }));
+    if (staffToken) {
+      // Never verify a preview staff link directly from a query-bearing HTTP request.
+      if (isRsc(request) || !isStaffLinkNavigation(request)) return privateResponse(new NextResponse(null, { status: 401 }));
+      const destination = new URL(admitted ? STAFF_MAGIC_LINK_PATH : GATE_PATH, config.origin);
+      if (!admitted) destination.searchParams.set("next", STAFF_MAGIC_LINK_PATH);
+      const response = privateResponse(NextResponse.redirect(destination, 303));
+      response.headers.append("Set-Cookie", staffLinkCookie(await sealStaffLink(staffToken, config)));
+      return response;
+    }
+    if (admitted) {
       const response = nfcProxy(request) ?? privateResponse(NextResponse.next());
       const renewed = isDocument(request) ? renewedSessionCookie(config, token, now) : null;
       // A response with immutable headers (Response.redirect) keeps the current cookie; the next navigation renews it.

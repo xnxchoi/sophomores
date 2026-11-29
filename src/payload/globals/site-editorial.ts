@@ -6,6 +6,9 @@ import { lockGlobalBeforeUpdate } from "./singleton-lock";
 
 const label = english.Staff.schema;
 
+const httpsOrEmpty = (value: unknown) =>
+  value == null || value === "" || (typeof value === "string" && value.startsWith("https://") && URL.canParse(value)) || "Use a full https:// link";
+
 /** Public, and past setup: what /setlists/[slug] shows a visitor (`isPublic`; `draft` is setup and testing). */
 export const FEATURABLE_SETLIST: Where = { and: [{ isPublic: { equals: true } }, { status: { not_equals: "draft" } }] };
 
@@ -79,6 +82,26 @@ export const SiteEditorial: GlobalConfig = {
       relationTo: "events" as never,
       label: label.siteFeaturedEvent,
       admin: { description: label.siteFeaturedEventDescription }
+    },
+    {
+      // The shop shelf's LOSTINSEOUL pieces (owner, 30 Nov: stand-ins for the books, "all but one": past events, then
+      // these, then Edition I last). Display only: none of them is sold. Read by the shop's shelf loader.
+      name: "shopShelfPieces",
+      type: "array",
+      maxRows: 6,
+      label: label.shopShelfPieces,
+      labels: { singular: label.shopShelfPiece, plural: label.shopShelfPieces },
+      admin: { description: label.shopShelfPiecesDescription },
+      fields: [
+        { name: "title", type: "text", required: true, localized: true, maxLength: 60, label: label.shopShelfPieceTitle,
+          admin: { description: label.shopShelfPieceTitleDescription } },
+        { name: "line", type: "text", localized: true, maxLength: 140, label: label.shopShelfPieceLine,
+          admin: { description: label.shopShelfPieceLineDescription } },
+        { name: "image", type: "upload", relationTo: "media", label: label.shopShelfPieceImage,
+          admin: { description: label.shopShelfPieceImageDescription } },
+        { name: "url", type: "text", label: label.shopShelfPieceURL, validate: httpsOrEmpty,
+          admin: { description: label.shopShelfPieceURLDescription, placeholder: "https://" } }
+      ]
     }
   ]
 };

@@ -505,7 +505,8 @@ function EmailEntry(props: Props) {
               label={t("email")}
               type="email"
               inputMode="email"
-              autoComplete="email"
+              // "webauthn" lets the browser offer saved passkeys here (the silent try on /sign-in).
+              autoComplete={props.flow === "login" ? "username webauthn" : "email"}
               value={props.email}
               disabled={props.busy || props.emailFieldDisabled}
               aria-invalid={invalid}

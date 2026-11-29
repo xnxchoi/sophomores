@@ -9,7 +9,7 @@ import { normalizeLoginEmail } from "../passwordless-login";
 import type { MemberEmailEntry } from "./contracts";
 import { normalizeKoreanMobile } from "../phone-verification/model";
 import { ACCOUNT_TRAY_PASSKEY, ACCOUNT_TRAY_PASSKEY_SESSION, ACCOUNT_TRAY_PASSKEY_CONFIRMED, MEMBER_ACCOUNT_PATH, MEMBER_SHOP_CART_PATH, MEMBER_SHOP_CHECKOUT_PATH, MEMBER_TICKET_CHECKOUT_PATH, memberSignInHref, memberSignInNext } from "./paths";
-import type { MemberSocialProvider } from "./contracts";
+import { memberSocialProviders, type MemberSocialProvider } from "./contracts";
 
 const capabilitiesSchema = z.object({
   emailOtp: z.boolean(),
@@ -87,6 +87,7 @@ export type MemberAuthBrowserApi = {
       fetchOptions?: AuthFetchOptions;
     }): PromiseLike<AuthResult>;
     passkey(input?: {
+      autoFill?: boolean;
       fetchOptions?: AuthFetchOptions;
     }): PromiseLike<AuthResult>;
   };
@@ -404,7 +405,7 @@ export function createMemberClient(
     async lookupEmail(value: string, options: { signal?: AbortSignal } = {}): Promise<MemberEmailEntry> {
       const normalized = normalizeLoginEmail(value);
       if (!normalized) throw unavailable();
-      const result = z.object({ account: z.enum(["existing", "new"]) }).strict().safeParse(await request(
+      const result = z.object({ account: z.enum(["existing", "new"]), providers: z.array(z.enum(memberSocialProviders)).max(3) }).strict().safeParse(await request(
         "/api/auth/member-email-entry/check", { ...json("POST", { email: normalized }), signal: options.signal }
       ));
       if (!result.success) throw unavailable();
@@ -501,6 +502,20 @@ export function createMemberClient(
         "social"
       );
     },
+    /**
+     * The silent passkey try on /sign-in (WebAuthn conditional mediation): the browser offers saved passkeys in the
+     * email field's autofill and nothing shows otherwise. Resolves true once signed in; false when the browser can't,
+     * the visitor never picks one, or it is aborted.
+     */
+    async signInPasskeyAutofill(): Promise<boolean> {
+      if (typeof PublicKeyCredential === "undefined" || !(await PublicKeyCredential.isConditionalMediationAvailable?.())) return false;
+      try {
+        const result = await auth.signIn.passkey({ autoFill: true });
+        return !result?.error;
+      } catch {
+        return false;
+      }
+    },
     async signInPasskey(): Promise<void> {
       const verify: VerifyEvidence = { sent: false };
       try {
@@ -558,7 +573,8 @@ export function createMemberClient(
     }
   };
 }
-export type MemberClient = Omit<ReturnType<typeof createMemberClient>, "lookupEmail" | "confirmPasskey" | "isPasskeySessionCurrent"> & {
+export type MemberClient = Omit<ReturnType<typeof createMemberClient>, "lookupEmail" | "confirmPasskey" | "isPasskeySessionCurrent" | "signInPasskeyAutofill"> & {
+  signInPasskeyAutofill?: () => Promise<boolean>;
   isPasskeySessionCurrent?: (pending: PendingPasskey) => Promise<boolean>;
   confirmPasskey?: (pending: PendingPasskey) => Promise<"added" | "unknown">;
   lookupEmail?: (email: string, options?: { signal?: AbortSignal }) => Promise<MemberEmailEntry>;

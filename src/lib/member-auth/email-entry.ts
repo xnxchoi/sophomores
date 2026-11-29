@@ -6,6 +6,7 @@ import { z } from "zod";
 import { hasConfiguredRequestAuthority, trustedProxyListener } from "../phone-verification/server/local-request";
 import { normalizeLoginEmail } from "../passwordless-login";
 import { memberJson, memberRequestFailure, readMemberBody } from "./http";
+import { memberSocialProviders } from "./contracts";
 import { MEMBER_EMAIL_ENTRY_PATH } from "./paths";
 import { hitWindow, windowTable } from "@/utils/server/fixed-window";
 
@@ -52,8 +53,11 @@ export function memberEmailEntry(origin: string) {
           || new URL(ctx.request.url).search || ctx.request.headers.get("sec-fetch-site") === "cross-site") {
           throw new APIError("FORBIDDEN", { message: "This authentication request is unavailable." });
         }
-        const found = await ctx.context.internalAdapter.findUserByEmail(email);
-        return memberJson(200, { success: true, data: { account: found ? "existing" : "new" } });
+        // Linked provider types only (owner, 29 Nov: sign-in offers the ways the account already has, never guessed from
+        // the email's domain). No ids, names, emails or account details leave; the same rate limit applies.
+        const found = await ctx.context.internalAdapter.findUserByEmail(email, { includeAccounts: true });
+        const providers = found ? memberSocialProviders.filter((provider) => found.accounts.some((account) => account.providerId === provider)) : [];
+        return memberJson(200, { success: true, data: { account: found ? "existing" : "new", providers } });
       }),
     },
   } satisfies BetterAuthPlugin;

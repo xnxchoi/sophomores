@@ -357,6 +357,7 @@
     "emailSignInIsUnavailableTryAgainShortly": "이메일 로그인을 이용할 수 없어요. 잠시 후 다시 시도해 주세요.",
     "signUpIsUnavailableTryAgainShortly": "",
     "emailASignInLinkInstead": "대신 로그인 링크 받기",
+    "back": "뒤로",
     "cantSignIn": "로그인할 수 없나요?",
     "openAccountOptions": "계정 메뉴 열기",
     "cancel": "취소",

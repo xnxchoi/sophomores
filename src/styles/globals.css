@@ -76,7 +76,7 @@
   --color-gunmetal-lighter-2: var(--dark-grey-lighter-2);
   --color-pewter: var(--light-grey);
   --color-singer-stone: var(--stone);
-  --color-mauve-bone: var(--bone);
+  --color-bone: var(--bone);
   --color-medici-cypress: var(--medici-cypress);
   --color-medici-cypress-tuned: var(--deep-green);
   --color-medici-cypress-darker-1: var(--deep-green-darker-1);
@@ -288,7 +288,7 @@
   --secondary: var(--stone);
   --secondary-foreground: var(--carbon-deep);
   --muted: var(--stone);
-  --muted-foreground: var(--dark-grey-lighter-2);
+  --muted-foreground: var(--dark-grey-lighter-1);
   --accent: var(--stone);
   --accent-foreground: var(--carbon-deep);
   --destructive: var(--red);
@@ -359,7 +359,7 @@
   --radius-control: var(--radius-md);
   --surface-raised: var(--popover);
   --border-subtle: var(--border);
-  --background: var(--dark-ground);
+  --background: var(--carbon-deep);
   --foreground: var(--white);
   /* Cards and popovers stand off the Carbon ground on Gunmetal; Carbon Lighter +2 is the border, so a card in it
      would lose its edge (the owner's choice of the two, relayed by Cordy on 26 Nov). */

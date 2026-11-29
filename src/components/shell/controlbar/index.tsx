@@ -307,8 +307,8 @@ function ThemeButton() {
   const theme = useTheme((store) => store.theme);
   const toggleTheme = useTheme((store) => store.toggleTheme);
   return (
-    <ZoneButton aria-label={theme === "light" ? t("switchToDarkMode") : t("switchToLightMode")} onClick={() => toggleTheme()}>
-      {theme === "dark" ? (
+    <ZoneButton aria-label={theme === "light" ? t("lightModeActive") : t("darkModeActive")} onClick={() => toggleTheme()}>
+      {theme === "light" ? (
         <FocusShape className="flex group-focus-visible/focus:outline-current"><Sun aria-hidden="true" className="size-4" strokeWidth={1.5} /></FocusShape>
       ) : (
         <FocusShape className="flex group-focus-visible/focus:outline-current"><Moon aria-hidden="true" className="size-4" strokeWidth={1.5} /></FocusShape>

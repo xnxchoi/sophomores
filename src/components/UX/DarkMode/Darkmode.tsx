@@ -55,7 +55,7 @@ export const DarkmodeButton = ({
   onClick: onClickFromProps,
   ...props
 }: HTMLMotionProps<"button">) => {
-const t = useTranslations("Customer.themeControl");
+  const t = useTranslations("Customer.themeControl");
   const navIsOpen = useRPStore(useShallow((l) => l.navIsOpen));
   const theme = useTheme(useShallow((r) => r.theme));
   const togggleTheme = useTheme((r) => r.toggleTheme);
@@ -116,12 +116,12 @@ const t = useTranslations("Customer.themeControl");
           visibility: "hidden"
         }}
         className={cn(
-          "circ-bt size-6 p-0 theme-toggle-btn hover:border-current! hover:bg-transparent!",
-          { hover: navIsOpen }
+          "theme-toggle-btn relative size-6 rounded-full border border-transparent bg-(--button-background) p-0 text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color] duration-200 hover:border-current! hover:bg-transparent! max-md:h-6 max-md:rounded-full max-md:px-0",
+          navIsOpen && "border-current"
         )}
         ref={ref}
         data-themed="background-color,border-color,color"
-        aria-label={theme === "light" ? t("switchToDarkMode") : t("switchToLightMode")}
+        aria-label={theme === "light" ? t("lightModeActive") : t("darkModeActive")}
         onClick={onClick}
         style={{
           ...style
@@ -129,6 +129,7 @@ const t = useTranslations("Customer.themeControl");
         {...props}
       >
         <m.span
+          aria-hidden="true"
           className={cn(
             "absolute top-0 left-0 m-0 flex h-full w-full items-center justify-center"
           )}
@@ -145,6 +146,7 @@ const t = useTranslations("Customer.themeControl");
           </m.svg>
         </m.span>
         <m.span
+          aria-hidden="true"
           className={cn(
             "absolute top-0 left-0 m-0 flex h-full w-full items-center justify-center",
             "toggle-icon-svg-lights"

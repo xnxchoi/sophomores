@@ -13,6 +13,7 @@ import { escapeLayer, readEscape } from "./_shared/escape-layers";
 import { useTourStore } from "@/components/UX/Tour";
 import { useRPStore } from "@/providers/RP_Pro";
 import { useIsMobile } from "@/providers/MiddleMan";
+import { useThemeLocked } from "@/providers/Theme";
 import { cn } from "@/lib/utils";
 import { AnimatePresence } from "motion/react";
 import { Link } from "@/components/core/Link/Link";
@@ -514,8 +515,7 @@ function AccountEntry({ member }: { member: Promise<HeaderMemberState> }) {
 
 /**
  * The site header's actions: Shop, Cart and Account, each a real page. The cart count comes from Auth's readers (see
- * CartLink). Search, notifications and the mode switch stay in the reading view until they have real data
- * and a working theme writer. On touch phones Cart stays (owner: "Keep on top") and Account moves to the
+ * CartLink). On touch phones Cart stays (owner: "Keep on top") and Account and the mode switch move to the
  * Controlbar; Shop is already hidden below md, and anywhere in the shop it isn't shown at all (owner: no Shop link
  * to where you already are). The site notices' bell ends the group whenever there are notices (shell/site-notices).
  */
@@ -523,6 +523,7 @@ export function SiteHeaderActions({ member, cart }: { member?: Promise<HeaderMem
   const nav = useTranslations("Customer.navigation");
   const { isMobile, isTouch } = useIsMobile();
   const controlbarOwnsAccount = isMobile && isTouch;
+  const themeLocked = useThemeLocked();
   const pathname = usePathname() ?? "";
   const inShop = pathname === "/shop" || pathname.startsWith("/shop/");
   return (
@@ -540,6 +541,12 @@ export function SiteHeaderActions({ member, cart }: { member?: Promise<HeaderMem
         </Suspense>
       ) : (
         <HeaderLink href="/me" label={nav("account")} icon={<UserIcon aria-hidden="true" className="size-3.5 shrink-0" />} />
+      )}
+      {!themeLocked && (
+        // Below 480px on a mouse window, a third right-hand pill would cover the centered mark.
+        <HitArea className="max-[479px]:hidden phone:hidden">
+          <DarkmodeButton />
+        </HitArea>
       )}
       {/* The site notices' bell, last in the group (owner, 29 Nov: "In the header, right group"); none without notices. */}
       <SiteNoticesBell />

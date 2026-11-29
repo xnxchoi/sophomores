@@ -20,6 +20,7 @@ import { HTMLMotionProps, useAnimate, useMotionValue } from "motion/react";
 import * as m from "motion/react-m";
 import { useTransitionRouter } from "next-transition-router";
 import {
+  createContext,
   ReactNode,
   useCallback,
   useEffect,
@@ -307,6 +308,40 @@ export type TransitionWrapperProps = {
   theme?: Theme | null;
 } & HTMLMotionProps<"div">;
 // Main PageTransition Component
+/**
+ * The site's loading hold sets this while it shows (owner, 26 Nov: "the next page should be mounted before fading
+ * in"); see (site)/loading.tsx.
+ * - "waiting": the page layer stays at 0 under the hold.
+ * - "shown": the wait ran on, so the layer shows at once, with no fade, and only the status fades in.
+ * - null: no hold; the page enters.
+ * The context is null when this arrival isn't a link fade (first load, shelf, menu).
+ */
+export type PageHold = "waiting" | "shown" | null;
+/**
+ * What the loading hold may do to the page layer: a setter on a link fade that mounted this RPage; "kept" on a later
+ * navigation the same RPage serves, whose layer, layout and canvas stay as they are (no hold, no fade); null otherwise.
+ */
+export type PageHoldIntent = ((hold: PageHold) => void) | "kept" | null;
+export const PageHoldContext = createContext<PageHoldIntent>(null);
+
+/**
+ * This navigation's hold intent (Review-A). RPage is keyed per page but shared by the settings paths and by the shop
+ * shelf (client-layout.tsx), so the intent read when it mounts covers only the navigation that mounted it. The first
+ * path change on the same RPage marks it kept for good, so a later shelf (SHELL) or menu arrival is never held or faded
+ * on a FADE that came before it.
+ */
+export function usePageHoldIntent(pathname: string, firstDocumentPath: boolean, transitionOutType: PageTransitionType | null) {
+  // A first load is server-rendered with the layer already shown, so its hold stays visible as before.
+  const [arrivedByLink] = useState(!firstDocumentPath);
+  // The type is read on mount: the enterer later clears the live type to null, which must not turn a shelf or menu
+  // arrival into a held fade.
+  const [arrivedBy] = useState(transitionOutType);
+  const [mountedAt] = useState(pathname);
+  const [kept, setKept] = useState(false);
+  if (!kept && pathname !== mountedAt) setKept(true);
+  return { kept, holdsUnderFade: !kept && arrivedByLink && (arrivedBy === "FADE" || !arrivedBy) };
+}
+
 export const RPage = (props: TransitionWrapperProps) => {
   // Cauterization: useVoyageur setPage is not imported.
   return <TransitionInternal {...props} />;
@@ -322,10 +357,12 @@ const TransitionInternal = (props: TransitionWrapperProps) => {
   } = props;
   const pathname = usePathname();
   const hydrationSafeInitial = consumeHydrationSafeInitial(pathname);
+  const [hold, setHold] = useState<PageHold>(null);
 
   const navIsOpen = useRPStore(useShallow((l) => l.navIsOpen));
   const setPageTheme = useTheme((r) => r.setPageTheme);
   const transitionOutType = useRPStore(useShallow((l) => l.transitionOutType));
+  const { kept, holdsUnderFade } = usePageHoldIntent(pathname, hydrationSafeInitial, transitionOutType);
   const setCurrentStep = useRPTransition((l) => l.setCurrentStep);
   const pageIsTransitioning = useRPStore(
     useShallow((l) => l.pageIsTransitioning)
@@ -487,7 +524,13 @@ const TransitionInternal = (props: TransitionWrapperProps) => {
     <m.div
       key="navigation"
       initial={hydrationSafeInitial ? false : "none"}
-      animate="entering"
+      animate={
+        holdsUnderFade && hold === "waiting"
+          ? "none"
+          : holdsUnderFade && hold === "shown"
+            ? { opacity: 1, transition: { duration: 0 } }
+            : "entering"
+      }
       exit="leaving"
       suppressHydrationWarning
       data-themed="background-color,color"
@@ -520,7 +563,7 @@ const TransitionInternal = (props: TransitionWrapperProps) => {
         )}
         ref={ref}
       >
-        {children}
+        <PageHoldContext value={kept ? "kept" : holdsUnderFade ? setHold : null}>{children}</PageHoldContext>
       </m.div>
     </m.div>
   );

@@ -35,7 +35,7 @@ export type HomePageContent = Record<string, unknown> & {
   /** The orbit's stages. */
   principles?: Array<{ title?: string; body?: string; color?: string }>;
   orbitReturn?: string;
-  texts?: Array<{ text?: string }>;
+  textMessages?: Array<{ text?: string }>;
   commentaryLine1?: string;
   commentaryLine2?: string;
   closingHeadline?: string;
@@ -115,7 +115,7 @@ export function useTeaserContent() {
   const content = useContext(TeaserContentContext);
   const brandWordmark = pick(content?.brandWordmark, defaultTeaser.name);
   const stages = content?.principles?.length ? content.principles : defaultPrinciples;
-  const texts = content?.texts?.length ? content.texts : defaultStory.texts;
+  const texts = content?.textMessages?.length ? content.textMessages : defaultStory.texts;
 
   return {
     brandWordmark,

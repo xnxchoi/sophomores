@@ -40,6 +40,7 @@ import * as migration_20261129_230000_localized_content from './20261129_230000_
 import * as migration_20261129_200000_site_notices from './20261129_200000_site_notices';
 import * as migration_20261129_200001_tonight_fields from './20261129_200001_tonight_fields';
 import * as migration_20261130_043642_teaser_story from './20261130_043642_teaser_story';
+import * as migration_20261130_050054_teaser_text_messages from './20261130_050054_teaser_text_messages';
 
 export const migrations = [
   {
@@ -251,5 +252,10 @@ export const migrations = [
     up: migration_20261130_043642_teaser_story.up,
     down: migration_20261130_043642_teaser_story.down,
     name: '20261130_043642_teaser_story',
+  },
+  {
+    up: migration_20261130_050054_teaser_text_messages.up,
+    down: migration_20261130_050054_teaser_text_messages.down,
+    name: '20261130_050054_teaser_text_messages',
   },
 ];

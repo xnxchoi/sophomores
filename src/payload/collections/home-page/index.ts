@@ -193,7 +193,7 @@ export const HomePage: CollectionConfig = {
             return rest;
           };
           // Strip internal IDs from sub-arrays so fresh rows are created
-          for (const key of ["stories", "principles", "messages", "values", "texts"] as const) {
+          for (const key of ["stories", "principles", "messages", "values", "textMessages"] as const) {
             const rows = duplicateData[key];
             if (Array.isArray(rows)) {
               duplicateData[key] = rows.map((row) =>
@@ -489,7 +489,9 @@ export const HomePage: CollectionConfig = {
               admin: { description: english.Staff.schema.orbitReturnDescription },
             },
             {
-              name: "texts",
+              // Not "texts": its table would be home_page_texts, the name Payload's Postgres adapter reserves for a
+              // collection's hasMany text values, and every published read would then ask for a relation that isn't there.
+              name: "textMessages",
               type: "array",
               minRows: 0,
               maxRows: 6,

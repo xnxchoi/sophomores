@@ -1098,7 +1098,7 @@ export interface HomePage {
   /**
    * Texts from sophomores, shown one at a time.
    */
-  texts?:
+  textMessages?:
     | {
         text: string;
         id?: string | null;
@@ -2850,7 +2850,7 @@ export interface HomePageSelect<T extends boolean = true> {
         id?: T;
       };
   orbitReturn?: T;
-  texts?:
+  textMessages?:
     | T
     | {
         text?: T;

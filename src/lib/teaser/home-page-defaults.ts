@@ -48,7 +48,7 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
     // The orbit's three stages.
     principles: activePrinciples.map((p) => ({ title: p.title, body: p.body, color: p.color })),
     orbitReturn: activeStory.orbitReturn,
-    texts: activeStory.texts.map((t) => ({ text: t.text })),
+    textMessages: activeStory.texts.map((t) => ({ text: t.text })),
     commentaryLine1: activeStory.commentaryLine1,
     commentaryLine2: activeStory.commentaryLine2,
     closingHeadline: activeStory.closingHeadline,

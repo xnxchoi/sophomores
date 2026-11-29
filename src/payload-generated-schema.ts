@@ -989,26 +989,26 @@ export const home_page_principles_locales = pgTable(
   ]
 );
 
-export const home_page_texts = pgTable(
-  "home_page_texts",
+export const home_page_text_messages = pgTable(
+  "home_page_text_messages",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: varchar("id").primaryKey()
   },
   (columns) => [
-    index("home_page_texts_order_idx").on(columns._order),
-    index("home_page_texts_parent_id_idx").on(columns._parentID),
+    index("home_page_text_messages_order_idx").on(columns._order),
+    index("home_page_text_messages_parent_id_idx").on(columns._parentID),
     foreignKey({
       columns: [columns["_parentID"]],
       foreignColumns: [home_page.id],
-      name: "home_page_texts_parent_id_fk"
+      name: "home_page_text_messages_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
 
-export const home_page_texts_locales = pgTable(
-  "home_page_texts_locales",
+export const home_page_text_messages_locales = pgTable(
+  "home_page_text_messages_locales",
   {
     text: varchar("text"),
     id: serial("id").primaryKey(),
@@ -1016,15 +1016,17 @@ export const home_page_texts_locales = pgTable(
     _parentID: varchar("_parent_id").notNull()
   },
   (columns) => [
-    uniqueIndex("home_page_texts_locales_locale_parent_id_unique").on(
+    uniqueIndex("home_page_text_messages_locales_locale_parent_id_unique").on(
       columns._locale,
       columns._parentID
     ),
-    index("home_page_texts_locales_parent_id_idx").on(columns._parentID),
+    index("home_page_text_messages_locales_parent_id_idx").on(
+      columns._parentID
+    ),
     foreignKey({
       columns: [columns["_parentID"]],
-      foreignColumns: [home_page_texts.id],
-      name: "home_page_texts_locales_parent_id_fk"
+      foreignColumns: [home_page_text_messages.id],
+      name: "home_page_text_messages_locales_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -1309,8 +1311,8 @@ export const _home_page_v_version_principles_locales = pgTable(
   ]
 );
 
-export const _home_page_v_version_texts = pgTable(
-  "_home_page_v_version_texts",
+export const _home_page_v_version_text_messages = pgTable(
+  "_home_page_v_version_text_messages",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
@@ -1318,18 +1320,20 @@ export const _home_page_v_version_texts = pgTable(
     _uuid: varchar("_uuid")
   },
   (columns) => [
-    index("_home_page_v_version_texts_order_idx").on(columns._order),
-    index("_home_page_v_version_texts_parent_id_idx").on(columns._parentID),
+    index("_home_page_v_version_text_messages_order_idx").on(columns._order),
+    index("_home_page_v_version_text_messages_parent_id_idx").on(
+      columns._parentID
+    ),
     foreignKey({
       columns: [columns["_parentID"]],
       foreignColumns: [_home_page_v.id],
-      name: "_home_page_v_version_texts_parent_id_fk"
+      name: "_home_page_v_version_text_messages_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
 
-export const _home_page_v_version_texts_locales = pgTable(
-  "_home_page_v_version_texts_locales",
+export const _home_page_v_version_text_messages_locales = pgTable(
+  "_home_page_v_version_text_messages_locales",
   {
     text: varchar("text"),
     id: serial("id").primaryKey(),
@@ -1338,15 +1342,15 @@ export const _home_page_v_version_texts_locales = pgTable(
   },
   (columns) => [
     uniqueIndex(
-      "_home_page_v_version_texts_locales_locale_parent_id_unique"
+      "_home_page_v_version_text_messages_locales_locale_parent_id_"
     ).on(columns._locale, columns._parentID),
-    index("_home_page_v_version_texts_locales_parent_id_idx").on(
+    index("_home_page_v_version_text_messages_locales_parent_id_idx").on(
       columns._parentID
     ),
     foreignKey({
       columns: [columns["_parentID"]],
-      foreignColumns: [_home_page_v_version_texts.id],
-      name: "_home_page_v_version_texts_locales_parent_id_fk"
+      foreignColumns: [_home_page_v_version_text_messages.id],
+      name: "_home_page_v_version_text_messages_locales_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -6643,25 +6647,25 @@ export const relations_home_page_principles = relations(
     })
   })
 );
-export const relations_home_page_texts_locales = relations(
-  home_page_texts_locales,
+export const relations_home_page_text_messages_locales = relations(
+  home_page_text_messages_locales,
   ({ one }) => ({
-    _parentID: one(home_page_texts, {
-      fields: [home_page_texts_locales._parentID],
-      references: [home_page_texts.id],
+    _parentID: one(home_page_text_messages, {
+      fields: [home_page_text_messages_locales._parentID],
+      references: [home_page_text_messages.id],
       relationName: "_locales"
     })
   })
 );
-export const relations_home_page_texts = relations(
-  home_page_texts,
+export const relations_home_page_text_messages = relations(
+  home_page_text_messages,
   ({ one, many }) => ({
     _parentID: one(home_page, {
-      fields: [home_page_texts._parentID],
+      fields: [home_page_text_messages._parentID],
       references: [home_page.id],
-      relationName: "texts"
+      relationName: "textMessages"
     }),
-    _locales: many(home_page_texts_locales, {
+    _locales: many(home_page_text_messages_locales, {
       relationName: "_locales"
     })
   })
@@ -6709,8 +6713,8 @@ export const relations_home_page = relations(home_page, ({ many }) => ({
   principles: many(home_page_principles, {
     relationName: "principles"
   }),
-  texts: many(home_page_texts, {
-    relationName: "texts"
+  textMessages: many(home_page_text_messages, {
+    relationName: "textMessages"
   }),
   values: many(home_page_values, {
     relationName: "values"
@@ -6788,25 +6792,25 @@ export const relations__home_page_v_version_principles = relations(
     })
   })
 );
-export const relations__home_page_v_version_texts_locales = relations(
-  _home_page_v_version_texts_locales,
+export const relations__home_page_v_version_text_messages_locales = relations(
+  _home_page_v_version_text_messages_locales,
   ({ one }) => ({
-    _parentID: one(_home_page_v_version_texts, {
-      fields: [_home_page_v_version_texts_locales._parentID],
-      references: [_home_page_v_version_texts.id],
+    _parentID: one(_home_page_v_version_text_messages, {
+      fields: [_home_page_v_version_text_messages_locales._parentID],
+      references: [_home_page_v_version_text_messages.id],
       relationName: "_locales"
     })
   })
 );
-export const relations__home_page_v_version_texts = relations(
-  _home_page_v_version_texts,
+export const relations__home_page_v_version_text_messages = relations(
+  _home_page_v_version_text_messages,
   ({ one, many }) => ({
     _parentID: one(_home_page_v, {
-      fields: [_home_page_v_version_texts._parentID],
+      fields: [_home_page_v_version_text_messages._parentID],
       references: [_home_page_v.id],
-      relationName: "version_texts"
+      relationName: "version_textMessages"
     }),
-    _locales: many(_home_page_v_version_texts_locales, {
+    _locales: many(_home_page_v_version_text_messages_locales, {
       relationName: "_locales"
     })
   })
@@ -6861,8 +6865,8 @@ export const relations__home_page_v = relations(
     version_principles: many(_home_page_v_version_principles, {
       relationName: "version_principles"
     }),
-    version_texts: many(_home_page_v_version_texts, {
-      relationName: "version_texts"
+    version_textMessages: many(_home_page_v_version_text_messages, {
+      relationName: "version_textMessages"
     }),
     version_values: many(_home_page_v_version_values, {
       relationName: "version_values"
@@ -8781,8 +8785,8 @@ type DatabaseSchema = {
   home_page_messages_locales: typeof home_page_messages_locales;
   home_page_principles: typeof home_page_principles;
   home_page_principles_locales: typeof home_page_principles_locales;
-  home_page_texts: typeof home_page_texts;
-  home_page_texts_locales: typeof home_page_texts_locales;
+  home_page_text_messages: typeof home_page_text_messages;
+  home_page_text_messages_locales: typeof home_page_text_messages_locales;
   home_page_values: typeof home_page_values;
   home_page_values_locales: typeof home_page_values_locales;
   home_page: typeof home_page;
@@ -8793,8 +8797,8 @@ type DatabaseSchema = {
   _home_page_v_version_messages_locales: typeof _home_page_v_version_messages_locales;
   _home_page_v_version_principles: typeof _home_page_v_version_principles;
   _home_page_v_version_principles_locales: typeof _home_page_v_version_principles_locales;
-  _home_page_v_version_texts: typeof _home_page_v_version_texts;
-  _home_page_v_version_texts_locales: typeof _home_page_v_version_texts_locales;
+  _home_page_v_version_text_messages: typeof _home_page_v_version_text_messages;
+  _home_page_v_version_text_messages_locales: typeof _home_page_v_version_text_messages_locales;
   _home_page_v_version_values: typeof _home_page_v_version_values;
   _home_page_v_version_values_locales: typeof _home_page_v_version_values_locales;
   _home_page_v: typeof _home_page_v;
@@ -8946,8 +8950,8 @@ type DatabaseSchema = {
   relations_home_page_messages: typeof relations_home_page_messages;
   relations_home_page_principles_locales: typeof relations_home_page_principles_locales;
   relations_home_page_principles: typeof relations_home_page_principles;
-  relations_home_page_texts_locales: typeof relations_home_page_texts_locales;
-  relations_home_page_texts: typeof relations_home_page_texts;
+  relations_home_page_text_messages_locales: typeof relations_home_page_text_messages_locales;
+  relations_home_page_text_messages: typeof relations_home_page_text_messages;
   relations_home_page_values_locales: typeof relations_home_page_values_locales;
   relations_home_page_values: typeof relations_home_page_values;
   relations_home_page_locales: typeof relations_home_page_locales;
@@ -8958,8 +8962,8 @@ type DatabaseSchema = {
   relations__home_page_v_version_messages: typeof relations__home_page_v_version_messages;
   relations__home_page_v_version_principles_locales: typeof relations__home_page_v_version_principles_locales;
   relations__home_page_v_version_principles: typeof relations__home_page_v_version_principles;
-  relations__home_page_v_version_texts_locales: typeof relations__home_page_v_version_texts_locales;
-  relations__home_page_v_version_texts: typeof relations__home_page_v_version_texts;
+  relations__home_page_v_version_text_messages_locales: typeof relations__home_page_v_version_text_messages_locales;
+  relations__home_page_v_version_text_messages: typeof relations__home_page_v_version_text_messages;
   relations__home_page_v_version_values_locales: typeof relations__home_page_v_version_values_locales;
   relations__home_page_v_version_values: typeof relations__home_page_v_version_values;
   relations__home_page_v_locales: typeof relations__home_page_v_locales;

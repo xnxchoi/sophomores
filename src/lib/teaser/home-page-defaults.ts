@@ -22,7 +22,6 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
     preludeTitleRight: activeTeaser.preludeTitleRight,
     warpPassageLine1: activeTeaser.warpPassageLine1,
     warpPassageLine2: activeTeaser.warpPassageLine2,
-    warpCaption: activeTeaser.warpCaption,
     notice1Sender: locale === "ko" ? "보낸 사람: sophomores" : "From: sophomores",
     notice1Body: activeTeaser.introduction,
     notice2Sender: locale === "ko" ? "티켓 오픈 안내" : "Ticket sales open",

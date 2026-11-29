@@ -18,7 +18,6 @@ export type HomePageContent = Record<string, unknown> & {
   preludeTitleRight?: string;
   warpPassageLine1?: string;
   warpPassageLine2?: string;
-  warpCaption?: string;
   notice1Sender?: string;
   notice1Time?: string;
   notice1Body?: string;
@@ -119,7 +118,6 @@ export function useTeaserContent() {
       content?.warpPassageLine2,
       defaultTeaser.warpPassageLine2
     ),
-    warpCaption: pick(content?.warpCaption, defaultTeaser.warpCaption),
     notice1Sender: pick(content?.notice1Sender, "From: sophomores"),
     notice1Time: pick(content?.notice1Time, "Now"),
     notice1Body: pick(content?.notice1Body, defaultTeaser.introduction),

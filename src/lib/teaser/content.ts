@@ -12,7 +12,6 @@ export const teaser = {
   warpPassageLine1:
     "Whether it’s a company, a craft, or a new direction, perspective narrows when you stay in your lane.",
   warpPassageLine2: "We create the room where different worlds cross paths.",
-  warpCaption: "Come in.",
   introduction:
     "A private social club for people building in different worlds.",
   notification:
@@ -33,7 +32,6 @@ export const teaserKo = {
   warpPassageLine1:
     "회사든, 오래 다듬어 온 일이든, 새로 잡은 방향이든, 늘 가던 길에만 머물면 시야는 좁아지기 마련이다.",
   warpPassageLine2: "우리는 서로 다른 세계가 마주치는 자리를 만든다.",
-  warpCaption: "들어오세요.",
   introduction:
     "서로 다른 세계에서 자기만의 길을 가는 사람들을 위한 프라이빗 소셜 클럽.",
   notification:

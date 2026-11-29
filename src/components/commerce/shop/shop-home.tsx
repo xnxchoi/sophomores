@@ -75,6 +75,8 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   copySpreadLink: string; spreadLinkCopied: string;
   /** The link to the event's page, in the section after the shelf (the only words there not read from the event). */
   eventLink: string;
+  /** Beside a disabled "Open book" while the book's inside pages aren't uploaded. */
+  pagesToCome: string;
   /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, and the cart row. */
   siteMenu: { menu: string; toggle: string; products: string; sections: string; cart: string } };
 /** The event the bundle editions admit to, read from Payload (owner, 29 Nov: nothing about it written statically). */
@@ -414,10 +416,14 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
   useEffect(() => { readingRef.current = reading; });
   // "Open book" (use-look-inside.tsx): in the details the open book's pages open in place; on the home the book comes
   // forward first. The home scrolls onto the book (their `ut`, or the shelf's seat) before it comes forward.
-  const lookSource = useRef<LookInsideSource>({ place: () => undefined, book: () => null });
+  const lookSource = useRef<LookInsideSource>({ place: () => undefined, book: () => null, readable: () => false });
+  // A book opens only once its inside pages are uploaded (owner, 29 Nov: the real book's pages, never fake ones); until
+  // then every "Open book" shows disabled and marked (disable-unavailable rule).
+  const readable = (index: number | null) => index != null && (items[index]?.pages?.length ?? 0) >= 2;
   useEffect(() => { lookSource.current = {
     place: (index) => window.scrollTo({ top: Math.max(0, index < catalogue.t ? bookY(index) : (seatY() ?? shelfY())), behavior: "smooth" }),
-    book: (index) => (items[index] ? { pageCount: scenePageCount(items[index].pages, items[index].pageCount), startPage: 1 } : null) }; });
+    book: (index) => (items[index] ? { pageCount: scenePageCount(items[index].pages, items[index].pageCount), startPage: 1 } : null),
+    readable }; });
   const look = useLookInside(hub, detail.open, lookSource);
   // The open spread's address, /shop/products/<id>/page/<folio> (use-reading-address.tsx); after useLookInside, so a
   // deep link's spread lands after the look inside has reset to a new book's first spread.
@@ -938,18 +944,19 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
       hidden={(onShelf && detail.open == null && !look.home) || (detail.open != null && !look.home && (detail.leaving || noWebgl || look.open))}
       inDetail={detail.open != null && !look.home}
       book={noWebgl ? undefined : { label: look.open ? labels.closeBook : labels.openBook, open: look.open,
+        unavailable: look.open || readable(detail.open ?? active) ? undefined : labels.pagesToCome,
         onToggle: () => (look.open ? look.close() : detail.open != null ? look.openInDetail() : look.openOnHome(active)) }} />}
     {/* The peek pill (their "+ Open book +", left 30 %): while the open book in the details is hovered, or the pill is.
       * Without WebGL there is no open book, so theirs leaves out the pill and the corner's "Open book" (06w9:17936, 18224). */}
-    {!noWebgl && <OpenBookPill label={labels.openBook} shown={detail.open != null && !detail.leaving && !look.open && (look.peek || look.pillHover)}
+    {!noWebgl && <OpenBookPill label={labels.openBook} shown={detail.open != null && readable(detail.open) && !detail.leaving && !look.open && (look.peek || look.pillHover)}
       onHover={look.setPillHover} onOpen={() => { look.setPillHover(false); look.openInDetail(); }} />}
     {!noWebgl && <OpenBookPill closing centred={look.home} label={labels.closeBook}
       shown={look.open && (look.page <= 0 || look.page >= Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))} onOpen={look.close} />}
     {/* On the shelf, over the face-out book: the pills on desktop, the pager on a phone (their HomeBookCornerButtons and
         CoverflowPager, 06w9:17969-18042), while nothing is open. */}
     {!geometry.mobile && <ShelfPills shown={onShelf && detail.open == null && !look.open} hub={hub as unknown as ShelfHub} rects={bookRects}
-      labels={{ details: labels.viewDetails, openBook: labels.openBook }} onDetails={(index) => openRef.current(index)}
-      onOpenBook={noWebgl ? undefined : (index) => look.openOnHome(index)} />}
+      labels={{ details: labels.viewDetails, openBook: labels.openBook, pagesToCome: labels.pagesToCome }} onDetails={(index) => openRef.current(index)}
+      openBookReadable={readable} onOpenBook={noWebgl ? undefined : (index) => look.openOnHome(index)} />}
     {geometry.mobile && <ShelfPager shown={onShelf && detail.open == null && !look.open} hub={hub as unknown as ShelfHub} rects={bookRects} count={count}
       slotOf={slotOf} sectionTop={sectionTop} labels={{ group: labels.shelf, previous: labels.previousProduct, next: labels.nextProduct }} />}
     {/* The bottom-left site menu (their BookmarkPanel, 06w9:18197): out of the way while a book is open to read or the
@@ -1147,15 +1154,20 @@ function TitleRail({ railRef, label, titles, refunds, active, fade, shelf, detai
  * only, so a product page always has a visible way to open its book.
  */
 function ViewDetails({ href, label, hidden, inDetail, onOpen, book }: { href: string; label: string; hidden: boolean; inDetail: boolean;
-  onOpen: () => void; book?: { label: string; open: boolean; onToggle: () => void } }) {
+  onOpen: () => void; book?: { label: string; open: boolean; onToggle: () => void;
+    /** Shown beside a disabled "Open book" while the book's pages aren't uploaded. */
+    unavailable?: string } }) {
   const [shown, setShown] = useState(false);
   useEffect(() => { const timer = window.setTimeout(() => setShown(true), 2000); return () => window.clearTimeout(timer); }, []);
   return <div className={cn("fixed bottom-3 z-20 flex h-[30px] items-center gap-3 pointer-coarse:h-11 transition-[transform,right] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] max-[900px]:hidden",
     inDetail ? "right-[calc(40%+16px)]" : "right-4",
     shown && !hidden ? "translate-y-0" : "translate-y-[calc(100%+36px)]")}>
     {book && <>
-      <Button variant="bare" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={book.onToggle}
-        className="group/focus text-xs uppercase tracking-[-0.02em] transition-opacity hover:opacity-70 pointer-coarse:min-h-11 pointer-coarse:min-w-11"><FocusShape>{book.label} {book.open ? "[-]" : "[+]"}</FocusShape></Button>
+      {book.unavailable
+        ? <Button variant="bare" type="button" disabled className="text-xs uppercase tracking-[-0.02em] opacity-45 cursor-not-allowed pointer-coarse:min-h-11">
+            {book.label} · {book.unavailable}</Button>
+        : <Button variant="bare" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={book.onToggle}
+            className="group/focus text-xs uppercase tracking-[-0.02em] transition-opacity hover:opacity-70 pointer-coarse:min-h-11 pointer-coarse:min-w-11"><FocusShape>{book.label} {book.open ? "[-]" : "[+]"}</FocusShape></Button>}
       {!inDetail && <span aria-hidden="true" className="text-xs">·</span>}
     </>}
     {!inDetail && <Link href={href} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); onOpen(); }}

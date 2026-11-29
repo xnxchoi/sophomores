@@ -883,7 +883,7 @@
       "productBookFoilMaskHelp": "Where foil shines: white is foil, black is none. Empty: no foil.",
       "productBookGlossMaskHelp": "Where the cover is glossy: white is gloss. Empty: matte.",
       "productBookGlitterTileHelp": "Not shown yet: the 3D book uses one shared glitter tile.",
-      "productBookPagesHelp": "Open book's pages from the first leaf, front then back. Stops at the first leaf missing a side. Empty: plain paper.",
+      "productBookPagesHelp": "The printed book's pages, in order: one row per leaf, front then back. From the book's PDF, scripts/book-pages/pdf-to-pages.sh makes them at 1312 × 2000. Empty: Open book shows disabled.",
       "productTypefaces": "Typefaces",
       "productFoundry": "Foundry",
       "productMaterials": "Materials",
@@ -1073,7 +1073,8 @@
       "magnifierOff": "Turn off magnifier",
       "copySpreadLink": "Copy link to this spread",
       "spreadLinkCopied": "Link copied",
-      "eventLink": "View details"
+      "eventLink": "View details",
+      "pagesToCome": "Pages to come"
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "Customer sign-in is off in this review copy.",

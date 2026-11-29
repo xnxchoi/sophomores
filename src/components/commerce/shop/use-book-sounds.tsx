@@ -5,16 +5,18 @@ import { useEffect } from "react";
 
 /**
  * The shop's book sounds: stripe.press's sound module (63913 in 12s2, mapped in .tmp/stripe-notes/slice-S-sounds.md)
- * with the owner's Kenney files (public/assets/three/book/audio/PROVENANCE.md) in place of theirs. Their scene calls
- * its eight exports through globalThis.__SPSOUND (vendor change 10); the shop calls the same functions by name.
+ * with their own files, which the owner supplied (audio/obg, 29 Nov), at their volumes. Their scene calls its eight
+ * exports through globalThis.__SPSOUND (vendor change 10); the shop calls the same functions by name.
  *
- * | Their export, role | Where it plays | Our file |
+ * | Their export, role | Where it plays | File (theirs, in obg/, unless noted) |
  * |---|---|---|
- * | `t` hit | a cover slaps shut, a shelf pick settles, a book flips over | bookPlace1–3 |
- * | `B` crackle | an open starts from shut (200 ms in) | bookOpen |
- * | `J` settle hit | an open or close settles; a page jump of more than 3 | bookClose |
- * | `z` page turn | each turn (bar, keys, click, drag) | bookFlip1–3 |
- * | `D` flop, `X` grab, `r` shuffle | a page let go, a page taken, the pages fanning | bookFlip1–3, quieter |
+ * | `t` hit | a cover slaps shut, a shelf pick settles, a book flips over | turn-3-deep (their lookinside.m4a "hit" sprite isn't supplied) |
+ * | `B` crackle | an open starts from shut (200 ms in) | crackle, crackle2, in turn |
+ * | `J` settle hit | an open or close settles; a page jump of more than 3 | flip-2-tick (their hover tick, otherwise unused; same: lookinside.m4a) |
+ * | `z` page turn | each turn (bar, keys, click, drag) | flip-1, flip-1-light, flip-2, turn-3, turn-3-deep, page-turn-01, page-turn-01-soft (their turn-2 isn't supplied) |
+ * | `D` flop | a page let go | page-turn-01-flop |
+ * | `X` grab | a page taken | turn-3-half |
+ * | `r` shuffle | the pages fanning | shuffle-short-3 |
  * | `G` rub | pointer or page friction | band-passed noise (theirs, no file) |
  *
  * Volumes, rates and throttles are theirs. Nothing plays before the first press, key or touch (browsers allow audio
@@ -27,8 +29,11 @@ import { useEffect } from "react";
  */
 const DIR = "/assets/three/book/audio/";
 const FILES = {
-  open: ["bookOpen"], close: ["bookClose"],
-  flip: ["bookFlip1", "bookFlip2", "bookFlip3"], place: ["bookPlace1", "bookPlace2", "bookPlace3"]
+  turn: ["obg/flip-1.mp3", "obg/flip-1-light.mp3", "obg/flip-2.mp3", "obg/turn-3.mp3", "obg/turn-3-deep.mp3",
+    "obg/page-turn-01.mp3", "obg/page-turn-01-soft.mp3"],
+  flop: ["obg/page-turn-01-flop.mp3"], grab: ["obg/turn-3-half.mp3"], shuffle: ["obg/shuffle-short-3.mp3"],
+  crackle: ["obg/crackle.m4a", "obg/crackle2.m4a"],
+  place: ["obg/turn-3-deep.mp3"], close: ["obg/flip-2-tick.mp3"]
 } as const;
 type Role = keyof typeof FILES;
 // Theirs listens for the first three. pointerup, touchend and click are added because a browser lets audio start only
@@ -50,7 +55,8 @@ function resume() {
 
 function load() {
   howls ??= Object.fromEntries((Object.keys(FILES) as Role[]).map((role) =>
-    [role, FILES[role].map((name) => new Howl({ src: [DIR + name + ".ogg"], format: ["ogg"], preload: true, pool: 12 }))])) as Record<Role, Howl[]>;
+    [role, FILES[role].map((name) => new Howl({ src: [DIR + name], format: [name.slice(name.lastIndexOf(".") + 1)], preload: true,
+      pool: role === "crackle" ? 2 : 12 }))])) as Record<Role, Howl[]>;
   return howls;
 }
 
@@ -126,12 +132,13 @@ function play(role: Role, volume: number, rate = 1, waited = false) {
   if (!ready()) return;
   // A sound asked for by the first input itself waits (once) for the context that input makes just after it (see unlock).
   if (!Howler.ctx && !waited) { const mount = generation; requestAnimationFrame(() => { window.setTimeout(() => { if (mount === generation && mounted) play(role, volume, rate, true); }, 0); }); return; }
-  const mount = generation, howl = pick(load()[role]);
+  // Their crackles take turns; every other role picks at random.
+  const list = load()[role], mount = generation, howl = role === "crackle" ? list[crackles++ % list.length] : pick(list);
   const start = () => whenPlayable(mount, () => { const id = howl.play(); howl.volume(volume, id); howl.rate(rate, id); });
   if (howl.state() === "loaded") start(); else howl.once("load", start);
 }
 
-let hitUntil = 0, settledAt = 0;
+let hitUntil = 0, settledAt = 0, crackles = 0;
 let noise: AudioBuffer | null = null;
 let rubVoice: { source: AudioBufferSourceNode; band: BiquadFilterNode; gain: GainNode; context: AudioContext; endsAt: number } | null = null;
 
@@ -165,7 +172,7 @@ export const bookSound = {
   /** `B`: the spine giving as an open starts. */
   crackle(delayMs = 0) {
     if (!ready()) return;
-    const go = () => play("open", 0.2);
+    const go = () => play("crackle", 0.2);
     if (delayMs > 0) later(go, delayMs); else go();
   },
   /** `J`: the book settling open or shut; at most one per 250 ms. */
@@ -175,15 +182,15 @@ export const bookSound = {
     if (delayMs > 0) later(go, delayMs); else go();
   },
   /** `D`: a page let go, pitched up with its speed. */
-  flop(speed = 0.5) { play("flip", 0.14, 0.8 + 0.25 * clamp01(speed)); },
+  flop(speed = 0.5) { play("flop", 0.14, 0.8 + 0.25 * clamp01(speed)); },
   /** `X`: a page taken hold of. */
-  grab() { play("flip", 0.1, 0.96 + 0.1 * Math.random()); },
+  grab() { play("grab", 0.1, 0.96 + 0.1 * Math.random()); },
   /** `r`: the pages fanning. */
-  shuffle() { play("flip", 0.25, 0.98 + 0.08 * Math.random()); },
+  shuffle() { play("shuffle", 0.25, 0.98 + 0.08 * Math.random()); },
   /** `z`: a page turn; forward turns run higher, faster turns higher still. */
   turn(direction: "forward" | "backward", speed = 0) {
     const n = clamp01(speed);
-    play("flip", 0.25, direction === "forward" ? 1.1 + 0.7 * n : 0.91 + 0.26 * n);
+    play("turn", 0.25, direction === "forward" ? 1.1 + 0.7 * n : 0.91 + 0.26 * n);
   },
   /** `G`: friction, a short swell of band-passed noise (cover lower and narrower than paper). */
   rub(speed = 0.5, surface: "paper" | "cover" = "paper", tune: { freqMul?: number; gainMul?: number; qMul?: number } = {}) {
@@ -226,7 +233,7 @@ function prepare() {
   idle(() => {
     if (mount !== generation || !mounted || warmed) return;
     warmed = true;
-    for (const name of Object.values(FILES).flat()) fetch(DIR + name + ".ogg").catch(() => undefined);
+    for (const name of Object.values(FILES).flat()) fetch(DIR + name).catch(() => undefined);
   });
 }
 /** A visitor who has already pressed something on this page (the click that brought them here) needs no new input:

@@ -1,8 +1,10 @@
-# Book sounds: provenance
+# Book audio provenance
 
-- **Files:** bookOpen.ogg, bookClose.ogg, bookFlip1–3.ogg, bookPlace1–3.ogg (Ogg Vorbis, 48 kHz stereo, 0.15–0.77 s).
-- **Source:** Kenney, "RPG Audio" pack: https://kenney.nl/assets/rpg-audio
-- **Licence:** CC0 1.0 (public domain): https://creativecommons.org/publicdomain/zero/1.0/
-- **Supplied by:** the owner, 25 Nov 2026; copied unchanged.
-- **Use:** the shop's book sounds (slice S), in the roles stripe.press's sound code plays (open, close, page turns,
-  setting a book down). None of stripe.press's own audio ships.
+## obg/ (29 Nov 2026)
+
+stripe.press's own book sounds (their /audio/home set: flip-1, flip-1-light, flip-2, flip-2-tick, turn-3, turn-3-deep,
+turn-3-half, page-turn-01, page-turn-01-soft, page-turn-01-flop, shuffle-short-3, crackle, crackle2), supplied by the
+owner in commit 8a70ddd35. use-book-sounds.tsx plays them in their roles and at their volumes. Not supplied: their
+turn-2.mp3 and the lookinside.m4a "hit" sprite; the two hits play turn-3-deep and flip-2-tick instead.
+
+The earlier Kenney "RPG Audio" files were removed on 29 Nov (owner: they were not good enough).

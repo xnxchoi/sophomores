@@ -38,7 +38,7 @@ our catalogue requests none of them (checked in the harness request log).
 10. `12s2cqzsl56ip.js` (module 63913, their sound): the same eight exports (`t B J D X G r z`), each forwarding its
     call to `globalThis.__SPSOUND[letter]` and doing nothing when that is unset (every original export already returned
     nothing before its first unlock, so callers are unaffected). The shop sets `__SPSOUND` to our sounds, the owner's
-    Kenney files (`src/components/commerce/shop/use-book-sounds.tsx`, slice S). The vendored code has no capture
+    owner-supplied stripe.press files in audio/obg (`src/components/commerce/shop/use-book-sounds.tsx`, slice S). The vendored code has no capture
     listener, Howl, audio path or Web Audio node of its own. Howler (43469), imported only by 63913, is an empty module,
     which also drops its two 48-byte WAV probes. After this no vendored file contains `/audio/` or `.m4a`
     (tests/commerce/ui/vendor-silence.test.ts).
@@ -84,7 +84,7 @@ why the scene's graph pulls the file in. All are their shipped code; the changes
   `make-textures.cjs` (seeded, deterministic; receipt in `textures-receipt.json` with each file's SHA-256), the cover
   placeholder by `make-cover.cjs` (a flat board with the word "Placeholder" in the system Helvetica; SHA-256
   0396f9a7f0168f8fd1bef89b5e9c4ee6df3dcd1f36f52b75a4d9372ca1b35afa, font rendering makes it machine-dependent), the model
-  is the owner's `book.glb` (and `fix-model.py`'s rest copy), and the sounds are the owner's Kenney "RPG Audio" pack (CC0,
-  `public/assets/three/book/audio/PROVENANCE.md`).
+  is the owner's `book.glb` (and `fix-model.py`'s rest copy), and the sounds are stripe.press's own book audio as supplied by
+  the owner (audio/obg, `public/assets/three/book/audio/PROVENANCE.md`).
 - **Redistribution:** copying their code is the owner's direction (25 Nov); it is not a licence from Stripe. The owner
   decides before anything ships publicly.

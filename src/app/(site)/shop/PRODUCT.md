@@ -62,7 +62,7 @@ the way stripe.press presents its books: as objects in a 3D scene, opened and re
 - Elsewhere The Hideaway is the default standard; Arc UI supplies primitives and forms only.
 - Standing owner rules: current colours stay (colour hold); no mono type except where the owner names it (the open
   book's page-turn bar, Geist Mono); full motion, with no reduced-motion branches.
-- The book sounds are the owner's Kenney "RPG Audio" files (CC0).
+- The book sounds are stripe.press's own book audio, supplied by the owner (audio/obg; see its PROVENANCE.md).
 
 ## Evidence on Hand
 

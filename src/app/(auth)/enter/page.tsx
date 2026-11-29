@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Field } from "../_shared/field";
 import { SubmitButton } from "../_shared/submit-button";
+import { safeNextPath } from "@/lib/preview-auth/gate-path";
 export const dynamic = "force-dynamic";
 
 interface LoginPageProps {
@@ -9,7 +10,10 @@ interface LoginPageProps {
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const t = await getTranslations("PreviewAuth");
-  const invalid = (await searchParams).error === "credentials";
+  const params = await searchParams;
+  const invalid = params.error === "credentials";
+  // Where the visitor was going when the gate stopped them; the session handler re-checks it.
+  const next = safeNextPath(params.next);
   return (
     <>
       <div id="login-feedback" className="flex h-20 items-end pb-2" aria-hidden={invalid ? undefined : true}>
@@ -20,6 +24,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         )}
       </div>
       <form method="post" action="/api/session" className="flex flex-col gap-6">
+        {next && <input type="hidden" name="next" value={next} />}
         <Field
           label={t("user")}
           id="username"

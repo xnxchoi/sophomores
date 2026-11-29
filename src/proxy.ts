@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authMode, getPreviewConfig } from "@/lib/preview-auth/runtime";
-import { cookieToken, verifySession } from "@/lib/preview-auth/session";
+import { cookieToken, renewedSessionCookie, verifySession } from "@/lib/preview-auth/session";
+import { GATE_PATH, safeNextPath } from "@/lib/preview-auth/gate-path";
 import { nfcProxy } from "@/lib/nfc/page-request";
 import { APPLE_CALLBACK_PATH } from "@/lib/auth/social-providers";
 import { isNoStorePagePath, privatePageCacheControl } from "@/lib/member-auth/private-pages";
@@ -38,7 +39,7 @@ function isAuthEndpoint(request: NextRequest): boolean {
   const { pathname } = request.nextUrl;
   if (isRsc(request)) return false;
   if (request.method === "GET" || request.method === "HEAD") {
-    return ["/preview-sign-in", "/logout", "/api/session/verify"].includes(pathname);
+    return [GATE_PATH, "/logout", "/api/session/verify"].includes(pathname);
   }
   return (
     request.method === "POST" &&
@@ -56,6 +57,10 @@ function isCompiledStylesheet(request: NextRequest): boolean {
   );
 }
 
+/**
+ * A page navigation: GET or HEAD for a document, by the browser's own Sec-Fetch-Mode or an HTML Accept. Anything else
+ * (fetch, RSC, assets, API) keeps the plain 401. Owner, 29 Nov: every navigation without the gate goes to the gate.
+ */
 function isDocument(request: NextRequest): boolean {
   const { pathname } = request.nextUrl;
   return (
@@ -63,7 +68,7 @@ function isDocument(request: NextRequest): boolean {
     !isRsc(request) &&
     !/^\/(?:_next|api)(?:\/|$)/.test(pathname) &&
     !/\.[^/]+$/.test(pathname) &&
-    (request.headers.get("accept") ?? "").includes("text/html")
+    (request.headers.get("sec-fetch-mode") === "navigate" || (request.headers.get("accept") ?? "").includes("text/html"))
   );
 }
 
@@ -135,7 +140,7 @@ export function proxy(request: NextRequest): Response {
     if (isAuthEndpoint(request)) {
       return privateResponse(
         NextResponse.next(),
-        ["/preview-sign-in", "/logout"].includes(request.nextUrl.pathname)
+        [GATE_PATH, "/logout"].includes(request.nextUrl.pathname)
       );
     }
     if (isCompiledStylesheet(request))
@@ -143,21 +148,22 @@ export function proxy(request: NextRequest): Response {
     if (isPortOneWebhook(request)) return privateResponse(NextResponse.next());
     if (isAppleCallback(request)) return privateResponse(NextResponse.next());
     if (isHealthProbe(request)) return privateResponse(NextResponse.next());
-    if (
-      verifySession(
-        config,
-        cookieToken(request.headers.get("cookie")),
-        Math.floor(Date.now() / 1000)
-      )
-    ) {
-      return nfcProxy(request) ?? privateResponse(NextResponse.next());
+    const token = cookieToken(request.headers.get("cookie"));
+    const now = Math.floor(Date.now() / 1000);
+    if (verifySession(config, token, now)) {
+      const response = nfcProxy(request) ?? privateResponse(NextResponse.next());
+      const renewed = isDocument(request) ? renewedSessionCookie(config, token, now) : null;
+      // A response with immutable headers (Response.redirect) keeps the current cookie; the next navigation renews it.
+      if (renewed) try { response.headers.append("Set-Cookie", renewed); } catch {}
+      return response;
     }
     if (isDocument(request)) {
       // Next's proxy adapter requires an absolute Location. Only the validated
       // configured origin may supply it, never a client-controlled Host header.
-      return privateResponse(
-        NextResponse.redirect(new URL("/preview-sign-in", config.origin), 303)
-      );
+      const gate = new URL(GATE_PATH, config.origin);
+      const next = safeNextPath(`${request.nextUrl.pathname}${request.nextUrl.search}`);
+      if (next && next !== "/") gate.searchParams.set("next", next);
+      return privateResponse(NextResponse.redirect(gate, 307));
     }
     return privateResponse(
       new NextResponse(

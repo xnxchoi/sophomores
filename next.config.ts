@@ -90,7 +90,12 @@ const nextConfig: NextConfig = {
         // Owner 29 Nov: "Sign in", never "login", addresses included. Redirects run before Proxy, so the old
         // addresses reach their new pages without the preview gate catching them first.
         source: "/login",
-        destination: "/preview-sign-in",
+        destination: "/enter",
+        permanent: false
+      },
+      {
+        source: "/preview-sign-in",
+        destination: "/enter",
         permanent: false
       },
       {

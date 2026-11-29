@@ -89,6 +89,18 @@ export function sessionCookie(token: string, remember: boolean, now: number): st
   return `${COOKIE_NAME}=${token}; Path=/; Secure; HttpOnly; SameSite=Lax${persistent}`;
 }
 
+/**
+ * Sliding remembered sign-in (owner, 29 Nov: once in, don't ask again on this browser): a remembered session with less
+ * than half of its 30 days left gets a fresh 30-day cookie on the next valid navigation. Null when it isn't due, isn't
+ * remembered (the 12-hour session ends with the browser), or isn't valid.
+ */
+export function renewedSessionCookie(config: PreviewAuthConfig, token: string | null, now: number): string | null {
+  if (!token || !verifySession(config, token, now)) return null;
+  const { iat, exp } = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8')) as { iat: number; exp: number };
+  if (exp - iat !== REMEMBER_SECONDS || exp - now >= REMEMBER_SECONDS / 2) return null;
+  return sessionCookie(issueSession(config, true, now), true, now);
+}
+
 export function clearCookie(): string {
   return `${COOKIE_NAME}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
 }

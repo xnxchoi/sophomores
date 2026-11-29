@@ -265,6 +265,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     // Their camera sizes the book from the window height for their card; ours starts lower (taller header, refund
     // line), so the book shrinks by our card's share of theirs (vendored change 12) and keeps their fit on short windows.
     (globalThis as { __SPCARDFIT?: number }).__SPCARDFIT = Math.min(1, height / Math.max(1, scroll.$(lvh, scroll.p(scroll.X()))));
+    return () => { delete (globalThis as { __SPCARDFIT?: number }).__SPCARDFIT; };
   }, [geometry, hub, scroll, K]);
 
   // Scroll → progress on every scroll event (their readScroll): raw, locked and spine-row progress go to the scene's

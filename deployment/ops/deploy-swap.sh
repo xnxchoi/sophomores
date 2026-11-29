@@ -64,7 +64,7 @@ restore() {
       d network connect --alias "$APP_ALIAS" "$APP_NETWORK" "$OLD_ID"
     fi
     d start "$OLD_ID"
-    if healthy "$OLD_ID" && serving "$OLD_ID" && through_ingress; then say "FAIL at '$STEP': rolled back; the previous container serves through the ingress again"
+    if [ -n "${OLD_RELEASE:-}" ] && healthy "$OLD_ID" "$OLD_RELEASE" && serving "$OLD_ID" && through_ingress "$OLD_RELEASE"; then say "FAIL at '$STEP': rolled back; the previous container serves through the ingress again"
     else say "FAIL at '$STEP': rolled back, but the previous container is not confirmed serving; check the VPS now"; fi
   else
     say "FAIL at '$STEP': no previous container to restore; check the VPS log"
@@ -81,10 +81,14 @@ serving() {
   aliases="$(d container inspect -f "{{with index .NetworkSettings.Networks \"$APP_NETWORK\"}}{{.Aliases}}{{end}}" "$id")"
   [[ " ${aliases//[\[\]]/ } " == *" $APP_ALIAS "* ]] || return 1
   # No other container on the network answers to the alias.
-  holders="$(d network inspect -f '{{range $cid, $c := .Containers}}{{$cid}} {{end}}' "$APP_NETWORK")"
+  # A failed inventory read is a FAIL, never "no other holder".
+  holders="$(d network inspect -f '{{range $cid, $c := .Containers}}{{$cid}} {{end}}' "$APP_NETWORK")" || return 1
+  [[ " $holders " == *" $id "* ]] || return 1
+  local other other_aliases
   for other in $holders; do
     [ "$other" = "$id" ] && continue
-    d container inspect -f "{{with index .NetworkSettings.Networks \"$APP_NETWORK\"}}{{.Aliases}}{{end}}" "$other" | grep -qw -- "$APP_ALIAS" && return 1
+    other_aliases="$(d container inspect -f "{{with index .NetworkSettings.Networks \"$APP_NETWORK\"}}{{.Aliases}}{{end}}" "$other")" || return 1
+    [[ " ${other_aliases//[\[\]]/ } " == *" $APP_ALIAS "* ]] && return 1
   done
   return 0
 }
@@ -92,20 +96,23 @@ serving() {
 # The public path: nginx on this host, through to the app, must answer 2xx (INGRESS_HEALTH_URL, e.g. the target's
 # https://<host>/api/health, resolved to this host by the conf's curl options if needed).
 through_ingress() {
-  local tries=15 code
+  local release="$1" tries=15 body code
   while [ "$tries" -gt 0 ]; do
-    code="$(timeout 15 curl -s -o /dev/null -w '%{http_code}' --max-time 10 ${INGRESS_CURL_OPTS:-} "$INGRESS_HEALTH_URL" || true)"
-    [[ "$code" =~ ^2[0-9][0-9]$ ]] && return 0
+    body="$(timeout 15 curl -s --max-time 10 -w '\n%{http_code}' ${INGRESS_CURL_OPTS:-} "$INGRESS_HEALTH_URL" || true)"
+    code="${body##*$'\n'}"
+    # The public path must reach the expected build, not just any 2xx.
+    [[ "$code" =~ ^2[0-9][0-9]$ ]] && [[ "${body%$'\n'*}" == *"\"release\":\"$release\""* ]] && return 0
     tries=$((tries - 1)); sleep 2
   done
   return 1
 }
 
+# 2xx from the container itself, and its /api/health names the release this container should run.
 healthy() {
-  local id="$1" tries=30
+  local id="$1" release="$2" tries=30
   while [ "$tries" -gt 0 ]; do
-    if timeout 15 docker exec "$id" node -e \
-      "fetch('http://127.0.0.1:3000$HEALTH_PATH').then(r=>process.exit(r.status>=200&&r.status<300?0:1),()=>process.exit(1))"; then
+    if timeout 15 docker exec -e EXPECT="$release" "$id" node -e \
+      "fetch('http://127.0.0.1:3000$HEALTH_PATH').then(async r=>{const b=await r.json().catch(()=>null);process.exit(r.status>=200&&r.status<300&&b&&b.release===process.env.EXPECT?0:1)},()=>process.exit(1))"; then
       return 0
     fi
     tries=$((tries - 1)); sleep 2
@@ -134,6 +141,13 @@ d logout ghcr.io
 # One extra docker-run argument per line (mounts, limits, user, security options), exactly as the sealed spec gives them.
 mapfile -t EXTRA < <(grep -vE '^\s*(#|$)' "$RUN_ARGS_FILE")
 
+# The release each container must report: the image label set at build (RELEASE_ID).
+NEW_RELEASE="$(d image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE")"
+[[ "$NEW_RELEASE" =~ ^[0-9a-f]{40}$ ]] || die "image has no release label"
+OLD_RELEASE="$(d container inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$OLD_ID")" || OLD_RELEASE=""
+# With the same release on both sides the checks could not tell the candidate from the old container.
+[ "$NEW_RELEASE" != "$OLD_RELEASE" ] || die "$APP_NAME already runs release $NEW_RELEASE"
+
 # From here on, any failure or interruption restores the previous container and alias.
 trap restore ERR INT TERM HUP
 
@@ -143,7 +157,7 @@ CAND_ID="$(d create --name "$NEXT" --network "$APP_NETWORK" --env-file "$ENV_FIL
 d start "$CAND_ID"
 
 step "check candidate"
-healthy "$CAND_ID" || { STEP="check candidate (not 2xx)"; restore; }
+healthy "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not 2xx with the new release)"; restore; }
 
 step "switch"
 d network disconnect "$APP_NETWORK" "$CAND_ID"
@@ -155,9 +169,9 @@ d rename "$OLD_ID" "$PREVIOUS"
 d rename "$CAND_ID" "$APP_NAME"
 
 step "check after switch"
-healthy "$CAND_ID" || { STEP="check after switch (not 2xx)"; restore; }
+healthy "$CAND_ID" "$NEW_RELEASE" || { STEP="check after switch (not 2xx with the new release)"; restore; }
 serving "$CAND_ID" || { STEP="check after switch (name or alias not on the new container)"; restore; }
-through_ingress || { STEP="check after switch (ingress not 2xx)"; restore; }
+through_ingress "$NEW_RELEASE" || { STEP="check after switch (ingress not 2xx with the new release)"; restore; }
 
 trap - ERR INT TERM HUP
 say "PASS ($TARGET): $APP_NAME runs the new image; $PREVIOUS is kept stopped for rollback"

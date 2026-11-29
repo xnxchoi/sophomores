@@ -1,14 +1,23 @@
 import type { HA_ButtonProps as ButtonProps } from "@/components/ui/button";
-import { Flatten } from "@/hideaway/utilities/typeUtilities";
-import type { Header } from "@/payload-types";
 import type { HTMLMotionProps } from "motion/react";
 import type { LinkProps as NextLinkProps } from "next/link";
-import { DataFromCollectionSlug } from "payload";
-import { type ComponentProps, ReactNode, RefObject } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
-export type LinkedCollectionSlug = NonNullable<Flatten<Header["navItems"]>["link"]["reference"]>["relationTo"];
+// The Hideaway CMS link field owns these targets, not Sophomores' generated types.
+export type LinkedCollectionSlug =
+  | "pages"
+  | "posts"
+  | "surf"
+  | "users"
+  | "albums"
+  | "tracks"
+  | "playlists"
+  | "organizations"
+  | "categories";
+
 export type LinkReference<T extends LinkedCollectionSlug = LinkedCollectionSlug> = {
-  relationTo: T; value: string | DataFromCollectionSlug<T>;
+  relationTo: T;
+  value: string | { id: string };
 };
 export type PayloadLinkProps<T extends "reference" | "custom" = "reference" | "custom"> = {
   url?: null | string; newTab?: boolean; label?: string; appearance?: "default" | "outline" | null; type: T;

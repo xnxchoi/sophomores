@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePointerTargets } from "./use-pointer-targets";
 
 import { useInteractiveCursorHover } from "@/components/core/cursorWrapper";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,8 @@ export type CursorStates = FOCUS | DRAG | DEFAULT;
 // Initialize cursor
 export default function RP_Cursor() {
   const cursr = useRef<HTMLSpanElement>(null!);
+  // Every clickable element shows the hover, not only the hook-wired ones (owner, 30 Nov).
+  usePointerTargets();
   const { isMobile } = useIsMobile();
   const textWidth = useRef(12);
   const c = useMemo(

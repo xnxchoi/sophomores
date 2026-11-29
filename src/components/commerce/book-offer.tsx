@@ -9,7 +9,7 @@ import { Badge } from "@/components/arc/badge/badge";
 import { ArcRoles } from "./arc-roles";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { ShopHome, type ShopEvent } from "./shop/shop-home";
-import { firstImage, pageTextures } from "./product-page/product-page";
+import { coverTextures, firstImage, pageTextures } from "./product-page/product-page";
 import { DetailPanel } from "./shop/detail-panel";
 import { readProductPageContent, type ProductPageContent } from "./product-page/_shared/content";
 
@@ -55,7 +55,7 @@ export function CommerceShopView({ shop, contents = {}, event, initialOpen, init
       copySpreadLink: t("copySpreadLink"), spreadLinkCopied: t("spreadLinkCopied"),
       eventLink: t("eventLink"),
       siteMenu: { menu: t("siteMenu"), toggle: t("siteMenuToggle"), products: t("siteMenuProducts"), sections: t("siteMenuSections"), cart: t("cart") } }} items={entries.map(({ product, offer, content, title, price, href }) => ({
-      id: product.productID, title, price, href, stageArt: content.stageArt ?? firstImage(product), pages: pageTextures(content), pageCount: content.details?.pages ?? undefined,
+      id: product.productID, title, price, href, stageArt: content.stageArt ?? firstImage(product), pages: pageTextures(content), cover: coverTextures(content), pageCount: content.details?.pages ?? undefined,
       romanCount: content.details?.romanCount ?? undefined,
       // The details for this book, opened in the scene: stripe.press's detail panel on our fields (slice G).
       details: <DetailPanel product={product} offer={offer} content={content} event={shownEvent} />,

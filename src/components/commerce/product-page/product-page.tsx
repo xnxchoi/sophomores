@@ -222,6 +222,13 @@ export function firstImage(product: EditionProduct): ProductMedia | null {
   return null;
 }
 
+/** The cover's maps for the book scene (book.cover* uploads), by its material slot; a missing upload is left out. */
+export function coverTextures(content: ProductPageContent) {
+  const book = content.book;
+  return { diffuse: book?.coverDiffuse?.url, bumpBase: book?.coverBumpBase?.url, bumpCustom: book?.coverBumpCustom?.url,
+    foil: book?.coverFoil?.url, gloss: book?.coverGloss?.url };
+}
+
 export function pageTextures(content: ProductPageContent): string[] {
   // Only a complete run of pages from the first leaf: the leaves take images in reading order.
   const urls: string[] = [];

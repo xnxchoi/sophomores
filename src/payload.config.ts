@@ -24,6 +24,7 @@ import { commercePlugin } from "@/lib/commerce/ecommerce";
 import { commerceDomainPlugin } from "@/lib/commerce/domain";
 import { CommercePublication } from "@/lib/commerce/catalogue";
 import { BusinessInfo } from "@/payload/globals/business-info";
+import { BankTransferSettings } from "@/payload/globals/bank-transfer-settings";
 import { HelpContent } from "@/payload/globals/help-content";
 import { HomeEntry } from "@/payload/globals/home-entry";
 import { SiteEditorial } from "@/payload/globals/site-editorial";
@@ -77,7 +78,7 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
     },
     collections: tapOnly ? [Admins, Users, ...nfcCollections] :
       [Admins, Users, MemberWallets, MemberWalletCatchUp, HomePage, AccountRecoveryRequests, ...contentCollections, ...nfcCollections],
-    ...(tapOnly ? {} : { jobs: walletCatchUpJobs, globals: [CommercePublication, BusinessInfo, HelpContent, SiteEditorial, HomeEntry] }),
+    ...(tapOnly ? {} : { jobs: walletCatchUpJobs, globals: [CommercePublication, BusinessInfo, BankTransferSettings, HelpContent, SiteEditorial, HomeEntry] }),
     plugins: [
       betterAuthPlugin(betterAuthPluginOptions),
       ...(tapOnly ? [] : [staffCmsLoginPlugin, commercePlugin, commerceDomainPlugin, editorialEnsurePlugin, superAdminEnsurePlugin, homePageEnsurePlugin]),

@@ -5,7 +5,10 @@ import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import { z } from 'zod'
 import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, shippingAddressSchema } from '../contracts'
 import { nativeCheckoutQuote, sameNativeCheckoutQuote } from '../native-checkout-quote'
-import { nativeLiveCheckoutReady } from './native-live'
+import { acceptsPortOneAttempt, canRecordTestCard, nativeProductionCheckoutState } from './native-live'
+import { placeAwaitingTransfer } from '../bank-transfer'
+import { readBankTransferSettings } from '../../../payload/globals/bank-transfer-settings'
+import { lockGlobal } from '../../../payload/globals/singleton-lock'
 import { optionalRelationshipID, purchaseSnapshotSchema } from '../purchase-snapshot'
 import { commerceSnapshotHash } from '../snapshot-hash'
 import { buildCommerceSnapshot } from '../catalogue'
@@ -27,13 +30,13 @@ const uuid = z.uuid()
 const relation = z.union([z.string().min(1), z.number(), z.object({ id: z.union([z.string().min(1), z.number()]) })])
 const relationID = (value: z.infer<typeof relation>) => String(typeof value === 'object' ? value.id : value)
 const transactionSchema = z.object({
-  id: uuid, status: z.enum(['pending', 'processing', 'succeeded', 'failed', 'cancelled', 'refunded']),
+  id: uuid, checkoutMethod: z.enum(['card', 'bank-transfer']).nullish().transform(v => v ?? 'card'), status: z.enum(['pending', 'processing', 'succeeded', 'failed', 'cancelled', 'refunded']),
   order: relation.nullish(), commerceReviewHold: z.boolean().optional().default(false),
   commerceResolutionConflict: z.boolean().optional().default(false),
   customer: relation, cart: relation, amount: z.int().positive(), currency: z.literal('KRW'), paymentMethod: z.literal('portone'),
   items: z.array(z.object({ product: relation, quantity: z.int().min(1).max(3), variant: relation.nullish() })).length(1),
   portone: z.object({ paymentID: providerPaymentId, prepareKey: z.string().regex(/^[a-f0-9]{64}$/),
-    snapshot: purchaseSnapshotSchema, snapshotHash: z.string().regex(/^[a-f0-9]{64}$/), storeID: z.string(), channelKey: z.string() }),
+    paymentMode: z.enum(['test','live','manual']).nullish(), snapshot: purchaseSnapshotSchema, snapshotHash: z.string().regex(/^[a-f0-9]{64}$/), storeID: z.string(), channelKey: z.string() }),
 })
 export type PortOneTransaction = z.infer<typeof transactionSchema>
 type ProviderGet = (input: { paymentId: string; storeId: string }) => Promise<unknown>
@@ -58,7 +61,7 @@ export function adapterConfig(deps: AdapterDependencies): PortOneConfig {
 
 // Injected configurations are private test seams, never derived from a request.
 export function canStartNativePayment(deps: AdapterDependencies, config: PortOneConfig): boolean {
-  return deps.config !== undefined ? deps.allowNativeEditions === true : nativeLiveCheckoutReady(config)
+  return deps.config !== undefined ? deps.allowNativeEditions === true : nativeProductionCheckoutState(config) !== 'disabled'
 }
 
 export async function providerPayment(deps: AdapterDependencies, paymentID: string, req: PayloadRequest): Promise<unknown> {
@@ -75,7 +78,7 @@ export async function readSettlementProof(req: PayloadRequest, paymentID: string
   const config = adapterConfig(deps)
   const row = await readPortOneTransaction(req, paymentID)
   const snapshot = row.portone.snapshot
-  if (row.portone.storeID !== config.storeId || row.portone.channelKey !== config.channelKey ||
+  if (!acceptsPortOneAttempt(config, row) ||
       req.user?.collection !== 'users' || String(req.user.id) !== snapshot.customerID) throw new Error('Payment owner mismatch')
   const retained = await readUnresolvedSettlementProof(req)
   if (retained) {
@@ -217,6 +220,7 @@ const group: GroupField = {
     { name: 'paymentID', type: 'text', required: true, unique: true, index: true },
     { name: 'prepareKey', type: 'text', required: true, unique: true, index: true },
     { name: 'snapshot', type: 'json', required: true }, { name: 'snapshotHash', type: 'text', required: true },
+    { name: 'paymentMode', type: 'select', options: ['test', 'live', 'manual'] },
     { name: 'storeID', type: 'text', required: true }, { name: 'channelKey', type: 'text', required: true },
   ],
 }
@@ -228,7 +232,12 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
   return { name: 'portone', label: english.Staff.schema.portOneTEST, group,
     get endpoints() { return endpoints ??= createAdapterEndpoints(deps) },
     initiatePayment: async ({ data, req, transactionsSlug }) => {
+      const checkoutMethod = z.enum(['card', 'bank-transfer']).optional().parse(req.data?.checkoutMethod) ?? 'card'
+      const direct = checkoutMethod === 'bank-transfer'
       const config = adapterConfig(deps)
+      if (direct && nativeProductionCheckoutState(config) === 'disabled') throw new Error('Bank checkout unavailable')
+      const channel = !direct ? { storeID: config.storeId, channelKey: config.channelKey, paymentMode: config.mode }
+        : { storeID: 'bank-transfer', channelKey: 'bank-transfer', paymentMode: 'manual' }
       const attemptID = uuid.parse(req.data?.attemptID)
       if (!req.user || req.user.collection !== 'users') throw new Error('Customer mismatch')
       await requirePaymentTransaction(req)
@@ -254,11 +263,16 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
               || saved.customerID !== relationID(currentCart.customer) || saved.productID !== relationID(currentCart.items[0].product)
               || saved.quantity !== currentCart.items[0].quantity || JSON.stringify(saved.shippingAddress) !== JSON.stringify(shippingAddress)
               || optionalRelationshipID(currentCart.items[0].variant) !== (saved.version === 2 ? saved.variantID : null)
-              || row.portone.storeID !== config.storeId
-              || row.portone.channelKey !== config.channelKey) throw new Error('Payment attempt cannot be rebound')
+              || row.checkoutMethod !== checkoutMethod || row.portone.paymentMode !== channel.paymentMode || row.portone.storeID !== channel.storeID
+              || row.portone.channelKey !== channel.channelKey) throw new Error('Payment attempt cannot be rebound')
+            if (direct && row.order && row.status === 'processing') return { message: 'Awaiting transfer', outcome: 'awaiting-transfer', orderID: relationshipID(row.order), transactionID: row.id }
             return { message: 'Existing payment attempt', transactionID: row.id, paymentID: row.portone.paymentID, outcome: 'status-only' }
           }
+          if (direct) await lockGlobal(req, 'bank-transfer-settings')
+          const bank = direct ? await readBankTransferSettings(req.payload, req) : undefined
+          if (direct && !bank?.enabled) return { message: 'Bank transfer unavailable', outcome: 'bank-transfer-unavailable' }
           const snapshot = await buildCommerceSnapshot({ req, cart, shippingAddress, allowNativeEditions: canStartNativePayment(deps, config) })
+          if (!direct && config.mode === 'test' && deps.config === undefined && !canRecordTestCard(config, snapshot.version === 2)) throw new Error('Test checkout unavailable')
           const expected = guestCheckoutQuoteSchema.optional().parse(req.data?.guestQuote)
           const expectedNative = nativeCheckoutQuoteSchema.optional().parse(req.data?.nativeQuote)
           // A fresh Guest charge needs the reviewed quote. Do not return a payment request or
@@ -291,9 +305,9 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
           // MEMBER (S0c #52): the member's own attempt, created through commerceAttemptCreate.
           await req.payload.create({ collection: transactionsSlug as CollectionSlug, req, overrideAccess: false, depth: 0, context: serverChosenIDContext(id),
             data: { id, customer: snapshot.customerID, customerEmail: z.email().parse(req.user!.email), cart: snapshot.cartID,
-              amount: snapshot.totalAmount, currency: snapshot.currency, status: 'pending', paymentMethod: 'portone',
+              amount: snapshot.totalAmount, currency: snapshot.currency, status: 'pending', paymentMethod: 'portone', checkoutMethod,
               items: [{ product: snapshot.productID, quantity: snapshot.quantity, ...(variant ? { variant: variant.variantID } : {}) }], portone: { paymentID, prepareKey,
-                snapshot, snapshotHash: commerceSnapshotHash(snapshot), storeID: config.storeId, channelKey: config.channelKey } } as never })
+                snapshot, snapshotHash: commerceSnapshotHash(snapshot), ...channel } } as never })
           try {
           await reservePurchase({ req, attemptID: id, customerID: snapshot.customerID, releaseID: snapshot.releaseID,
             ...(snapshot.version === 3 ? { refundTerms: expected?.refundTerms } : {}),
@@ -307,9 +321,14 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
             throw error
           }
           const row = await readPortOneTransaction(req, paymentID, transactionsSlug)
+          if (direct) return placeAwaitingTransfer(req, row, bank)
           if (snapshot.version === 2 && !canStartNativePayment(deps, config)) throw new Error('Native checkout unavailable')
           const request = paymentRequest(config, row, { email: req.user!.email, name: req.user!.name })
           return { message: 'Payment prepared', transactionID: id, paymentID, paymentRequest: request, outcome: 'prepared' }
+        }).catch(() => {
+          // The plugin logs the exception it catches; a persistence exception may contain address or bank bind values.
+          // Return no error cause. The outer payment owner still rolls back the plugin's rejected response.
+          throw new Error('Payment preparation could not complete')
         })
     },
     confirmOrder: async ({ data, req, transactionsSlug, finalizeOrder }) => {
@@ -317,11 +336,12 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
       assertOrdinaryReconciliation(req)
       const config = adapterConfig(deps)
       await lockCommerce(req, [])
+      if (config.mode !== 'live') throw new Error('Test channels cannot finalize a funded order')
       const transactionID = uuid.parse(data.transactionID)
       const row = await readPortOneTransaction(req, providerPaymentId.parse(data.paymentID), transactionsSlug)
       const snapshot = row.portone.snapshot
       if (!req.user || req.user.collection !== 'users' || String(req.user.id) !== snapshot.customerID || transactionID !== row.id || data.cartID !== snapshot.cartID
-        || row.portone.storeID !== config.storeId || row.portone.channelKey !== config.channelKey
+        || !acceptsPortOneAttempt(config, row)
         || row.commerceReviewHold || row.commerceResolutionConflict || !['pending', 'succeeded'].includes(row.status)) throw new Error('Payment confirmation rejected')
       if (await readSettlementProof(req, row.portone.paymentID, deps) !== 'provider-paid') {
         throw new Error('Payment not confirmed by the provider')
@@ -336,7 +356,7 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
         throw new Error('Observed payment conflicts with retired reservation')
       }
       if (locked.commerceReviewHold || locked.commerceResolutionConflict || locked.portone.snapshotHash !== row.portone.snapshotHash
-        || locked.portone.storeID !== config.storeId || locked.portone.channelKey !== config.channelKey
+        || !acceptsPortOneAttempt(config, locked)
         || !['pending', 'succeeded'].includes(locked.status)) throw new Error('Payment entered review during confirmation')
       await reservePurchase({ req, attemptID: row.id, customerID: snapshot.customerID, releaseID: snapshot.releaseID,
         productID: snapshot.productID, eventID: snapshot.eventID, quantity: snapshot.quantity,
@@ -353,13 +373,36 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
       await assertReconciliationFence(req)
       const order = await withCommerceWrite(req, () => finalizeOrder({ transactionID: row.id, orderData: {
         commerceVersion: 'commerce-v1', commerceSnapshot: snapshot, commerceAttemptID: row.id,
+        paymentMethod: 'card', paymentMode: 'live', paymentChannel: config.channelKey,
         customer: snapshot.customerID, amount: snapshot.totalAmount, currency: snapshot.currency,
         items: row.items, status: 'processing', shippingAddress: snapshot.shippingAddress,
-      } }))
+      } })).catch(() => { throw new Error('Order finalization could not complete') })
       const orderID = z.string().min(1).parse(order.id)
       return { message: 'Order confirmed', orderID, transactionID: row.id }
     },
   }
+}
+
+// The ecommerce plugin's finalizeOrder always consumes stock and marks the transaction succeeded.
+// A verified TEST authorization therefore enters the awaiting-transfer ledger instead of calling it.
+export async function confirmTestCardTransfer(req: PayloadRequest, input: { transactionID: string; paymentID: string; cartID: string }, config: PortOneConfig) {
+  await requirePaymentTransaction(req)
+  assertOrdinaryReconciliation(req)
+  const row = await readPortOneTransaction(req, input.paymentID)
+  if (!canRecordTestCard(config, row.portone.snapshot.version === 2)) throw new Error('Test confirmation disabled')
+  if (row.id !== input.transactionID || row.portone.snapshot.cartID !== input.cartID || !acceptsPortOneAttempt(config, row)
+    || row.portone.paymentMode !== 'test' || row.checkoutMethod !== 'card' || row.status !== 'pending' || row.order ||
+    row.commerceReviewHold || row.commerceResolutionConflict) throw new Error('Inspection confirmation rejected')
+  if (await readSettlementProof(req, input.paymentID) !== 'provider-paid') throw new Error('Test payment not confirmed')
+  await assertReconciliationFence(req)
+  await lockCommerce(req, [`cart:${input.cartID}`])
+  await lockReservationContext(req, row.id)
+  const current = await readPortOneTransaction(req, input.paymentID)
+  if (JSON.stringify(current) !== JSON.stringify(row)) throw new Error('Payment changed during confirmation')
+  await assertReconciliationFence(req)
+  const response = await placeAwaitingTransfer(req, current)
+  await assertReconciliationFence(req)
+  return Response.json(response, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 // Registration is inert: configuration and transport are resolved only per call.

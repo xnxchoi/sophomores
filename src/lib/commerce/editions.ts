@@ -59,6 +59,8 @@ export async function loadPublishedCommerceEditions(
 ): Promise<CommerceEditionCatalogue> {
   // Old checkouts have no native collections. Do not query a cast-only fictional schema.
   if (!nativeSchemaRegistered(payload)) return { status: "unavailable", reason: "native-schema-unregistered", purchaseReady: false };
+  const { releaseDueBeforeAvailability } = await import("./bank-transfer");
+  await releaseDueBeforeAvailability(payload, req);
   const products = await payload.find({ collection: "products" as CollectionSlug,
     draft: false, depth: 1, limit: 2, overrideAccess: true, req,
     where: { and: [

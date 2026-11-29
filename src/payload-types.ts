@@ -10,7 +10,8 @@
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "OrderStatus".
  */
-export type OrderStatus = ('processing' | 'completed' | 'cancelled' | 'refunded' | 'pending' | 'paid' | 'held') | null;
+export type OrderStatus =
+  ('processing' | 'completed' | 'cancelled' | 'refunded' | 'awaiting-transfer' | 'pending' | 'paid' | 'held') | null;
 /**
  * Supported timezones in IANA format.
  *
@@ -201,6 +202,7 @@ export interface Config {
   globals: {
     'commerce-publication': CommercePublication;
     'business-info': BusinessInfo;
+    'bank-transfer-settings': BankTransferSetting;
     'help-content': HelpContent;
     'site-editorial': SiteEditorial;
     'home-entry': HomeEntry;
@@ -208,6 +210,7 @@ export interface Config {
   globalsSelect: {
     'commerce-publication': CommercePublicationSelect<false> | CommercePublicationSelect<true>;
     'business-info': BusinessInfoSelect<false> | BusinessInfoSelect<true>;
+    'bank-transfer-settings': BankTransferSettingsSelect<false> | BankTransferSettingsSelect<true>;
     'help-content': HelpContentSelect<false> | HelpContentSelect<true>;
     'site-editorial': SiteEditorialSelect<false> | SiteEditorialSelect<true>;
     'home-entry': HomeEntrySelect<false> | HomeEntrySelect<true>;
@@ -1494,7 +1497,7 @@ export interface Order {
    * Total in integer minor units (e.g. 50000 for ₩50,000 KRW, or 5000 for $50.00 USD).
    */
   totalAmount?: number | null;
-  paymentProvider?: ('portone' | 'stripe' | 'complimentary') | null;
+  paymentProvider?: ('portone' | 'stripe' | 'bank-transfer' | 'complimentary') | null;
   /**
    * Transaction ID, payment gateway receipt number, or approval token.
    */
@@ -1507,6 +1510,16 @@ export interface Order {
    * Server-owned hash binding an attempt to its owner and charge snapshot.
    */
   prepareFingerprint?: string | null;
+  paymentMode?: ('test' | 'live' | 'manual') | null;
+  paymentChannel?: string | null;
+  paymentMethod?: ('card' | 'bank-transfer') | null;
+  transferReference?: string | null;
+  transferDeadline?: string | null;
+  transferBankName?: string | null;
+  transferHolder?: string | null;
+  transferAccountNumber?: string | null;
+  transferConfirmedAt?: string | null;
+  transferConfirmedBy?: string | null;
   commerceVersion: 'legacy' | 'commerce-v1';
   commerceAttemptID?: string | null;
   commerceSnapshot?:
@@ -1566,6 +1579,7 @@ export interface Transaction {
       | boolean
       | null;
     snapshotHash: string;
+    paymentMode?: ('test' | 'live' | 'manual') | null;
     storeID: string;
     channelKey: string;
   };
@@ -1589,6 +1603,7 @@ export interface Transaction {
   cart?: (string | null) | Cart;
   amount?: number | null;
   currency?: 'KRW' | null;
+  checkoutMethod?: ('card' | 'bank-transfer') | null;
   /**
    * Verified payment risk quarantine. Never reset automatically.
    */
@@ -2901,6 +2916,16 @@ export interface OrdersSelect<T extends boolean = true> {
   paymentReference?: T;
   prepareKey?: T;
   prepareFingerprint?: T;
+  paymentMode?: T;
+  paymentChannel?: T;
+  paymentMethod?: T;
+  transferReference?: T;
+  transferDeadline?: T;
+  transferBankName?: T;
+  transferHolder?: T;
+  transferAccountNumber?: T;
+  transferConfirmedAt?: T;
+  transferConfirmedBy?: T;
   commerceVersion?: T;
   commerceAttemptID?: T;
   commerceSnapshot?: T;
@@ -2946,6 +2971,7 @@ export interface TransactionsSelect<T extends boolean = true> {
         prepareKey?: T;
         snapshot?: T;
         snapshotHash?: T;
+        paymentMode?: T;
         storeID?: T;
         channelKey?: T;
       };
@@ -2971,6 +2997,7 @@ export interface TransactionsSelect<T extends boolean = true> {
   cart?: T;
   amount?: T;
   currency?: T;
+  checkoutMethod?: T;
   commerceReviewHold?: T;
   commerceResolutionConflict?: T;
   updatedAt?: T;
@@ -3348,6 +3375,20 @@ export interface BusinessInfo {
   createdAt?: string | null;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "bank-transfer-settings".
+ */
+export interface BankTransferSetting {
+  id: string;
+  enabled?: boolean | null;
+  bankName?: string | null;
+  holder?: string | null;
+  accountNumber?: string | null;
+  deadlineHours: number;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
  * Prose on the Help pages. An empty field shows nothing.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -3443,6 +3484,20 @@ export interface BusinessInfoSelect<T extends boolean = true> {
   terms?: T;
   privacy?: T;
   refund?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "bank-transfer-settings_select".
+ */
+export interface BankTransferSettingsSelect<T extends boolean = true> {
+  enabled?: T;
+  bankName?: T;
+  holder?: T;
+  accountNumber?: T;
+  deadlineHours?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

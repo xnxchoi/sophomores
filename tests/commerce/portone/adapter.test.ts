@@ -15,17 +15,17 @@ const snapshot = { version: 1 as const, customerID: 'customer-1', cartID: 'cart-
   currency: 'KRW' as const, unitAmount: 45000, shippingAmount: 0, totalAmount: 45000,
   orderName: 'Physical product', productVersion: 'v1', eventVersion: 'v1',
   shippingAddress: { country: 'KR' as const, recipientName: 'Recipient', phone: '01012345678', postalCode: '01234', addressLine1: 'Address' } }
-const config = { mode: "test" as const, origin: 'http://localhost:3000', storeId: 'store-reviewed', channelKey: 'channel-reviewed',
-  apiSecret: 'private-secret', webhookSecret: 'private-webhook', localKpnTestCheckout: true }
+const config = { mode: "live" as const, origin: 'https://shop.example.invalid', storeId: 'store-reviewed', channelKey: 'channel-reviewed',
+  apiSecret: 'private-secret', webhookSecret: 'private-webhook', localKpnTestCheckout: false }
 
 async function fixture(inventory = 1, settleWhileLocking = false, admitted = true) {
   let finalized = 0
   let providerCalls = 0
-  const row: PortOneTransaction = { id: transactionID, status: 'pending', order: null, customer: snapshot.customerID, cart: snapshot.cartID,
+  const row: PortOneTransaction = { id: transactionID, checkoutMethod: 'card', status: 'pending', order: null, customer: snapshot.customerID, cart: snapshot.cartID,
     amount: snapshot.totalAmount, currency: 'KRW', paymentMethod: 'portone', items: [{ product: snapshot.productID, quantity: 1 }],
     commerceReviewHold: false, commerceResolutionConflict: false,
     portone: { paymentID, prepareKey: 'a'.repeat(64), snapshot: structuredClone(snapshot), snapshotHash: commerceSnapshotHash(snapshot),
-      storeID: config.storeId, channelKey: config.channelKey } }
+      storeID: config.storeId, channelKey: config.channelKey, paymentMode: config.mode } }
   const req = { transactionID: 'real-db-session', user: { id: snapshot.customerID, collection: 'users' }, data: {},
     payload: { findByID: async ({ collection }: { collection: string }) => {
       if (collection !== 'products') return row
@@ -42,7 +42,7 @@ async function fixture(inventory = 1, settleWhileLocking = false, admitted = tru
         } } } } as unknown as PayloadRequest
   const adapter = createPortOneAdapter({ config,
     getPayment: async () => { providerCalls++; return { id: paymentID, storeId: config.storeId,
-      status: 'PAID', channel: { type: 'TEST', key: config.channelKey }, customer: { id: snapshot.customerID },
+      status: 'PAID', channel: { type: 'LIVE', key: config.channelKey }, customer: { id: snapshot.customerID },
       currency: 'KRW', amount: { total: 45000, paid: 45000, cancelled: 0 }, disputes: [] } } })
   const native = await nativeTransactionFixture()
   native.adapter.findOne = req.payload.db.findOne
@@ -88,7 +88,7 @@ test('payment request preserves the SDK customer and immutable snapshot shape wi
   const before = structuredClone(f.row)
   const expected = { storeId: config.storeId, channelKey: config.channelKey, paymentId: paymentID,
     orderName: snapshot.orderName, totalAmount: snapshot.totalAmount, currency: snapshot.currency,
-    redirectUrl: 'http://localhost:3000/shop/payment',
+    redirectUrl: 'https://shop.example.invalid/shop/payment',
     customer: { customerId: snapshot.customerID, email: 'member@example.com', fullName: 'Member' } }
   assert.deepEqual(paymentRequest(config, f.row, { email: 'member@example.com', name: 'Member' }), expected)
   for (const name of [undefined, null, '']) {

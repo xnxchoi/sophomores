@@ -10,6 +10,8 @@ import { paymentIdFromOrderId, providerPaymentId } from '../../tickets/portone/p
 import { AttemptPrincipalChanged, AttemptUnavailable, readOwnedPortOneTransaction, type PortOneTransaction } from './adapter'
 import { hasPaidReviewCase, hasRetainedSettlementRisk, isClosedByVerifiedCancellation } from './accounting'
 import type { LocalPaymentResult } from './outcome'
+import { isFundedPayment } from '../payment-funding'
+import { expireOwnedTransfer } from '../bank-transfer'
 
 type Row = Record<string, unknown> & { id: string }
 const tupleSchema = z.strictObject({ transactionID: z.uuid(), paymentID: providerPaymentId, cartID: z.uuid() })
@@ -20,7 +22,7 @@ const orderAddressSchema = shippingAddressSchema.omit({ recipientName: true, del
   .extend({ addressLine2: shippingAddressSchema.shape.addressLine2.nullish() }).strip()
 const orderSchema = z.object({ id: z.uuid(), customer: relation, commerceVersion: z.literal('commerce-v1'),
   commerceAttemptID: z.uuid(), commerceSnapshot: purchaseSnapshotSchema, transactions: z.array(relation).length(1),
-  amount: z.int().positive(), currency: z.literal('KRW'), status: z.enum(['processing', 'completed', 'cancelled', 'refunded']),
+  amount: z.int().positive(), currency: z.literal('KRW'), status: z.enum(['awaiting-transfer', 'processing', 'completed', 'cancelled', 'refunded']),
   items: z.array(z.object({ product: relation, quantity: z.int().min(1).max(3), variant: relation.nullish() })).length(1),
   shippingAddress: orderAddressSchema })
 const response = (status: number, result: LocalPaymentResult) => Response.json(result, { status, headers: {
@@ -123,9 +125,27 @@ export async function projectLocalResult(req: PayloadRequest, row: PortOneTransa
   validateReservation(reservation, row)
   const identity = { transactionID: row.id, paymentID: row.portone.paymentID,
     customerID: snapshot.customerID, cartID: snapshot.cartID, snapshotHash: row.portone.snapshotHash }
-  if (await hasRetainedSettlementRisk(req, identity) || (row.status !== 'succeeded' && await hasPaidReviewCase(req, identity))) {
+  if (await hasRetainedSettlementRisk(req, identity)) {
     return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
   }
+  // The gateway's verified TEST Paid signal can open a review case, but it is never receipt of funds.
+  // A linked order with an intact reserve (or a released, cancelled one) is its local disposition.
+  const raw = orders[0]
+  if (order && (order.status === 'awaiting-transfer' || order.status === 'cancelled') &&
+      (raw.paymentMode === 'test' || raw.paymentMode === 'manual') && raw.transferConfirmedAt == null && raw.transferConfirmedBy == null) {
+    if (!row.order || relationshipID(reservation.order) !== order.id || raw.paymentChannel !== row.portone.channelKey ||
+        raw.paymentMode !== row.portone.paymentMode || raw.paymentMethod !== row.checkoutMethod ||
+        (raw.paymentMode === 'manual' ? raw.paymentMethod !== 'bank-transfer' : raw.paymentMethod !== 'card')) throw new Error('Transfer linkage')
+    const admissions = await rows(req, 'commerce-admissions', { transaction: { equals: row.id } }, 1)
+    if (!admissions.length && order.status === 'awaiting-transfer' && row.status === 'processing' && reservation.state === 'reserved') {
+      return { outcome: 'awaiting-transfer', transactionID: row.id, paymentID: row.portone.paymentID, cartID: snapshot.cartID, orderID: order.id }
+    }
+    if (!admissions.length && order.status === 'cancelled' && row.status === 'cancelled' && reservation.state === 'released') {
+      return { outcome: 'local-terminal', status: 'cancelled' }
+    }
+    return { outcome: 'review-required', orderID: order.id }
+  }
+  if (row.status !== 'succeeded' && await hasPaidReviewCase(req, identity)) return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
   if (terminalStatus) {
     if (order || reservation.state === 'settled' || reservation.order) return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
     const admissions = await rows(req, 'commerce-admissions', { transaction: { equals: row.id } }, snapshot.quantity + 1)
@@ -138,6 +158,7 @@ export async function projectLocalResult(req: PayloadRequest, row: PortOneTransa
   }
   if (!order) throw new Error('Missing canonical order')
   if (order.status === 'cancelled' || order.status === 'refunded') return { outcome: 'review-required', orderID: order.id }
+  if (!isFundedPayment(raw, row)) return { outcome: 'review-required', orderID: order.id }
   if (reservation.state !== 'settled' || relationshipID(reservation.order) !== order.id) throw new Error('Unsettled order')
   if (await settlementEvidence(req, row, order.id)) return { outcome: 'review-required', orderID: order.id }
   // Independent visible local consistency, not a claim of DB crash durability.
@@ -145,7 +166,7 @@ export async function projectLocalResult(req: PayloadRequest, row: PortOneTransa
     orderID: order.id, snapshot, assurance: 'local-consistency' }
 }
 
-/** Exact local GET only. No provider reconciliation, locks, finalization or repair. */
+/** Exact local GET: only an overdue, owned transfer may change. Never contacts a provider. */
 export function createResultEndpoint(authorize: (req: PayloadRequest) => Promise<string | null> = assertCommerceBrowserRead): Endpoint {
   return { path: '/result', method: 'get', handler: async (req) => {
     let authorized = false
@@ -171,6 +192,10 @@ export function createResultEndpoint(authorize: (req: PayloadRequest) => Promise
         throw error
       }
       if (row.id !== tuple.data.transactionID || row.portone.snapshot.customerID !== customerID || row.portone.snapshot.cartID !== tuple.data.cartID) throw new Error('Attempt mismatch')
+      if (row.status === 'processing' && row.order) {
+        await expireOwnedTransfer(req, relationshipID(row.order))
+        row = await readOwnedPortOneTransaction(req, tuple.data.paymentID, customerID)
+      }
       const result = await projectLocalResult(req, row)
       // Do not publish an earlier clear read after a later hold/terminal transition.
       // This is a fail-closed reread, not an atomic DB snapshot or I0DB proof.

@@ -6,6 +6,7 @@ import { readCommerce, relationshipID, requirePaymentTransaction, updateCommerce
 import { matchesFrozenEventTicket, sameTicketTarget } from "../event-tickets";
 import { optionalRelationshipID, purchaseSnapshotSchema, type PurchaseSnapshot } from "../purchase-snapshot";
 import { commerceSnapshotHash } from "../snapshot-hash";
+import { isFundedPayment } from "../payment-funding";
 import { keyGrantOperationKey, memberEventGrantOperationKey, MEMBER_EVENT_GRANT, parseKeyGrantTarget, isTxHash, ticketTokenIdentity } from "./contracts";
 import { ticketDeliveryResult, ticketEmailResult, ticketEmailState, type TicketEmailState, type TicketEmailTransport } from "./ticket-email-contract";
 
@@ -65,8 +66,8 @@ async function verifiedTarget(req: PayloadRequest, intent: CommerceDocument) {
 function matchesSettlement(order: CommerceDocument, payment: CommerceDocument, snapshot: PurchaseSnapshot) {
   const links = order.transactions;
   if (order.commerceAttemptID !== payment.id || !Array.isArray(links) || links.length !== 1 ||
-    optionalRelationshipID(links[0]) !== payment.id || payment.paymentMethod !== "portone" ||
-    payment.status !== "succeeded" || optionalRelationshipID(payment.order) !== order.id ||
+    optionalRelationshipID(links[0]) !== payment.id || !isFundedPayment(order, payment) ||
+    optionalRelationshipID(payment.order) !== order.id ||
     optionalRelationshipID(payment.cart) !== snapshot.cartID ||
     order.amount !== snapshot.totalAmount || payment.amount !== snapshot.totalAmount ||
     order.currency !== snapshot.currency || payment.currency !== snapshot.currency) return false;

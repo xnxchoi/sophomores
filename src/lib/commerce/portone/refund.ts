@@ -8,6 +8,7 @@ export { REFUND_CUTOFF_DAYS, refundCutoff } from '../refund-policy'
 import { createCommerce, findCommerce, inCommerceTransaction, lockCommerce, readCommerce, relationshipID } from '../_shared/transaction'
 import { adapterConfig, parsePortOneTransaction, type AdapterDependencies } from './adapter'
 import type { PortOneConfig } from '../../tickets/portone/config'
+import { acceptsPortOneAttempt } from './native-live'
 
 /**
  * Staff full refund (refunds S2). The owner starts it from the admin; PortOne does the money. This module only:
@@ -74,7 +75,8 @@ async function recordRefundRequest(req: PayloadRequest, orderID: string, reason:
       throw new APIError('Only a settled payment can be refunded', 409, undefined, true)
     }
     // The cancel goes to the store and channel configured now; it may only be the one this payment was taken on.
-    if (transaction.portone.storeID !== config.storeId || transaction.portone.channelKey !== config.channelKey) return { refused: 'other-payment-channel' }
+    if (config.mode !== 'live' || !acceptsPortOneAttempt(config, transaction) || order.transferConfirmedAt ||
+        order.paymentMethod === 'bank-transfer') return { refused: 'other-payment-channel' }
     // What may be refunded, then the cutoff, both before anything is written or sent.
     const policy = refundPolicy(transaction.portone.snapshot)
     if (!policy.refundable) return { refused: policy.reason }

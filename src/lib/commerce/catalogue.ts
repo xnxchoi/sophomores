@@ -100,6 +100,8 @@ export async function loadPublishedCommerceShipping(payload: Payload, req?: Payl
 
 /** Reads published CMS state only; importing this module never initializes Payload. */
 export async function loadCommerceOffer(payload: Payload, req?: PayloadRequest, productID?: string, now = Date.now()): Promise<CommerceOffer | null> {
+  const { releaseDueBeforeAvailability } = await import("./bank-transfer");
+  await releaseDueBeforeAvailability(payload, req);
   const publication = commercePublicationSchema.safeParse(await payload.findGlobal({ slug: "commerce-publication" as GlobalSlug, draft: false, depth: 0, overrideAccess: true, req }));
   if (!publication.success) return null;
   const products = await payload.find({ collection: "products" as CollectionSlug, draft: false, depth: 1, limit: 2,

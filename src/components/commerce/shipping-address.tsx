@@ -17,8 +17,8 @@ type PostcodeService = { Postcode: new (options: {
 }) => { embed: (element: HTMLElement) => void } };
 
 /** The vendor owns search and branding; manual entry never depends on its script. */
-export function ShippingAddressForm({ value, onChange, disabled = false }: {
-  value: ShippingAddress; onChange: (value: ShippingAddress) => void; disabled?: boolean;
+export function ShippingAddressForm({ value, onChange, disabled = false, prominentHeading = false }: {
+  value: ShippingAddress; onChange: (value: ShippingAddress) => void; disabled?: boolean; prominentHeading?: boolean;
 }) {
   const t = useTranslations('Customer.components_commerce_shipping_address');
   const id = useId();
@@ -50,7 +50,7 @@ export function ShippingAddressForm({ value, onChange, disabled = false }: {
   }
 
   return <fieldset disabled={disabled} className="grid min-w-0 gap-x-6 gap-y-5 md:grid-cols-2">
-    <legend className="mb-4 text-xs uppercase tracking-[0.04em]">{t('deliveryAddress')}</legend>
+    <legend className={cn("mb-4 text-xs uppercase tracking-[0.04em]", prominentHeading && "mb-5 w-full border-t border-foreground pt-4 text-2xl leading-tight tracking-[-0.035em] normal-case")}>{t('deliveryAddress')}</legend>
     <input type="hidden" name="country" value="KR" />
     <DeliveryField label={t('recipient')} id={id + "-recipient"} name="recipientName" autoComplete="shipping name" required maxLength={100}
         value={value.recipientName} onChange={(event) => onChange({ ...value, recipientName: event.target.value })} />
@@ -73,7 +73,7 @@ export function ShippingAddressForm({ value, onChange, disabled = false }: {
       <Script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"
         strategy="afterInteractive" onReady={showSearch} onError={() => setSearchError(true)} />
     </div>}
-    <p role="status" className="min-h-5 text-xs leading-5 text-muted-foreground md:col-span-2">
+    <p role="status" className="min-h-5 text-xs leading-5 text-muted-foreground empty:hidden md:col-span-2">
       {searchError ? t('addressSearchIsUnavailableEnterYourAddressBelow') : null}
     </p>
     <DeliveryField wide label={t('address')} id={id + "-address"} name="addressLine1" autoComplete="shipping address-line1" required maxLength={300}

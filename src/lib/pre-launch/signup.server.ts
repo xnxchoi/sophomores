@@ -1,4 +1,3 @@
-import "server-only";
 import { z } from "zod";
 import type { CollectionSlug, Payload } from "payload";
 import { preLaunchConsentVersion } from "@/payload/globals/pre-launch-form";

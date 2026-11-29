@@ -1,7 +1,7 @@
 import english from "../messages/en.json";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildConfig } from "payload";
+import { buildConfig, type CollectionSlug } from "payload";
 import { en } from "payload/i18n/en";
 import { ko } from "payload/i18n/ko";
 import { postgresAdapter, type PostgresAdapter } from "@payloadcms/db-postgres";
@@ -105,7 +105,7 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       }),
       ...(tapOnly ? [] : [staffCmsLoginPlugin, commercePlugin, commerceDomainPlugin, editorialEnsurePlugin, superAdminEnsurePlugin, homePageEnsurePlugin,
         // Owner, 29 Nov: easy export of the pre-launch sign-ups; super admins only, export only.
-        importExportPlugin({ collections: [{ slug: "pre-launch-signups", import: false, export: { disableJobsQueue: true,
+        importExportPlugin({ collections: [{ slug: "pre-launch-signups" as CollectionSlug, import: false, export: { disableJobsQueue: true,
           overrideCollection: ({ collection }) => ({ ...collection, access: { read: superAdmin, create: superAdmin, update: superAdmin, delete: superAdmin } }) } }] })]),
       serverChosenIDsPlugin,
     ],

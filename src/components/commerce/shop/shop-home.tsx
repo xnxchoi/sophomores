@@ -1218,8 +1218,11 @@ function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boo
   }, []);
   return <aside ref={stack} data-reading-details="" aria-hidden={!shown} inert={!shown} style={{ height: "min(" + height + "px, var(--reading-end, " + height + "px))" }}
     className={cn("absolute top-0 right-0 z-30 w-[40%] rounded-l-[8px] bg-background text-foreground [overflow:clip]",
-      // A phone (0ckg:125-183): full width, under the card and the book (their slot 10099 < card 10200 < canvas 10300), no slide.
-      "max-[900px]:z-[1] max-[900px]:w-full max-[900px]:rounded-none max-[900px]:translate-x-0 max-[900px]:transition-opacity max-[900px]:duration-300",
+      // A phone (0ckg:125-183): full width, under the book (canvas, z-10), no slide. Above the card here, not under it as
+      // theirs (slot 10099 < card 10200): the card's exit can lag the scroll, and under it the text showed through a band
+      // of card (owner, 29 Nov, iPhone: "the white band that's supposed to be bg is in FRONT"). So the stack is clear and
+      // each slot paints the page only from where its text starts (DetailSlot), and the card shows in the book window.
+      "max-[900px]:z-[3] max-[900px]:bg-transparent max-[900px]:w-full max-[900px]:rounded-none max-[900px]:translate-x-0 max-[900px]:transition-opacity max-[900px]:duration-300",
       shown ? "translate-x-0 transition-transform duration-600 ease-[cubic-bezier(0.16,1,0.3,1)]" : "translate-x-full transition-transform duration-300 ease-[cubic-bezier(0.32,0,0.67,0)] max-[900px]:opacity-0")}>
     <div className={cn("relative h-full transition-transform duration-[810ms] ease-[ease-out] max-[900px]:translate-x-0", shown ? "translate-x-0" : "translate-x-[5vw]")}>
       {/* Under the site header (which overlays the top 72 px), where their 46 px under their own nav would be covered. On a
@@ -1263,7 +1266,8 @@ function DetailSlot({ index, top, active, onMeasured, anchors, children }: { ind
     observer.observe(element);
     return () => { observer.disconnect(); anchors.current.delete(index); };
   }, [index, onMeasured, anchors]);
-  return <div inert={!active} aria-hidden={!active || undefined} className="absolute inset-x-0 top-0 px-6 pt-[calc(118px+var(--shop-drop,0px))] pb-[260px] max-[900px]:px-4 max-[900px]:pt-[118px]" style={{ transform: "translateY(" + top + "px)" }}>
+  // A phone: clear down to the end of the book window (118 px + the gap), the page's ground from there to the slot's end.
+  return <div inert={!active} aria-hidden={!active || undefined} className="absolute inset-x-0 top-0 px-6 pt-[calc(118px+var(--shop-drop,0px))] pb-[260px] max-[900px]:px-4 max-[900px]:pt-[118px] max-[900px]:bg-[linear-gradient(to_bottom,transparent_calc(118px+94vh-185px),var(--color-background)_calc(118px+94vh-185px))]" style={{ transform: "translateY(" + top + "px)" }}>
     {/* A phone: the details start under a window for the book (MobileBookViewGap, calc(94vh − 185px)), inside the
         measured block, which is at least a screen tall (theirs). */}
     <div ref={content} data-detail-panel-index={index} className="max-[900px]:min-h-[100vh]">

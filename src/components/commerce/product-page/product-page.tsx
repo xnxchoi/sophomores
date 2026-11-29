@@ -32,7 +32,7 @@ export function ProductPage({ product, offer, content, shelf, ticketName }: { pr
   /** The event's own name for its ticket (its Ticket tab); the shared default when unset. */
   ticketName?: string | null }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
-  const art = content.stageArt ?? firstImage(product);
+  const art = content.stageArt ?? stagePhoto(product);
   return <PageInset as="main" className="pt-[4.5rem] pb-24 text-foreground lg:grid lg:grid-cols-[minmax(0,1.58fr)_minmax(0,1fr)] lg:items-start lg:gap-x-10">
     <div className="relative z-0 flex min-w-0 flex-col lg:sticky lg:top-[4.5rem] max-lg:has-[[data-open=true]]:z-50 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:h-[calc(100svh-5.5rem)]">
       <ShelfStrip shelf={shelf} label={t("shelf")} />
@@ -223,6 +223,13 @@ export function physicalDetails(content: ProductPageContent, locale: string, t: 
 export function firstImage(product: EditionProduct): ProductMedia | null {
   for (const { image } of product.images) if (typeof image === "object" && image?.url) return { url: image.url, alt: image.alt ?? null };
   return null;
+}
+
+/** The stage art when the product sets none: its first image, unless that is the seeded placeholder cover (a flat texture
+ * atlas with no place as a picture; owner, 29 Nov: no "Placeholder" shown to visitors), then none. */
+export function stagePhoto(product: EditionProduct): ProductMedia | null {
+  const image = firstImage(product);
+  return image && !/edition-cover-placeholder/.test(image.url) ? image : null;
 }
 
 /** The cover's maps for the book scene (book.cover* uploads), by its material slot; a missing upload is left out. */

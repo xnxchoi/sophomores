@@ -1,10 +1,11 @@
-/* The Sophomores palette: 23 colours, one definition each, named in plain French (owner, 30 Nov). This file is the only
+/* The Sophomores palette: 24 colours, one definition each, named in plain French (owner, 30 Nov). This file is the only
    colour source; every role (globals.css), stylesheet and component reads these names. Each value is the browser's
-   oklch() for the sRGB hex beside it. Greys run from noir (darkest) to blanc; os (bone) and orange-400 stay their own
+   oklch() for the sRGB hex beside it. Greys run from noir-pur (darkest) to blanc; os (bone) and orange-400 stay their own
    colours (owner: keep them separate from blanc and orange-500). src/utils/palette.ts holds the same colours as hex for
    code that can't read a CSS variable. */
 :root {
-  --noir: oklch(11.6% 0.006 285); /* #050507 */
+  --noir-pur: oklch(0% 0 0); /* #000000: the dark frame and footer under a noir page (owner, 30 Nov: "Page Carbon Deep, frame+footer black") */
+--noir: oklch(11.6% 0.006 285); /* #050507 */
   --gris-900: oklch(19.6% 0.006 271); /* #141518 */
   --gris-700: oklch(35.6% 0.005 271); /* #3B3C3F */
   --gris-600: oklch(42% 0.014 264); /* #494D55 */
@@ -32,6 +33,7 @@
 /* The Tailwind colour utilities (bg-noir, text-gris-500, border-blanc/25 ...). Inline, so a utility reads the colour
    above directly; stylesheets, modules and inline styles read var(--noir) and so on, never var(--color-*). */
 @theme inline {
+  --color-noir-pur: var(--noir-pur);
   --color-noir: var(--noir);
   --color-gris-900: var(--gris-900);
   --color-gris-700: var(--gris-700);

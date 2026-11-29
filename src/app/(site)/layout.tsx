@@ -97,7 +97,8 @@ export default async function RootLayout({
   const commerce = showsCommerce(requestHeaders);
   // The signed-in member's cart line count for the header (Auth, d274ca82): streamed, never awaited here. Not read
   // where the cart button doesn't show.
-  const headerCart = commerce ? readHeaderMemberCartLines(requestHeaders) : undefined;
+  // (null: no cart, as when the read fails).
+  const headerCart = commerce ? readHeaderMemberCartLines(requestHeaders) : Promise.resolve(null);
   // Not awaited either: the pill shows at once and Contact joins it when the read lands.
   const contactEmail = readContactEmail();
   // Streamed like the two above: the bell joins when its read lands.

@@ -3,7 +3,7 @@
     "home": "Home",
     "origin": "Origin",
     "idea": "The idea",
-    "firstNight": "The first night",
+    "firstNight": "The gathering",
     "people": "The people",
     "invitation": "The invitation",
     "account": "Account",
@@ -650,6 +650,7 @@
       "rightHalfOfOpeningSplitHeadline": "Right half of opening split headline.",
       "firstPassingLineDuringWarpTravel": "First passing line during warp travel.",
       "secondPassingLineDuringWarpTravel": "Second passing line during warp travel.",
+      "shortLineCentredAsTheWarpArrives": "Short line centred as the warp arrives, after the passing lines.",
       "largeCenterSerifStatementRevealedOnScroll": "Large center serif statement revealed on scroll.",
       "act2StoryConversation": "Act 2: Story & Conversation",
       "fourCardOriginSequenceAndThreeCardFirst": "Four-card origin sequence and three-card first-night conversation stream.",
@@ -1864,8 +1865,7 @@
     "routeErrorHelp": "Open Help",
     "routeErrorRetryDescription": "An unexpected error interrupted this page. Try again, open Help for support, or return home.",
     "routeErrorRetry": "Try again",
-    "routeErrorRetrying": "Trying again…",
-    "warpCaption": "[Placeholder: warp caption]"
+    "routeErrorRetrying": "Trying again…"
   },
   "Interface": {
     "tour": {

@@ -328,6 +328,15 @@ export const HomePage: CollectionConfig = {
               ],
             },
             {
+              name: "warpCaption",
+              type: "text",
+              localized: true,
+              defaultValue: "Come in.",
+              admin: {
+                description: english.Staff.schema.shortLineCentredAsTheWarpArrives,
+              },
+            },
+            {
               name: "notice1Sender",
               type: "text",
               localized: true,
@@ -366,7 +375,7 @@ export const HomePage: CollectionConfig = {
               type: "textarea",
               localized: true,
               defaultValue:
-                "Something is taking shape. Ticket sales open in around ten days. The first night is still under wraps.",
+                "Something is taking shape. Ticket sales open in around ten days.",
               required: true,
             },
             {

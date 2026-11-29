@@ -914,6 +914,10 @@ export interface HomePage {
    * Second passing line during warp travel.
    */
   warpPassageLine2: string;
+  /**
+   * Short line centred as the warp arrives, after the passing lines.
+   */
+  warpCaption?: string | null;
   notice1Sender: string;
   notice1Body: string;
   notice2Sender: string;
@@ -2290,6 +2294,7 @@ export interface HomePageSelect<T extends boolean = true> {
   preludeTitleRight?: T;
   warpPassageLine1?: T;
   warpPassageLine2?: T;
+  warpCaption?: T;
   notice1Sender?: T;
   notice1Body?: T;
   notice2Sender?: T;

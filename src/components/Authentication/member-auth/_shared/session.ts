@@ -387,6 +387,12 @@ export function createMemberSession(
       catch (error) { reportFailure(error); }
       finally { update({ socialPending: null }); }
     },
+    /** The silent passkey try (conditional mediation): never busy or failing visibly; a pick signs in. */
+    autofillPasskey: async () => {
+      if (disposed || !client.signInPasskeyAutofill) return;
+      if (!(await client.signInPasskeyAutofill()) || disposed) return;
+      await run(authenticatedStatus, "passkey");
+    },
     signInPasskey: () =>
       run(async () => {
         update({ codeRequested: false });

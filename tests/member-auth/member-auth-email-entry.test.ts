@@ -26,20 +26,24 @@ function fixture() {
   return { database, auth, request, deliveries: () => deliveries };
 }
 
-test("native SDK discovery returns only existence and never proof, delivery or session", async () => {
+test("native SDK discovery returns only existence and linked provider types, never proof, delivery or session", async () => {
   const f = fixture();
   const ctx = await f.auth.$context;
-  await ctx.internalAdapter.createUser({ email: "existing@example.com", emailVerified: true, name: "PRIVATE" }, { method: "email-otp" });
-  for (const [email, account] of [[" Existing@example.com ", "existing"], ["new@example.com", "new"]]) {
+  const user = await ctx.internalAdapter.createUser({ email: "existing@example.com", emailVerified: true, name: "PRIVATE" }, { method: "email-otp" });
+  // A linked Google account shows as its type only; nothing about the account itself leaves.
+  await ctx.internalAdapter.linkAccount({ userId: user.id, providerId: "google", accountId: "PRIVATE-SUBJECT" });
+  for (const [email, account, providers] of [[" Existing@example.com ", "existing", ["google"]], ["new@example.com", "new", []]] as const) {
     const response = await f.request({ email });
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { success: true, data: { account } });
+    assert.deepEqual(await response.json(), { success: true, data: { account, providers } });
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     assert.equal(response.headers.has("set-cookie"), false);
   }
   assert.equal(f.database.user.length, 1);
-  for (const name of ["session", "account", "verification"]) assert.equal(f.database[name].length, 0);
+  // Only the Google account the test linked; the lookup creates nothing.
+  assert.equal(f.database.account.length, 1);
+  for (const name of ["session", "verification"]) assert.equal(f.database[name].length, 0);
   assert.equal(f.deliveries(), 0);
 });
 
@@ -84,8 +88,8 @@ test("discovery boundary rejects encoded/trailing aliases and leaves unrelated a
 test("client discovery is explicit, abortable, validated and honors bounded retry metadata", async () => {
   const calls: RequestInit[] = [];
   const signal = new AbortController().signal;
-  const client = createMemberClient(undefined, async (_url, init) => { calls.push(init!); return Response.json({success:true,data:{account:"new"}}); });
-  assert.deepEqual(await client.lookupEmail(" person@example.com ", { signal }), { account: "new" });
+  const client = createMemberClient(undefined, async (_url, init) => { calls.push(init!); return Response.json({success:true,data:{account:"new",providers:[]}}); });
+  assert.deepEqual(await client.lookupEmail(" person@example.com ", { signal }), { account: "new", providers: [] });
   assert.equal(calls[0].signal?.aborted, false);
   assert.equal(calls[0].credentials, "same-origin");
   assert.equal(calls[0].body, JSON.stringify({email:"person@example.com"}));

@@ -357,6 +357,7 @@
     "emailSignInIsUnavailableTryAgainShortly": "Email sign-in is unavailable. Try again shortly.",
     "signUpIsUnavailableTryAgainShortly": "Sign-up is unavailable. Try again shortly.",
     "emailASignInLinkInstead": "Email a sign-in link instead",
+    "back": "Back",
     "cantSignIn": "Lost access?",
     "openAccountOptions": "Open account options",
     "cancel": "Cancel",

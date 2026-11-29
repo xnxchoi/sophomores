@@ -579,6 +579,16 @@ export function MemberAccountFlow({
     const timer = window.setTimeout(() => setLookupBlockedUntil(0), lookupBlockedUntil - Date.now());
     return () => window.clearTimeout(timer);
   }, [lookupBlockedUntil]);
+  // /sign-in tries a passkey silently first (owner, 29 Nov): the browser offers saved passkeys in the email field's
+  // autofill (autocomplete "username webauthn"); nothing shows when there are none. Started once per signed-out page.
+  const passkeyAutofill = useRef(false);
+  const autofillReady = presentation === "page" && flow === "login" && !reauthenticating && snapshot.status?.authenticated === false
+    && snapshot.status.capabilities.passkey === true;
+  useEffect(() => {
+    if (!autofillReady || passkeyAutofill.current) return;
+    passkeyAutofill.current = true;
+    void session.current?.autofillPasskey();
+  }, [autofillReady]);
   async function checkEmailEntry() {
     // The purchase step and standalone log in both look an email up before any code is offered.
     if ((presentation !== "ticket-checkout" && (flow !== "login" || reauthenticating)) || !snapshot.status || snapshot.status.authenticated || snapshot.codeRequested || snapshot.busy || lookupRequest.current) return;
@@ -596,7 +606,7 @@ export function MemberAccountFlow({
       if (!resolvedClient.lookupEmail) throw new Error("Email lookup unavailable");
       const result = await resolvedClient.lookupEmail(normalizedEmail, { signal: controller.signal });
       if (result.account !== "existing" && result.account !== "new") throw new Error("Invalid email lookup");
-      if (!controller.signal.aborted && lookupRequest.current === controller) setEmailEntry({ email: normalizedEmail, state: result.account });
+      if (!controller.signal.aborted && lookupRequest.current === controller) setEmailEntry({ email: normalizedEmail, state: result.account, providers: result.providers });
     } catch (error) {
       if (controller.signal.aborted || lookupRequest.current !== controller) return;
       if (error instanceof MemberAuthActionError && error.kind === "rate-limited") {
@@ -731,6 +741,13 @@ export function MemberAccountFlow({
       onMode={(mode) => {
         setInvalidEmail(false);
         setIdentifierMode(mode);
+      }}
+      onLookupReset={() => {
+        lookupRequest.current?.abort();
+        lookupRequest.current = null;
+        setEmailEntry(undefined);
+        // The field comes back; focus returns to it once it has rendered.
+        requestAnimationFrame(() => document.getElementById(`${headingId}-email`)?.focus({ preventScroll: true }));
       }}
       onEmail={(value) => {
         lookupRequest.current?.abort();

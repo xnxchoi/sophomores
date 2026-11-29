@@ -18,7 +18,8 @@ export type MemberPrincipal = {
   email?: string;
   name?: string;
 };
-export type MemberSocialProvider = "apple" | "google" | "kakao";
+export const memberSocialProviders = ["apple", "google", "kakao"] as const;
+export type MemberSocialProvider = (typeof memberSocialProviders)[number];
 export type MemberCapabilities = {
   emailOtp: boolean;
   magicLink: boolean;
@@ -52,4 +53,5 @@ export interface MemberBindingRepository {
   findBoundUserByPhoneHash(phoneHash: string): Promise<BoundMember | null>;
 }
 
-export type MemberEmailEntry = { account: "existing" | "new" };
+/** An email lookup's answer: whether an account exists and which social providers it is linked to (types only). */
+export type MemberEmailEntry = { account: "existing" | "new"; providers: MemberSocialProvider[] };

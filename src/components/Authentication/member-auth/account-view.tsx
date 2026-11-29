@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Check, KeyRound, LoaderCircle, RefreshCw } from "lucide-react";
 import { UserIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion, type Transition } from "motion/react";
@@ -35,8 +35,10 @@ export type MemberAccountViewProps = {
   /** The server read a session for this request: with no status yet (pending or failed), show the account, not sign-in. */
   signedIn?: boolean;
   onVerifiedFocus?: () => void;
-  emailEntry?: { email: string; state: "pending" | "error" | "existing" | "new"; retryAt?: number };
+  emailEntry?: { email: string; state: "pending" | "error" | "existing" | "new"; retryAt?: number; providers?: MemberSocialProvider[] };
   onLookupRetry?: () => void;
+  /** Back from the no-account layout to the email field, keeping the email typed. */
+  onLookupReset?: () => void;
   initialCapabilities?: Readonly<MemberCapabilities>;
   headingId?: string;
   flow?: "login" | "signup";
@@ -694,8 +696,26 @@ function IdentityStep(props: MemberAccountViewProps & { locked: boolean; reserve
   // Arc's Sign in block: the email form, "or", then the other ways in. Not once the email turns out to have no account.
   const orDivider = props.presentation === "ticket-checkout" && !snapshot.codeRequested && props.emailEntry?.state !== "new"
     && ((props.flow !== "signup" && Boolean(capabilities?.passkey)) || providers.length > 0);
+  // /sign-in (owner, 29 Nov): an email with no account morphs to the sign-up rows; a registered one offers the email
+  // code plus only the providers that account is linked to (the lookup names provider types, never guessed from the
+  // domain). Before the lookup every switched-on provider stays clickable.
+  const page = props.presentation === "page" && props.flow !== "signup" && !props.reauthenticating;
+  const noAccount = page && entry?.state === "new";
+  const offered = page && entry?.state === "existing" ? providers.filter((provider) => entry.providers?.includes(provider)) : providers;
   return (
     <div data-account-identity="" data-authentication-presentation={presentation ?? undefined} className={cn("flex flex-col [--account-action-gap:20px] data-[authentication-presentation=modal]:[@media(max-height:600px)]:[--account-action-gap:12px]", props.presentation === "ticket-checkout" && "[--step-body:0.875rem] [--step-heading:1.5rem] [--step-input:1rem]")}>
+    <MorphHeight enabled={page}>
+      {noAccount ? (
+        <NoAccountRows
+          key="no-account"
+          capabilities={capabilities}
+          snapshot={snapshot}
+          onSocial={props.onSocial}
+          onBack={props.onLookupReset}
+          onRecover={props.onRecover}
+        />
+      ) : (
+    <div key="entry" className="flex flex-col">
       {props.presentation === "ticket-checkout" && !snapshot.codeRequested ? (
         <TicketEmailEntry {...props} visibleError={visibleError} visibleFailure={visibleFailure} />
       ) : <AccountPhaseViews
@@ -789,12 +809,12 @@ function IdentityStep(props: MemberAccountViewProps & { locked: boolean; reserve
         <p role="status" className="mt-[var(--account-action-gap)] min-h-10 text-center text-[13px] leading-5 text-muted-foreground">{t("signUpIsUnavailableTryAgainShortly")}</p>
       )}
       {orDivider && <OrDivider />}
-      {!snapshot.codeRequested && ((props.flow !== "signup" && capabilities?.passkey) || providers.length > 0) && (
+      {!snapshot.codeRequested && ((props.flow !== "signup" && capabilities?.passkey) || offered.length > 0) && (
         <AccountEntryAlternatives
           snapshot={snapshot}
           locked={locked}
           passkeyAvailable={Boolean(props.flow !== "signup" && capabilities?.passkey)}
-          providers={providers}
+          providers={offered}
           underHeading={socialSignup || orDivider}
           compact={!socialSignup && Boolean(props.email.trim())}
           onPasskey={props.onPasskey}
@@ -825,6 +845,83 @@ function IdentityStep(props: MemberAccountViewProps & { locked: boolean; reserve
           {t("cantSignIn")}
         </AccountTextButton>
       )}
+    </div>
+      )}
+    </MorphHeight>
+    </div>
+  );
+}
+
+/**
+ * One coordinated height change between the entry and the no-account rows: the block eases to the new content's
+ * measured height while the content swaps with a short fade, so nothing jumps and no empty space is left.
+ */
+function MorphHeight({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  if (!enabled) return children;
+  return <MorphHeightBlock>{children}</MorphHeightBlock>;
+}
+
+/** The sheet keeps its own motion (Vaul owns the shell); only the page morphs here. */
+function MorphHeightBlock({ children }: { children: ReactNode }) {
+  const content = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | "auto">("auto");
+  useLayoutEffect(() => {
+    const node = content.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setHeight(entry?.borderBoxSize?.[0]?.blockSize ?? node.offsetHeight));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <motion.div initial={false} animate={{ height }} transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth }} className="-m-1 overflow-hidden p-1">
+      <div ref={content}>
+        <AnimatePresence initial={false} mode="popLayout">
+          <motion.div key={isValidElement(children) ? children.key ?? "content" : "content"} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            transition={{ duration: motionTokens.duration.fast, ease: motionTokens.easing.smooth }}>
+            {children}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </motion.div>
+  );
+}
+
+/**
+ * /sign-in, an email with no account (owner, 29 Nov): the email field steps away; row 1 says so, row 2 is Google and
+ * Apple for sign-up, row 3 is Back (left) and Lost access (right). Social buttons stay clickable; a provider that is
+ * switched off shows disabled, never hidden.
+ */
+function NoAccountRows({ capabilities, snapshot, onSocial, onBack, onRecover }: {
+  capabilities?: Readonly<MemberCapabilities>;
+  snapshot: MemberSnapshot;
+  onSocial: (provider: MemberSocialProvider) => void;
+  onBack?: () => void;
+  onRecover?: () => void;
+}) {
+  const t = useTranslations("MemberAuth");
+  const pending = Boolean(snapshot.socialPending) || (snapshot.busy && snapshot.pendingAction !== "status");
+  return (
+    <div data-account-no-account="" className="flex flex-col gap-[var(--account-action-gap)]">
+      <p role="status" className="m-0 text-[length:var(--step-body)] leading-6 text-foreground">
+        {/* Names only the providers offered below (Kakao is not in these rows). */}
+        <NoAccountMessage capabilities={capabilities && { ...capabilities, kakao: false }} />
+      </p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {(["google", "apple"] as const).map((provider) => (
+          <ProviderButton
+            key={provider}
+            provider={provider}
+            compact={false}
+            disabled={pending || capabilities?.[provider] !== true}
+            busy={snapshot.socialPending === provider}
+            onClick={() => onSocial(provider)}
+          />
+        ))}
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <AccountTextButton type="button" className="flex min-h-11 px-3" disabled={!onBack || snapshot.busy} onClick={onBack}>{t("back")}</AccountTextButton>
+        {onRecover && <AccountTextButton type="button" className="flex min-h-11 px-3" disabled={snapshot.busy} onClick={onRecover}>{t("cantSignIn")}</AccountTextButton>}
+      </div>
     </div>
   );
 }

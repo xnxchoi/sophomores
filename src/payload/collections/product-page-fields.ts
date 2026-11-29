@@ -57,6 +57,9 @@ export const ProductPageFields: Field[] = [{
       { name: "spineMM", type: "number", validate: oneDecimal, label: label.productSpine },
       { name: "weightG", type: "number", validate: wholeNumber, label: label.productWeight },
       { name: "pages", type: "number", validate: wholeNumber, label: label.productPages },
+      // stripe.press's folios: the reading bar, the spread address and its link number these first pages i, ii, iii….
+      { name: "romanCount", type: "number", validate: wholeNumber, label: label.productRomanPages,
+        admin: { description: label.productRomanPagesHelp } },
       { name: "words", type: "number", validate: wholeNumber, label: label.productWords },
     ] },
     { name: "typefaces", type: "array", label: label.productTypefaces, fields: [

@@ -37,6 +37,7 @@ import * as migration_20261127_033000_product_maximum_per_person from './2026112
 import * as migration_20261127_110000_editions_cart_snapshot from './20261127_110000_editions_cart_snapshot';
 
 import * as migration_20261128_120000_ticket_email_evidence from './20261128_120000_ticket_email_evidence';
+import * as migration_20261129_052937_product_roman_count from './20261129_052937_product_roman_count';
 
 export const migrations = [
   {
@@ -218,5 +219,10 @@ export const migrations = [
     up: migration_20261128_120000_ticket_email_evidence.up,
     down: migration_20261128_120000_ticket_email_evidence.down,
     name: '20261128_120000_ticket_email_evidence',
+  },
+  {
+    up: migration_20261129_052937_product_roman_count.up,
+    down: migration_20261129_052937_product_roman_count.down,
+    name: '20261129_052937_product_roman_count',
   },
 ];

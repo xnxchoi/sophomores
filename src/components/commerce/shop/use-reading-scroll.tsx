@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLenis } from "lenis/react";
 import type { SceneHub, SceneScroll } from "./stripe-scene";
 
 /**
@@ -88,6 +89,7 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
   source: { current: ReadingSource },
   /** The stack's own top: theirs starts at the top of the document, ours under the site header's place. */
   root: { current: HTMLElement | null }) {
+  const lenis = useLenis();
   const [heights, setHeights] = useState<number[]>(() => Array.from({ length: count }, () => 0));
   const scrolling = useRef(false);
   // Their `tg`: ignore changes under 2 px, and under 400 px while the page is scrolling.
@@ -188,7 +190,11 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
           pageEnd.current = Math.max(range.max, root.scrollHeight - vh);
         }
         const held = Math.max(range.min, Math.min(pageEnd.current, y));
-        if (Math.abs(held - y) > 0.5) { window.scrollTo(0, held); y = held; }
+        if (Math.abs(held - y) > 0.5) {
+          if (lenis) lenis.scrollTo(held, { immediate: true, force: true });
+          else window.scrollTo(0, held);
+          y = held;
+        }
         sceneY = Math.min(y, range.scene);
       }
       scrolling.current = true; window.clearTimeout(still); still = window.setTimeout(() => { scrolling.current = false; }, 120);
@@ -260,7 +266,7 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
       clearCap();
       read.current = () => undefined;
     };
-  }, [reading, hub, scroll, source]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reading, hub, scroll, source, lenis]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Open: park on the book's section (again whenever the layout changes until that panel is measured), progress live,
   // the scene's row smoother snapped (theirs, 15254-15275).

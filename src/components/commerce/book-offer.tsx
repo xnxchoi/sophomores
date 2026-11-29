@@ -46,7 +46,7 @@ export function CommerceShopView({ shop, contents = {}, event, initialOpen, init
     <h1 className="sr-only">{t("book")}</h1>
     <ShopHome event={shownEvent} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} labels={{ featured: t("featured"), shelf: t("allProducts"), viewDetails: t("viewDetails"), toShelf: t("allProducts"),
       openBook: t("openBook"), closeBook: t("closeTheBook"), previousPage: t("previousPage"), nextPage: t("nextPage"),
-      titles: t("titles"), sceneFailed: t("sceneFailed"), tryAgain: t("tryAgain"),
+      titles: t("titles"),
       // Templates: each book fills in its own title on the client.
       openTitle: t("openTitle", { title: "{title}" }), showOnShelf: t("showOnShelf", { title: "{title}" }),
       previousProduct: t("previousProduct"), nextProduct: t("nextProduct"),

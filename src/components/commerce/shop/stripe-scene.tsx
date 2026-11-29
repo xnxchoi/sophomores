@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PALETTE, paletteRGB } from "@/utils/palette";
 import type { Folios } from "./_shared/folios";
 
@@ -19,6 +19,7 @@ const CHUNKS = ["04ud9hjinltfg.js", "0o8wbxikbqj64.js", "02r0qv9ged3vb.js", "14l
 const TEX = "/assets/three/book/";
 
 type Props = Record<string, unknown>;
+type SceneNode = object | null;
 type Ref<T> = { current: T };
 /** Their live-ref hub (module 50016): the refs and spine-row handlers their home page writes and calls. */
 export type SceneHub = Record<string, Ref<unknown>> & {
@@ -52,16 +53,18 @@ export type SceneRouter = { e: () => (() => void) | void; v: (scope: string, han
   _: { current: { bookDetail: boolean; transitioning: boolean } } };
 /** Their motion tokens (module 72646): `P` and `i` time the close (the column fades, then the book returns). */
 export type SceneMotion = { P: number; i: number };
-export type Vendored = { mount: (element: HTMLElement) => { render: (props: Props) => void; unmount: () => void };
+export type Vendored = { mount: (element: HTMLElement, onFailure: () => void) => { render: (props: Props) => void; unmount: () => void };
   hub: SceneHub; scroll: SceneScroll; catalogue: SceneCatalogue; router: SceneRouter; seats: SceneSeats; motion: SceneMotion;
   /** True when the browser has no WebGL2 (their module 16909 `t`, also forced by ?nowebgl=1): the page shows their
    * no-WebGL layers instead of BookStack. */
   noWebgl: () => boolean;
+  prepareModel: () => Promise<unknown>;
   /** Any of their shipped modules by id, for the no-WebGL ports' helpers (spine slots 11899, the mobile seat 44870). */
   module: (id: number) => unknown };
 type Context = { i: (id: number) => unknown };
 
 let loaded: Promise<Vendored> | null = null;
+let sceneDisabled = false;
 
 function script(src: string) {
   return new Promise<void>((resolve, reject) => {
@@ -90,18 +93,26 @@ function load(books: SceneBook[], featured: number) {
       const queue = global.SPTURBOPACK as { push: (item: unknown) => void };
       const entry = "static/immutable/chunks/sophomores-entry.js";
       queue.push([entry, 990001, (context: Context) => { try {
-        const jsx = context.i(91398) as { jsx: (type: unknown, props: Props) => unknown };
-        const dom = context.i(57647) as { createRoot: (element: HTMLElement) => { render: (node: unknown) => void; unmount: () => void } };
+        const jsx = context.i(91398) as { jsx: (type: unknown, props: Props) => SceneNode };
+        // This root uses its own React runtime. The app's boundary cannot catch its render errors.
+        const { Component, Suspense } = context.i(91788) as typeof import("react");
+        const dom = context.i(57647) as { createRoot: (element: HTMLElement, options: Pick<import("react-dom/client").RootOptions, "onCaughtError" | "onUncaughtError">) => { render: (node: SceneNode) => void; unmount: () => void } };
         const stack = context.i(76489) as { I: unknown };
+        const { loadBookModel } = context.i(76246) as { loadBookModel: () => Promise<unknown> };
+        class SceneBoundary extends Component<{ children: import("react").ReactNode }, { failed: boolean }> {
+          state = { failed: false };
+          static getDerivedStateFromError() { return { failed: true }; }
+          render() { return this.state.failed ? null : this.props.children; }
+        }
         resolve({
-          mount: (element) => {
-            const root = dom.createRoot(element);
-            return { render: (props) => root.render(jsx.jsx(stack.I, props)), unmount: () => root.unmount() };
+          mount: (element, onFailure) => {
+            const root = dom.createRoot(element, { onCaughtError: onFailure, onUncaughtError: onFailure });
+            return { render: (props) => root.render(jsx.jsx(SceneBoundary, { children: jsx.jsx(Suspense, { fallback: null, children: jsx.jsx(stack.I, props) }) })), unmount: () => root.unmount() };
           },
           hub: context.i(50016) as SceneHub, scroll: context.i(73900) as SceneScroll,
           catalogue: context.i(67168) as SceneCatalogue, router: context.i(11743) as SceneRouter, seats: context.i(2449) as SceneSeats,
           motion: context.i(72646) as SceneMotion,
-          noWebgl: () => Boolean((context.i(16909) as { t: () => boolean }).t()), module: (id) => context.i(id),
+          noWebgl: () => Boolean((context.i(16909) as { t: () => boolean }).t()), prepareModel: loadBookModel, module: (id) => context.i(id),
         });
       } catch (error) { reject(error); } }]);
       queue.push([entry, { otherChunks: [], runtimeModuleIds: [990001] }]);
@@ -169,28 +180,47 @@ function stripeBook({ id, title, stageArt, pages, pageCount, romanCount, cover =
 
 /** Loads their code once with our books (first `featured` of them featured, as their `isFeatured`): `vendored` once
  * ready, `failed` when a chunk did not load (the page then shows its plain list; a reload tries again). */
-export function useStripeScene(books: SceneBook[], featured: number) {
-  const [vendored, setVendored] = useState<Vendored | null>(null), [failed, setFailed] = useState(false);
+export function useStripeScene(books: SceneBook[], featured: number, enabled: boolean) {
+  const [vendored, setVendored] = useState<Vendored | null>(null);
+  const [flat, setFlat] = useState(sceneDisabled);
   const first = useRef({ books, featured });
+  const useStaticBooks = useCallback(() => { sceneDisabled = true; setFlat(true); }, []);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
-    load(first.current.books, first.current.featured).then((value) => { if (live) setVendored(value); },
-      () => { if (live) setFailed(true); });
+    void load(first.current.books, first.current.featured).then(async (value) => {
+      const noWebgl = sceneDisabled || value.noWebgl();
+      // Do not create a canvas until the shared model has actually decoded. A missing model uses the flat shelf.
+      const modelFailed = !noWebgl && !(await value.prepareModel().then(() => true, () => false));
+      if (live) {
+        setFlat(noWebgl || modelFailed || sceneDisabled);
+        setVendored(value);
+      }
+    }).catch(() => { /* the plain product list is already available */ });
     return () => { live = false; };
-  }, []);
-  return { vendored, failed };
+  }, [enabled]);
+  return { vendored, flat, useStaticBooks };
 }
 
 /** Their BookStack, rendered into our element: their canvas container is fixed over the window (100vw × 100lvh), and
  * `isolate` on our element keeps their z-indexes (10050–20200) inside this layer, under the site header. The shop lifts
  * the layer itself over its own chrome while the footer shows (their `$footerInView`, 20100). */
-export function StripeScene({ vendored, props, className }: { vendored: Vendored; props: Props; className?: string }) {
+export function StripeScene({ vendored, props, className, onFailure }: { vendored: Vendored; props: Props; className?: string; onFailure: () => void }) {
   const host = useRef<HTMLDivElement>(null), scene = useRef<ReturnType<Vendored["mount"]> | null>(null);
   useEffect(() => {
-    if (!host.current) return;
-    scene.current = vendored.mount(host.current);
-    return () => { scene.current?.unmount(); scene.current = null; };
-  }, [vendored]);
+    const element = host.current;
+    if (!element) return;
+    element.addEventListener("webglcontextlost", onFailure, true);
+    try { scene.current = vendored.mount(element, onFailure); }
+    catch { onFailure(); }
+    return () => {
+      element.removeEventListener("webglcontextlost", onFailure, true);
+      const root = scene.current;
+      scene.current = null;
+      // Nested roots must unmount outside the app root's commit.
+      if (root) queueMicrotask(() => root.unmount());
+    };
+  }, [vendored, onFailure]);
   useEffect(() => { scene.current?.render(props); }, [props]);
   return <div ref={host} aria-hidden="true" className={className} />;
 }

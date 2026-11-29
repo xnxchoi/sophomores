@@ -32,6 +32,7 @@ import { listGuestCart, subscribeGuestCart } from "@/lib/commerce/browser-cart";
 import { useShopViewer } from "./use-shop-viewer";
 import { useStackRemoval } from "./use-stack-removal";
 import { Button } from "@/components/core/Button";
+import { fallbackImagesFor } from "./_shared/fallback-images";
 
 /**
  * The shop's home, rebuilt from stripe.press's home code (06w9 module 43181; .tmp/stripe-notes/home-layout-inventory.md,
@@ -62,7 +63,7 @@ type Item = { id: string; title: string; price: string; href: string; stageArt: 
 /** The shelf's state the scene can save and restore (their captureSpineView / restoreSpineView, 12s2:1737, 2178). */
 type SpineView = { selection: { to: number; settled: boolean } & Record<string, unknown>; yaws: number[]; offset: number; primed: boolean; dragOffset: number };
 type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: string; openBook: string; closeBook: string;
-  previousPage: string; nextPage: string; titles: string; sceneFailed: string; tryAgain: string;
+  previousPage: string; nextPage: string; titles: string;
   /** "Open {title}" and "Show {title} on the bookshelf": the no-WebGL books' names (theirs, 2548 and 27511). */
   openTitle: string; showOnShelf: string;
   /** The phone pager's buttons on the shelf. */
@@ -102,23 +103,16 @@ export function ShopHome({ items, labels, event, initialOpen, initialFolio, cart
   /** The page was loaded on the cart's address: the cart is open from the start. Otherwise the cart opens in place. */
   cartOpen?: boolean }) {
   const books = useMemo<SceneBook[]>(() => items.map(({ id, title, stageArt, pages, pageCount, romanCount, cover }) => ({ id, title, stageArt: stageArt?.url ?? null, pages, pageCount, romanCount, cover })), [items]);
-  const { vendored, failed } = useStripeScene(books, Math.min(FEATURED_MAX, items.length));
-  // Sounds only while the working scene is up: not while it loads, nor on the plain list it falls back to.
-  useBookSounds(vendored != null && !failed);
-  const first = items[0]?.stageArt;
+  // A direct cart stays under one owner; scene readiness must never remount an active cart form.
+  const { vendored, flat, useStaticBooks } = useStripeScene(books, Math.min(FEATURED_MAX, items.length), !cartOpen);
+  useBookSounds(vendored != null);
   // While the cart owns input (cart mode), the browse layer under it takes none (Review-B, 27 Nov); a direct load of the
   // cart's address starts that way.
   const [cartOwns, setCartOwns] = useState(cartPanel != null && cartOpen);
-  if (failed) return <ShopFallback items={items} labels={labels} initialOpen={initialOpen} cartPanel={cartOpen ? cartPanel : undefined} />;
-  // Native wheel scrolling here, as on stripe.press: their scroll mapping, holds and shelf catch read the browser's own
-  // scroll, and the site's Lenis smoothing would keep driving the page through the shelf's catch.
-  return <section data-lenis-prevent-wheel aria-label={labels.featured} className="relative min-h-svh">
-    {vendored && items.length > 0 ? <Home vendored={vendored} items={items} labels={labels} event={event} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} /> : first && (
-      // The first card where theirs lands (162 px down, 16 px in, 24 px off the bottom) until their code is running.
-      <div className="pointer-events-none fixed inset-x-4 top-[162px] bottom-6 z-0 overflow-hidden rounded-[8px] bg-muted max-[900px]:top-[140px]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={first.url} alt={first.alt ?? ""} draggable={false} className="absolute inset-0 size-full object-cover" />
-      </div>)}
+  return <section data-lenis-prevent-horizontal aria-label={labels.featured} className="relative min-h-svh">
+    {!cartOpen && vendored && items.length > 0
+      ? <Home vendored={vendored} noWebgl={flat} onSceneFailure={useStaticBooks} items={items} labels={labels} event={event} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} />
+      : <ShopFallback items={items} labels={labels} initialOpen={initialOpen} cartPanel={cartOpen ? cartPanel : undefined} />}
     {/* Every book reachable without the scene (their hidden keyboard listbox of every book). */}
     <ul inert={cartOwns} className="sr-only focus-within:not-sr-only focus-within:fixed focus-within:top-24 focus-within:left-4 focus-within:z-50 focus-within:grid focus-within:gap-1 focus-within:rounded-lg focus-within:bg-background focus-within:p-4 focus-within:text-sm">{items.map((entry) => <li key={entry.id}><Link href={entry.href} className="outline-offset-2 focus-visible:outline-2 focus-visible:outline-current">{entry.title} {entry.price}</Link> {entry.refund}</li>)}</ul>
   </section>;
@@ -126,38 +120,35 @@ export function ShopHome({ items, labels, event, initialOpen, initialFolio, cart
 
 /**
  * When the scene's code doesn't load: the products as a plain list (title, price, refund rule, a link to each), with a
- * product's own details first on its address, and a reload to try the scene again.
+ * product's own details first on its address. The list is also usable while the scene is preparing.
  */
 function ShopFallback({ items, labels, initialOpen, cartPanel }: { items: Item[]; labels: Labels; initialOpen?: string; cartPanel?: ReactNode }) {
   const open = items.find((entry) => entry.id === initialOpen && entry.details);
   return <PageInset as="section" aria-label={labels.featured} className="min-h-svh pt-24 pb-24">
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-      <p>{labels.sceneFailed}</p>
-      <button type="button" onClick={() => window.location.reload()}
-        className="group/focus inline-flex min-h-11 items-center text-foreground underline-offset-4 transition-opacity hover:opacity-70"><FocusShape>{labels.tryAgain}</FocusShape></button>
-    </div>
     {cartPanel && <div className="mt-10 max-w-2xl">{cartPanel}</div>}
     {open && <div className="mt-10 max-w-2xl">{open.details}</div>}
     <ul className="mt-16 grid gap-10 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map((entry) => <li key={entry.id} className="min-w-0">
+      {items.map((entry) => { const cover = fallbackImagesFor(entry.id)?.cover; return <li key={entry.id} className="min-w-0">
         <Link href={entry.href} className="group block min-w-0 outline-offset-4 focus-visible:outline-2">
+          {cover && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={cover.src} width={cover.width} height={cover.height} alt="" className="mb-4 h-40 w-auto" />)}
           <h2 className="text-2xl leading-snug tracking-tight underline-offset-4 [overflow-wrap:anywhere] group-hover:underline">{entry.title}</h2>
           <p className="mt-2 text-[15px] leading-[21px] tabular-nums">{entry.price}</p>
         </Link>
         {entry.refund && <div className="mt-2 text-sm leading-6">{entry.refund}</div>}
-      </li>)}
+      </li>; })}
     </ul>
   </PageInset>;
 }
 
-function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartPanel, cartOpen, onCartOwns }: { vendored: Vendored; items: Item[]; labels: Labels;
+function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initialOpen, initialFolio, cartPanel, cartOpen, onCartOwns }: { vendored: Vendored; noWebgl: boolean; onSceneFailure: () => void; items: Item[]; labels: Labels;
   event?: (ShopEvent & { when: string }) | null; initialOpen?: string;
   initialFolio?: string; cartPanel?: ReactNode;
   cartOpen: boolean; onCartOwns: (owns: boolean) => void }) {
   const { hub, scroll, catalogue, router, seats, motion: tokens } = vendored;
   // Without WebGL their page shows the 2D layers (no-webgl-book-layer.tsx, no-webgl-spine-row.tsx), and the 2D row
   // reports its seat in module 44870 (`rD.f`), which the seat and the title fade read first (06w9:11117, 11874).
-  const noWebgl = useMemo(() => vendored.noWebgl(), [vendored]);
   // Their page tells the scene which theme is on (06w9:13594, `homeStackDarkThemeActiveLiveRef = !light && !colour`), and
   // the scene blends to its dark lights (HOME_STACK_LIGHTS_DARK_TUNING) while it is set. Ours never set it, so our dark
   // page ran their light page's lights. It follows the site's theme attribute.
@@ -425,6 +416,7 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
     book: (index) => (items[index] ? { pageCount: scenePageCount(items[index].pages, items[index].pageCount), startPage: 1 } : null),
     readable }; });
   const look = useLookInside(hub, detail.open, lookSource);
+  useEffect(() => { if (noWebgl && look.open) look.close(); }, [noWebgl, look.open, look.close]);
   // The open spread's address, /shop/products/<id>/page/<folio> (use-reading-address.tsx); after useLookInside, so a
   // deep link's spread lands after the look inside has reset to a new book's first spread.
   const spreadAddress = useReadingAddress({ hub, look, detailOpen: detail.open, books: items, initialOpen, initialFolio, noWebgl });
@@ -920,7 +912,7 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
         <NoWebglSpineRow vendored={vendored} books={flatBooks} hidden={detail.open != null || look.open}
           onBookOpen={(index) => openRef.current(index)} labels={{ open: labels.openTitle, show: labels.showOnShelf }} />
       </div>
-    ) : <StripeScene vendored={vendored} props={sceneProps}
+    ) : <StripeScene vendored={vendored} props={sceneProps} onFailure={onSceneFailure}
       className={cn("pointer-events-none fixed inset-0 isolate", footerInView ? "z-[20100]" : "z-10", cart.cartMode && "group-data-[cart-concealed]/shop:invisible")} />}
     {/* On a phone the return link takes the label's place while a book is open (their Nav__FeaturedSlot: the label slides
         −10 px and fades, the link comes in from +10 px 100 ms later, 300 ms each). */}

@@ -24,6 +24,11 @@ CHANGES = [
     #    floor((n-1)/2) for any n: identical order to theirs when n >= 2J+1, and still mid-row with fewer books.
     ("12s2cqzsl56ip.js", 'ec=(t=a.I.length,o=Array.from({length:r=Math.max(0,Math.floor((t-(n=a.J)-1-n)/2))},(e,n)=>t-r+n),i=Array.from({length:t},(e,t)=>t).filter(e=>!o.includes(e)),[...o,...i])',
      'ec=(t=a.I.length,n=a.J,r=((n-Math.floor((t-1)/2))%t+t)%t,Array.from({length:t},(e,o)=>(o+r)%t))'),
+    # 11. Share the decoded model between shop preflight and every book; retain a failed result for this document.
+    ("3fe65qr7ey8j5.js", 'l.f.preload(J,!1,!0,ep);',
+     'let bookModel;function loadBookModel(){return bookModel??=Promise.resolve().then(()=>{let e=new (eBookLoader.f);return ep(e),e.loadAsync(J)})}let eBookLoader=e.i(50453);'),
+    ("3fe65qr7ey8j5.js", 'let tJ=(0,l.f)(J,!1,!0,ep),', 'let tJ=(0,A.use)(loadBookModel()),'),
+    ("3fe65qr7ey8j5.js", 'e.s(["f",0,({lookInsideOpenProgressRef:e,', 'e.s(["loadBookModel",()=>loadBookModel,"f",0,({lookInsideOpenProgressRef:e,'),
 ]
 for f, old, new in CHANGES:
     p = os.path.join(OUT, f); s = open(p).read(); n = s.count(old)

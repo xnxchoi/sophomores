@@ -43,6 +43,8 @@ our catalogue requests none of them (checked in the harness request log).
     which also drops its two 48-byte WAV probes. After this no vendored file contains `/audio/` or `.m4a`
     (tests/commerce/ui/vendor-silence.test.ts).
 
+11. `3fe65qr7ey8j5.js` (model module 76246): expose one cached `GLTFLoader.loadAsync` result to the shop and the book components, including failures. The shop checks the result before mounting a canvas and uses the static shelf if it fails.
+
 ## Inventory: the 21 files `stripe-scene.tsx` loads (`chunks.json` + the runtime)
 
 Module counts from the teardown's module index (`.tmp/stripe-notes/modindex.txt`); roles are what our page uses or

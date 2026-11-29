@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { BrandMark } from "@/components/core/BrandMark";
 
 /**
- * A CMS-written sender line ("From: sophomores", "sophomores is typing") with the brand name drawn as the BrandMark, never
+ * A CMS-written sender line ("sophomores") with the brand name drawn as the BrandMark, never
  * as plain text (wordmark rule). The editor keeps writing the word; screen readers still read it.
  */
 export function SenderText({ text }: { text: string }) {

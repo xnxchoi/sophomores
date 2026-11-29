@@ -18,7 +18,7 @@ import { useHostRole } from "@/components/shell/shop-host";
  * The Hideaway's page override hook isn't ported: no page here needs one.
  */
 export const FOOTER_HIDDEN_PATTERNS: ReadonlyArray<RegExp> = [
-  /^\/team(\/|$)/,
+  /^\/the-team(\/|$)/,
   // The account pages, except the purchase step (account/continue), which is commerce and keeps the footer.
   /^\/account(?!\/continue(\/|$))(\/|$)/,
   // The account home and settings; order history is commercial and keeps the footer.

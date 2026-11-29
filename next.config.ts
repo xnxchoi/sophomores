@@ -87,6 +87,12 @@ const nextConfig: NextConfig = {
         permanent: false
       },
       {
+        // Owner 30 Nov: the team page lives at The Hideaway's address, /the-team.
+        source: "/team",
+        destination: "/the-team",
+        permanent: false
+      },
+      {
         source: "/preview-sign-in",
         destination: "/enter",
         permanent: false

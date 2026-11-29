@@ -20,7 +20,8 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
   const activeMessages = locale === "ko" ? defaultMessagesKo : defaultMessages;
   const activeStory = locale === "ko" ? defaultStoryKo : defaultStory;
   const activePrinciples = locale === "ko" ? defaultPrinciplesKo : defaultPrinciples;
-  const sender = locale === "ko" ? "보낸 사람: sophomores" : "From: sophomores";
+  // Just the name, no "From:" (owner, 30 Nov).
+  const sender = "sophomores";
 
   return {
     brandWordmark: activeTeaser.name,
@@ -28,7 +29,8 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
     preludeTitleRight: activeTeaser.preludeTitleRight,
     warpPassageLine1: activeTeaser.warpPassageLine1,
     warpPassageLine2: activeTeaser.warpPassageLine2,
-    // Both post-warp messages come from sophomores, sent now (owner storyline, 30 Nov).
+    // Both post-warp messages come from sophomores (owner storyline, 30 Nov). The time is no longer shown (owner,
+    // 30 Nov); notice2Time stays because the home-page field is required.
     notice1Sender: sender,
     notice1Body: activeTeaser.introduction,
     notice2Sender: sender,
@@ -47,7 +49,6 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
     })),
     // The orbit's three stages.
     principles: activePrinciples.map((p) => ({ title: p.title, body: p.body, color: p.color })),
-    orbitReturn: activeStory.orbitReturn,
     textMessages: activeStory.texts.map((t) => ({ text: t.text })),
     commentaryLine1: activeStory.commentaryLine1,
     commentaryLine2: activeStory.commentaryLine2,
@@ -85,8 +86,6 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
 export function homePageDefaultsResponse(locale: "en" | "ko") {
   return {
     ...buildDefaultLocaleData(locale),
-    notice1Time: locale === "ko" ? "지금" : "Now",
-    typingNotice: locale === "ko" ? "sophomores 입력 중" : "sophomores is typing",
     storyLabel: "Our story",
     values: defaultValues,
   };

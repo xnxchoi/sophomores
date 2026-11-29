@@ -39,7 +39,6 @@ export const teaserKo = {
 
 /** The story after the Hero (owner-approved storyline, 30 Nov): the orbit, the texts, the closing and the light. */
 export const story = {
-  orbitReturn: "and back to the start",
   texts: [
     { text: "Lost track of where you are lately?" },
     { text: "It's hard to see from this close." },
@@ -58,7 +57,6 @@ export const story = {
 } as const;
 
 export const storyKo = {
-  orbitReturn: "그리고 다시 처음으로",
   texts: [
     { text: "요즘 어디쯤 와 있는지 잘 모르겠죠." },
     { text: "그 안에 너무 가까이 있으면 원래 안 보여요." },
@@ -130,7 +128,8 @@ export const storiesKo = [
   }
 ] as const;
 
-// The orbit's three stages, a loop that comes back to the start (the CMS `principles` rows).
+// The orbit's three stages, a loop that comes back to the start (the CMS `principles` rows). The page shows each
+// stage's number and line only (owner, 30 Nov); the title still names the row for editors and is not rendered.
 export const principles = [
   {
     title: "Breaking away",

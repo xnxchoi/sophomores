@@ -137,20 +137,15 @@ export function useTeaserContent() {
     ),
     warpCaption: pick(content?.warpCaption, ""),
     skipLabel: pick(content?.skipLabel, ""),
-    notice1Sender: pick(content?.notice1Sender, "From: sophomores"),
-    notice1Time: pick(content?.notice1Time, "Now"),
+    notice1Sender: pick(content?.notice1Sender, brandWordmark),
     notice1Body: pick(content?.notice1Body, defaultTeaser.introduction),
-    notice2Sender: pick(content?.notice2Sender, "From: sophomores"),
-    notice2Time: pick(content?.notice2Time, "Now"),
+    notice2Sender: pick(content?.notice2Sender, brandWordmark),
     notice2Body: pick(content?.notice2Body, defaultTeaser.notification),
     centerHeadline: pick(content?.centerHeadline, defaultTeaser.headline),
-    typingNotice: pick(content?.typingNotice, `${brandWordmark} is typing`),
     orbitStages: stages.map((stage, index) => ({
-      title: pick(stage.title, defaultPrinciples[index]?.title ?? ""),
       body: pick(stage.body, defaultPrinciples[index]?.body ?? ""),
       color: pick(stage.color, defaultPrinciples[index]?.color ?? PALETTE.signalOrange.hex)
     })),
-    orbitReturn: pick(content?.orbitReturn, defaultStory.orbitReturn),
     texts: texts.map((row) => pick(row.text, "")).filter(Boolean),
     commentary: [
       pick(content?.commentaryLine1, defaultStory.commentaryLine1),

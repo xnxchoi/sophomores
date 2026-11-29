@@ -1,4 +1,5 @@
 "use client";
+import { useTranslations } from "next-intl";
 import { SenderText } from "./sender-text";
 import { useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -60,25 +61,23 @@ const isVisible = () => document.visibilityState === "visible";
 function Message({
   text,
   sender,
-  time,
   index,
   count,
   position,
   step,
   mobile,
   activeViewport,
-  typingNotice
+  typingLabel
 }: {
   text: string;
   sender: string;
-  time: string;
   index: number;
   count: number;
   position: MotionValue<number>;
   step: number;
   mobile: boolean;
   activeViewport: boolean;
-  typingNotice?: string;
+  typingLabel?: string;
 }) {
   const pose = conversationPose(index, count, mobile ? "mobile" : "desktop");
   const input = pose.x.map((_, at) => at);
@@ -99,13 +98,12 @@ function Message({
       style={{ x, y, scale, opacity }}
     >
       <motion.div
-        className="flex justify-between gap-4 font-sans text-sm leading-[1.1] text-singer-stone uppercase max-lg:text-xs"
+        className="font-sans text-sm leading-[1.1] text-singer-stone max-lg:text-xs"
         initial={false}
         animate={metaVariants[variant]}
         transition={{ duration: 0.35 }}
       >
-        <span><SenderText text={sender} /></span>
-        <span>{time}</span>
+        <SenderText text={sender} />
       </motion.div>
       <p
         className="font-message text-teaser-body uppercase md:text-[21px] md:leading-[1.25]"
@@ -128,11 +126,16 @@ function Message({
           </motion.span>
         ))}
       </p>
-      {/* "…is typing" hangs just under this card, so it follows the card's pose instead of a fixed spot on the
-          screen, where the taller desktop card ran over it (owner, 21 Nov). */}
-      {typingNotice && (
-        <p className="text-teaser-caption absolute top-[calc(100%+32px)] left-0 font-sans leading-[1.1] text-pewter uppercase">
-          <SenderText text={typingNotice} /> <TypingDots />
+      {/* The typing dots hang just under this card, so they follow the card's pose instead of a fixed spot on the
+          screen, where the taller desktop card ran over them (owner, 21 Nov). Dots only, no words (owner, 30 Nov);
+          screen readers get the catalogue label. */}
+      {typingLabel && (
+        <p
+          role="img"
+          aria-label={typingLabel}
+          className="text-teaser-caption absolute top-[calc(100%+32px)] left-0 font-sans leading-[1.1] text-pewter"
+        >
+          <TypingDots />
         </p>
       )}
     </motion.article>
@@ -141,7 +144,8 @@ function Message({
 
 /**
  * The texts (owner storyline, 30 Nov): sophomores sends the visitor one text at a time as the page scrolls, each
- * arriving in the centre and lifting away as the next one comes; "…is typing" waits under the latest until the last.
+ * arriving in the centre and lifting away as the next one comes; typing dots wait under the latest until the last.
+ * Each card shows the sender name only, no time (owner, 30 Nov).
  */
 export function Conversation({
   onActive
@@ -171,6 +175,7 @@ export function Conversation({
   });
 
   const content = useTeaserContent();
+  const t = useTranslations("PreLaunch");
   const chapterLabel = useTeaserChapters().find((chapter) => chapter.id === "texts")?.label;
   const texts = content.texts;
   const [step, setStep] = useState(0);
@@ -203,8 +208,7 @@ export function Conversation({
             {...{ text, index, position, step, mobile, activeViewport }}
             count={texts.length}
             sender={content.notice1Sender}
-            time={content.notice1Time}
-            typingNotice={typing && index === step ? content.typingNotice : undefined}
+            typingLabel={typing && index === step ? t("typing") : undefined}
           />
         ))}
       </div>

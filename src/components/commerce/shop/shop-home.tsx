@@ -906,9 +906,12 @@ function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, c
       detail={detail.shifted} anchor={detail.open != null ? null : anchor}
       hidden={phoneDetail || (geometry.mobile && detail.pending != null)}
       onPick={(index) => detail.open != null ? openRef.current(index) : index < catalogue.t ? scrollTo(bookY(index), stepMs(bookY(index))) : scrollTo(shelfY(), 1833)} />
-    {item && <ViewDetails href={item.href} label={labels.viewDetails} hidden={(onShelf || detail.open != null) && !look.home} onOpen={() => openRef.current(active)}
-      book={noWebgl ? undefined : { label: look.open && look.home ? labels.closeBook : labels.openBook, open: look.open && look.home,
-        onToggle: () => (look.open ? look.close() : look.openOnHome(active)) }} />}
+    {item && <ViewDetails href={item.href} label={labels.viewDetails} onOpen={() => openRef.current(active)}
+      // In the details: shown until the book is opened there (the reading bar and its own close take over), never without WebGL.
+      hidden={(onShelf && detail.open == null && !look.home) || (detail.open != null && !look.home && (detail.leaving || noWebgl || look.open))}
+      inDetail={detail.open != null && !look.home}
+      book={noWebgl ? undefined : { label: look.open ? labels.closeBook : labels.openBook, open: look.open,
+        onToggle: () => (look.open ? look.close() : detail.open != null ? look.openInDetail() : look.openOnHome(active)) }} />}
     {/* The peek pill (their "+ Open book +", left 30 %): while the open book in the details is hovered, or the pill is.
       * Without WebGL there is no open book, so theirs leaves out the pill and the corner's "Open book" (06w9:17936, 18224). */}
     {!noWebgl && <OpenBookPill label={labels.openBook} shown={detail.open != null && !detail.leaving && !look.open && (look.peek || look.pillHover)}
@@ -1112,21 +1115,24 @@ function TitleRail({ railRef, label, titles, refunds, active, fade, shelf, detai
 
 /**
  * The corner (HomeViewDetailsCorner): desktop only, fixed bottom right, in 2 s after load (500 ms): "Open book [+]" (or
- * "Close book [-]" while it is open) and "View details [+]".
+ * "Close book [-]" while it is open) and "View details [+]". Raised off the window's edge, and kept while a product's
+ * details are open (owner, 29 Nov: "Raise it."; theirs hides it there): beside the details column, with the book toggle
+ * only, so a product page always has a visible way to open its book.
  */
-function ViewDetails({ href, label, hidden, onOpen, book }: { href: string; label: string; hidden: boolean; onOpen: () => void;
-  book?: { label: string; open: boolean; onToggle: () => void } }) {
+function ViewDetails({ href, label, hidden, inDetail, onOpen, book }: { href: string; label: string; hidden: boolean; inDetail: boolean;
+  onOpen: () => void; book?: { label: string; open: boolean; onToggle: () => void } }) {
   const [shown, setShown] = useState(false);
   useEffect(() => { const timer = window.setTimeout(() => setShown(true), 2000); return () => window.clearTimeout(timer); }, []);
-  return <div className={cn("fixed right-4 -bottom-0.5 z-20 flex h-[30px] items-center gap-3 pointer-coarse:h-11 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] max-[900px]:hidden",
-    shown && !hidden ? "translate-y-0" : "translate-y-[calc(100%+24px)]")}>
+  return <div className={cn("fixed bottom-3 z-20 flex h-[30px] items-center gap-3 pointer-coarse:h-11 transition-[transform,right] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] max-[900px]:hidden",
+    inDetail ? "right-[calc(40%+16px)]" : "right-4",
+    shown && !hidden ? "translate-y-0" : "translate-y-[calc(100%+36px)]")}>
     {book && <>
       <Button variant="bare" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={book.onToggle}
         className="group/focus text-xs uppercase tracking-[-0.02em] transition-opacity hover:opacity-70 pointer-coarse:min-h-11 pointer-coarse:min-w-11"><FocusShape>{book.label} {book.open ? "[-]" : "[+]"}</FocusShape></Button>
-      <span aria-hidden="true" className="text-xs">·</span>
+      {!inDetail && <span aria-hidden="true" className="text-xs">·</span>}
     </>}
-    <Link href={href} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); onOpen(); }}
-      className="group/focus inline-flex items-center text-xs uppercase tracking-[-0.02em] transition-opacity hover:opacity-70 pointer-coarse:min-h-11 pointer-coarse:min-w-11"><FocusShape>{label} [+]</FocusShape></Link>
+    {!inDetail && <Link href={href} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); onOpen(); }}
+      className="group/focus inline-flex items-center text-xs uppercase tracking-[-0.02em] transition-opacity hover:opacity-70 pointer-coarse:min-h-11 pointer-coarse:min-w-11"><FocusShape>{label} [+]</FocusShape></Link>}
   </div>;
 }
 

@@ -91,7 +91,9 @@ export function ClientLayout({ children, headerMember, headerCart, contactEmail,
   const setHeaderTransition = useRPStore((state) => state.setHeaderTransition);
   useLayoutEffect(() => {
     // The slide is set before the header hides, so it leaves by sliding rather than fading.
-    if (slidesHeaderAway(pathname)) setHeaderTransition("slide");
+    // Every other page clears it here too, so a way out that skips the header's own reset (back, the menu) can't leave
+    // the slide set, which keeps the header hidden everywhere.
+    setHeaderTransition(slidesHeaderAway(pathname) ? "slide" : null);
     setHeaderVisibility(!hidesHeader(pathname) && !slidesHeaderAway(pathname));
   }, [pathname, setHeaderTransition, setHeaderVisibility]);
   // Touch phones: the fixed Controlbar (shell/controlbar) covers the screen's foot, so the page ends with

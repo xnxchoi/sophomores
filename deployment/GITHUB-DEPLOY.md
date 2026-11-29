@@ -26,32 +26,30 @@ After the first live cutover, push-triggered preview deploys can be switched on 
 
 ## What the owner adds on GitHub (Settings of xnxchoi/sophomores)
 
-Repository secrets (Settings → Secrets and variables → Actions):
+Each environment holds its own deploy key, so a workflow on another branch can't reach production. Repository-wide
+secrets would be readable by any branch's workflow file, which skips the receipt check and the approval.
 
-| Name | What |
-|---|---|
-| `DEPLOY_SSH_KEY` | Private key of a new ed25519 key made only for this (`ssh-keygen -t ed25519 -f sophomores-deploy -N ""`). |
-| `DEPLOY_KNOWN_HOSTS` | The VPS host key line: `ssh-keyscan -t ed25519 <vps-host>`, checked against the VPS's own fingerprint. |
-| `GHCR_READ_TOKEN` | A token with `read:packages` only, so the VPS can pull the image. |
+Repository variable: `DEPLOY_ENABLED` = `false` until both targets' VPS side below is installed; then `true`.
 
-Repository variables:
+Environments (Settings → Environments), each with its own secrets and variables:
 
-| Name | Value |
-|---|---|
-| `DEPLOY_USER` | `deploy` |
-| `DEPLOY_ENABLED` | `false` until both targets' VPS side below is installed; then `true`. |
+| Environment | Deployment branches | Secrets | Variables |
+|---|---|---|---|
+| `preview` | any | `DEPLOY_SSH_KEY` (key A), `DEPLOY_KNOWN_HOSTS`, `GHCR_READ_TOKEN` | `DEPLOY_HOST`, `DEPLOY_USER` = `deploy-preview` |
+| `production` | `main` only; required reviewers: yourself | `DEPLOY_SSH_KEY` (key B), `DEPLOY_KNOWN_HOSTS`, `GHCR_READ_TOKEN` | `DEPLOY_HOST`, `DEPLOY_USER` = `deploy-production` |
 
-Environments (Settings → Environments):
-
-| Environment | Settings |
-|---|---|
-| `preview` | No reviewers. Variable `DEPLOY_HOST` = the VPS host. |
-| `production` | Required reviewers: yourself. Variable `DEPLOY_HOST` = the VPS host. |
+- `DEPLOY_SSH_KEY`: the private half of an ed25519 key made only for that environment
+  (`ssh-keygen -t ed25519 -f sophomores-deploy-<env> -N ""`). Use two different keys.
+- `DEPLOY_KNOWN_HOSTS`: the VPS host key line (`ssh-keyscan -t ed25519 <vps-host>`), checked against the VPS's own
+  fingerprint.
+- `GHCR_READ_TOKEN`: a token with `read:packages` only, so the VPS can pull the image.
 
 ## What goes on the VPS (Maintenance, on Courtney's GO)
 
-1. Add the public key `sophomores-deploy.pub` to the deploy user's `authorized_keys`, and allow only
-   `/usr/local/sbin/sophomores-deploy-swap` for that user in sudoers.
+1. Make two users, `deploy-preview` and `deploy-production`. Put key A's public half in `deploy-preview`'s
+   `authorized_keys` and key B's in `deploy-production`'s. In sudoers, pin each user to its own target only:
+   `deploy-preview ALL=(root) NOPASSWD: /usr/local/sbin/sophomores-deploy-swap preview *` and
+   `deploy-production ALL=(root) NOPASSWD: /usr/local/sbin/sophomores-deploy-swap production *`.
 2. Install `deployment/ops/deploy-swap.sh` as `/usr/local/sbin/sophomores-deploy-swap` (root, 0755).
 3. For each target, write `/etc/sophomores/<target>/deploy.conf` (root, 0600) from the sealed launch spec:
    `APP_NAME`, `APP_NETWORK`, `APP_ALIAS` (the name the ingress proxies to), `ENV_FILE` (that target's root-0600 env

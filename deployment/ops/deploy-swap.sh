@@ -156,8 +156,12 @@ end_bootstrap() {
   sed 's/^BOOTSTRAP=1[[:space:]]*$/BOOTSTRAP=0/' "$CONF" > "$tmp"
   chown root:root "$tmp"; chmod 600 "$tmp"
   mv -f "$tmp" "$CONF"
-  echo "conf: BOOTSTRAP=0"
+  if grep -Eq '^[[:space:]]*BOOTSTRAP=' "$CONF" && ! grep -Eq '^BOOTSTRAP=0$' "$CONF"; then
+    BOOT_NOTE="; WARNING: BOOTSTRAP is still on in $CONF, set it to BOOTSTRAP=0 by hand"
+  fi
+  echo "conf: BOOTSTRAP flipped${BOOT_NOTE:-}"
 }
+BOOT_NOTE=""
 
 # --- restore -------------------------------------------------------------------------------------------------------
 # Idempotent: remove the candidate, give the previous container its name and alias back, start it, and confirm it
@@ -231,12 +235,13 @@ if [ "$MODE" = recover ]; then
     BOOTSTRAP="$(read_key bootstrap)"
     end_bootstrap
     clear_state
-    say "PASS ($TARGET): the swap had already passed; finished"
+    say "PASS ($TARGET): the swap had already passed; finished${BOOT_NOTE}"
     exit 0
   fi
   if restore_previous; then
     clear_state
-    say "PASS ($TARGET): recovered from '$STEP'; the previous container serves again"
+    if [ -n "$OLD_ID" ]; then say "PASS ($TARGET): recovered from '$STEP'; the previous container serves again"
+    else say "PASS ($TARGET): recovered from '$STEP'; candidate removed; nothing pipeline-built was live before"; fi
     exit 0
   fi
   say "FAIL ($TARGET): could not confirm the previous container serving after '$STEP'; the state file is kept; check the VPS now"
@@ -318,4 +323,4 @@ trap - ERR INT TERM HUP
 STEP="done"; write_state
 end_bootstrap
 clear_state
-say "PASS ($TARGET): $APP_NAME runs the new image${OLD_ID:+; $PREVIOUS is kept stopped for rollback}"
+say "PASS ($TARGET): $APP_NAME runs the new image${OLD_ID:+; $PREVIOUS is kept stopped for rollback}${BOOT_NOTE}"

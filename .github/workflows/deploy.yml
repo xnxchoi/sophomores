@@ -34,14 +34,10 @@ jobs:
       contents: read
       packages: write
 
-  deploy:
-    needs: build
-    if: always() && vars.DEPLOY_ENABLED == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+  # Production checks run before the approval prompt, so the owner is asked only about a promotion that can proceed.
+  verify:
+    if: vars.DEPLOY_ENABLED == 'true' && inputs.target == 'production'
     runs-on: ubuntu-24.04
-    # 'production' has required reviewers (the owner); 'preview' has none. Each environment carries its own DEPLOY_HOST.
-    environment:
-      name: ${{ inputs.target }}
-      url: ${{ inputs.target == 'production' && 'https://sophomores.co' || 'https://preview.sophomores.co' }}
     permissions:
       contents: read
       actions: read
@@ -50,19 +46,12 @@ jobs:
         id: image
         env:
           GIVEN: ${{ inputs.image }}
-          BUILT: ${{ needs.build.outputs.image }}
-          TARGET: ${{ inputs.target }}
         run: |
-          image="${GIVEN:-$BUILT}"
-          if [ "$TARGET" = production ] && [ -z "$GIVEN" ]; then
-            echo "Production deploys a digest preview already ran; give it as the image input." >&2; exit 1
-          fi
-          [[ "$image" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Not a ghcr.io digest reference." >&2; exit 1; }
-          echo "image=$image" >> "$GITHUB_OUTPUT"
+          [[ "$GIVEN" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Production deploys a digest preview already ran; give it as the image input." >&2; exit 1; }
+          echo "image=$GIVEN" >> "$GITHUB_OUTPUT"
 
       # Production runs only from main, so the workflow file and the checks below are main's.
       - name: Production runs from main
-        if: inputs.target == 'production'
         env:
           REF: ${{ github.ref }}
         run: |
@@ -73,7 +62,6 @@ jobs:
       # successful, manually dispatched run of this repository's own deploy workflow, (c) dispatched on main at a
       # commit that is in main's history, so the workflow file that issued the receipt is main's.
       - name: Preview ran this exact digest
-        if: inputs.target == 'production'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE: ${{ steps.image.outputs.image }}
@@ -100,6 +88,35 @@ jobs:
             [ "$(cat "receipt-$artifact/image.txt")" = "$IMAGE" ] && { ok=yes; break; }
           done < receipts.tsv
           [ -n "$ok" ] || { echo "No trusted preview receipt for this exact image digest." >&2; exit 1; }
+
+  deploy:
+    needs: [build, verify]
+    if: >-
+      always() && vars.DEPLOY_ENABLED == 'true'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
+      && (needs.verify.result == 'success' || (inputs.target == 'preview' && needs.verify.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    # 'production' has required reviewers (the owner); 'preview' has none. Each environment carries its own DEPLOY_HOST.
+    environment:
+      name: ${{ inputs.target }}
+      url: ${{ inputs.target == 'production' && 'https://sophomores.co' || 'https://preview.sophomores.co' }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Image to deploy
+        id: image
+        env:
+          GIVEN: ${{ inputs.image }}
+          BUILT: ${{ needs.build.outputs.image }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          image="${GIVEN:-$BUILT}"
+          if [ "$TARGET" = production ] && [ -z "$GIVEN" ]; then
+            echo "Production deploys a digest preview already ran; give it as the image input." >&2; exit 1
+          fi
+          [[ "$image" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Not a ghcr.io digest reference." >&2; exit 1; }
+          echo "image=$image" >> "$GITHUB_OUTPUT"
 
       - name: SSH key and pinned host key
         env:

@@ -36,6 +36,7 @@ import * as migration_20261127_110000_editions_cart_snapshot from './20261127_11
 import * as migration_20261128_120000_ticket_email_evidence from './20261128_120000_ticket_email_evidence';
 import * as migration_20261129_052937_product_roman_count from './20261129_052937_product_roman_count';
 import * as migration_20261129_130530_pre_launch_signups from './20261129_130530_pre_launch_signups';
+import * as migration_20261129_230000_localized_content from './20261129_230000_localized_content';
 import * as migration_20261129_200000_site_notices from './20261129_200000_site_notices';
 import * as migration_20261129_200001_tonight_fields from './20261129_200001_tonight_fields';
 
@@ -229,6 +230,11 @@ export const migrations = [
     up: migration_20261129_130530_pre_launch_signups.up,
     down: migration_20261129_130530_pre_launch_signups.down,
     name: '20261129_130530_pre_launch_signups',
+  },
+  {
+    up: migration_20261129_230000_localized_content.up,
+    down: migration_20261129_230000_localized_content.down,
+    name: '20261129_230000_localized_content',
   },
   {
     up: migration_20261129_200000_site_notices.up,

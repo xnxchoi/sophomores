@@ -2,6 +2,8 @@ import english from "../messages/en.json";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildConfig } from "payload";
+import { en } from "payload/i18n/en";
+import { ko } from "payload/i18n/ko";
 import { postgresAdapter } from "@payloadcms/db-postgres";
 import { lexicalEditor } from "@payloadcms/richtext-lexical";
 import { betterAuthPlugin } from "payload-auth/better-auth";
@@ -84,14 +86,19 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       ...(tapOnly ? [] : [staffCmsLoginPlugin, commercePlugin, commerceDomainPlugin, editorialEnsurePlugin, superAdminEnsurePlugin, homePageEnsurePlugin]),
       serverChosenIDsPlugin,
     ],
+    // Korean is the default (owner, 29 Nov: "Koreans are usually the target, so we need to be default Korean"). A field
+    // left empty in one language shows the other's text until it's translated. The locales keep their order (en, ko)
+    // so the stored _locales enum doesn't change; defaultLocale decides what admin opens on.
     localization: {
       locales: [
-        { label: english.Staff.schema.englishEN, code: "en" },
-        { label: english.Staff.schema.koreanKO, code: "ko" }
+        { label: english.Staff.schema.englishEN, code: "en", fallbackLocale: "ko" },
+        { label: english.Staff.schema.koreanKO, code: "ko", fallbackLocale: "en" }
       ],
-      defaultLocale: "en",
+      defaultLocale: "ko",
       fallback: true
     },
+    // Admin opens in Korean; each staff member can switch to English in their account settings.
+    i18n: { supportedLanguages: { ko, en }, fallbackLanguage: "ko" },
     editor: lexicalEditor(),
     secret: PAYLOAD_SECRET,
     typescript: {

@@ -109,14 +109,14 @@ export function Controlbar({
         ) : null}
       </AnimatePresence>
       {owns && posts ? <SearchSheet posts={posts} returnFocus={searchTrigger} /> : null}
-      {/* At this width the standard header leaves no room beside the mark. Keep the same switch on the frame foot. */}
+      {/* Keep the switch above the closed rail without raising it over dialogs. */}
       {posts === undefined && !themeLocked && (
         <div
           inert={menuOpen}
-          className="fixed bottom-0 left-1.5 hidden text-foreground [--foreground:var(--n-s-menu-i)] [@media(width<480px)_and_(hover:hover)_and_(pointer:fine)]:flex"
+          className="fixed right-4 bottom-[calc(var(--frame-bottom)+0.5rem)] hidden rounded-full bg-(--n-s-menu) text-foreground [--foreground:var(--n-s-menu-i)] [@media(width<480px)_and_(hover:hover)_and_(pointer:fine)]:flex"
           style={{ zIndex: siteLayer.controlbar }}
         >
-          <ThemeButton />
+          <ThemeButton className="[&>*]:translate-y-0" />
         </div>
       )}
     </BodyLayer>
@@ -313,12 +313,12 @@ function ZoneButton({ active, className, ...props }: ComponentProps<"button"> & 
 }
 
 /** Light and dark. Not rendered while the page holds its own theme (owner rule; the Strip drops its column). */
-function ThemeButton() {
+function ThemeButton({ className }: { className?: string }) {
   const t = useTranslations("Customer.themeControl");
   const theme = useTheme((store) => store.theme);
   const toggleTheme = useTheme((store) => store.toggleTheme);
   return (
-    <ZoneButton aria-label={theme === "light" ? t("lightModeActive") : t("darkModeActive")} onClick={() => toggleTheme()}>
+    <ZoneButton className={className} aria-label={theme === "light" ? t("lightModeActive") : t("darkModeActive")} onClick={() => toggleTheme()}>
       {theme === "light" ? (
         <FocusShape className="flex group-focus-visible/focus:outline-current"><Sun aria-hidden="true" className="size-4" strokeWidth={1.5} /></FocusShape>
       ) : (

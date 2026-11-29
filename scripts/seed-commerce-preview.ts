@@ -65,7 +65,7 @@ function localPath(path: string) {
 }
 
 function admit() {
-  requireFixture(process.argv.length === 3 && ["--seed-disposable-preview", "--seed-edition-offers"].includes(process.argv[2])
+  requireFixture(process.argv.length === 3 && ["--seed-disposable-preview", "--seed-edition-offers", "--open-edition-sale"].includes(process.argv[2])
     && process.env.DATABASE_URI === databaseURI
     && process.env.NODE_ENV === "development"
     && (!process.env.PORTONE_PAYMENT_MODE || process.env.PORTONE_PAYMENT_MODE === "disabled"),
@@ -193,6 +193,11 @@ async function seed(leaseIdentity: ReturnType<typeof admit>) {
     const nativeOptions = native.options as CollectionSlug;
     const nativeVariants = native.variants as CollectionSlug;
 
+    if (process.argv[2] === "--open-edition-sale") {
+      const { openPreviewEditionSale } = await import("./preview/edition-offer-fixture");
+      console.log("PREVIEW edition on sale (payments disabled):", await openPreviewEditionSale(req));
+      return;
+    }
     if (process.argv[2] === "--seed-edition-offers") {
       const [mediaRows, typeRows] = await Promise.all([find("media", byID(ids.media)), find(nativeTypes, byID(ids.editionType))]);
       requireFixture(mediaRows.totalDocs === 1 && Reflect.get(mediaRows.docs[0], "filename") === filename &&

@@ -159,7 +159,7 @@ export function InvitationForm({
 
             {step === "intro" && (
               <div className="invitation-form-intro">
-                <p>Leave an email for news of the first night.</p>
+                <p>Leave an email to hear when tickets open.</p>
                 <p className="invitation-form-support">
                   A preview of the invitation experience. No reservation. No
                   registration.
@@ -218,8 +218,7 @@ export function InvitationForm({
                           id="invitation-form-help"
                           className="invitation-form-support"
                         >
-                          For news of the first night. This preview sends
-                          nothing.
+                          For ticket news. This preview sends nothing.
                         </p>
                       </div>
                     )}

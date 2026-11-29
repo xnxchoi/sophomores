@@ -40,7 +40,7 @@ const help = (messages: typeof english) => ({
 export const SITE_EDITORIAL_FIRST_VALUES = {
   siteTitle: "sophomores — experienced. not finished.",
   siteDescription:
-    "A private social club. A first night. Something is taking shape."
+    "A private social club. Something is taking shape."
 } as const;
 
 type Seed = {

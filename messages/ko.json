@@ -1260,7 +1260,7 @@
       "totalPendingConfirmation": "총액 확인 대기",
       "priceToBeAnnounced": "가격 공개 예정",
       "testQuoteUpdated": "테스트 견적을 갱신했어요. 총액은 {total}예요. 예약은 진행되지 않아요.",
-      "firstNight": "First night",
+      "firstNight": "입장권",
       "quantityRange": "{minimum}부터 {maximum}까지 정수로 입력해 주세요.",
       "ticketCount": "입장권 {quantity}{quantity, plural, =1 {장} other {장}}",
       "ticketUnavailable": "{label} — 이용 불가",

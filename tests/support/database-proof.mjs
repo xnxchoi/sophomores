@@ -82,6 +82,13 @@ const proofs = [
     ...proofTargets.nfcStorage,
   },
   {
+    // The live shop's three launch editions and their launch event: dry run writes nothing, apply publishes offers that
+    // match edition rule v1 and go in the cart, a rerun rewrites nothing, and a stranger's record stops the run.
+    file: "tests/commerce/editions/production-seed.db.test.ts",
+    flag: "PRODUCTION_EDITION_SEED_DATABASE_TESTS",
+    ...proofTargets.productionEditionSeed,
+  },
+  {
     file: "tests/commerce/editions/native-settlement.db.test.ts",
     flag: "NATIVE_EDITION_DATABASE_TESTS", explicit: true,
     ...proofTargets.nativeEdition, container: `${proofTargets.nativeEdition.container}${randomUUID()}`,

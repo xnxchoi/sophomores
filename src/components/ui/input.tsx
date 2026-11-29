@@ -91,7 +91,7 @@ export function DrawnField({
           {...props}
           id={fieldId}
           placeholder=" "
-          className="peer m-0 block h-10 w-full pointer-coarse:h-11 rounded-none border-0 border-b border-control-rule bg-transparent p-0 pb-2 text-[length:var(--step-input,1rem)] leading-6 font-normal tracking-normal text-foreground normal-case outline-none placeholder:text-transparent disabled:opacity-60"
+          className="peer m-0 block h-10 w-full pointer-coarse:h-11 rounded-none border-0 border-b border-muted-foreground bg-transparent p-0 pb-2 text-[length:var(--step-input,1rem)] leading-6 font-normal tracking-normal text-foreground normal-case outline-none placeholder:text-transparent disabled:opacity-60"
         />
         <div className="pointer-events-none absolute right-0 bottom-0 left-0 h-px origin-right scale-x-0 bg-foreground transition-[transform,height] duration-[800ms] ease-[cubic-bezier(0.16,1,0.32,1)] peer-focus:origin-left peer-focus:scale-x-100 peer-not-placeholder-shown:origin-left peer-not-placeholder-shown:scale-x-100 peer-aria-invalid:h-0.5 peer-aria-invalid:origin-left peer-aria-invalid:scale-x-100" />
         <label
@@ -108,7 +108,7 @@ export function DrawnField({
         {...props}
         id={fieldId}
         placeholder=" "
-        className="w-input peer block w-full m-0 p-0 pb-[13.6px] border-0 border-b border-control-rule rounded-none bg-transparent text-inherit font-[inherit] text-xs font-normal leading-[1.1] tracking-normal uppercase outline-none placeholder:text-[oklch(from_var(--foreground)_l_c_h_/_0.001)] not-placeholder-shown:pt-[3.6px] not-placeholder-shown:pb-[3.5px]"
+        className="w-input peer block w-full m-0 p-0 pb-[13.6px] border-0 border-b border-muted-foreground rounded-none bg-transparent text-inherit font-[inherit] text-xs font-normal leading-[1.1] tracking-normal uppercase outline-none placeholder:text-[oklch(from_var(--foreground)_l_c_h_/_0.001)] not-placeholder-shown:pt-[3.6px] not-placeholder-shown:pb-[3.5px]"
       />
       <div
         data-form="baseline"

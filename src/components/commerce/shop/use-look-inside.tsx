@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cartOwnsInput } from "./cart-column";
 import type { SceneHub } from "./stripe-scene";
 import { bookSound } from "./use-book-sounds";
+import { shortcutYields } from "./_shared/shortcut-yield";
 
 /**
  * Their "Open book" (look inside), desktop (06w9; mapped in .tmp/stripe-notes/slice-D-look-inside.md). Two modes share
@@ -35,8 +36,8 @@ export function useLookInside(hub: SceneHub, detailIndex: number | null, source:
   const [page, setPage] = useState(1);
   const openRef = useRef(open), homeRef = useRef(home), pageRef = useRef(page);
   useEffect(() => { openRef.current = open; homeRef.current = home; pageRef.current = page; });
-  /** One leaf by the keys or the bar, within 0..leaves, with their turn sound when the page moves. */
-  const turnBy = useCallback((step: 1 | -1, leaves: number) => {
+  /** By the keys or the bar (one leaf, or J/K's 40), within 0..leaves, with their turn sound when the page moves. */
+  const turnBy = useCallback((step: number, leaves: number) => {
     const next = Math.max(0, Math.min(leaves, pageRef.current + step));
     if (next === pageRef.current) return;
     bookSound.turn(step > 0 ? "forward" : "backward", 0);
@@ -188,9 +189,15 @@ export function useLookInside(hub: SceneHub, detailIndex: number | null, source:
         Math.max(LEAF_REPEAT_MIN_MS, LEAF_REPEAT_FIRST_MS - (LEAF_REPEAT_FIRST_MS - LEAF_REPEAT_MIN_MS) * k));
     };
     const down = (event: KeyboardEvent) => {
+      if (shortcutYields(event)) return;
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || cartOwnsInput()) return;
-      if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); closeRef.current(); return; }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // Their in-book keys (06w9:56, 3716): Esc or x closes; J and K jump 40 leaves ahead or back; < and > turn a leaf
+      // like the arrows (no hold-repeat, as theirs).
+      if (event.key === "Escape" || event.key === "x" || event.key === "X") { event.preventDefault(); event.stopImmediatePropagation(); closeRef.current(); return; }
+      const jump = event.key === "j" || event.key === "J" ? 40 : event.key === "k" || event.key === "K" ? -40 : event.key === ">" ? 1 : event.key === "<" ? -1 : 0;
+      if (jump) { event.preventDefault(); event.stopImmediatePropagation(); if (!event.repeat) turnBy(jump, leaves); return; }
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       event.preventDefault(); event.stopImmediatePropagation();
       if (event.repeat) return;

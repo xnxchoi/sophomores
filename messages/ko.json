@@ -886,7 +886,19 @@
       "viewDetails": "",
       "titles": "",
       "sceneFailed": "",
-      "tryAgain": ""
+      "tryAgain": "",
+      "siteMenu": "",
+      "siteMenuToggle": "",
+      "siteMenuProducts": "",
+      "siteMenuSections": "",
+      "cart": "",
+      "highlighter": "",
+      "pinkHighlighter": "",
+      "yellowHighlighter": "",
+      "magnifierOn": "",
+      "magnifierOff": "",
+      "copySpreadLink": "",
+      "spreadLinkCopied": ""
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "",

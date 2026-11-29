@@ -20,9 +20,11 @@ import { readProductPageContent, type ProductPageContent } from "./product-page/
  * `contents`: each product's page fields by product ID (art, book textures, shelf title); a product without them shows
  * its first image and a plain book.
  */
-export function CommerceShopView({ shop, contents = {}, initialOpen, cartPanel, cartOpen }: { shop: CommerceEditionShop | null; contents?: Record<string, ProductPageContent>;
+export function CommerceShopView({ shop, contents = {}, initialOpen, initialFolio, cartPanel, cartOpen }: { shop: CommerceEditionShop | null; contents?: Record<string, ProductPageContent>;
   /** A product's address: the shop opens with that product's details open (stripe.press renders /book/<slug> as its home). */
   initialOpen?: string;
+  /** A reading address's folio (/shop/products/<id>/page/<folio>): the product's pages open on that spread. */
+  initialFolio?: string;
   /** The cart's address (/shop/cart): the shop opens in its cart mode with this in the cart column (stripe.press's /cart). */
   cartPanel?: ReactNode; cartOpen?: boolean }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
@@ -39,12 +41,16 @@ export function CommerceShopView({ shop, contents = {}, initialOpen, cartPanel, 
   // fallback list sets its own inset (ShopFallback).
   return <main className="pt-[4.5rem] pb-24 text-foreground">
     <h1 className="sr-only">{t("book")}</h1>
-    <ShopHome initialOpen={initialOpen} cartPanel={cartPanel} cartOpen={cartOpen} labels={{ featured: t("featured"), shelf: t("allProducts"), viewDetails: t("viewDetails"), toShelf: t("allProducts"),
+    <ShopHome initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} labels={{ featured: t("featured"), shelf: t("allProducts"), viewDetails: t("viewDetails"), toShelf: t("allProducts"),
       openBook: t("openBook"), closeBook: t("closeTheBook"), previousPage: t("previousPage"), nextPage: t("nextPage"),
       titles: t("titles"), sceneFailed: t("sceneFailed"), tryAgain: t("tryAgain"),
       // Templates: each book fills in its own title on the client.
       openTitle: t("openTitle", { title: "{title}" }), showOnShelf: t("showOnShelf", { title: "{title}" }),
-      previousProduct: t("previousProduct"), nextProduct: t("nextProduct") }} items={entries.map(({ product, offer, content, title, price, href }) => ({
+      previousProduct: t("previousProduct"), nextProduct: t("nextProduct"),
+      highlighter: t("highlighter"), pinkHighlighter: t("pinkHighlighter"), yellowHighlighter: t("yellowHighlighter"),
+      magnifierOn: t("magnifierOn"), magnifierOff: t("magnifierOff"),
+      copySpreadLink: t("copySpreadLink"), spreadLinkCopied: t("spreadLinkCopied"),
+      siteMenu: { menu: t("siteMenu"), toggle: t("siteMenuToggle"), products: t("siteMenuProducts"), sections: t("siteMenuSections"), cart: t("cart") } }} items={entries.map(({ product, offer, content, title, price, href }) => ({
       id: product.productID, title, price, href, stageArt: content.stageArt ?? firstImage(product), pages: pageTextures(content), pageCount: content.details?.pages ?? undefined,
       // The details for this book, opened in the scene: stripe.press's detail panel on our fields (slice G).
       details: <DetailPanel product={product} offer={offer} content={content} />,

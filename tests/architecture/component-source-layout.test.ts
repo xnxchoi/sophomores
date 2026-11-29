@@ -18,6 +18,12 @@ test('non-React sibling-shared component modules use only the approved scoped ex
     // The no-WebGL image set (the rendered manifest's reader and types): the two no-WebGL siblings, the book layer and the
     // spine row, both read it; neither owns it, and neither should import it through the other.
     'commerce/shop/_shared/fallback-images.ts',
+    // stripe.press's folio codec: the scene, the reading bar and the reading address all number spreads with it, so a
+    // copied link lands on the spread it showed; none of those siblings owns it.
+    'commerce/shop/_shared/folios.ts',
+    // When the shop's character shortcuts yield to fields, the header and open layers: shared by the shop's key handlers
+    // (shop-home, use-look-inside, paper-overlays) so they cannot disagree.
+    'commerce/shop/_shared/shortcut-yield.ts',
     // AGENTS.md: a narrow documented exception for a small pure module shared by siblings (header-actions, UX/Menu).
     'shell/_shared/escape-layers.ts',
     // Checkout and result must validate the same persisted recovery record.

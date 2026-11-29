@@ -9,13 +9,19 @@ import { PageInset } from "@/components/core/PageInset/PageInset";
 import { cn } from "@/lib/utils";
 import { NoWebglBookLayer } from "./no-webgl-book-layer";
 import { NoWebglSpineRow } from "./no-webgl-spine-row";
-import { lockedProgressFor, scenePageCount, StripeScene, useStripeScene, type SceneBook, type Vendored } from "./stripe-scene";
+import { lockedProgressFor, sceneFolios, scenePageCount, StripeScene, useStripeScene, type SceneBook, type Vendored } from "./stripe-scene";
 import { useLookInside, type LookInsideSource } from "./use-look-inside";
+import { useReadingAddress } from "./use-reading-address";
+import { shortcutYields } from "./_shared/shortcut-yield";
 import { useShelfCatch, type ShelfCatchSource } from "./use-shelf-catch";
 import { useBookDetail, type BookDetailSource } from "./use-book-detail";
 import { READING_RUN_ON, useReadingScroll, type ReadingSource } from "./use-reading-scroll";
 import { useBookSounds } from "./use-book-sounds";
-import { LookInsideBar } from "./look-inside-bar";
+import { LookInsideBar, MagnifierGlyph } from "./look-inside-bar";
+import { SiteMenu } from "./site-menu";
+import { PaperOverlays } from "./paper-overlays";
+import { SafariEdgeTints } from "./safari-edge-tints";
+import { useFooterReveal } from "@/components/shell/Footer/footer-visibility";
 import { ShelfPager, ShelfPills, type ShelfHub } from "./shelf-controls";
 import { useCartMode, type CartConstants, type CartMotion, type CartTiming } from "./use-cart-mode";
 import { useCartRoute } from "./use-cart-route";
@@ -47,6 +53,8 @@ type Item = { id: string; title: string; price: string; href: string; stageArt: 
   pages?: string[];
   /** The edition's page count, for a blank book's length. */
   pageCount?: number;
+  /** How many front-matter pages carry Roman folios (stripe.press's `romanCount`); none when unset (no field yet). */
+  romanCount?: number;
   /** Its refund rule (RefundTerms), a line under its title wherever the shop lists it. */
   refund?: ReactNode };
 /** The shelf's state the scene can save and restore (their captureSpineView / restoreSpineView, 12s2:1737, 2178). */
@@ -56,7 +64,15 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   /** "Open {title}" and "Show {title} on the bookshelf": the no-WebGL books' names (theirs, 2548 and 27511). */
   openTitle: string; showOnShelf: string;
   /** The phone pager's buttons on the shelf. */
-  previousProduct: string; nextProduct: string };
+  previousProduct: string; nextProduct: string;
+  /** The bar's highlighter swatches: the group and each colour. */
+  highlighter: string; pinkHighlighter: string; yellowHighlighter: string;
+  /** The magnifier's two names (their aria labels). */
+  magnifierOn: string; magnifierOff: string;
+  /** The readout's copy link: its tooltip and name, and its name once copied. */
+  copySpreadLink: string; spreadLinkCopied: string;
+  /** The bottom-left site menu (site-menu.tsx): its strip, toggle and heads, and the cart row. */
+  siteMenu: { menu: string; toggle: string; products: string; sections: string; cart: string } };
 type Geometry = { lvh: number; mobile: boolean; top: number;
   /** How far our header pushes theirs down (px): see `measure`. */
   shift: number;
@@ -64,14 +80,16 @@ type Geometry = { lvh: number; mobile: boolean; top: number;
   drop: number; height: number; offset: number; extents: number[];
   starts: number[]; lock: number[]; total: number };
 
-export function ShopHome({ items, labels, initialOpen, cartPanel, cartOpen = false }: { items: Item[]; labels: Labels;
+export function ShopHome({ items, labels, initialOpen, initialFolio, cartPanel, cartOpen = false }: { items: Item[]; labels: Labels;
   /** The product whose address the page was loaded on: it opens in place once the scene is ready. */
   initialOpen?: string;
+  /** Loaded on a reading address (/shop/products/<id>/page/<folio>): that product's pages open on this folio's spread. */
+  initialFolio?: string;
   /** Loaded on the cart's address: the cart's steps, shown in the cart mode's column (stripe.press's /cart). */
   cartPanel?: ReactNode;
   /** The page was loaded on the cart's address: the cart is open from the start. Otherwise the cart opens in place. */
   cartOpen?: boolean }) {
-  const books = useMemo<SceneBook[]>(() => items.map(({ id, title, stageArt, pages, pageCount }) => ({ id, title, stageArt: stageArt?.url ?? null, pages, pageCount })), [items]);
+  const books = useMemo<SceneBook[]>(() => items.map(({ id, title, stageArt, pages, pageCount, romanCount }) => ({ id, title, stageArt: stageArt?.url ?? null, pages, pageCount, romanCount })), [items]);
   const { vendored, failed } = useStripeScene(books, Math.min(FEATURED_MAX, items.length));
   // Sounds only while the working scene is up: not while it loads, nor on the plain list it falls back to.
   useBookSounds(vendored != null && !failed);
@@ -83,7 +101,7 @@ export function ShopHome({ items, labels, initialOpen, cartPanel, cartOpen = fal
   // Native wheel scrolling here, as on stripe.press: their scroll mapping, holds and shelf catch read the browser's own
   // scroll, and the site's Lenis smoothing would keep driving the page through the shelf's catch.
   return <section data-lenis-prevent-wheel aria-label={labels.featured} className="relative min-h-svh">
-    {vendored && items.length > 0 ? <Home vendored={vendored} items={items} labels={labels} initialOpen={initialOpen} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} /> : first && (
+    {vendored && items.length > 0 ? <Home vendored={vendored} items={items} labels={labels} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} /> : first && (
       // The first card where theirs lands (162 px down, 16 px in, 24 px off the bottom) until their code is running.
       <div className="pointer-events-none fixed inset-x-4 top-[162px] bottom-6 z-0 overflow-hidden rounded-[8px] bg-muted max-[900px]:top-[140px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -120,7 +138,8 @@ function ShopFallback({ items, labels, initialOpen, cartPanel }: { items: Item[]
   </PageInset>;
 }
 
-function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCartOwns }: { vendored: Vendored; items: Item[]; labels: Labels; initialOpen?: string; cartPanel?: ReactNode;
+function Home({ vendored, items, labels, initialOpen, initialFolio, cartPanel, cartOpen, onCartOwns }: { vendored: Vendored; items: Item[]; labels: Labels; initialOpen?: string;
+  initialFolio?: string; cartPanel?: ReactNode;
   cartOpen: boolean; onCartOwns: (owns: boolean) => void }) {
   const { hub, scroll, catalogue, router, seats, motion: tokens } = vendored;
   // Without WebGL their page shows the 2D layers (no-webgl-book-layer.tsx, no-webgl-spine-row.tsx), and the 2D row
@@ -389,6 +408,9 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     place: (index) => window.scrollTo({ top: Math.max(0, index < catalogue.t ? bookY(index) : (seatY() ?? shelfY())), behavior: "smooth" }),
     book: (index) => (items[index] ? { pageCount: scenePageCount(items[index].pages, items[index].pageCount), startPage: 1 } : null) }; });
   const look = useLookInside(hub, detail.open, lookSource);
+  // The open spread's address, /shop/products/<id>/page/<folio> (use-reading-address.tsx); after useLookInside, so a
+  // deep link's spread lands after the look inside has reset to a new book's first spread.
+  const spreadAddress = useReadingAddress({ hub, look, detailOpen: detail.open, books: items, initialOpen, initialFolio, noWebgl });
 
   // The cart mode (stripe.press's /cart, a mode of their home): their cart hook on their clock and curves, its frame
   // written as theirs does (06w9 s_.current): three :root variables the page, the column and the backdrop fade by, and
@@ -447,6 +469,8 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
   // shift is taken from where it stands, the books not in the cart are veiled, and the cart's books fly into the stack on
   // their entry clock (module 60444 `k`), the shelf's book first.
   const route = useCartRoute({ enabled: Boolean(cartPanel), cart, detailOpen: detail.open != null,
+    // One close-and-settle entry for every cart open: a home reading closes and its base address comes back first.
+    beforeOpen: () => { if (look.open && look.home) { look.close(); spreadAddress.settle(); } },
     open: () => {
       const inCart = items.flatMap((entry, index) => (cartQuantities[entry.id] ?? 0) > 0 ? [index] : []);
       cartShiftFrom.current = Number(hub.detailCanvasShiftVwLiveRef.current) || 0; cartOn.current = true; ownInput(true);
@@ -509,6 +533,115 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     return () => window.removeEventListener("keydown", key);
   }, [detail.open, look.open, onShelf, active, hub, hold]);
   useEffect(() => { if (detail.open == null) hold.spineSelectionHoldLiveRef.current = false; }, [detail.open, hold]);
+  // The magnifier (their e_ / hW, 06w9): toggled by the card's corner lens or the reading bar; it works over the details or
+  // a featured book's card, not the shelf (their `hW = e_ && (tx || !hV)`), and never on touch (their e7.t()).
+  const [magnifierOn, setMagnifierOn] = useState(false);
+  const toggleMagnifier = useCallback(() => {
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    setMagnifierOn((value) => !value);
+  }, []);
+  const magnifying = magnifierOn && (detail.open != null || !onShelf);
+  const lensHidden = (onShelf && detail.open == null) || look.open || cart.cartMode;
+  // The highlighter (their module 47525, pink and yellow): the bar's swatches pick a colour (picking the active one puts
+  // it down), H takes it up or puts it down; it is put down when the book closes. The scene draws the strokes.
+  const pencil = useMemo(() => vendored.module(47525) as { C: (color: string) => void; f: (tool: string) => void;
+    e: (tool: string | null) => void; s: () => string | null; z: () => string }, [vendored]);
+  const [pen, setPen] = useState<string | null>(null);
+  const readPen = useCallback(() => setPen(pencil.s() === "highlighter" ? pencil.z() : null), [pencil]);
+  useEffect(() => {
+    if (!look.open) { if (pencil.s() != null) pencil.e(null); setPen(null); return; }
+    const key = (event: KeyboardEvent) => {
+      if (shortcutYields(event)) return;
+      if ((event.key !== "h" && event.key !== "H") || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || cartOwnsInput()) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      pencil.f("highlighter"); readPen();
+    };
+    window.addEventListener("keydown", key, { capture: true });
+    return () => window.removeEventListener("keydown", key, { capture: true });
+  }, [look.open, pencil, readPen]);
+  // Space opens the selected book to read, centred (theirs, 06w9 keydown beside openCenteredReading): the shelf's
+  // selection (held first) or the featured book in view; Space again closes it. A held key does nothing more; a focused
+  // control or field keeps its own Space. Without WebGL there is no book to open.
+  const spaceHeld = useRef(false);
+  useEffect(() => {
+    if (noWebgl || detail.open != null) return;
+    const key = (event: KeyboardEvent) => {
+      if (shortcutYields(event)) return;
+      if ((event.key !== " " && event.key !== "Spacebar") || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.repeat) { if (spaceHeld.current) event.preventDefault(); return; }
+      spaceHeld.current = false;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("a, button, input, textarea, select, [contenteditable], [role=button], [role=option]") || cartOwnsInput()) return;
+      if (look.open) { if (look.home) { event.preventDefault(); look.close(); } return; }
+      const index = onShelf ? (hub.spineSelectionLiveRef.current as { to?: number } | null)?.to : active;
+      if (index == null || index < 0) return;
+      event.preventDefault();
+      if (onShelf) hold.holdSpineSelection();
+      spaceHeld.current = true;
+      look.openOnHome(index);
+    };
+    window.addEventListener("keydown", key, { passive: false });
+    return () => window.removeEventListener("keydown", key);
+  }, [noWebgl, detail.open, look, onShelf, active, hub, hold]);
+  // Their bookmark keys C (the cart, their toggle `c5`) and ~ (home, their `pP`): one bubble listener with their guard
+  // (pages/index.tsx:3816-3872): no Cmd, Ctrl or Alt (Shift is fine), nothing already handled, not in a field; a held
+  // key does nothing more. C over an open book's details loads the cart's page, as the site's cart links do there
+  // (theirs slides the cart over the details). ~ closes the reading, the details and the cart, waits for them to settle
+  // (at most 2.5 s, as theirs; a wheel or touch gives up), then glides to the first featured book.
+  const commandKeys = useRef<{ cart: () => void; home: () => void } | null>(null);
+  const homeWait = useRef({ frame: 0 }), detailUp = useRef(false);
+  useEffect(() => {
+    detailUp.current = detail.open != null;
+    commandKeys.current = {
+      cart: () => {
+        if (cart.modeRef.current) { route.toggleCart(); return; }
+        // Closing the reading puts its base address back first, so the cart's way back is /shop, not the spread.
+        if (look.open && look.home) { look.close(); spreadAddress.settle(); }
+        if (!cartPanel || detail.open != null) { navigate.push("/shop/cart"); return; }
+        route.toggleCart();
+      },
+      home: () => {
+        if (look.open && look.home) look.close();
+        if (detail.open != null) detail.closeBook();
+        if (cart.modeRef.current) closeCart();
+        cancelAnimationFrame(homeWait.current.frame);
+        const since = performance.now();
+        const wait = () => {
+          const settling = detailUp.current || cart.modeRef.current || cart.phaseRef.current !== "idle";
+          if (settling && performance.now() - since < 2500) { homeWait.current.frame = requestAnimationFrame(wait); return; }
+          homeWait.current.frame = 0;
+          const { scrollTo: glide, bookY: top } = motion.current;
+          glide(top(0), stepMs(top(0)));
+        };
+        homeWait.current.frame = requestAnimationFrame(wait);
+      },
+    };
+  });
+  useEffect(() => {
+    const wait = homeWait.current;
+    const key = (event: KeyboardEvent) => {
+      if (shortcutYields(event)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null, tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+      const name = event.key.toLowerCase();
+      if (name !== "c" && name !== "~") return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (name === "c") commandKeys.current?.cart(); else commandKeys.current?.home();
+    };
+    const giveUp = () => { cancelAnimationFrame(wait.frame); wait.frame = 0; };
+    window.addEventListener("keydown", key);
+    window.addEventListener("wheel", giveUp, { passive: true });
+    window.addEventListener("touchstart", giveUp, { passive: true });
+    return () => {
+      giveUp();
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("wheel", giveUp); window.removeEventListener("touchstart", giveUp);
+    };
+  }, []);
   // A phone's rail fades as an open starts, not when the details arrive (their `dO`: `ah && ds != null`, 06w9:13545).
   useEffect(() => { openRef.current = (index: number) => {
     if (items[index]?.details && detail.openBook(index)) return;
@@ -600,6 +733,10 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
   const skipIntro = useRef(Boolean(initialOpen)).current;
   // Once the detail state itself is open, the landing has done its job (closing must not fall back to it).
   useEffect(() => { if (detail.open != null) setLanding(null); }, [detail.open]);
+  // The site footer is showing (their `l4`, footer progress past 0.001; ours, the page's end marker in the window,
+  // footer-visibility.tsx): their canvas lifts from 10300 to 20100, over the page's own chrome, and the scene gets it as
+  // `footerInView` (recovered/factory-10174.tsx:22). The page cover already stacks the scene over the footer itself.
+  const footerInView = useFooterReveal((state) => state.revealed);
   const lookProps = look.sceneProps, lookHome = look.home && look.homeIndex != null ? look.homeIndex : null;
   const stageIndex = lookHome ?? (detail.open != null ? (sceneIndex ?? detail.open) : active);
   // The cart's add and remove motion (their cart-motion hook, 06w9:621355-622500): the add row starts a fly of its book
@@ -631,7 +768,14 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     cartMotionRef: cart.motion, cartEntryClockRef: cart.clock, onCartMotionRest: cart.settle,
     cartQuantitiesByBookId: cartQuantities, quantities: cartQuantities,
     cartFlyTrigger: flight.trigger, cartFlyBookIndex: flight.index, cartRemoveTrigger: removal.trigger, cartRemoveBookIndex: removal.index,
-  }), [skipIntro, lookProps, lookHome, stageIndex, flight, removal, committed, active, detail.open, landing, sceneIndex, cart.cartMode, cart.phase, cart.layoutBlend,
+    // The open book's screen rect for the highlighter (their getPencilBookRect, 06w9: the home's or the details' book,
+    // from the live rect map, module 50883); with it the scene draws strokes onto the page it is pointed at.
+    magnifierActive: magnifying, footerInView,
+    getPencilBookRect: () => {
+      const rect = bookRects.current.get(lookHome ?? detail.open ?? -1);
+      return rect ? { left: rect.leftPx, top: rect.topPx, width: rect.widthPx, height: rect.heightPx } : null;
+    },
+  }), [skipIntro, bookRects, magnifying, footerInView, lookProps, lookHome, stageIndex, flight, removal, committed, active, detail.open, landing, sceneIndex, cart.cartMode, cart.phase, cart.layoutBlend,
     cart.nonCartSlide, cart.stackExit, cart.shelfSlide, cart.entry, cart.panelOpen, cart.motion, cart.clock, cart.settle, cartVeil, cartQuantities]);
 
   // The spine row seats against, and lifts out ahead of, the section after the shelf (their #home-section-films, read
@@ -712,7 +856,7 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
   // While reading, the page is the stack of every book's details (their sections, then half a screen); otherwise the
   // home's own scroll.
   const readingHeight = reading.layout.total + Math.round(geometry.lvh / 2);
-  return <CartFlyContext value={flyFor}><div ref={page} className="group/shop relative overflow-x-clip" style={{ "--shop-shift": geometry.shift + "px", "--shop-drop": geometry.drop + "px" } as CSSProperties}>
+  return <CartFlyContext value={flyFor}><div ref={page} data-shop-root="" className="group/shop relative overflow-x-clip" style={{ "--shop-shift": geometry.shift + "px", "--shop-drop": geometry.drop + "px" } as CSSProperties}>
     <CartBehind open={cart.cartMode} art={items[active]?.stageArt} cardTop={geometry.top} />
     {/* Without WebGL the cart's books are images (theirs: NoWebglCartStack, desktop only). */}
     {cart.cartMode && noWebgl && !geometry.mobile && <div className="contents group-data-[cart-concealed]/shop:invisible">
@@ -732,17 +876,17 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
     {noWebgl ? (
       // Without WebGL their page draws the books as pre-rendered images (06w9:17921-17935): the hero layer instead of
       // BookStack, the 2D spine row instead of the 3D shelf. In their own stacking layer, as the scene is.
-      <div className="relative isolate z-10">
+      <div className={cn("relative isolate", footerInView ? "z-[20100]" : "z-10")}>
         <NoWebglBookLayer vendored={vendored} books={flatBooks} detailOpen={detail.open != null}
           detailBookIndex={detail.open != null ? (sceneIndex ?? detail.open) : null} stackDetailOpen={detail.open != null || look.open}
-          hidden={look.open} isMobile={geometry.mobile} raised={false} onBookOpen={(index) => openRef.current(index)}
+          hidden={look.open} isMobile={geometry.mobile} raised={footerInView} onBookOpen={(index) => openRef.current(index)}
           onFirstBookReady={() => undefined} onBookDragStart={() => { idleOff.current = true; }} onBookDragEnd={() => undefined}
           openLabel={(title) => labels.openTitle.replace("{title}", title)} />
         <NoWebglSpineRow vendored={vendored} books={flatBooks} hidden={detail.open != null || look.open}
           onBookOpen={(index) => openRef.current(index)} labels={{ open: labels.openTitle, show: labels.showOnShelf }} />
       </div>
     ) : <StripeScene vendored={vendored} props={sceneProps}
-      className={cn("pointer-events-none fixed inset-0 isolate z-10", cart.cartMode && "group-data-[cart-concealed]/shop:invisible")} />}
+      className={cn("pointer-events-none fixed inset-0 isolate", footerInView ? "z-[20100]" : "z-10", cart.cartMode && "group-data-[cart-concealed]/shop:invisible")} />}
     {/* On a phone the return link takes the label's place while a book is open (their Nav__FeaturedSlot: the label slides
         −10 px and fades, the link comes in from +10 px 100 ms later, 300 ms each). */}
     <div style={{ opacity: "var(--cart-page-opacity, 1)" }} className="fixed top-[calc(53px+var(--shop-shift,0px))] left-4 z-20 grid text-[11px] uppercase leading-4 tracking-[0.06em] text-muted-foreground">
@@ -769,6 +913,8 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
       * Without WebGL there is no open book, so theirs leaves out the pill and the corner's "Open book" (06w9:17936, 18224). */}
     {!noWebgl && <OpenBookPill label={labels.openBook} shown={detail.open != null && !detail.leaving && !look.open && (look.peek || look.pillHover)}
       onHover={look.setPillHover} onOpen={() => { look.setPillHover(false); look.openInDetail(); }} />}
+    {!noWebgl && <OpenBookPill closing centred={look.home} label={labels.closeBook}
+      shown={look.open && (look.page <= 0 || look.page >= Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))} onOpen={look.close} />}
     {/* On the shelf, over the face-out book: the pills on desktop, the pager on a phone (their HomeBookCornerButtons and
         CoverflowPager, 06w9:17969-18042), while nothing is open. */}
     {!geometry.mobile && <ShelfPills shown={onShelf && detail.open == null && !look.open} hub={hub as unknown as ShelfHub} rects={bookRects}
@@ -776,11 +922,41 @@ function Home({ vendored, items, labels, initialOpen, cartPanel, cartOpen, onCar
       onOpenBook={noWebgl ? undefined : (index) => look.openOnHome(index)} />}
     {geometry.mobile && <ShelfPager shown={onShelf && detail.open == null && !look.open} hub={hub as unknown as ShelfHub} rects={bookRects} count={count}
       slotOf={slotOf} sectionTop={sectionTop} labels={{ group: labels.shelf, previous: labels.previousProduct, next: labels.nextProduct }} />}
-    <LookInsideBar shown={look.open} wide={look.home} page={look.page}
+    {/* The bottom-left site menu (their BookmarkPanel, 06w9:18197): out of the way while a book is open to read or the
+        cart has the page. */}
+    <SiteMenu hidden={look.open || cart.cartMode}
+      products={items.map((entry, index) => ({ id: entry.id, label: entry.title, href: entry.href, current: index === (detail.open ?? active),
+        onSelect: () => openRef.current(index) }))}
+      sections={[
+        { id: "featured", label: labels.featured, href: "/shop", onSelect: () => { if (detail.open != null) detail.closeBook(); else scrollTo(bookY(0), stepMs(bookY(0))); } },
+        { id: "shelf", label: labels.shelf, href: "/shop", onSelect: () => { if (detail.open != null) detail.closeBook(); else scrollTo(shelfY(), 1833); } },
+        { id: "cart", label: labels.siteMenu.cart, href: "/shop/cart", onSelect: cartPanel ? () => { route.openCart(); } : undefined },
+      ]}
+      labels={labels.siteMenu} />
+    {/* Out of the way while the cart has the page (their cart panel sits over it). */}
+    <LookInsideBar shown={look.open && !cart.cartMode} wide={look.home} page={look.page} link={spreadAddress.address}
+      folios={sceneFolios(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount, items[lookHome ?? detail.open ?? 0]?.romanCount)}
       leaves={Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2)} labels={labels}
       onBack={() => look.turnBy(-1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
       onForward={() => look.turnBy(1, Math.ceil(scenePageCount(items[lookHome ?? detail.open ?? 0]?.pages, items[lookHome ?? detail.open ?? 0]?.pageCount) / 2))}
+      highlighter={noWebgl ? undefined : { active: pen, onPick: (color) => { pencil.C(color); readPen(); } }}
+      magnifier={noWebgl ? undefined : { active: magnifierOn, onToggle: toggleMagnifier, on: labels.magnifierOn, off: labels.magnifierOff }}
+      measure={{ exit: () => look.home ? 0 : Number(hub.detailPraiseExitProgressLiveRef.current) || 0,
+        canvasHeight: () => scroll.$(window.innerHeight, scroll.p(window.innerWidth)) }}
       onClose={look.close} />
+    {/* The card's corner lens (pages__FloatingMagnifier, the card's cornerControl, 1jyk:117-121): 42 px in from the card's
+        right edge and 4 px under its top, following the card as the details narrow it; out of the way on the shelf. */}
+    {!noWebgl && <Button variant="bare" type="button" aria-pressed={magnifierOn} aria-label={magnifierOn ? labels.magnifierOff : labels.magnifierOn}
+      // Faded out (the shelf, an open book, the cart) means out of reach too: no focus and no hit (Review-B HOLD).
+      tabIndex={lensHidden ? -1 : 0} aria-hidden={lensHidden || undefined} inert={lensHidden} onClick={(event) => { event.stopPropagation(); toggleMagnifier(); }}
+      style={{ top: geometry.top + 4 }}
+      className={cn("group/focus group/mag fixed z-20 flex size-9 items-center justify-center text-foreground transition-[right,opacity] duration-300 max-[900px]:hidden pointer-coarse:hidden",
+        detail.open != null ? "right-[calc(1rem+6px+0.4*(100vw-2rem))]" : "right-[calc(1rem+6px)]",
+        lensHidden ? "pointer-events-none opacity-0" : "opacity-100")}>
+      <FocusShape><MagnifierGlyph active={magnifierOn} className="block size-[17px]" /></FocusShape>
+    </Button>}
+    <PaperOverlays />
+    <SafariEdgeTints />
     <DetailStack shown={readingOpen && !detail.leaving} height={readingOpen ? readingHeight : 0} toShelf={labels.toShelf} onClose={() => detail.closeBook()}>
       {readingOpen && items.map((entry, index) => <DetailSlot key={entry.id} index={index} top={reading.layout.tops[index] ?? 0}
         active={READING_RUN_ON || index === detail.open}
@@ -955,11 +1131,15 @@ function ViewDetails({ href, label, hidden, onOpen, book }: { href: string; labe
 }
 
 /** Their peek pill ("+ Open book +", 06w9:17934-17957): over the open book in the details, at 30 % of the width. */
-function OpenBookPill({ label, shown, onHover, onOpen }: { label: string; shown: boolean; onHover: (hovered: boolean) => void; onOpen: () => void }) {
-  return <Button variant="bare" type="button" tabIndex={shown ? 0 : -1} aria-hidden={!shown} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}
+function OpenBookPill({ label, shown, onHover, onOpen, closing = false, centred = false }: { label: string; shown: boolean;
+  onHover?: (hovered: boolean) => void; onOpen: () => void;
+  /** Their "- Close book -" twin of the pill (06w9:18049-18055): at the cover or the last page; centred on the home. */
+  closing?: boolean; centred?: boolean }) {
+  return <Button variant="bare" type="button" tabIndex={shown ? 0 : -1} aria-hidden={!shown} aria-label={closing ? label : undefined}
+    onMouseEnter={() => onHover?.(true)} onMouseLeave={() => onHover?.(false)}
     onClick={(event) => { event.stopPropagation(); onOpen(); }}
-    className={cn("fixed bottom-[14%] left-[30%] z-30 -translate-x-1/2 rounded-full bg-background px-3 py-1.5 text-xs pointer-coarse:min-h-11 uppercase tracking-[-0.02em] text-foreground transition-opacity duration-300 max-[900px]:hidden outline-offset-2 focus-visible:outline-2 focus-visible:outline-current",
-      shown ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0")}>+ {label} +</Button>;
+    className={cn("fixed bottom-[14%] z-30 -translate-x-1/2", centred ? "left-1/2" : "left-[30%]", "rounded-full bg-background px-3 py-1.5 text-xs pointer-coarse:min-h-11 uppercase tracking-[-0.02em] text-foreground transition-opacity duration-300 max-[900px]:hidden outline-offset-2 focus-visible:outline-2 focus-visible:outline-current",
+      shown ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0")}>{closing ? <>- {label} -</> : <>+ {label} +</>}</Button>;
 }
 
 /**

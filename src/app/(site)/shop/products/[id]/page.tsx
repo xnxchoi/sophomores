@@ -25,9 +25,11 @@ export async function generateMetadata(): Promise<Metadata> {
  * /book/<slug> as its home with that book open (owner, 25 Nov: details open in their scene). Without the shop's list
  * (it failed to load or doesn't include this product) the product's own page. Display facts from E1; purchase not open yet.
  */
-export default async function ShopProductPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ShopProductPage({ params }: { params: Promise<{ id: string; folio?: string }> }) {
   await connection();
-  const { id } = await params;
+  // `folio`: a reading address (page/[folio]/page.tsx), the spread the product's pages open on; the client checks it
+  // against the book (components/commerce/shop/use-reading-address.tsx).
+  const { id, folio } = await params;
   let product: Parameters<typeof ProductPage>[0]["product"] | null = null;
   let offer: CommerceEditionOffer | null = null;
   let content: ProductPageContent = readProductPageContent(null);
@@ -61,7 +63,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
   }
   return <div className="min-h-dvh bg-background text-foreground">
     {!(product && offer) ? <><FXFrameOff /><BookUnavailable /></>
-      : shop ? <CommerceShopView shop={shop} contents={contents} initialOpen={id} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />
+      : shop ? <CommerceShopView shop={shop} contents={contents} initialOpen={id} initialFolio={folio} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />
       : <><FXFrameOff /><ProductPage product={product} offer={offer} content={content} shelf={shelf} /></>}
   </div>;
 }

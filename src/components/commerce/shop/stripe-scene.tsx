@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PALETTE, paletteRGB } from "@/utils/palette";
+import type { Folios } from "./_shared/folios";
 
 /**
  * stripe.press's book scene, copied verbatim (owner, 25 Nov: "only copy over the 3D parts verbatim … Dont build webgl
@@ -113,7 +114,9 @@ export type SceneBook = { id: string; title: string; stageArt: string | null;
   /** The book's page images in reading order (Payload: the product's book pages, front then back of each leaf). */
   pages?: string[];
   /** The edition's page count (Payload: details.pages), for a book whose page images aren't in yet. */
-  pageCount?: number };
+  pageCount?: number;
+  /** How many front-matter pages carry Roman folios (their `folios.romanCount`); none (0) when unset. */
+  romanCount?: number };
 /** A blank book's length when the edition gives none: about theirs (their open blocks measure ~140 leaves deep). */
 const BLANK_PAGES = 288;
 /** Pages for their look inside: ours when the product has them, otherwise a blank book of plain paper as long as the
@@ -131,12 +134,19 @@ export function scenePageCount(pages: string[] | undefined, pageCount?: number) 
   return pageCount != null && Number.isFinite(pageCount) && pageCount >= 2 ? Math.min(Math.floor(pageCount), MAX_PAGES) : BLANK_PAGES;
 }
 
+/** A book's folios (their `folios`, read by _shared/folios.ts): Roman for its first `romanCount` pages, Arabic up to
+ * its page count. The scene, the reading bar and the reading address all take them from here, so they agree. */
+export function sceneFolios(pages: string[] | undefined, pageCount?: number, romanCount?: number): Folios {
+  const roman = romanCount != null && Number.isFinite(romanCount) && romanCount > 0 ? Math.floor(romanCount) : 0;
+  return { romanCount: roman, lastFolio: scenePageCount(pages, pageCount) };
+}
+
 /** One of our products in their built book shape: our placeholder cover and neutral maps (no cover art exists yet). */
-function stripeBook({ id, title, stageArt, pages, pageCount }: SceneBook) {
+function stripeBook({ id, title, stageArt, pages, pageCount, romanCount }: SceneBook) {
   const blank = TEX + "shared/blank.png", pageImages = scenePages(pages, pageCount);
   return {
     id, title, author: "", type: "book", shaderType: "sophomores", backgroundColor: PALETTE.singerStone.hex, chordSku: "",
-    pageCount: pageImages.length, pageImages, folios: { romanCount: 0, lastFolio: pageImages.length },
+    pageCount: pageImages.length, pageImages, folios: sceneFolios(pages, pageCount, romanCount),
     startPage: 1, stackThicknessPct: 0.8, pageColor: PALETTE.titanium.hex, images: { background: stageArt ?? blank },
     material: {
       id, title, author: "", slug: id,
@@ -165,7 +175,8 @@ export function useStripeScene(books: SceneBook[], featured: number) {
 }
 
 /** Their BookStack, rendered into our element: their canvas container is fixed over the window (100vw × 100lvh), and
- * `isolate` on our element keeps their z-indexes (10050–20200) inside this layer, under the site header. */
+ * `isolate` on our element keeps their z-indexes (10050–20200) inside this layer, under the site header. The shop lifts
+ * the layer itself over its own chrome while the footer shows (their `$footerInView`, 20100). */
 export function StripeScene({ vendored, props, className }: { vendored: Vendored; props: Props; className?: string }) {
   const host = useRef<HTMLDivElement>(null), scene = useRef<ReturnType<Vendored["mount"]> | null>(null);
   useEffect(() => {

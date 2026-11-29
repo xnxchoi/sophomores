@@ -64,6 +64,7 @@ export function Controlbar({
   const { isMobile, isTouch } = useIsMobile();
   const owns = isMobile && isTouch;
   const menuOpen = useRPStore((state) => state.navIsOpen);
+  const themeLocked = useThemeLocked();
   const pathname = usePathname();
   const setSideDrawerOpen = useRPStore((state) => state.setSideDrawerOpen);
   const setSearchSheetOpen = useRPStore((state) => state.setSearchSheetOpen);
@@ -108,6 +109,16 @@ export function Controlbar({
         ) : null}
       </AnimatePresence>
       {owns && posts ? <SearchSheet posts={posts} returnFocus={searchTrigger} /> : null}
+      {/* At this width the standard header leaves no room beside the mark. Keep the same switch on the frame foot. */}
+      {posts === undefined && !themeLocked && (
+        <div
+          inert={menuOpen}
+          className="fixed bottom-0 left-1.5 hidden text-foreground [--foreground:var(--n-s-menu-i)] [@media(width<480px)_and_(hover:hover)_and_(pointer:fine)]:flex"
+          style={{ zIndex: siteLayer.controlbar }}
+        >
+          <ThemeButton />
+        </div>
+      )}
     </BodyLayer>
   );
 }
@@ -170,7 +181,7 @@ function Strip({
       // exception) target standing on the band's foot, so it reaches up beyond the band (6 px), never into the safe area
       // or below the screen; its visible part is moved down to the band's middle by its own class.
       // Help's list, portalled into the row's Help place, sets its own surface and ink (the faded tokens, help-pill.tsx).
-      className="fixed inset-x-0 bottom-0 bg-(--n-s-menu) pb-[env(safe-area-inset-bottom)] text-foreground [--foreground:var(--n-s-menu-i)]"
+      className="fixed inset-x-0 bottom-0 hidden bg-(--n-s-menu) pb-[env(safe-area-inset-bottom)] text-foreground [--foreground:var(--n-s-menu-i)] phone:block"
       style={{ zIndex: siteLayer.controlbar }}
     >
       <div

@@ -32,13 +32,15 @@ export const launchEvent = {
 
 // Prices and entitlements are edition rule v1 (src/lib/commerce/edition-rules.ts); the seed checks the published offer
 // against it after writing. Descriptions are drafts for the owner to edit in the CMS: the shop already says what each
-// edition includes, so they describe the edition without listing its contents again.
+// edition includes, so they describe the edition without listing its contents again. Initial stock (owner, 29 Nov:
+// Book only "actually 20"; each bundle 50, with the launch event's capacity of 50 capping the two bundles together)
+// is set only when this seed creates the SKU; afterwards stock is staff's, through the CMS stock adjustment.
 export const productionEditions = [
-  { kind: "book-only", title: "Book only", priceKRW: 35_000, bundle: false, suffix: "01",
+  { kind: "book-only", title: "Book only", priceKRW: 35_000, bundle: false, stock: 20, suffix: "01",
     description: "The Sophomores book on its own." },
-  { kind: "personal", title: "édition personnelle", priceKRW: 82_000, bundle: true, suffix: "02",
+  { kind: "personal", title: "édition personnelle", priceKRW: 82_000, bundle: true, stock: 50, suffix: "02",
     description: "The Sophomores book, with membership and a ticket to the launch on 18 December." },
-  { kind: "premium", title: "Premium", priceKRW: 329_000, bundle: true, suffix: "03",
+  { kind: "premium", title: "Premium", priceKRW: 329_000, bundle: true, stock: 50, suffix: "03",
     description: "The premium edition of the Sophomores book, with membership and a ticket to the launch on 18 December." },
 ].map((edition) => ({ ...edition, productID: seedID(`10${edition.suffix}`),
   optionID: seedID(`20${edition.suffix}`), variantID: seedID(`30${edition.suffix}`) }));
@@ -138,15 +140,15 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
             publicationApproved: true, commerceModel: "native-edition-v2", images: [{ image: image.id }], variantTypes: [typeID],
             saleStartsAt: options.saleStartsAt, saleEndsAt, ...(edition.bundle ? { event: launchEvent.id } : {}) },
           option: { id: edition.optionID, label: edition.title, value: edition.kind, variantType: typeID },
-          // Inventory is not set: the plugin's default is 0 until staff enter stock.
           variant: { id: edition.variantID, product: edition.productID, options: [edition.optionID], _status: "published",
-            publicationApproved: true, priceInKRWEnabled: true, priceInKRW: edition.priceKRW },
+            publicationApproved: true, priceInKRWEnabled: true, priceInKRW: edition.priceKRW, inventory: edition.stock },
         } });
     }
 
     const ownerItems = [
       "Edition descriptions are drafts: edit each product's Description in the CMS.",
-      "Stock is 0 on every edition SKU: set inventory in the CMS before sales open.",
+      "Initial stock: Book only 20, édition personnelle 50, Premium 50; the launch event's capacity of 50 caps the "
+        + "two bundles together. Adjust it in the CMS.",
       ...(image.placeholder ? ["Every edition shows the grey labelled placeholder cover: replace the image in the CMS."] : []),
       "Launch event Sophomores Edition I: the guest claim cutoff is doors (20:30; no record) and its Unlock ticket "
         + "target is unset: set both in the CMS.",

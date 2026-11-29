@@ -30,10 +30,10 @@ test("the live shop's three editions seed once through Payload, and a rerun or a
   assert.equal(dry.editions[0]?.record.product.saleEndsAt, DOORS_AT);
   assert.equal(dry.editions.some(({ record }) => String(record.product.description).includes("PREVIEW")), false);
   assert.deepEqual(dry.editions.map(({ record }) => record.product.event ?? null), [null, launchEvent.id, launchEvent.id]);
-  assert.equal(dry.editions.some(({ record }) => "inventory" in record.variant), false);
+  assert.deepEqual(dry.editions.map(({ record }) => record.variant.inventory), [20, 50, 50]);
   assert.deepEqual(await counts(), [0, 0, 0, 0, 0, 0]);
 
-  // Apply: the three published offers match edition rule v1, share one placeholder cover, and stock is the default 0.
+  // Apply: the three published offers match edition rule v1, share one placeholder cover, and carry the owner's stock.
   const applied = await seedProductionEditions(req, { apply: true, saleStartsAt });
   assert.equal(applied.applied, true);
   assert.deepEqual(applied.editions.map((edition) => edition.offer), productionEditions.map((edition) => ({
@@ -51,7 +51,7 @@ test("the live shop's three editions seed once through Payload, and a rerun or a
       [saleStartsAt, DOORS_AT, edition.bundle ? launchEvent.id : null, null]);
     assert.deepEqual(product.images?.map(({ image }) => image), [productionEditionIDs.placeholderImage]);
     const variant = await db.payload.findByID({ ...local, collection: "variants", id: edition.variantID });
-    assert.equal(variant.inventory, 0);
+    assert.equal(variant.inventory, edition.stock);
   }
   // Inside the window every edition goes in the cart: Book only on its own allowance, the bundles on the launch event's.
   const during = Date.parse("2026-12-02T00:00:00Z");

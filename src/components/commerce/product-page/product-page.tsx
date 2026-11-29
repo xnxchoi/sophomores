@@ -32,7 +32,7 @@ export function ProductPage({ product, offer, content, shelf, ticketName }: { pr
   /** The event's own name for its ticket (its Ticket tab); the shared default when unset. */
   ticketName?: string | null }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
-  const art = content.stageArt ?? firstImage(product);
+  const art = stagePhoto(product, content.stageArt);
   return <PageInset as="main" className="pt-[4.5rem] pb-24 text-foreground lg:grid lg:grid-cols-[minmax(0,1.58fr)_minmax(0,1fr)] lg:items-start lg:gap-x-10">
     <div className="relative z-0 flex min-w-0 flex-col lg:sticky lg:top-[4.5rem] max-lg:has-[[data-open=true]]:z-50 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:h-[calc(100svh-5.5rem)]">
       <ShelfStrip shelf={shelf} label={t("shelf")} />
@@ -220,15 +220,23 @@ export function physicalDetails(content: ProductPageContent, locale: string, t: 
   ].filter((item): item is string => item !== null);
 }
 
-export function firstImage(product: EditionProduct): ProductMedia | null {
-  for (const { image } of product.images) if (typeof image === "object" && image?.url) return { url: image.url, alt: image.alt ?? null };
+// Recognize the labelled seed assets, including Payload-generated size suffixes, not arbitrary editorial filenames.
+const labelledSeedArt = /(?:^|\/)(?:edition-cover-placeholder-v\d+|placeholder-stage-art-v\d+|placeholder-cover-v\d+-[a-z\d-]+)(?:-\d+x\d+)?\.png(?:[?#]|$)/i;
+
+/** Prefer editorial stage art, then the first real product image. A book atlas is not stage photography. */
+export function stagePhoto(product: EditionProduct, stageArt?: ProductMedia | null): ProductMedia | null {
+  if (stageArt && !labelledSeedArt.test(stageArt.url)) return stageArt;
+  for (const { image } of product.images) {
+    if (typeof image === "object" && image?.url && !labelledSeedArt.test(image.url)) return { url: image.url, alt: image.alt ?? null };
+  }
   return null;
 }
 
 /** The cover's maps for the book scene (book.cover* uploads), by its material slot; a missing upload is left out. */
 export function coverTextures(content: ProductPageContent) {
   const book = content.book;
-  return { diffuse: book?.coverDiffuse?.url, bumpBase: book?.coverBumpBase?.url, bumpCustom: book?.coverBumpCustom?.url,
+  const diffuse = book?.coverDiffuse?.url;
+  return { diffuse: diffuse && !labelledSeedArt.test(diffuse) ? diffuse : undefined, bumpBase: book?.coverBumpBase?.url, bumpCustom: book?.coverBumpCustom?.url,
     foil: book?.coverFoil?.url, gloss: book?.coverGloss?.url };
 }
 

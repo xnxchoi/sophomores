@@ -9,7 +9,7 @@ import { Badge } from "@/components/arc/badge/badge";
 import { ArcRoles } from "./arc-roles";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { ShopHome, type ShopEvent } from "./shop/shop-home";
-import { coverTextures, firstImage, pageTextures } from "./product-page/product-page";
+import { coverTextures, pageTextures, stagePhoto } from "./product-page/product-page";
 import { DetailPanel } from "./shop/detail-panel";
 import { readProductPageContent, type ProductPageContent } from "./product-page/_shared/content";
 
@@ -46,7 +46,7 @@ export function CommerceShopView({ shop, contents = {}, event, initialOpen, init
     <h1 className="sr-only">{t("book")}</h1>
     <ShopHome event={shownEvent} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} labels={{ featured: t("featured"), shelf: t("allProducts"), viewDetails: t("viewDetails"), toShelf: t("allProducts"),
       openBook: t("openBook"), closeBook: t("closeTheBook"), previousPage: t("previousPage"), nextPage: t("nextPage"),
-      titles: t("titles"), sceneFailed: t("sceneFailed"), tryAgain: t("tryAgain"),
+      titles: t("titles"),
       // Templates: each book fills in its own title on the client.
       openTitle: t("openTitle", { title: "{title}" }), showOnShelf: t("showOnShelf", { title: "{title}" }),
       previousProduct: t("previousProduct"), nextProduct: t("nextProduct"),
@@ -55,7 +55,7 @@ export function CommerceShopView({ shop, contents = {}, event, initialOpen, init
       copySpreadLink: t("copySpreadLink"), spreadLinkCopied: t("spreadLinkCopied"),
       eventLink: t("eventLink"), pagesToCome: t("pagesToCome"),
       siteMenu: { menu: t("siteMenu"), toggle: t("siteMenuToggle"), products: t("siteMenuProducts"), sections: t("siteMenuSections"), cart: t("cart") } }} items={entries.map(({ product, offer, content, title, price, href }) => ({
-      id: product.productID, title, price, href, stageArt: content.stageArt ?? firstImage(product), pages: pageTextures(content), cover: coverTextures(content), pageCount: content.details?.pages ?? undefined,
+      id: product.productID, title, price, href, stageArt: stagePhoto(product, content.stageArt), pages: pageTextures(content), cover: coverTextures(content), pageCount: content.details?.pages ?? undefined,
       romanCount: content.details?.romanCount ?? undefined,
       // The details for this book, opened in the scene: stripe.press's detail panel on our fields (slice G).
       details: <DetailPanel product={product} offer={offer} content={content} event={shownEvent} />,

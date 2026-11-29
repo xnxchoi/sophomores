@@ -3,6 +3,7 @@
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from "react";
 import { useTransitionRouter } from "next-transition-router";
+import { useLenis } from "lenis/react";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/ssr";
 import { Link } from "@/components/core/Link/Link";
 import { PageInset } from "@/components/core/PageInset/PageInset";
@@ -15,7 +16,7 @@ import { useReadingAddress } from "./use-reading-address";
 import { shortcutYields } from "./_shared/shortcut-yield";
 import { useShelfCatch, type ShelfCatchSource } from "./use-shelf-catch";
 import { useBookDetail, type BookDetailSource } from "./use-book-detail";
-import { READING_RUN_ON, useReadingScroll, type ReadingSource } from "./use-reading-scroll";
+import { DETAIL_TOP, READING_RUN_ON, useReadingScroll, type ReadingSource } from "./use-reading-scroll";
 import { useBookSounds } from "./use-book-sounds";
 import { LookInsideBar, MagnifierGlyph } from "./look-inside-bar";
 import { SiteMenu } from "./site-menu";
@@ -32,6 +33,7 @@ import { listGuestCart, subscribeGuestCart } from "@/lib/commerce/browser-cart";
 import { useShopViewer } from "./use-shop-viewer";
 import { useStackRemoval } from "./use-stack-removal";
 import { Button } from "@/components/core/Button";
+import { fallbackImagesFor } from "./_shared/fallback-images";
 
 /**
  * The shop's home, rebuilt from stripe.press's home code (06w9 module 43181; .tmp/stripe-notes/home-layout-inventory.md,
@@ -62,7 +64,7 @@ type Item = { id: string; title: string; price: string; href: string; stageArt: 
 /** The shelf's state the scene can save and restore (their captureSpineView / restoreSpineView, 12s2:1737, 2178). */
 type SpineView = { selection: { to: number; settled: boolean } & Record<string, unknown>; yaws: number[]; offset: number; primed: boolean; dragOffset: number };
 type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: string; openBook: string; closeBook: string;
-  previousPage: string; nextPage: string; titles: string; sceneFailed: string; tryAgain: string;
+  previousPage: string; nextPage: string; titles: string;
   /** "Open {title}" and "Show {title} on the bookshelf": the no-WebGL books' names (theirs, 2548 and 27511). */
   openTitle: string; showOnShelf: string;
   /** The phone pager's buttons on the shelf. */
@@ -102,23 +104,16 @@ export function ShopHome({ items, labels, event, initialOpen, initialFolio, cart
   /** The page was loaded on the cart's address: the cart is open from the start. Otherwise the cart opens in place. */
   cartOpen?: boolean }) {
   const books = useMemo<SceneBook[]>(() => items.map(({ id, title, stageArt, pages, pageCount, romanCount, cover }) => ({ id, title, stageArt: stageArt?.url ?? null, pages, pageCount, romanCount, cover })), [items]);
-  const { vendored, failed } = useStripeScene(books, Math.min(FEATURED_MAX, items.length));
-  // Sounds only while the working scene is up: not while it loads, nor on the plain list it falls back to.
-  useBookSounds(vendored != null && !failed);
-  const first = items[0]?.stageArt;
+  // A direct cart stays under one owner; scene readiness must never remount an active cart form.
+  const { vendored, flat, useStaticBooks } = useStripeScene(books, Math.min(FEATURED_MAX, items.length), !cartOpen);
+  useBookSounds(vendored != null);
   // While the cart owns input (cart mode), the browse layer under it takes none (Review-B, 27 Nov); a direct load of the
   // cart's address starts that way.
   const [cartOwns, setCartOwns] = useState(cartPanel != null && cartOpen);
-  if (failed) return <ShopFallback items={items} labels={labels} initialOpen={initialOpen} cartPanel={cartOpen ? cartPanel : undefined} />;
-  // Native wheel scrolling here, as on stripe.press: their scroll mapping, holds and shelf catch read the browser's own
-  // scroll, and the site's Lenis smoothing would keep driving the page through the shelf's catch.
-  return <section data-lenis-prevent-wheel aria-label={labels.featured} className="relative min-h-svh">
-    {vendored && items.length > 0 ? <Home vendored={vendored} items={items} labels={labels} event={event} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} /> : first && (
-      // The first card where theirs lands (162 px down, 16 px in, 24 px off the bottom) until their code is running.
-      <div className="pointer-events-none fixed inset-x-4 top-[162px] bottom-6 z-0 overflow-hidden rounded-[8px] bg-muted max-[900px]:top-[140px]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={first.url} alt={first.alt ?? ""} draggable={false} className="absolute inset-0 size-full object-cover" />
-      </div>)}
+  return <section data-lenis-prevent-horizontal aria-label={labels.featured} className="relative min-h-svh">
+    {!cartOpen && vendored && items.length > 0
+      ? <Home vendored={vendored} noWebgl={flat} onSceneFailure={useStaticBooks} items={items} labels={labels} event={event} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} />
+      : <ShopFallback items={items} labels={labels} initialOpen={initialOpen} cartPanel={cartOpen ? cartPanel : undefined} />}
     {/* Every book reachable without the scene (their hidden keyboard listbox of every book). */}
     <ul inert={cartOwns} className="sr-only focus-within:not-sr-only focus-within:fixed focus-within:top-24 focus-within:left-4 focus-within:z-50 focus-within:grid focus-within:gap-1 focus-within:rounded-lg focus-within:bg-background focus-within:p-4 focus-within:text-sm">{items.map((entry) => <li key={entry.id}><Link href={entry.href} className="outline-offset-2 focus-visible:outline-2 focus-visible:outline-current">{entry.title} {entry.price}</Link> {entry.refund}</li>)}</ul>
   </section>;
@@ -126,38 +121,36 @@ export function ShopHome({ items, labels, event, initialOpen, initialFolio, cart
 
 /**
  * When the scene's code doesn't load: the products as a plain list (title, price, refund rule, a link to each), with a
- * product's own details first on its address, and a reload to try the scene again.
+ * product's own details first on its address. The list is also usable while the scene is preparing.
  */
 function ShopFallback({ items, labels, initialOpen, cartPanel }: { items: Item[]; labels: Labels; initialOpen?: string; cartPanel?: ReactNode }) {
   const open = items.find((entry) => entry.id === initialOpen && entry.details);
   return <PageInset as="section" aria-label={labels.featured} className="min-h-svh pt-24 pb-24">
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-      <p>{labels.sceneFailed}</p>
-      <button type="button" onClick={() => window.location.reload()}
-        className="group/focus inline-flex min-h-11 items-center text-foreground underline-offset-4 transition-opacity hover:opacity-70"><FocusShape>{labels.tryAgain}</FocusShape></button>
-    </div>
     {cartPanel && <div className="mt-10 max-w-2xl">{cartPanel}</div>}
     {open && <div className="mt-10 max-w-2xl">{open.details}</div>}
     <ul className="mt-16 grid gap-10 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map((entry) => <li key={entry.id} className="min-w-0">
+      {items.map((entry) => { const cover = fallbackImagesFor(entry.id)?.cover; return <li key={entry.id} className="min-w-0">
         <Link href={entry.href} className="group block min-w-0 outline-offset-4 focus-visible:outline-2">
+          {cover && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={cover.src} width={cover.width} height={cover.height} alt="" className="mb-4 h-40 w-auto" />)}
           <h2 className="text-2xl leading-snug tracking-tight underline-offset-4 [overflow-wrap:anywhere] group-hover:underline">{entry.title}</h2>
           <p className="mt-2 text-[15px] leading-[21px] tabular-nums">{entry.price}</p>
         </Link>
         {entry.refund && <div className="mt-2 text-sm leading-6">{entry.refund}</div>}
-      </li>)}
+      </li>; })}
     </ul>
   </PageInset>;
 }
 
-function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartPanel, cartOpen, onCartOwns }: { vendored: Vendored; items: Item[]; labels: Labels;
+function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initialOpen, initialFolio, cartPanel, cartOpen, onCartOwns }: { vendored: Vendored; noWebgl: boolean; onSceneFailure: () => void; items: Item[]; labels: Labels;
   event?: (ShopEvent & { when: string }) | null; initialOpen?: string;
   initialFolio?: string; cartPanel?: ReactNode;
   cartOpen: boolean; onCartOwns: (owns: boolean) => void }) {
   const { hub, scroll, catalogue, router, seats, motion: tokens } = vendored;
+  const lenis = useLenis();
   // Without WebGL their page shows the 2D layers (no-webgl-book-layer.tsx, no-webgl-spine-row.tsx), and the 2D row
   // reports its seat in module 44870 (`rD.f`), which the seat and the title fade read first (06w9:11117, 11874).
-  const noWebgl = useMemo(() => vendored.noWebgl(), [vendored]);
   // Their page tells the scene which theme is on (06w9:13594, `homeStackDarkThemeActiveLiveRef = !light && !colour`), and
   // the scene blends to its dark lights (HOME_STACK_LIGHTS_DARK_TUNING) while it is set. Ours never set it, so our dark
   // page ran their light page's lights. It follows the site's theme attribute.
@@ -425,6 +418,7 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
     book: (index) => (items[index] ? { pageCount: scenePageCount(items[index].pages, items[index].pageCount), startPage: 1 } : null),
     readable }; });
   const look = useLookInside(hub, detail.open, lookSource);
+  useEffect(() => { if (noWebgl && look.open) look.close(); }, [noWebgl, look.open, look.close]);
   // The open spread's address, /shop/products/<id>/page/<folio> (use-reading-address.tsx); after useLookInside, so a
   // deep link's spread lands after the look inside has reset to a new book's first spread.
   const spreadAddress = useReadingAddress({ hub, look, detailOpen: detail.open, books: items, initialOpen, initialFolio, noWebgl });
@@ -510,7 +504,12 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
     const back = returning.current;
     if (detail.open != null || !back) return;
     returning.current = null;
-    window.scrollTo(0, back.y ?? seatY() ?? shelfY());
+    const target = back.y ?? seatY() ?? shelfY();
+    if (lenis && !lenis.isStopped) {
+      lenis.scrollTo(window.scrollY, { immediate: true });
+      lenis.resize();
+      lenis.scrollTo(target, { immediate: true });
+    } else if (!lenis) window.scrollTo(0, target);
     // Back on the shelf, the shelf is as it was, with the closed book the selected one (their `restoreSpineView(aj(…))`,
     // 06w9:15283, 15291, 15892); without a snapshot the scene settles onto it itself (detailReturnSettleLiveRef).
     if (back.spine !== undefined) {
@@ -753,7 +752,10 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
   // The site footer is showing (their `l4`, footer progress past 0.001; ours, the page's end marker in the window,
   // footer-visibility.tsx): their canvas lifts from 10300 to 20100, over the page's own chrome, and the scene gets it as
   // `footerInView` (recovered/factory-10174.tsx:22). The page cover already stacks the scene over the footer itself.
-  const footerInView = useFooterReveal((state) => state.revealed);
+  // An open product keeps its reading content above the scene all the way to the end.
+  const footerRevealed = useFooterReveal((state) => state.revealed);
+  const footerInView = footerRevealed && detail.open == null;
+  const fadeReadingScene = footerRevealed && detail.open != null;
   const lookProps = look.sceneProps, lookHome = look.home && look.homeIndex != null ? look.homeIndex : null;
   const stageIndex = lookHome ?? (detail.open != null ? (sceneIndex ?? detail.open) : active);
   // The cart's add and remove motion (their cart-motion hook, 06w9:621355-622500): the add row starts a fly of its book
@@ -872,8 +874,8 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
   const phoneDetail = geometry.mobile && readingOpen && !detail.leaving;
   // While reading, the page is the stack of every book's details (their sections, then half a screen); otherwise the
   // home's own scroll.
-  const readingHeight = reading.layout.total + Math.round(geometry.lvh / 2);
-  return <CartFlyContext value={flyFor}><div ref={page} data-shop-root="" className="group/shop relative overflow-x-clip" style={{ "--shop-shift": geometry.shift + "px", "--shop-drop": geometry.drop + "px" } as CSSProperties}>
+  const readingHeight = READING_RUN_ON ? reading.layout.total + Math.round(geometry.lvh / 2) : reading.documentHeight;
+  return <CartFlyContext value={flyFor}><div ref={page} data-shop-root="" className="group/shop relative overflow-x-clip" style={{ "--shop-shift": geometry.shift + "px", "--shop-drop": geometry.drop + "px", "--detail-top": DETAIL_TOP + "px" } as CSSProperties}>
     <CartBehind open={cart.cartMode} art={items[active]?.stageArt} cardTop={geometry.top} />
     {/* Without WebGL the cart's books are images (theirs: NoWebglCartStack, desktop only). */}
     {cart.cartMode && noWebgl && !geometry.mobile && <div className="contents group-data-[cart-concealed]/shop:invisible">
@@ -881,7 +883,7 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
     {cartPanel && <CartColumn open={cart.cartMode} shown={cart.panelOpen} back={labels.toShelf} onBack={backToShelf} onLines={setPanelQuantities} onConceal={concealCart}>{cartPanel}</CartColumn>}
     {/* The browse layer: the scene stays mounted, but takes no input while the cart owns it. */}
     <div inert={cart.cartMode} className="contents">
-    <div aria-hidden="true" className="h-(--page-height)" style={{ "--page-height": readingOpen ? "min(" + readingHeight + "px, var(--reading-flow-end, " + readingHeight + "px))" : Math.max(0, nextTop) + "px" } as CSSProperties} />
+    <div aria-hidden="true" className="h-(--page-height)" style={{ "--page-height": (readingOpen ? readingHeight : Math.max(0, nextTop)) + "px" } as CSSProperties} />
     {/* The section after the shelf (their Multimedia's place): the event the editions are tied to, linking to its page
         (owner, 29 Nov: "say something about the event, and then a small link … to view the details"). Every word about the
         event is read from Payload (owner, 29 Nov: "Don't ever statically put in anything about the event"); without one the
@@ -889,7 +891,7 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
         lift (spineRowLiftForWebsitesTop) only takes the row fully off once the section's top is ~100 px from the window's
         (G5). Its top is the anchor the seat and the lift read: nothing may go above it inside it, so the content sits at
         its foot, under the lifted row. */}
-    <section ref={next} aria-labelledby={event ? "shop-event-title" : undefined} aria-hidden={event ? undefined : true} className="relative min-h-lvh w-screen">
+    <section ref={next} aria-labelledby={event ? "shop-event-title" : undefined} aria-hidden={event ? undefined : true} className={cn("relative min-h-lvh w-screen", readingOpen && !READING_RUN_ON && "hidden")}>
       {event && <div className="flex min-h-lvh flex-col justify-end gap-6 px-4 pt-[35vh] pb-20 max-[900px]:pb-28">
         {event.kicker && <p className="text-[11px] uppercase leading-4 tracking-[0.06em] text-muted-foreground">[ {event.kicker} ]</p>}
         <div className="grid grid-cols-12 items-end gap-x-4 gap-y-6 border-t border-dotted border-foreground/45 pt-6">
@@ -904,6 +906,7 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
         </div>
       </div>}
     </section>
+    <div inert={fadeReadingScene} className={cn("transition-opacity duration-200", fadeReadingScene && "pointer-events-none opacity-0")}>
     <Cards narrow={readingOpen && !detail.leaving} items={items} featured={catalogue.t} geometry={geometry} progressRef={cardsRef} listeners={listeners} reading={held} J={J}
       hub={hub} openRef={openIndex} />
     {noWebgl ? (
@@ -918,8 +921,9 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
         <NoWebglSpineRow vendored={vendored} books={flatBooks} hidden={detail.open != null || look.open}
           onBookOpen={(index) => openRef.current(index)} labels={{ open: labels.openTitle, show: labels.showOnShelf }} />
       </div>
-    ) : <StripeScene vendored={vendored} props={sceneProps}
+    ) : <StripeScene vendored={vendored} props={sceneProps} onFailure={onSceneFailure}
       className={cn("pointer-events-none fixed inset-0 isolate", footerInView ? "z-[20100]" : "z-10", cart.cartMode && "group-data-[cart-concealed]/shop:invisible")} />}
+    </div>
     {/* On a phone the return link takes the label's place while a book is open (their Nav__FeaturedSlot: the label slides
         −10 px and fades, the link comes in from +10 px 100 ms later, 300 ms each). */}
     <div style={{ opacity: "var(--cart-page-opacity, 1)" }} className="fixed top-[calc(53px+var(--shop-shift,0px))] left-4 z-20 grid text-[11px] uppercase leading-4 tracking-[0.06em] text-muted-foreground">
@@ -937,11 +941,11 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
     <TitleRail railRef={titles} label={labels.titles} titles={items.map((entry) => entry.title)} refunds={items.map((entry) => entry.refund)} active={detail.open ?? selected ?? railIndex}
       fade={detail.open != null ? 0 : rowOver >= 0 ? 0.5 * rowOver : Math.max(0, Math.min(1, (committed - K - 0.2) / 0.3))} shelf={committed >= J}
       detail={detail.shifted} anchor={detail.open != null ? null : anchor}
-      hidden={phoneDetail || (geometry.mobile && detail.pending != null)}
+      hidden={fadeReadingScene || phoneDetail || (geometry.mobile && detail.pending != null)}
       onPick={(index) => detail.open != null ? openRef.current(index) : index < catalogue.t ? scrollTo(bookY(index), stepMs(bookY(index))) : scrollTo(shelfY(), 1833)} />
     {item && <ViewDetails href={item.href} label={labels.viewDetails} onOpen={() => openRef.current(active)}
       // In the details: shown until the book is opened there (the reading bar and its own close take over), never without WebGL.
-      hidden={(onShelf && detail.open == null && !look.home) || (detail.open != null && !look.home && (detail.leaving || noWebgl || look.open))}
+      hidden={fadeReadingScene || (onShelf && detail.open == null && !look.home) || (detail.open != null && !look.home && (detail.leaving || noWebgl || look.open))}
       inDetail={detail.open != null && !look.home}
       book={noWebgl ? undefined : { label: look.open ? labels.closeBook : labels.openBook, open: look.open,
         unavailable: look.open || readable(detail.open ?? active) ? undefined : labels.pagesToCome,
@@ -961,7 +965,7 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
       slotOf={slotOf} sectionTop={sectionTop} labels={{ group: labels.shelf, previous: labels.previousProduct, next: labels.nextProduct }} />}
     {/* The bottom-left site menu (their BookmarkPanel, 06w9:18197): out of the way while a book is open to read or the
         cart has the page. */}
-    <SiteMenu hidden={look.open || cart.cartMode}
+    <SiteMenu hidden={fadeReadingScene || look.open || cart.cartMode}
       products={items.map((entry, index) => ({ id: entry.id, label: entry.title, href: entry.href, current: index === (detail.open ?? active),
         onSelect: () => openRef.current(index) }))}
       sections={[
@@ -983,7 +987,7 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
       onClose={look.close} />
     {/* The card's corner lens (pages__FloatingMagnifier, the card's cornerControl, 1jyk:117-121): 42 px in from the card's
         right edge and 4 px under its top, following the card as the details narrow it; out of the way on the shelf. */}
-    {!noWebgl && <Button variant="bare" type="button" aria-pressed={magnifierOn} aria-label={magnifierOn ? labels.magnifierOff : labels.magnifierOn}
+    {!noWebgl && !fadeReadingScene && <Button variant="bare" type="button" aria-pressed={magnifierOn} aria-label={magnifierOn ? labels.magnifierOff : labels.magnifierOn}
       // Faded out (the shelf, an open book, the cart) means out of reach too: no focus and no hit (Review-B HOLD).
       tabIndex={lensHidden ? -1 : 0} aria-hidden={lensHidden || undefined} inert={lensHidden} onClick={(event) => { event.stopPropagation(); toggleMagnifier(); }}
       style={{ top: geometry.top + 4 }}
@@ -995,7 +999,7 @@ function Home({ vendored, items, labels, event, initialOpen, initialFolio, cartP
     <PaperOverlays />
     <SafariEdgeTints />
     <DetailStack shown={readingOpen && !detail.leaving} height={readingOpen ? readingHeight : 0} toShelf={labels.toShelf} onClose={() => detail.closeBook()}>
-      {readingOpen && items.map((entry, index) => <DetailSlot key={entry.id} index={index} top={reading.layout.tops[index] ?? 0}
+      {readingOpen && items.map((entry, index) => <DetailSlot key={entry.id} index={index} top={(reading.layout.tops[index] ?? 0) - reading.detailOffset}
         active={READING_RUN_ON || index === detail.open}
         onMeasured={reading.measured} anchors={reading.anchors}>{entry.details}</DetailSlot>)}
     </DetailStack>
@@ -1195,7 +1199,7 @@ function OpenBookPill({ label, shown, onHover, onOpen, closing = false, centred 
  */
 function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boolean; height: number; toShelf: string; onClose: () => void;
   children: ReactNode }) {
-  // Held to the open product's end (--reading-end, use-reading-scroll), clipped so the other products' panels below it
+  // Held to the measured product end, clipped so the other products' panels below it
   // don't extend the page (overflow: clip keeps the sticky return link working).
   // The scrim behind the return link shows only once a book's details reach under it: at rest every product parks its
   // first rule below the link, so nothing is dimmed or cut (owner, 29 Nov: the description looked cut under a short,
@@ -1216,10 +1220,10 @@ function DetailStack({ shown, height, toShelf, onClose, children }: { shown: boo
     observer.observe(element);
     return () => { window.removeEventListener("scroll", read); window.removeEventListener("resize", read); observer.disconnect(); };
   }, []);
-  return <aside ref={stack} data-reading-details="" aria-hidden={!shown} inert={!shown} style={{ height: "min(" + height + "px, var(--reading-end, " + height + "px))" }}
+  return <aside ref={stack} data-reading-details="" aria-hidden={!shown} inert={!shown} style={{ height }}
     className={cn("absolute top-0 right-0 z-30 w-[40%] rounded-l-[8px] bg-background text-foreground [overflow:clip]",
-      // A phone (0ckg:125-183): full width, under the card and the book (their slot 10099 < card 10200 < canvas 10300), no slide.
-      "max-[900px]:z-[1] max-[900px]:w-full max-[900px]:rounded-none max-[900px]:translate-x-0 max-[900px]:transition-opacity max-[900px]:duration-300",
+      // On phones, details sit above both the card and the book (z-10). The clear book window still passes input through.
+      "max-[900px]:pointer-events-none max-[900px]:z-[11] max-[900px]:bg-transparent max-[900px]:w-full max-[900px]:rounded-none max-[900px]:translate-x-0 max-[900px]:transition-opacity max-[900px]:duration-300",
       shown ? "translate-x-0 transition-transform duration-600 ease-[cubic-bezier(0.16,1,0.3,1)]" : "translate-x-full transition-transform duration-300 ease-[cubic-bezier(0.32,0,0.67,0)] max-[900px]:opacity-0")}>
     <div className={cn("relative h-full transition-transform duration-[810ms] ease-[ease-out] max-[900px]:translate-x-0", shown ? "translate-x-0" : "translate-x-[5vw]")}>
       {/* Under the site header (which overlays the top 72 px), where their 46 px under their own nav would be covered. On a
@@ -1263,12 +1267,14 @@ function DetailSlot({ index, top, active, onMeasured, anchors, children }: { ind
     observer.observe(element);
     return () => { observer.disconnect(); anchors.current.delete(index); };
   }, [index, onMeasured, anchors]);
-  return <div inert={!active} aria-hidden={!active || undefined} className="absolute inset-x-0 top-0 px-6 pt-[calc(118px+var(--shop-drop,0px))] pb-[260px] max-[900px]:px-4 max-[900px]:pt-[118px]" style={{ transform: "translateY(" + top + "px)" }}>
-    {/* A phone: the details start under a window for the book (MobileBookViewGap, calc(94vh − 185px)), inside the
-        measured block, which is at least a screen tall (theirs). */}
+  // The phone slot paints only from the end of the book window. Inert slots stay measured without painting over it.
+  return <div inert={!active} aria-hidden={!active || undefined} className={cn(
+    "absolute inset-x-0 top-0 px-6 pt-[calc(var(--detail-top)+var(--shop-drop,0px))] pb-[260px] max-[900px]:px-4 max-[900px]:pt-(--detail-top) max-[900px]:[--book-window:max(0px,calc(94vh-185px))]",
+    active ? "max-[900px]:bg-[linear-gradient(to_bottom,transparent_calc(var(--detail-top)+var(--book-window)),var(--color-background)_calc(var(--detail-top)+var(--book-window)))]" : "invisible"
+  )} style={{ transform: "translateY(" + top + "px)" }}>
     <div ref={content} data-detail-panel-index={index} className="max-[900px]:min-h-[100vh]">
-      <div aria-hidden="true" className="hidden h-[calc(94vh-185px)] max-[900px]:block" />
-      {children}
+      <div aria-hidden="true" className="hidden h-(--book-window) max-[900px]:block" />
+      <div className="contents max-[900px]:pointer-events-auto">{children}</div>
     </div>
   </div>;
 }

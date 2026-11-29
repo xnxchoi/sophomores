@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLenis } from "lenis/react";
 import type { SceneHub, SceneScroll } from "./stripe-scene";
 
 /**
@@ -16,7 +17,7 @@ import type { SceneHub, SceneScroll } from "./stripe-scene";
  * - Open (15254-15275, 15224-15236): the page parks on the book's section and keeps it there while it measures, and for
  *   2 s does not let it drift above it.
  */
-type Geometry = { lvh: number; mobile: boolean; top: number; height: number; offset: number };
+type Geometry = { lvh: number; mobile: boolean; top: number; height: number; offset: number; drop: number };
 export type ReadingLayout = { extents: number[]; starts: number[]; tops: number[]; total: number; approach: number; readLock: number[];
   /** Book 0's trim (their `lb`): on a phone the landing target of its first slot. */
   trim: number; mobile: boolean; lvh: number };
@@ -34,13 +35,14 @@ const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 /**
  * stripe.press runs one book's details on into the next book's (its section, its 3D book, its address). Owner, 26 Nov:
  * "build and keep the stripe transition as we may use it at some point, and 2) just stop at end for now". So the page
- * holds the open product's section: the page stops at the bottom of its details (and above its park), and the scene is
+ * holds the open product's section: the document flows through its details into the site footer, and the scene is
  * capped where the next product would start to rise, so neither the next book nor the address changes. The other
  * products' panels stay measured (the layout is theirs) but inert. `true` restores their run-on; nothing else changes.
  */
 export const READING_RUN_ON = false;
 /** Room left under the open product's last line when the page stops (px). */
 const END_CLEARANCE = 48;
+export const DETAIL_TOP = 118;
 const HEADER_TRIM = 122, PANEL_TOP = 68, SECTION_TAIL = 70, MEASURE_TAIL = 300, ANCHOR_LEAD = 220;
 /** Their phone nav height (`eL.k`), which the phone's detail offset uses instead of the card top (06w9:11619-11621). */
 const MOBILE_NAV = 162, PARK_ABOVE = 44, SECTION_HEAD = 127;
@@ -88,22 +90,27 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
   source: { current: ReadingSource },
   /** The stack's own top: theirs starts at the top of the document, ours under the site header's place. */
   root: { current: HTMLElement | null }) {
+  const lenis = useLenis();
   const [heights, setHeights] = useState<number[]>(() => Array.from({ length: count }, () => 0));
-  const scrolling = useRef(false);
-  // Their `tg`: ignore changes under 2 px, and under 400 px while the page is scrolling.
+  // The active panel's measured height also sizes the document: don't discard layout changes during scroll.
   const measured = useCallback((index: number, px: number) => setHeights((before) => {
     const was = before[index] ?? 0;
-    if (was === px || (was > 0 && (Math.abs(was - px) < 2 || (scrolling.current && Math.abs(was - px) < 400)))) return before;
+    if (was === px) return before;
     const next = [...before]; next[index] = px; return next;
   }), []);
   const layout = useMemo(() => layoutFor(geometry, heights, scroll), [geometry, heights, scroll]);
-  const live = useRef({ layout, geometry, count });
+  // Earlier editions keep their scene coordinates but take no room above the selected edition in the document.
+  const detailOffset = open == null || READING_RUN_ON ? 0 : Math.max(0, layout.tops[open] ?? 0);
+  const contentHeight = open == null ? 0 : (heights[open] || 3500 + MEASURE_TAIL) - MEASURE_TAIL;
+  const documentHeight = open == null ? 0 : Math.max(0,
+    (layout.tops[open] ?? 0) - detailOffset + DETAIL_TOP + (geometry.mobile ? 0 : geometry.drop) + contentHeight + END_CLEARANCE);
+  const live = useRef({ layout, geometry, count, detailOffset });
   // Layout effect, ahead of the park below: a park must never read the layout from before the panels were measured.
-  useLayoutEffect(() => { live.current = { layout, geometry, count }; });
+  useLayoutEffect(() => { live.current = { layout, geometry, count, detailOffset }; });
   const anchors = useRef(new Map<number, HTMLElement>());
-  const index = useRef({ shown: 0, raw: 0 }), pending = useRef<number | null>(null), guard = useRef({ index: -1, until: 0 });
+  const index = useRef({ shown: 0, raw: 0 }), pending = useRef<number | null>(null);
   const [opened, setOpened] = useState(0);
-  const base = () => (root.current ? root.current.getBoundingClientRect().top + window.scrollY : 0);
+  const base = () => (root.current ? root.current.getBoundingClientRect().top + window.scrollY : 0) - live.current.detailOffset;
   /** Book `at`'s phone targets in the stack's coordinates (their `lh` park and `lp` landing; book 0 adds its trim back). */
   const phone = (at: number, L: ReadingLayout) => {
     const o = at === 0 ? L.trim : 0;
@@ -115,21 +122,19 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
     : Math.max(0, base() + (L.tops[at] ?? 0) + HEADER_TRIM - scroll.p(scroll.X()));
   /** Where an open lands: desktop the park; a phone the landing, lower, so the book shows above its details (`lp`). */
   const landingY = (at: number, L: ReadingLayout) => L.mobile ? Math.max(0, base() + phone(at, L).landing) : park(at, L);
-  /** Without the run-on: the page's range for book `at` (from its park to the bottom of its details in the DOM, plus a
-   * little clearance) and the scene's cap (the last scroll before the detail lock lets the next book rise; bisection,
-   * as `scroll.m` is theirs). */
-  const holdRange = (at: number, L: ReadingLayout, canvasHeight: number) => {
-    const top = base(), from = top + (L.starts[at] ?? 0), extent = L.extents[at] ?? 0, vh = window.innerHeight || L.lvh;
-    const floor = Math.max(0, Math.min(top + (L.tops[at] ?? 0) - PARK_ABOVE, park(at, L)));
-    let lo = from, hi = from + extent;
+  // Only the scene is bounded. The visitor and Lenis own the document position, including above the park and in the footer.
+  const sceneRange = useMemo(() => {
+    if (open == null || READING_RUN_ON) return null;
+    const from = layout.starts[open] ?? 0;
+    let lo = from, hi = from + (layout.extents[open] ?? 0);
     for (let i = 0; i < 24; i += 1) {
       const mid = (lo + hi) / 2;
-      if (lockedFor(scroll.m(mid - top, L.extents), L, canvasHeight) <= at + 1e-6) lo = mid; else hi = mid;
+      if (lockedFor(scroll.m(mid, layout.extents), layout, geometry.height) <= open + 1e-6) lo = mid; else hi = mid;
     }
-    const panel = document.querySelector<HTMLElement>('[data-detail-panel-index="' + at + '"]');
-    const bottom = panel ? panel.getBoundingClientRect().bottom + window.scrollY + END_CLEARANCE - vh : lo;
-    return { min: floor, max: Math.max(floor, landingY(at, L), Math.ceil(bottom)), scene: Math.max(floor, Math.floor(lo)) };
-  };
+    return { min: from, max: Math.max(from, Math.floor(lo)) };
+  }, [open, layout, geometry.height, scroll]);
+  const limits = useRef(sceneRange);
+  useLayoutEffect(() => { limits.current = sceneRange; }, [sceneRange]);
   // The open's blend on a phone (their `lf`): the exits ease in from the park over 450 ms; none for a shelf or address open.
   const blend = useRef<{ index: number; t0: number } | null>(null);
 
@@ -138,19 +143,12 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
   // (that runs in a later layout effect and dispatches a scroll this listener must not clamp; G9 trace, close landed at
   // the page's bottom).
   const openNow = useRef(reading);
-  /** The document end currently set for the open product (-1: none), and lifting it. */
-  const cap = useRef(-1), pageEnd = useRef(0);
-  const clearCap = () => {
-    if (cap.current === -1) return;
-    cap.current = -1;
-    document.documentElement.style.removeProperty("--reading-end"); document.documentElement.style.removeProperty("--reading-flow-end");
-  };
   useLayoutEffect(() => { openNow.current = reading; });
   useLayoutEffect(() => {
     const offset = base();
     hub.detailSectionTopsLiveRef.current = reading ? layout.tops.map((top) => top + offset) : null;
     return () => { hub.detailSectionTopsLiveRef.current = null; };
-  }, [hub, reading, layout]);
+  }, [hub, reading, layout, detailOffset]);
 
   const read = useRef(() => undefined as void);
   useEffect(() => {
@@ -158,47 +156,20 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
     const arrays = ["detailPraiseExitByIndexLiveRef", "detailBgExitByIndexLiveRef", "detailBgExitAtByIndexLiveRef", "detailRotExitByIndexLiveRef",
       "detailRevealByIndexLiveRef"].map((key) => hub[key]?.current as unknown[] | undefined);
     const [praise, card, cardAt, turn, reveal] = arrays;
-    let settle = 0, still = 0, rerun = 0;
+    let settle = 0, rerun = 0;
     const run = () => {
       const { layout: L, geometry: G, count: n } = live.current, vh = window.innerHeight || 1, top = base();
-      let y = window.scrollY, sceneY = y;
-      // Stop at the open product's ends (run-on off): the page at its details' bottom, the scene before the next one rises.
+      const y = window.scrollY;
       if (!openNow.current) return;
-      // Moving to another product: the page is the whole stack until it settles, so the move can reach it.
-      if (pending.current != null) clearCap();
-      if (!READING_RUN_ON && pending.current == null) {
-        const range = holdRange(index.current.shown, L, G.height);
-        // The page itself ends where the open product's details end (shop-home reads --reading-end for the spacer and the
-        // details stack), so the browser and Lenis stop there on their own. Clamping a 6,000 px page with scrollTo on
-        // every scroll fought Lenis' target: a dead stop, a pull-back under a trackpad, and a 1 px shake on a phone.
-        // --reading-end holds the details stack; --reading-flow-end the in-flow spacer, less whatever still follows it in
-        // the flow (the shelf's next section), measured: the document's scroll range then ends at range.max exactly.
-        // The details stack sits at its own offset (not the shop's top), so its end is measured from where it starts.
-        const end = Math.ceil(range.max + vh - top);
-        if (end !== cap.current) {
-          cap.current = end;
-          const root = document.documentElement, stack = document.querySelector<HTMLElement>("[data-reading-details]");
-          const stackTop = stack ? stack.getBoundingClientRect().top + window.scrollY : top;
-          root.style.setProperty("--reading-end", Math.max(0, Math.ceil(range.max + vh - stackTop)) + "px");
-          root.style.setProperty("--reading-flow-end", end + "px");
-          const over = root.scrollHeight - vh - range.max;
-          if (Math.abs(over) > 1) root.style.setProperty("--reading-flow-end", Math.max(0, end - Math.round(over)) + "px");
-          // A product shorter than the page's own floor (a screen plus the pinned footer) can't end at its details: the
-          // hold then stops where the page really ends, so it never pulls back against the browser's end.
-          pageEnd.current = Math.max(range.max, root.scrollHeight - vh);
-        }
-        const held = Math.max(range.min, Math.min(pageEnd.current, y));
-        if (Math.abs(held - y) > 0.5) { window.scrollTo(0, held); y = held; }
-        sceneY = Math.min(y, range.scene);
-      }
-      scrolling.current = true; window.clearTimeout(still); still = window.setTimeout(() => { scrolling.current = false; }, 120);
-      const progress = scroll.m(sceneY - top, L.extents);
+      const range = limits.current;
+      const sceneY = range ? Math.max(range.min, Math.min(range.max, y - top)) : y - top;
+      const progress = scroll.m(sceneY, L.extents);
       hub.scrollProgressDirectLiveRef.current = progress;
       hub.spineViewProgressLiveRef.current = hub.spineViewProgressFor(progress);
       const locked = lockedFor(progress, L, G.height), centred = locked - G.offset, at = index.current;
       if (Math.abs(centred - at.raw) > 0.65) at.raw = Math.round(centred);
       const next = Math.max(0, Math.min(n - 1, at.raw));
-      if (next !== at.shown) {
+      if (READING_RUN_ON && next !== at.shown) {
         at.shown = next;
         const href = source.current.hrefOf(next);
         if (href) window.history.replaceState(null, "", href);
@@ -221,7 +192,11 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
           const S = (curve: (px: number) => number, px = k) => (!(x > 1) || px >= m ? curve(px) : px <= v ? 0 : curve(m) * ((px - v) / x));
           praise[l] = S((px) => exitCurves(px, m, e).slide);
           card[l] = S((px) => exitCurves(px, m, e).bg);
-          cardAt[l] = (Y: number) => S((px) => exitCurves(px, m, e).bg, (scroll.m(Y - top, L.extents) - (l + sIn)) * T + u - lag);
+          cardAt[l] = (Y: number) => {
+            const localY = Y - top;
+            const limited = range ? Math.max(range.min, Math.min(range.max, localY)) : localY;
+            return S((px) => exitCurves(px, m, e).bg, (scroll.m(limited, L.extents) - (l + sIn)) * T + u - lag);
+          };
           turn[l] = S((px) => exitCurves(px, m, e).rot);
           reveal[l] = x > 1 ? clamp01((k - v) / x) : 1;
         }
@@ -237,27 +212,14 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
       hub.detailPraiseExitProgressLiveRef.current = exit;
       source.current.onProgress(locked);
       window.clearTimeout(settle); settle = window.setTimeout(() => source.current.onCommit(locked), 100);
-      // For 2 s after an open the page may not drift above the book it opened on (theirs: hA).
-      const g = guard.current;
-      if (g.index >= 0 && performance.now() < g.until) {
-        const floor = Math.max(0, Math.min(top + (L.tops[g.index] ?? 0) - PARK_ABOVE, park(g.index, L)));
-        if (y < floor - 0.5) window.scrollTo(0, floor);
-      }
     };
     read.current = run;
-    const release = (event: Event) => {
-      if (event instanceof KeyboardEvent && !["ArrowUp", "PageUp", "Home", " "].includes(event.key)) return;
-      guard.current.until = 0;
-    };
     window.addEventListener("scroll", run, { passive: true });
-    (["wheel", "touchstart", "keydown"] as const).forEach((type) => window.addEventListener(type, release, { passive: true }));
     return () => {
       window.removeEventListener("scroll", run);
-      (["wheel", "touchstart", "keydown"] as const).forEach((type) => window.removeEventListener(type, release));
-      window.clearTimeout(settle); window.clearTimeout(still); cancelAnimationFrame(rerun);
+      window.clearTimeout(settle); cancelAnimationFrame(rerun);
       [praise, card, cardAt, turn, reveal].forEach((list) => { if (list) list.length = 0; });
       hub.detailPraiseExitProgressLiveRef.current = 0;
-      clearCap();
       read.current = () => undefined;
     };
   }, [reading, hub, scroll, source]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -268,10 +230,12 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
     const at = pending.current;
     if (!reading || at == null) return;
     const target = landingY(at, layout);
-    // Lift the previous product's end first, or the jump to this one stops at it.
-    clearCap();
-    window.scrollTo(0, target);
-    guard.current = { index: at, until: performance.now() + 2000 };
+    if (lenis && !lenis.isStopped) {
+      lenis.scrollTo(window.scrollY, { immediate: true });
+      lenis.resize();
+      lenis.scrollTo(target, { immediate: true });
+    }
+    else window.scrollTo(0, target);
     const progress = scroll.m(target - base(), layout.extents);
     hub.scrollProgressDirectLiveRef.current = progress; hub.spineViewProgressLiveRef.current = hub.spineViewProgressFor(progress);
     hub.backgroundSnapScrollLiveRef.current = 6; hub.bookRowSeedLiveRef.current = 3;
@@ -295,5 +259,5 @@ export function useReadingScroll(hub: SceneHub, scroll: SceneScroll, open: numbe
     const px = Math.max(0, (scroll.m(phone(at, L).landing, L.extents) - (at + sIn)) * T) + u;
     return exitCurves(px, px, Math.max(1, L.lvh));
   }, [scroll]);   // eslint-disable-line react-hooks/exhaustive-deps
-  return { layout, measured, anchors, begin, landingExits };
+  return { layout, documentHeight, detailOffset, measured, anchors, begin, landingExits };
 }

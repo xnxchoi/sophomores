@@ -95,7 +95,7 @@ export function useReadingAddress({ hub, look, detailOpen, books, initialOpen, i
     window.addEventListener("wheel", take, { passive: true }); window.addEventListener("touchmove", take, { passive: true });
     frame = requestAnimationFrame(step);
     return stop;
-  }, [detailOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [detailOpen, noWebgl]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return { address, settle };
 }

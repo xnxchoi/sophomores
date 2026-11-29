@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useLenis } from "lenis/react";
 import { cartOwnsInput } from "./cart-column";
 import type { SceneCatalogue, SceneHub } from "./stripe-scene";
 
@@ -38,6 +39,7 @@ export function titleClearance(width: number, height: number) {
  * + clearance) every 500 ms of stillness, which the scene uses to lift the spine row clear of the titles.
  */
 export function useShelfCatch(hub: SceneHub, catalogue: SceneCatalogue, source: { current: ShelfCatchSource }) {
+  const lenis = useLenis();
   useEffect(() => {
     const root = document.documentElement, coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
     let frame = 0, glide = 0, wrote: number | null = null, glideTarget: number | null = null, inputAt = -Infinity;
@@ -95,12 +97,14 @@ export function useShelfCatch(hub: SceneHub, catalogue: SceneCatalogue, source: 
       armed = false; touchPending = false; touchUntil = -Infinity; activation = false;
       root.setAttribute("data-shelf-scroll-lock", "");
       lockedAt = performance.now(); kind = by;
+      // Cancel the current smooth-wheel target before the shelf glide takes over.
+      lenis?.scrollTo(window.scrollY, { immediate: true, force: true });
       if (by === "wheel") { inertia = true; minDelta = Infinity; bigger = 0; }
       glideTo(speed, true);
     };
 
     const wheel = (event: WheelEvent) => {
-      if (cartOwnsInput()) return;   // the cart owns input: no catch under it
+      if (event.ctrlKey || cartOwnsInput()) return;   // Browser zoom and nested cart scrolling are not ours.
       const now = performance.now(), gap = now - wheelAt;
       const delta = event.deltaMode === 1 ? 16 * event.deltaY : event.deltaMode === 2 ? event.deltaY * (window.innerHeight || 800) : event.deltaY;
       wheelAt = now;
@@ -113,11 +117,16 @@ export function useShelfCatch(hub: SceneHub, catalogue: SceneCatalogue, source: 
           else { bigger = 0; minDelta = Math.min(minDelta, size); }
         }
         if (event.cancelable) event.preventDefault();
+        event.stopImmediatePropagation();
         return;
       }
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
       input();
-      if (canCatch() && crosses(window.scrollY, 1.5 * delta)) { if (event.cancelable) event.preventDefault(); catchAt(wheelVelocity, "wheel"); }
+      if (canCatch() && crosses(window.scrollY, 1.5 * delta)) {
+        if (event.cancelable) event.preventDefault();
+        event.stopImmediatePropagation();
+        catchAt(wheelVelocity, "wheel");
+      }
     };
     const touchStart = () => { touching = true; touchMoved = false; reseatPending = false; input(); };
     const touchMove = () => { touchMoved = true; };
@@ -193,18 +202,19 @@ export function useShelfCatch(hub: SceneHub, catalogue: SceneCatalogue, source: 
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
-    window.addEventListener("wheel", wheel, { passive: false });
+    // Ordinary wheels reach Lenis; only a wheel owned by the catch is stopped before Lenis sees it.
+    window.addEventListener("wheel", wheel, { capture: true, passive: false });
     window.addEventListener("touchstart", touchStart, { passive: true });
     window.addEventListener("touchmove", touchMove, { passive: true });
     window.addEventListener("touchend", touchEnd, { passive: true });
     window.addEventListener("touchcancel", touchEnd, { passive: true });
     return () => {
       cancelAnimationFrame(frame); stopGlide(); if (lockedAt >= 0) unlock();
-      window.removeEventListener("wheel", wheel);
+      window.removeEventListener("wheel", wheel, true);
       window.removeEventListener("touchstart", touchStart);
       window.removeEventListener("touchmove", touchMove);
       window.removeEventListener("touchend", touchEnd);
       window.removeEventListener("touchcancel", touchEnd);
     };
-  }, [hub, catalogue, source]);
+  }, [hub, catalogue, source, lenis]);
 }

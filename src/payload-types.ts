@@ -692,7 +692,7 @@ export interface Product {
         }[]
       | null;
     /**
-     * The 3D book on the shop shelf and in Open book. Cover art, emboss, foil and gloss share the cover's layout (stripe.press's atlas): 1920 × 1300 px, back on the left, spine at 875–1044 px, front on the right.
+     * The 3D book on the shop shelf and in Open book. Cover art, emboss, foil and gloss share the cover's layout (stripe.press's atlas): 1920 × 1300 px, back on the left, spine at 875–1044 px, front on the right. Edition I shows one book for all its editions: édition personnelle's maps and pages are that book; another edition's own maps replace them only while it is chosen.
      */
     book?: {
       /**
@@ -719,6 +719,27 @@ export interface Product {
        * Not shown yet: the 3D book uses one shared glitter tile.
        */
       coverGlitter?: (string | null) | Media;
+      /**
+       * Edition I editions only. While this edition is chosen in the shop, the shared cover takes this material. Empty: the edition's default (personnelle paper, privée cloth, Premium and sur mesure gloss).
+       */
+      finish?: ('paper' | 'cloth' | 'gloss') | null;
+      /**
+       * A round sticker on the front cover while this edition is chosen in the shop. Empty: the edition's default (privée "10", sur mesure "custom", none for the others).
+       */
+      sticker?: {
+        /**
+         * Up to 12 characters. A sticker image replaces it.
+         */
+        text?: string | null;
+        /**
+         * Square, at least 300 × 300 px. Shown cut to a circle.
+         */
+        image?: (string | null) | Media;
+        /**
+         * Shows no sticker, not even the edition's default.
+         */
+        off?: boolean | null;
+      };
       /**
        * Images: upload each page in the list below. PDF: turn the printed book's PDF into pages. Draft: lay out pages from text you write here. For PDF or Draft, press Make pages.
        */
@@ -3444,6 +3465,14 @@ export interface ProductsSelect<T extends boolean = true> {
               coverFoil?: T;
               coverGloss?: T;
               coverGlitter?: T;
+              finish?: T;
+              sticker?:
+                | T
+                | {
+                    text?: T;
+                    image?: T;
+                    off?: T;
+                  };
               insideSource?: T;
               draft?:
                 | T
@@ -4115,6 +4144,30 @@ export interface SiteEditorial {
    * The current event. Used by the shop event section, product pages and the Teaser; its Teaser, Shop and Ticket tabs supply the wording.
    */
   featuredEvent?: (string | null) | Event;
+  /**
+   * Books on the shop shelf, after the past events and before Edition I. Not for sale: each opens to its title, line and link. Up to 6.
+   */
+  shopShelfPieces?:
+    | {
+        /**
+         * On the book's cover, in the shelf's title list and above its page.
+         */
+        title: string;
+        /**
+         * On the cover under the title, and on its page. Empty: the title shows alone.
+         */
+        line?: string | null;
+        /**
+         * The art card behind the book while it is in view on the shop. Empty: a plain card.
+         */
+        image?: (string | null) | Media;
+        /**
+         * Opens from its page in a new tab, for example the piece on LOSTINSEOUL's site. Empty: no link.
+         */
+        url?: string | null;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -4259,6 +4312,15 @@ export interface SiteEditorialSelect<T extends boolean = true> {
   siteDescription?: T;
   featuredSetlist?: T;
   featuredEvent?: T;
+  shopShelfPieces?:
+    | T
+    | {
+        title?: T;
+        line?: T;
+        image?: T;
+        url?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

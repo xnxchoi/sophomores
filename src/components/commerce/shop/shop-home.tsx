@@ -9,7 +9,7 @@ import { PageInset } from "@/components/core/PageInset/PageInset";
 import { cn } from "@/lib/utils";
 import { NoWebglBookLayer } from "./no-webgl-book-layer";
 import { NoWebglSpineRow } from "./no-webgl-spine-row";
-import { lockedProgressFor, sceneFolios, scenePageCount, StripeScene, useStripeScene, type SceneBook, type Vendored } from "./stripe-scene";
+import { lockedProgressFor, sceneFolios, scenePageCount, StripeScene, useStripeScene, type SceneBook, type SceneCover, type Vendored } from "./stripe-scene";
 import { useLookInside, type LookInsideSource } from "./use-look-inside";
 import { useReadingAddress } from "./use-reading-address";
 import { shortcutYields } from "./_shared/shortcut-yield";
@@ -55,6 +55,8 @@ type Item = { id: string; title: string; price: string; href: string; stageArt: 
   pageCount?: number;
   /** How many front-matter pages carry Roman folios (stripe.press's `romanCount`); none when unset (no field yet). */
   romanCount?: number;
+  /** The cover's maps from Payload (SceneCover); missing ones keep the scene's neutral defaults. */
+  cover?: SceneCover;
   /** Its refund rule (RefundTerms), a line under its title wherever the shop lists it. */
   refund?: ReactNode };
 /** The shelf's state the scene can save and restore (their captureSpineView / restoreSpineView, 12s2:1737, 2178). */
@@ -95,7 +97,7 @@ export function ShopHome({ items, labels, event, initialOpen, initialFolio, cart
   cartPanel?: ReactNode;
   /** The page was loaded on the cart's address: the cart is open from the start. Otherwise the cart opens in place. */
   cartOpen?: boolean }) {
-  const books = useMemo<SceneBook[]>(() => items.map(({ id, title, stageArt, pages, pageCount, romanCount }) => ({ id, title, stageArt: stageArt?.url ?? null, pages, pageCount, romanCount })), [items]);
+  const books = useMemo<SceneBook[]>(() => items.map(({ id, title, stageArt, pages, pageCount, romanCount, cover }) => ({ id, title, stageArt: stageArt?.url ?? null, pages, pageCount, romanCount, cover })), [items]);
   const { vendored, failed } = useStripeScene(books, Math.min(FEATURED_MAX, items.length));
   // Sounds only while the working scene is up: not while it loads, nor on the plain list it falls back to.
   useBookSounds(vendored != null && !failed);

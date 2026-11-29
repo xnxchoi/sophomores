@@ -116,7 +116,11 @@ export type SceneBook = { id: string; title: string; stageArt: string | null;
   /** The edition's page count (Payload: details.pages), for a book whose page images aren't in yet. */
   pageCount?: number;
   /** How many front-matter pages carry Roman folios (their `folios.romanCount`); none (0) when unset. */
-  romanCount?: number };
+  romanCount?: number;
+  /** The cover's maps (Payload: the product's book.cover* uploads), in their material's slots; a missing one keeps the
+   * neutral default. Their glitter map is one shared tile (3fe65: glitterMap is always shared_glitter), so not per book. */
+  cover?: SceneCover };
+export type SceneCover = { diffuse?: string; bumpBase?: string; bumpCustom?: string; foil?: string; gloss?: string };
 /** A blank book's length when the edition gives none: about theirs (their open blocks measure ~140 leaves deep). */
 const BLANK_PAGES = 288;
 /** Pages for their look inside: ours when the product has them, otherwise a blank book of plain paper as long as the
@@ -141,8 +145,9 @@ export function sceneFolios(pages: string[] | undefined, pageCount?: number, rom
   return { romanCount: roman, lastFolio: scenePageCount(pages, pageCount) };
 }
 
-/** One of our products in their built book shape: our placeholder cover and neutral maps (no cover art exists yet). */
-function stripeBook({ id, title, stageArt, pages, pageCount, romanCount }: SceneBook) {
+/** One of our products in their built book shape: its cover maps from Payload, else our placeholder and neutral maps.
+ * The strengths for a supplied map are theirs (3aod's book registry: bump .055/.05, foil opacity 1.01). */
+function stripeBook({ id, title, stageArt, pages, pageCount, romanCount, cover = {} }: SceneBook) {
   const blank = TEX + "shared/blank.png", pageImages = scenePages(pages, pageCount);
   return {
     id, title, author: "", type: "book", shaderType: "sophomores", backgroundColor: PALETTE.singerStone.hex, chordSku: "",
@@ -152,9 +157,11 @@ function stripeBook({ id, title, stageArt, pages, pageCount, romanCount }: Scene
       id, title, author: "", slug: id,
       palette: { backgroundColor: PALETTE.singerStone.hex, color: PALETTE.gunmetal.hex, coverColor: PALETTE.titanium.hex, gradientSwatch: TEX + "shared/diffuse_none.png" },
       material: {
-        shininess: 8, reflectiveness: 0.2, thickness: 3, diffuseMapCustom: TEX + "cover-placeholder.png", diffuseBaseColor: paletteRGB("titanium"),
-        bumpMapBase: TEX + "shared/bump_paper.png", bumpScaleBase: 0.03, bumpMapCustom: TEX + "shared/bump_none.png", bumpScaleCustom: 0,
-        foilMap: TEX + "shared/foil_none.png", foilSpecular: 0, foilDetail: 1, foilOpacity: 0, foilOffset: 0, foilSilver: 0,
+        shininess: 8, reflectiveness: 0.2, thickness: 3, diffuseMapCustom: cover.diffuse ?? TEX + "cover-placeholder.png", diffuseBaseColor: paletteRGB("titanium"),
+        bumpMapBase: cover.bumpBase ?? TEX + "shared/bump_paper.png", bumpScaleBase: cover.bumpBase ? 0.055 : 0.03,
+        bumpMapCustom: cover.bumpCustom ?? TEX + "shared/bump_none.png", bumpScaleCustom: cover.bumpCustom ? 0.05 : 0,
+        foilMap: cover.foil ?? TEX + "shared/foil_none.png", foilSpecular: 0, foilDetail: 1, foilOpacity: cover.foil ? 1.01 : 0, foilOffset: 0, foilSilver: 0,
+        ...(cover.gloss ? { glossMap: cover.gloss, glossOpacity: 0.06, glossSpecular: 0.6 } : {}),
       },
     },
   };

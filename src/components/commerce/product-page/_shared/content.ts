@@ -44,6 +44,9 @@ const contentSchema = z.object({
   book: optional(z.object({
     coverDiffuse: optional(media), coverBumpBase: optional(media), coverBumpCustom: optional(media),
     coverFoil: optional(media), coverGloss: optional(media), coverGlitter: optional(media),
+    // An Edition I edition's own finish and sticker (owner, 30 Nov); empty takes the edition's default.
+    finish: optional(z.enum(["paper", "cloth", "gloss"])),
+    sticker: optional(z.object({ text: optional(z.string().trim().min(1).max(12)), image: optional(media), off: optional(z.boolean()) })),
     pages: list(z.object({ image: optional(media) }), 1000)
   }))
 });

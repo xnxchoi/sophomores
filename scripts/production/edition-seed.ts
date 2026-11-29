@@ -1,4 +1,5 @@
-// The three launch editions for the live shop (owner, 29 Nov: "add the 3"). Payload Local API with the owning req only,
+// The launch editions for the live shop (owner, 29 Nov: "add the 3"; 30 Nov: édition privée and the ₩399,000 top
+// edition join, so five in all: Book only and the four Edition I bundles). Payload Local API with the owning req only,
 // idempotent, and it never replaces or rewrites anything. Every record it would reuse is checked before the first write:
 // a record it did not make that holds one of its IDs, titles, option values or the event name, or a fixed-ID record
 // whose identity (type name, option value and type, SKU product and option, product model and type) no longer holds,
@@ -9,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import type { CollectionSlug, PayloadRequest, Where } from "payload";
 import { loadCommerceEditionOffer } from "../../src/lib/commerce/editions";
+import { editionPerks, resolveEditionRule, type EditionEntitlements } from "../../src/lib/commerce/edition-rules";
 import { inCommerceTransaction, lockCommerce, relationshipID } from "../../src/lib/commerce/_shared/transaction";
 import { serverChosenIDContext } from "../../src/payload/server-chosen-ids";
 
@@ -42,20 +44,32 @@ export function launchEvent(claimCutoffAt?: string) {
     claimCutoffAt: claimCutoffAt ?? DOORS_AT, publicationApproved: claimCutoffAt !== undefined, ...editionIEventTarget };
 }
 
-// Prices and entitlements are edition rule v1 (src/lib/commerce/edition-rules.ts); every published offer is checked
-// against it after a run. Descriptions are drafts for the owner to edit in the CMS: the shop already says what each
-// edition includes, so they describe the edition without listing its contents again. Initial stock (owner, 29 Nov:
-// Book only "actually 20"; each bundle 50, with the launch event's capacity of 50 capping the two bundles together)
-// is set only when this seed creates the SKU; afterwards stock is staff's, through the CMS stock adjustment.
+// Prices and entitlements are the current edition rule (v2, src/lib/commerce/edition-rules.ts); every published offer
+// is checked against it after a run. Descriptions are drafts for the owner to edit in the CMS: the shop already says
+// what each edition includes, so they describe the edition without listing its contents again, except where staff
+// act after the sale (sur mesure's card). Initial stock (owner, 29 Nov: Book only "actually 20"; each bundle 50; 30 Nov:
+// privée 10, "not intended to sell too much"; sur mesure 10, an assumption to confirm) is set only when this seed
+// creates the SKU; afterwards stock is staff's, through the CMS stock adjustment. The launch event's capacity of 50 caps
+// all four bundles together: privée's and sur mesure's 10 come out of the same 50 places.
 export const productionEditions = [
-  { kind: "book-only", title: "Book only", priceKRW: 35_000, bundle: false, stock: 20, suffix: "01",
+  { kind: "book-only", title: "Book only", priceKRW: 35_000, stock: 20, suffix: "01",
     description: "The Sophomores book on its own." },
-  { kind: "personal", title: "édition personnelle", priceKRW: 82_000, bundle: true, stock: 50, suffix: "02",
+  { kind: "personal", title: "édition personnelle", priceKRW: 82_000, stock: 50, suffix: "02",
     description: "The Sophomores book, with membership and a ticket to the launch on 18 December." },
-  { kind: "premium", title: "Premium", priceKRW: 329_000, bundle: true, stock: 50, suffix: "03",
+  { kind: "premium", title: "Premium", priceKRW: 329_000, stock: 50, suffix: "03",
     description: "The premium edition of the Sophomores book, with membership and a ticket to the launch on 18 December." },
-].map((edition) => ({ ...edition, productID: seedID(`10${edition.suffix}`),
-  optionID: seedID(`20${edition.suffix}`), variantID: seedID(`30${edition.suffix}`) }));
+  { kind: "privee", title: "édition privée", priceKRW: 189_000, stock: 10, suffix: "04",
+    description: "The Sophomores book with a private blend from LOSTINSEOUL, made only for this edition. Ten copies." },
+  // Placeholder name (owner, 30 Nov: rename it in the CMS). How the customisation is collected is not decided, so the
+  // shop asks for nothing: staff take it up after the purchase, and the description says so.
+  { kind: "sur-mesure", title: "édition sur mesure", priceKRW: 399_000, stock: 10, suffix: "05",
+    description: "The Premium edition with a card customised for you. Our staff arrange the customisation after you buy." },
+].map((edition) => {
+  const rule = resolveEditionRule(edition.kind, edition.priceKRW);
+  if (!rule) throw new Error(`The ${edition.kind} seed edition does not match the current edition rule.`);
+  return { ...edition, bundle: rule.editionEntitlements.freeLaunchTicket, entitlements: rule.editionEntitlements,
+    productID: seedID(`10${edition.suffix}`), optionID: seedID(`20${edition.suffix}`), variantID: seedID(`30${edition.suffix}`) };
+});
 
 export type EditionSeedOptions = {
   apply: boolean;
@@ -68,9 +82,9 @@ export type EditionSeedOptions = {
 };
 
 type Action = "create" | "exists" | "reuse" | "configure";
-type Offer = { title: string; priceKRW: number; maximumQuantity: number; membershipSignet: boolean; freeLaunchTicket: boolean };
+type Offer = { title: string; priceKRW: number; maximumQuantity: number; editionRuleVersion: number } & EditionEntitlements;
 export type EditionSeedReport = {
-  /** "planned" for a dry run; "complete" when every edition's published offer matches rule v1; else "attention". */
+  /** "planned" for a dry run; "complete" when every edition's published offer matches the current rule; else "attention". */
   status: "planned" | "complete" | "attention";
   applied: boolean;
   image: { id: string; action: Action; placeholder: boolean };
@@ -78,7 +92,7 @@ export type EditionSeedReport = {
   event: { id: string; action: Action; desired: ReturnType<typeof launchEvent>; drift: string[] };
   editions: {
     kind: string; productID: string; optionID: string; variantID: string;
-    /** new: nothing exists yet; complete: all three exist; partial: an earlier run stopped between its commits. */
+    /** new: nothing exists yet; complete: product, option and SKU all exist; partial: an earlier run stopped between its commits. */
     state: "new" | "partial" | "complete";
     product: Action; option: Action; variant: Action;
     /** What this seed writes when it creates the record. An existing record is never rewritten. */
@@ -205,8 +219,11 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
 
     const ownerItems = [
       "Edition descriptions are drafts: edit each product's Description in the CMS.",
-      "Initial stock: Book only 20, édition personnelle 50, Premium 50; the launch event's capacity of 50 caps the "
-        + "two bundles together. Adjust it in the CMS.",
+      "Initial stock: Book only 20, édition personnelle 50, Premium 50, édition privée 10, édition sur mesure 10 "
+        + "(10 is an assumption: confirm it); the launch event's capacity of 50 caps the four bundles together. Adjust it in the CMS.",
+      "édition sur mesure is a placeholder name: rename it in the CMS. Its card customisation is taken up by staff after "
+        + "the purchase; the shop collects nothing for it.",
+      "édition privée's private blend from LOSTINSEOUL: describe the blend in its Description in the CMS.",
       ...(image.placeholder ? ["Every edition shows the grey labelled placeholder cover: replace the image in the CMS."] : []),
       // An existing event keeps its own approval; the seed only approves an event it creates.
       ...((storedEvent ? Reflect.get(storedEvent, "publicationApproved") === true : event.publicationApproved) ? []
@@ -256,16 +273,17 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
       await create("variants", edition.variantID, edition.desired.variant);
     }
   });
-  // What the shop now reads, for every edition (new or existing): its published offer against rule v1.
+  // What the shop now reads, for every edition (new or existing): its published offer against the current rule, every perk.
   for (const edition of report.editions) {
     const offer = await loadCommerceEditionOffer(req.payload, edition.productID, req);
     const expected = productionEditions.find((candidate) => candidate.kind === edition.kind)!;
-    edition.offer = offer && { title: offer.title, priceKRW: offer.priceKRW, maximumQuantity: offer.maximumQuantity,
-      membershipSignet: offer.editionEntitlements.membershipSignet, freeLaunchTicket: offer.editionEntitlements.freeLaunchTicket };
-    if (!offer) edition.problem = "no published offer: the shop can't show or sell it (see drift)";
+    const perks = offer && editionPerks(offer.editionEntitlements);
+    edition.offer = offer && perks && { title: offer.title, priceKRW: offer.priceKRW, maximumQuantity: offer.maximumQuantity,
+      editionRuleVersion: offer.editionRuleVersion, ...perks };
+    if (!offer || !perks) edition.problem = "no published offer: the shop can't show or sell it (see drift)";
     else if (offer.editionKind !== edition.kind || offer.priceKRW !== expected.priceKRW || offer.maximumQuantity !== 1
-      || offer.editionEntitlements.membershipSignet !== expected.bundle || offer.purchaseReady !== false) {
-      edition.problem = "the published offer does not match edition rule v1";
+      || !isDeepStrictEqual(perks, editionPerks(expected.entitlements)) || offer.purchaseReady !== false) {
+      edition.problem = "the published offer does not match the current edition rule";
     }
   }
   return { ...report, applied: true, status: report.editions.some((edition) => edition.problem) ? "attention" : "complete" };

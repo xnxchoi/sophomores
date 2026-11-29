@@ -142,6 +142,7 @@ export async function composeCommerceMail(req: PayloadRequest, config: MemberMai
       status: t("recordStatus", { status: t(`status.${receipt.status}`) }), quantity: t("quantity"), unitPrice: t("unitPrice"),
       shipping: t("shippingFee"), total: t("recordedAmount"), delivery: t("delivery"), benefits: t("receipt.benefits"),
       signet: t("receipt.signet"), ticket: t("receipt.ticket"),
+      privateBlend: t("receipt.privateBlend"), cardCustomization: t("receipt.cardCustomization"),
     });
     attachment = [{ filename: `receipt-${receipt.id}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" }];
   }

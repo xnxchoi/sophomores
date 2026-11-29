@@ -11,6 +11,8 @@ import { loadProductPageDocuments } from "./products/[id]/page-documents";
 import { PrivateRoute } from "@/components/auth/private-route";
 import { loadCartProps } from "./cart/load-cart";
 import { loadShopEvent } from "./shop-event";
+import { loadShelfStandIns } from "./shop-shelf";
+import type { ShelfStandIn } from "@/components/commerce/book-offer";
 import { draftMode, headers } from "next/headers";
 import { homePageDraftViewer } from "@/lib/teaser/home-page-copy";
 import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
@@ -31,6 +33,8 @@ export default async function ShopPage() {
   let failed = false;
   // The event the bundle editions admit to, for the section after the shelf; a failed read leaves that section empty.
   let event: ShopEvent | null = null;
+  // The shelf's stand-ins before Edition I; a failed read leaves the shelf to the editions.
+  let standIns: ShelfStandIn[] = [];
   // Live Preview: a verified staff viewer in draft mode sees drafts and refreshes on every autosave.
   let staff = false;
   try {
@@ -44,6 +48,7 @@ export default async function ShopPage() {
       const documents = await loadProductPageDocuments(payload, ids, { draft: staff, locale: await getLocale() }).catch(() => [] as unknown[]);
       for (const id of ids) contents[id] = readProductPageContent(documents.find((document) => String((document as { id?: unknown }).id) === id));
       event = await loadShopEvent(payload, ids, await getLocale(), viewer).catch(() => null);
+      standIns = await loadShelfStandIns(payload, await getLocale(), viewer).catch(() => []);
     }
   } catch {
     failed = true;
@@ -55,7 +60,7 @@ export default async function ShopPage() {
       {staff && <RefreshOnSave />}
       {failed ? <BookUnavailable retry={<CommerceLoadRetry className="mt-4" />} />
         // The cart opens in place here (/shop is session-varying, private no-store); its lines sit behind the private guard.
-        : <CommerceShopView shop={editions} contents={contents} event={event} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />}
+        : <CommerceShopView shop={editions} contents={contents} event={event} standIns={standIns} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />}
     </div>
   );
 }

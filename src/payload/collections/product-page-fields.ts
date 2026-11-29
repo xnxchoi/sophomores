@@ -103,6 +103,18 @@ export const ProductPageFields: Field[] = [{
         { name: "coverFoil", type: "upload", relationTo: "media", label: label.productBookFoilMask, admin: where(label.productBookFoilMaskHelp) },
         { name: "coverGloss", type: "upload", relationTo: "media", label: label.productBookGlossMask, admin: where(label.productBookGlossMaskHelp) },
         { name: "coverGlitter", type: "upload", relationTo: "media", label: label.productBookGlitterTile, admin: where(label.productBookGlitterTileHelp) },
+        // Owner, 30 Nov: one Edition I cover, told apart by material and a sticker. Each edition's finish and sticker
+        // are its own; empty fields take the edition's default (resolved in code by the edition: shop/edition-finish.ts).
+        { name: "finish", type: "select", label: label.productBookFinish, admin: where(label.productBookFinishHelp), options: [
+          { label: label.productBookFinishPaper, value: "paper" },
+          { label: label.productBookFinishCloth, value: "cloth" },
+          { label: label.productBookFinishGloss, value: "gloss" },
+        ] },
+        { name: "sticker", type: "group", label: label.productBookSticker, admin: where(label.productBookStickerHelp), fields: [
+          { name: "text", type: "text", maxLength: 12, label: label.productBookStickerText, admin: where(label.productBookStickerTextHelp) },
+          { name: "image", type: "upload", relationTo: "media", label: label.productBookStickerImage, admin: where(label.productBookStickerImageHelp) },
+          { name: "off", type: "checkbox", label: label.productBookStickerOff, admin: where(label.productBookStickerOffHelp) },
+        ] },
         // The inside pages (owner, 29 Nov: the printed book's PDF, or a styled draft, chosen per book). Both are made into
         // page images in the staff member's browser (admin/book-pages) and written to `pages`, which Open book reads.
         { name: "insideSource", type: "select", defaultValue: "images", label: label.productBookInsideSource,

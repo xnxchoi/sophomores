@@ -212,6 +212,10 @@ export const enum_products_commerce_model = pgEnum(
   "enum_products_commerce_model",
   ["legacy-v1", "native-edition-v2"]
 );
+export const enum_products_page_book_finish = pgEnum(
+  "enum_products_page_book_finish",
+  ["paper", "cloth", "gloss"]
+);
 export const enum_products_page_book_inside_source = pgEnum(
   "enum_products_page_book_inside_source",
   ["images", "pdf", "draft"]
@@ -240,6 +244,10 @@ export const enum__products_v_version_page_book_draft_pages_kind = pgEnum(
 export const enum__products_v_version_commerce_model = pgEnum(
   "enum__products_v_version_commerce_model",
   ["legacy-v1", "native-edition-v2"]
+);
+export const enum__products_v_version_page_book_finish = pgEnum(
+  "enum__products_v_version_page_book_finish",
+  ["paper", "cloth", "gloss"]
 );
 export const enum__products_v_version_page_book_inside_source = pgEnum(
   "enum__products_v_version_page_book_inside_source",
@@ -3462,6 +3470,15 @@ export const products = pgTable(
         onDelete: "set null"
       }
     ),
+    page_book_finish: enum_products_page_book_finish("page_book_finish"),
+    page_book_sticker_text: varchar("page_book_sticker_text"),
+    page_book_sticker_image: uuid("page_book_sticker_image_id").references(
+      () => media.id,
+      {
+        onDelete: "set null"
+      }
+    ),
+    page_book_sticker_off: boolean("page_book_sticker_off"),
     page_book_insideSource: enum_products_page_book_inside_source(
       "page_book_inside_source"
     ).default("images"),
@@ -3521,6 +3538,9 @@ export const products = pgTable(
     ),
     index("products_page_book_page_book_cover_glitter_idx").on(
       columns.page_book_coverGlitter
+    ),
+    index("products_page_book_sticker_page_book_sticker_image_idx").on(
+      columns.page_book_sticker_image
     ),
     index("products_updated_at_idx").on(columns.updatedAt),
     index("products_created_at_idx").on(columns.createdAt),
@@ -4114,6 +4134,16 @@ export const _products_v = pgTable(
     ).references(() => media.id, {
       onDelete: "set null"
     }),
+    version_page_book_finish: enum__products_v_version_page_book_finish(
+      "version_page_book_finish"
+    ),
+    version_page_book_sticker_text: varchar("version_page_book_sticker_text"),
+    version_page_book_sticker_image: uuid(
+      "version_page_book_sticker_image_id"
+    ).references(() => media.id, {
+      onDelete: "set null"
+    }),
+    version_page_book_sticker_off: boolean("version_page_book_sticker_off"),
     version_page_book_insideSource:
       enum__products_v_version_page_book_inside_source(
         "version_page_book_inside_source"
@@ -4195,6 +4225,9 @@ export const _products_v = pgTable(
     ),
     index("_products_v_version_page_book_version_page_book_cover__2_idx").on(
       columns.version_page_book_coverGlitter
+    ),
+    index("_products_v_version_page_book_sticker_version_page_book__idx").on(
+      columns.version_page_book_sticker_image
     ),
     index("_products_v_version_version_updated_at_idx").on(
       columns.version_updatedAt
@@ -6329,6 +6362,55 @@ export const help_content_locales = pgTable(
   ]
 );
 
+export const site_editorial_shop_shelf_pieces = pgTable(
+  "site_editorial_shop_shelf_pieces",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: varchar("id").primaryKey(),
+    image: uuid("image_id").references(() => media.id, {
+      onDelete: "set null"
+    }),
+    url: varchar("url")
+  },
+  (columns) => [
+    index("site_editorial_shop_shelf_pieces_order_idx").on(columns._order),
+    index("site_editorial_shop_shelf_pieces_parent_id_idx").on(
+      columns._parentID
+    ),
+    index("site_editorial_shop_shelf_pieces_image_idx").on(columns.image),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [site_editorial.id],
+      name: "site_editorial_shop_shelf_pieces_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const site_editorial_shop_shelf_pieces_locales = pgTable(
+  "site_editorial_shop_shelf_pieces_locales",
+  {
+    title: varchar("title").notNull(),
+    line: varchar("line"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "site_editorial_shop_shelf_pieces_locales_locale_parent_id_un"
+    ).on(columns._locale, columns._parentID),
+    index("site_editorial_shop_shelf_pieces_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [site_editorial_shop_shelf_pieces.id],
+      name: "site_editorial_shop_shelf_pieces_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const site_editorial = pgTable(
   "site_editorial",
   {
@@ -7595,6 +7677,11 @@ export const relations_products = relations(products, ({ one, many }) => ({
     references: [media.id],
     relationName: "page_book_coverGlitter"
   }),
+  page_book_sticker_image: one(media, {
+    fields: [products.page_book_sticker_image],
+    references: [media.id],
+    relationName: "page_book_sticker_image"
+  }),
   page_book_draft_pages: many(products_page_book_draft_pages, {
     relationName: "page_book_draft_pages"
   }),
@@ -7923,6 +8010,11 @@ export const relations__products_v = relations(
       fields: [_products_v.version_page_book_coverGlitter],
       references: [media.id],
       relationName: "version_page_book_coverGlitter"
+    }),
+    version_page_book_sticker_image: one(media, {
+      fields: [_products_v.version_page_book_sticker_image],
+      references: [media.id],
+      relationName: "version_page_book_sticker_image"
     }),
     version_page_book_draft_pages: many(
       _products_v_version_page_book_draft_pages,
@@ -8609,6 +8701,34 @@ export const relations_help_content = relations(help_content, ({ many }) => ({
     relationName: "_locales"
   })
 }));
+export const relations_site_editorial_shop_shelf_pieces_locales = relations(
+  site_editorial_shop_shelf_pieces_locales,
+  ({ one }) => ({
+    _parentID: one(site_editorial_shop_shelf_pieces, {
+      fields: [site_editorial_shop_shelf_pieces_locales._parentID],
+      references: [site_editorial_shop_shelf_pieces.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_site_editorial_shop_shelf_pieces = relations(
+  site_editorial_shop_shelf_pieces,
+  ({ one, many }) => ({
+    _parentID: one(site_editorial, {
+      fields: [site_editorial_shop_shelf_pieces._parentID],
+      references: [site_editorial.id],
+      relationName: "shopShelfPieces"
+    }),
+    _locales: many(site_editorial_shop_shelf_pieces_locales, {
+      relationName: "_locales"
+    }),
+    image: one(media, {
+      fields: [site_editorial_shop_shelf_pieces.image],
+      references: [media.id],
+      relationName: "image"
+    })
+  })
+);
 export const relations_site_editorial_locales = relations(
   site_editorial_locales,
   ({ one }) => ({
@@ -8631,6 +8751,9 @@ export const relations_site_editorial = relations(
       fields: [site_editorial.featuredEvent],
       references: [events.id],
       relationName: "featuredEvent"
+    }),
+    shopShelfPieces: many(site_editorial_shop_shelf_pieces, {
+      relationName: "shopShelfPieces"
     }),
     _locales: many(site_editorial_locales, {
       relationName: "_locales"
@@ -8718,11 +8841,13 @@ type DatabaseSchema = {
   enum_products_page_formats_effect: typeof enum_products_page_formats_effect;
   enum_products_page_book_draft_pages_kind: typeof enum_products_page_book_draft_pages_kind;
   enum_products_commerce_model: typeof enum_products_commerce_model;
+  enum_products_page_book_finish: typeof enum_products_page_book_finish;
   enum_products_page_book_inside_source: typeof enum_products_page_book_inside_source;
   enum_products_status: typeof enum_products_status;
   enum__products_v_version_page_formats_effect: typeof enum__products_v_version_page_formats_effect;
   enum__products_v_version_page_book_draft_pages_kind: typeof enum__products_v_version_page_book_draft_pages_kind;
   enum__products_v_version_commerce_model: typeof enum__products_v_version_commerce_model;
+  enum__products_v_version_page_book_finish: typeof enum__products_v_version_page_book_finish;
   enum__products_v_version_page_book_inside_source: typeof enum__products_v_version_page_book_inside_source;
   enum__products_v_version_status: typeof enum__products_v_version_status;
   enum__products_v_published_locale: typeof enum__products_v_published_locale;
@@ -8925,6 +9050,8 @@ type DatabaseSchema = {
   bank_transfer_settings: typeof bank_transfer_settings;
   help_content: typeof help_content;
   help_content_locales: typeof help_content_locales;
+  site_editorial_shop_shelf_pieces: typeof site_editorial_shop_shelf_pieces;
+  site_editorial_shop_shelf_pieces_locales: typeof site_editorial_shop_shelf_pieces_locales;
   site_editorial: typeof site_editorial;
   site_editorial_locales: typeof site_editorial_locales;
   home_entry_entry_links: typeof home_entry_entry_links;
@@ -9090,6 +9217,8 @@ type DatabaseSchema = {
   relations_bank_transfer_settings: typeof relations_bank_transfer_settings;
   relations_help_content_locales: typeof relations_help_content_locales;
   relations_help_content: typeof relations_help_content;
+  relations_site_editorial_shop_shelf_pieces_locales: typeof relations_site_editorial_shop_shelf_pieces_locales;
+  relations_site_editorial_shop_shelf_pieces: typeof relations_site_editorial_shop_shelf_pieces;
   relations_site_editorial_locales: typeof relations_site_editorial_locales;
   relations_site_editorial: typeof relations_site_editorial;
   relations_home_entry_entry_links: typeof relations_home_entry_entry_links;

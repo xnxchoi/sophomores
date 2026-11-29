@@ -8,6 +8,8 @@ import { CommerceShopView } from "@/components/commerce/book-offer";
 import { readProductPageContent, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
 import { loadProductPageDocuments } from "../products/[id]/page-documents";
 import { loadShopEvent } from "../shop-event";
+import { loadShelfStandIns } from "../shop-shelf";
+import type { ShelfStandIn } from "@/components/commerce/book-offer";
 import { draftMode, headers } from "next/headers";
 import { homePageDraftViewer } from "@/lib/teaser/home-page-copy";
 import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
@@ -35,6 +37,7 @@ export default async function CartPage() {
   let shop: CommerceEditionShop | null = null;
   const contents: Record<string, ProductPageContent> = {};
   let event: ShopEvent | null = null;
+  let standIns: ShelfStandIn[] = [];
   let staff = false;
   try {
     const payload = await getPayload({ config });
@@ -46,8 +49,9 @@ export default async function CartPage() {
       const documents = await loadProductPageDocuments(payload, ids, { draft: staff, locale: await getLocale() }).catch(() => [] as unknown[]);
       for (const id of ids) contents[id] = readProductPageContent(documents.find((document) => String((document as { id?: unknown }).id) === id));
       event = await loadShopEvent(payload, ids, await getLocale(), viewer).catch(() => null);
+      standIns = await loadShelfStandIns(payload, await getLocale(), viewer).catch(() => []);
     }
   } catch { shop = null; console.error("Published book information is unavailable."); }
   if (!shop || shop.status !== "displayable" || shop.products.length === 0) return <CartView {...cart} />;
-  return <div className="min-h-dvh bg-background text-foreground">{staff && <RefreshOnSave />}<CommerceShopView shop={shop} contents={contents} event={event} cartOpen cartPanel={<ShopCartPanel {...cart} />} /></div>;
+  return <div className="min-h-dvh bg-background text-foreground">{staff && <RefreshOnSave />}<CommerceShopView shop={shop} contents={contents} event={event} standIns={standIns} cartOpen cartPanel={<ShopCartPanel {...cart} />} /></div>;
 }

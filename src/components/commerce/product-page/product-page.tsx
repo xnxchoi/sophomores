@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { PurchaseNotOpen } from "../book-offer";
 import { RefundTerms } from "../refund-terms";
 import { editionRefundTerms } from "@/lib/commerce/refund-policy";
+import { editionPerks } from "@/lib/commerce/edition-rules";
 import { FormatRow } from "./format-row";
 import type { ProductMedia, ProductPageContent } from "./_shared/content";
 
@@ -83,6 +84,8 @@ export function ProductInfo({ product, offer, content, ticketName }: { product: 
       </ul>}
       <p className="mt-3 text-xs leading-5 text-muted-foreground text-pretty">
         {offer.editionEntitlements.membershipSignet ? t("includesBundle", { ticket: ticketName ?? t("defaultTicketName") }) : t("includesBookOnly")}
+        {editionPerks(offer.editionEntitlements).privateBlend && <> {t("includesPrivateBlend")}</>}
+        {editionPerks(offer.editionEntitlements).cardCustomization && <> {t("includesCardCustomization")}</>}
         {offer.maximumQuantity === 1 && <> {t("onePerAccount")}.</>}
       </p>
     </section>

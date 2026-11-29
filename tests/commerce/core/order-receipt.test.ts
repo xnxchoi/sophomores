@@ -51,13 +51,13 @@ test("one projection reads the frozen amount and recorded entitlements without p
   assert.equal(v2.id, orderID);
   assert.equal(v2.name, facts.orderName);
   assert.equal(v2.totalAmount, 38000);
-  assert.deepEqual(v2.benefits, { membershipSignet: false, freeLaunchTicket: false });
+  assert.deepEqual(v2.benefits, { membershipSignet: false, freeLaunchTicket: false, privateBlend: false, cardCustomization: false });
   assert.equal(v2.fulfillment?.status, "packed");
   assert.doesNotMatch(JSON.stringify(v2), /private (attempt|review|instruction)|productVersion/);
   const initial = receiptWithoutDelivery(v2);
   assert.equal("address" in initial || "fulfillment" in initial, false);
   const v1 = projectOrderReceipt({ ...order, commerceSnapshot: current }, orderID);
-  assert.deepEqual(v1?.benefits, { membershipSignet: true, freeLaunchTicket: true });
+  assert.deepEqual(v1?.benefits, { membershipSignet: true, freeLaunchTicket: true, privateBlend: false, cardCustomization: false });
   for (const [editionKind, unitAmount] of [["personal", 82000], ["premium", 329000]] as const) {
     const totalAmount = unitAmount + 3000;
     const receipt = projectOrderReceipt({ ...order, amount: totalAmount, commerceSnapshot: {
@@ -65,7 +65,7 @@ test("one projection reads the frozen amount and recorded entitlements without p
       editionEntitlements: { membershipSignet: true, freeLaunchTicket: true },
     } }, orderID);
     assert.equal(receipt?.totalAmount, totalAmount);
-    assert.deepEqual(receipt?.benefits, { membershipSignet: true, freeLaunchTicket: true });
+    assert.deepEqual(receipt?.benefits, { membershipSignet: true, freeLaunchTicket: true, privateBlend: false, cardCustomization: false });
   }
   for (const raw of [{ ...order, amount: 1 }, { ...order, customer: "other" },
     { ...order, commerceVersion: "legacy" }, { ...order, commerceSnapshot: { ...native, editionRuleVersion: 999 } }]) {
@@ -251,7 +251,7 @@ test("the installed pdfmake renderer produces a PDF for the same Korean-capable 
     receipt: "Receipt", orderNumber: receipt.id, date: "Date", status: "Processing",
     quantity: strings.quantity, unitPrice: strings.unitPrice, shipping: strings.shippingFee,
     total: strings.recordedAmount, benefits: "Included with the order", delivery: strings.delivery,
-    signet: "Membership Signet", ticket: "Launch ticket",
+    signet: "Membership Signet", ticket: "Launch ticket", privateBlend: strings.receipt.privateBlend, cardCustomization: strings.receipt.cardCustomization,
   });
   assert.equal(Buffer.from(bytes).subarray(0, 4).toString(), "%PDF");
   assert.ok(bytes.byteLength > 1000);

@@ -13,7 +13,7 @@ pdfmake.setLocalAccessPolicy((path) => path === normal || path === bold);
 export type ReceiptPdfLabels = {
   receipt: string; orderNumber: string; date: string; status: string;
   quantity: string; unitPrice: string; shipping: string; total: string;
-  benefits: string; delivery: string; signet: string; ticket: string;
+  benefits: string; delivery: string; signet: string; ticket: string; privateBlend: string; cardCustomization: string;
 };
 
 /** Adapted from Hideaway's A4 invoice: certificate heading, item table, total and supporting facts. */
@@ -21,7 +21,8 @@ export async function renderReceiptPdf(receipt: OrderReceipt, locale: string, la
   const money = new Intl.NumberFormat(locale, { style: "currency", currency: receipt.currency });
   const date = new Intl.DateTimeFormat(locale, { timeZone: "Asia/Seoul", dateStyle: "long" });
   const { address, benefits } = receipt;
-  const included = [benefits.membershipSignet && labels.signet, benefits.freeLaunchTicket && labels.ticket]
+  const included = [benefits.membershipSignet && labels.signet, benefits.freeLaunchTicket && labels.ticket,
+    benefits.privateBlend && labels.privateBlend, benefits.cardCustomization && labels.cardCustomization]
     .filter((text): text is string => Boolean(text));
   const content: Content[] = [
     { text: labels.receipt, fontSize: 29, bold: true, margin: [0, 0, 0, 14] },

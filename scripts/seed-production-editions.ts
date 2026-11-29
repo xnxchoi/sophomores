@@ -1,4 +1,5 @@
-// Seeds the three launch editions into the live shop (owner, 29 Nov: "add the 3"); scripts/production/edition-seed.ts
+// Seeds the five launch editions into the live shop (owner, 29 Nov: "add the 3"; 30 Nov: privée and sur mesure). A rerun
+// on a shop that already has the first three creates only the two new ones; scripts/production/edition-seed.ts
 // holds the records and the rules. Maintenance runs it after the content import, from the deployed app's own working
 // directory (media is stored on its local disk), with the deployment's own env, inside the resource guard. Nothing
 // secret is printed.
@@ -6,10 +7,10 @@
 //   node --import tsx scripts/seed-production-editions.ts --dry-run --sale-starts=<instant> [--claim-cutoff=<instant>] [--image=<mediaID>]
 //   node --import tsx scripts/seed-production-editions.ts --apply   --sale-starts=<instant> [--claim-cutoff=<instant>] [--image=<mediaID>]
 //
-// --dry-run reads only, on a read-only connection, and prints every record it would create (the three editions, the
+// --dry-run reads only, on a read-only connection, and prints every record it would create (the five editions, the
 // launch event the bundles link to and the shared placeholder cover), what already exists, any drift from staff edits,
 // and the owner items. --apply writes the same plan, then reads back every edition's published offer; it exits 0 only
-// when all three match edition rule v1 (status "complete"), and 2 when one needs attention.
+// when every one matches the current edition rule (status "complete"), and 2 when one needs attention.
 // The launch instant is passed, never read from the clock, so a dry run and its apply write the same records; the sale
 // ends at doors. --claim-cutoff is the owner-approved guest claim cutoff: only with it is the launch event approved for
 // publication, which bundle reservations require. --image uses an existing media document instead of the cover.
@@ -76,7 +77,7 @@ async function main() {
     const report = await seedProductionEditions(req, options);
     console.log(JSON.stringify(report, null, 2));
     if (!report.applied) console.log("Dry run on a read-only connection: nothing was written.");
-    else if (report.status === "complete") console.log("Editions seeded; every published offer above matches edition rule v1.");
+    else if (report.status === "complete") console.log("Editions seeded; every published offer above matches the current edition rule.");
     else {
       console.log("Applied, but an edition needs attention: see each edition's problem and drift above.");
       process.exitCode = 2;

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { commerceSnapshotSchema } from "../contracts";
 import { nativePurchaseSnapshotSchema } from "../native-edition-receipt";
 import { receiptDeliverySchema } from "./delivery";
+import { editionPerks } from "../edition-rules";
 
 // Guest-ticket v3 needs its own projection; it is not a membership or shipping receipt.
 const receiptSnapshotSchema = z.union([commerceSnapshotSchema, nativePurchaseSnapshotSchema]);
@@ -28,7 +29,8 @@ export function projectOrderReceipt(raw: unknown, orderID: string) {
     currency: snapshot.currency, quantity: snapshot.quantity, unitAmount: snapshot.unitAmount,
     shippingAmount: snapshot.shippingAmount, totalAmount: snapshot.totalAmount,
     // Current commerce v1 is the membership release, not a pre-launch receipt.
-    benefits: snapshot.version === 2 ? snapshot.editionEntitlements : { membershipSignet: true, freeLaunchTicket: true },
+    // Every perk the order's own rule version recorded (v1 editions have neither v2 perk).
+    benefits: editionPerks(snapshot.version === 2 ? snapshot.editionEntitlements : { membershipSignet: true, freeLaunchTicket: true }),
     address: { recipientName, phone, postalCode, addressLine1, addressLine2, country },
     fulfillment: order.fulfillment ?? null,
   };

@@ -8,6 +8,9 @@ const editions = [
   { kind: "book-only", title: "Book only", price: 35000, bundle: false, suffix: "1" },
   { kind: "personal", title: "\u00e9dition personnelle", price: 82000, bundle: true, suffix: "2" },
   { kind: "premium", title: "Premium", price: 329000, bundle: true, suffix: "3" },
+  // The 30 Nov line-up (edition rule v2).
+  { kind: "privee", title: "édition privée", price: 189000, bundle: true, suffix: "4" },
+  { kind: "sur-mesure", title: "édition sur mesure", price: 399000, bundle: true, suffix: "5" },
 ] as const;
 const description = "PREVIEW edition offer fixture. Not for sale.";
 

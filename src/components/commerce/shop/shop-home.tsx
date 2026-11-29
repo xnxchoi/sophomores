@@ -33,6 +33,10 @@ import { useShopViewer } from "./use-shop-viewer";
 import { useStackRemoval } from "./use-stack-removal";
 import { Button } from "@/components/core/Button";
 import { fallbackImagesFor } from "./_shared/fallback-images";
+import type { EditionFinish } from "./_shared/edition-finish";
+import { FEATURED_MAX } from "./_shared/shelf-order";
+import { useEditionChoice } from "./use-edition-choice";
+import { useEditionFinish } from "./use-edition-finish";
 
 /**
  * The shop's home, rebuilt from stripe.press's home code (06w9 module 43181; .tmp/stripe-notes/home-layout-inventory.md,
@@ -42,7 +46,8 @@ import { fallbackImagesFor } from "./_shared/fallback-images";
  * computed from their segment extents, scroll maps to progress through their `scrollYToProgress` and `lockedProgressFor`,
  * the scene reads live refs written on every scroll, and React state changes only at thresholds.
  */
-const FEATURED_MAX = 4, CARD_GAP = 16, CARD_INSET_BOTTOM = 8;
+// FEATURED_MAX is shared with the shop's server view, which stands Edition I last in the featured run (_shared/shelf-order.ts).
+const CARD_GAP = 16, CARD_INSET_BOTTOM = 8;
 /** Their header bar's bottom (px), which their section header is laid out under; and the height of our refund line
  * under each rail title (TitleRail: mt-1 + leading-6). */
 const THEIR_HEADER_BOTTOM = 49, REFUND_LINE = 28;
@@ -59,7 +64,16 @@ type Item = { id: string; title: string; price: string; href: string; stageArt: 
   /** The cover's maps from Payload (SceneCover); missing ones keep the scene's neutral defaults. */
   cover?: SceneCover;
   /** Its refund rule (RefundTerms), a line under its title wherever the shop lists it. */
-  refund?: ReactNode };
+  refund?: ReactNode;
+  /** Where the hidden book list links instead of `href` (a stand-in's event page or outside link). */
+  link?: string;
+  /** A stand-in (owner, 30 Nov: past events and LOSTINSEOUL pieces as closed books): it never opens to read. */
+  closed?: boolean;
+  /** The other products this one book sells (Edition I's editions besides its default): the cart's lines for them
+   * stack and fly as this book. */
+  aliases?: string[];
+  /** Edition I's editions: each one's finish and sticker by product ID, and the one in focus first. */
+  editions?: { finishes: Record<string, EditionFinish>; initial: string } };
 /** The shelf's state the scene can save and restore (their captureSpineView / restoreSpineView, 12s2:1737, 2178). */
 type SpineView = { selection: { to: number; settled: boolean } & Record<string, unknown>; yaws: number[]; offset: number; primed: boolean; dragOffset: number };
 type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: string; openBook: string; closeBook: string;
@@ -112,8 +126,13 @@ export function ShopHome({ items, labels, event, initialOpen, initialFolio, cart
       ? <Home vendored={vendored} noWebgl={flat} onSceneFailure={useStaticBooks} items={items} labels={labels} event={event} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} onCartOwns={setCartOwns} />
       : <ShopFallback items={items} labels={labels} initialOpen={initialOpen} cartPanel={cartOpen ? cartPanel : undefined} />}
     {/* Every book reachable without the scene (their hidden keyboard listbox of every book). */}
-    <ul inert={cartOwns} className="sr-only focus-within:not-sr-only focus-within:fixed focus-within:top-24 focus-within:left-4 focus-within:z-50 focus-within:grid focus-within:gap-1 focus-within:rounded-lg focus-within:bg-background focus-within:p-4 focus-within:text-sm">{items.map((entry) => <li key={entry.id}><Link href={entry.href} className="outline-offset-2 focus-visible:outline-2 focus-visible:outline-current">{entry.title} {entry.price}</Link> {entry.refund}</li>)}</ul>
+    <ul inert={cartOwns} className="sr-only focus-within:not-sr-only focus-within:fixed focus-within:top-24 focus-within:left-4 focus-within:z-50 focus-within:grid focus-within:gap-1 focus-within:rounded-lg focus-within:bg-background focus-within:p-4 focus-within:text-sm">{items.map((entry) => <li key={entry.id}><Link href={entry.link ?? entry.href} className="outline-offset-2 focus-visible:outline-2 focus-visible:outline-current">{entry.title} {entry.price}</Link> {entry.refund}</li>)}</ul>
   </section>;
+}
+
+/** The book a product is shown as: its own, or the book that carries it among its editions (Edition I). */
+function bookOf(items: readonly Item[], productID: string) {
+  return items.find((entry) => entry.id === productID || entry.aliases?.includes(productID))?.id ?? null;
 }
 
 /**
@@ -127,7 +146,7 @@ function ShopFallback({ items, labels, initialOpen, cartPanel }: { items: Item[]
     {open && <div className="mt-10 max-w-2xl">{open.details}</div>}
     <ul className="mt-16 grid gap-10 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((entry) => { const cover = fallbackImagesFor(entry.id)?.cover; return <li key={entry.id} className="min-w-0">
-        <Link href={entry.href} className="group block min-w-0 outline-offset-4 focus-visible:outline-2">
+        <Link href={entry.link ?? entry.href} className="group block min-w-0 outline-offset-4 focus-visible:outline-2">
           {cover && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={cover.src} width={cover.width} height={cover.height} alt="" className="mb-4 h-40 w-auto" />)}
@@ -165,6 +184,20 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     return () => { watch.disconnect(); flag.current = false; };
   }, [hub]);
   const flatBooks = useMemo(() => items.map(({ id, title }) => ({ id, title })), [items]);
+  // Edition I: the one book takes the chosen edition's finish and sticker (use-edition-finish.tsx).
+  const editionBook = items.find((entry) => entry.editions) ?? null;
+  const [chosenEdition] = useEditionChoice(editionBook?.id ?? null, editionBook?.editions?.initial ?? null);
+  const emptyCover = useMemo<SceneCover>(() => ({}), []);
+  useEditionFinish({ vendored, enabled: !noWebgl, bookID: editionBook?.id ?? null, base: editionBook?.cover ?? emptyCover,
+    finish: (chosenEdition && editionBook?.editions?.finishes[chosenEdition]) || null });
+  // A book's address while its details are open; Edition I's is its chosen edition's, so a reload keeps the choice.
+  const chosenRef = useRef(chosenEdition);
+  useEffect(() => { chosenRef.current = chosenEdition; }, [chosenEdition]);
+  const addressOf = (index: number) => {
+    const entry = items[index];
+    if (!entry) return null;
+    return entry.editions && chosenRef.current ? "/shop/products/" + encodeURIComponent(chosenRef.current) : entry.href;
+  };
   // The book rects the scene (or the 2D row) writes each frame (module 50883 `i`), and the row's slot order: what the
   // shelf's pills and pager place themselves by.
   const bookRects = useMemo(() => (vendored.module(50883) as { i: { current: Map<number, { leftPx: number; topPx: number; widthPx: number; heightPx: number }> } }).i, [vendored]);
@@ -355,7 +388,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   const detailSource = useRef<BookDetailSource>({ rawProgress: () => 0, hrefOf: () => null, home: "/shop", placeOf: () => 0, shelfAt: () => null,
     pin: () => undefined, unpin: () => undefined, pagesOpen: () => false, cartHoldsShift: () => cartOn.current });
   useEffect(() => { detailSource.current = { rawProgress: () => hub.scrollProgressDirectLiveRef.current as number,
-    hrefOf: (index) => items[index]?.href ?? null, home: "/shop", placeOf: bookY, shelfAt: seatY, pagesOpen: () => lookOpen.current,
+    hrefOf: addressOf, home: "/shop", placeOf: bookY, shelfAt: seatY, pagesOpen: () => lookOpen.current,
     cartHoldsShift: () => cartOn.current,
     // The scene poses an open book by the progress in its details: at the open book's own index, the top of them. As
     // theirs (06w9:15271-15273), the scene's row smoother snaps to it (snap 6 frames, row seed 3) instead of easing
@@ -391,7 +424,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   // The reading scroll (use-reading-scroll.tsx): while a book is open the page scrolls every book's details, and that
   // scroll moves the scene (the reading book's exit, the next one's arrival) and the cards; the address follows.
   const readingSource = useRef<ReadingSource>({ hrefOf: () => null, onIndex: () => undefined, onProgress: () => undefined, onCommit: () => undefined });
-  useEffect(() => { readingSource.current = { hrefOf: (index) => items[index]?.href ?? null, onIndex: (index) => detail.setReading(index),
+  useEffect(() => { readingSource.current = { hrefOf: addressOf, onIndex: (index) => detail.setReading(index),
     onProgress: (locked) => { progressRef.current = cardsRef.current = locked; listeners.current.forEach((listener) => listener()); },
     onCommit: (locked) => setCommitted(locked) }; });
   const page = useRef<HTMLDivElement>(null);
@@ -458,10 +491,16 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     () => (viewer === undefined ? "[]" : JSON.stringify(listGuestCart(undefined, viewer ?? undefined))), () => "[]");
   // In the cart column, its lines report what's in the cart (a member's too); until they do, the browser's cart.
   const [panelQuantities, setPanelQuantities] = useState<Record<string, number> | null>(null);
-  const cartQuantities = useMemo(() => Object.fromEntries((panelQuantities
-    ? Object.entries(panelQuantities).map(([productID, quantity]) => ({ productID, quantity }))
-    : JSON.parse(guestKey) as { productID: string; quantity: number }[])
-    .filter((line) => items.some((entry) => entry.id === line.productID) && line.quantity > 0).map((line) => [line.productID, line.quantity])), [guestKey, panelQuantities, items]);
+  // By book: an Edition I edition's line counts toward the one Edition I book (its `aliases`).
+  const cartQuantities = useMemo(() => {
+    const byBook: Record<string, number> = {};
+    for (const line of panelQuantities ? Object.entries(panelQuantities).map(([productID, quantity]) => ({ productID, quantity }))
+      : JSON.parse(guestKey) as { productID: string; quantity: number }[]) {
+      const book = bookOf(items, line.productID);
+      if (book && line.quantity > 0) byBook[book] = (byBook[book] ?? 0) + line.quantity;
+    }
+    return byBook;
+  }, [guestKey, panelQuantities, items]);
   // The cart's books share the cart's private-page concealment (Review-B HOLD on 38f56878): the lines mark the shop's root
   // the moment their guard conceals, before any paint, and clear it only when the guard shows them again (the same
   // member verified). Under the mark the stack (scene or flat images) is invisible in cart mode.
@@ -760,7 +799,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   // stays the stage's book) sends it off. Both are counters the scene watches, with the book they apply to.
   const [flight, setFlight] = useState({ trigger: 0, index: 0 });
   const flyFor = useCallback((productID: string) => {
-    const index = items.findIndex((entry) => entry.id === productID);
+    const book = bookOf(items, productID), index = items.findIndex((entry) => entry.id === book);
     if (index >= 0) setFlight((current) => ({ trigger: current.trigger + 1, index }));
   }, [items]);
   // The stage book's removal (use-stack-removal.tsx). Its source is the column's lines, or the browser's cart for the
@@ -944,7 +983,8 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
       // In the details: shown until the book is opened there (the reading bar and its own close take over), never without WebGL.
       hidden={fadeReadingScene || (onShelf && detail.open == null && !look.home) || (detail.open != null && !look.home && (detail.leaving || noWebgl || look.open))}
       inDetail={detail.open != null && !look.home}
-      book={noWebgl ? undefined : { label: look.open ? labels.closeBook : labels.openBook, open: look.open,
+      // A stand-in never opens to read, so it has no "Open book" at all.
+      book={noWebgl || (items[detail.open ?? active]?.closed && !look.open) ? undefined : { label: look.open ? labels.closeBook : labels.openBook, open: look.open,
         unavailable: look.open || readable(detail.open ?? active) ? undefined : labels.pagesToCome,
         onToggle: () => (look.open ? look.close() : detail.open != null ? look.openInDetail() : look.openOnHome(active)) }} />}
     {/* The peek pill (their "+ Open book +", left 30 %): while the open book in the details is hovered, or the pill is.
@@ -957,7 +997,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
         CoverflowPager, 06w9:17969-18042), while nothing is open. */}
     {!geometry.mobile && <ShelfPills shown={onShelf && detail.open == null && !look.open} hub={hub as unknown as ShelfHub} rects={bookRects}
       labels={{ details: labels.viewDetails, openBook: labels.openBook, pagesToCome: labels.pagesToCome }} onDetails={(index) => openRef.current(index)}
-      openBookReadable={readable} onOpenBook={noWebgl ? undefined : (index) => look.openOnHome(index)} />}
+      openBookReadable={readable} openBookShown={(index) => !items[index]?.closed} onOpenBook={noWebgl ? undefined : (index) => look.openOnHome(index)} />}
     {geometry.mobile && <ShelfPager shown={onShelf && detail.open == null && !look.open} hub={hub as unknown as ShelfHub} rects={bookRects} count={count}
       slotOf={slotOf} sectionTop={sectionTop} labels={{ group: labels.shelf, previous: labels.previousProduct, next: labels.nextProduct }} />}
     {/* Out of the way while the cart has the page (their cart panel sits over it). */}

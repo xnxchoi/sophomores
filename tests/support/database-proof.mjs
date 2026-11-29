@@ -32,8 +32,8 @@ const proofs = [
     ...proofTargets.cartWriteThrough,
   },
   {
-    // The live shop's three launch editions and their launch event: dry run writes nothing, apply publishes offers that
-    // match edition rule v1 and go in the cart, a rerun rewrites nothing, and a stranger's record stops the run.
+    // The live shop's five launch editions and their launch event: dry run writes nothing, apply publishes offers that
+    // match the current edition rule and go in the cart, a rerun rewrites nothing, and a stranger's record stops the run.
     file: "tests/commerce/editions/production-seed.db.test.ts",
     flag: "PRODUCTION_EDITION_SEED_DATABASE_TESTS",
     ...proofTargets.productionEditionSeed,

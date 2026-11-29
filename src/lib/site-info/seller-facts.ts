@@ -1,7 +1,7 @@
 import type { BusinessFacts } from "@/payload/globals/business-info";
 import type { SellerInformation } from "@/lib/commerce/disclosures";
 
-/** The seven facts the footer shows, in the Korean shop-form order. */
+/** The facts the footer shows, in the Korean shop-form order; the hosting provider is the global's alone. */
 export const sellerFields = [
   "tradeName",
   "representative",
@@ -9,7 +9,8 @@ export const sellerFields = [
   "mailOrderRegistration",
   "businessAddress",
   "customerServicePhone",
-  "customerServiceEmail"
+  "customerServiceEmail",
+  "hostingProvider"
 ] as const satisfies readonly (keyof BusinessFacts)[];
 export type FooterSellerFacts = Partial<BusinessFacts>;
 

@@ -25,6 +25,10 @@ export const BusinessInfo: GlobalConfig = {
       admin: { description: label.mailOrderRegistrationDescription } },
     { name: "customerServicePhone", type: "text", label: label.customerServicePhone },
     { name: "customerServiceEmail", type: "email", label: label.customerServiceEmail },
+    // Korean e-commerce disclosure: the hosting service provider (호스팅서비스 제공자). Optional, so the other facts still
+    // count as complete without it; the footer prints it once it is filled.
+    { name: "hostingProvider", type: "text", label: label.hostingProvider,
+      admin: { description: label.hostingProviderDescription } },
     { name: "terms", type: "richText", label: label.termsOfUse, editor: policyEditor, localized: true },
     { name: "privacy", type: "richText", label: label.privacyPolicy, editor: policyEditor, localized: true },
     { name: "refund", type: "richText", label: label.refundShippingPolicy, editor: policyEditor, localized: true },
@@ -35,6 +39,7 @@ const fact = z.string().trim().min(1);
 const factsSchema = z.object({
   tradeName: fact, representative: fact, businessAddress: fact, bizNum: fact,
   mailOrderRegistration: fact, customerServicePhone: fact, customerServiceEmail: z.email(),
+  hostingProvider: fact.optional(),
 });
 export type BusinessFacts = z.infer<typeof factsSchema>;
 export type BusinessPolicyKey = "terms" | "privacy" | "refund";

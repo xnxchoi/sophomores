@@ -18,7 +18,8 @@ import { useMenu, useRPStore } from "@/providers/RP_Pro";
  */
 export const FOOTER_HIDDEN_PATTERNS: ReadonlyArray<RegExp> = [
   /^\/team(\/|$)/,
-  /^\/account(\/|$)/,
+  // The account pages, except the purchase step (account/continue), which is commerce and keeps the footer.
+  /^\/account(?!\/continue(\/|$))(\/|$)/,
   // The account home and settings; order history is commercial and keeps the footer.
   /^\/me$/,
   /^\/me\/settings(\/|$)/,

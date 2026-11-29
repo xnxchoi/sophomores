@@ -47,6 +47,7 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
+    "archive/**",
     ".deployment/**",
     "node_modules",
     "src/hideaway/**"

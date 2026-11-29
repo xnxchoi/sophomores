@@ -39,10 +39,8 @@ removing infrastructure Sophomores still needs.
   see the operations reference below. Real image construction, static generation
   and runtime configuration acceptance remain separate release gates. Never
   embed production secrets or connect a build to the old production database.
-- Batch 7b explicitly separates two owner-deferred CSS suites from the functional
-  release gate. Default `pnpm test` still includes every prebuild assertion.
-  Source-ownership failures stay blocking; the styling deferral is not an
-  architectural waiver. See the release-check contract below.
+- The production image runs type generation, typecheck, and Next build only.
+  The small active test suite is separate from image construction.
 - **Read-only inventory complete:** see the
   [2026-11-10 current observations](VPS-PREFLIGHT.md#2026-11-10-read-only-inventory--existing-plan-retained).
   Running Hideaway is pinned to `v33.0.31` plus immutable image/digest and revision
@@ -96,10 +94,8 @@ deployed.
   source files or image layers.
 - **Not a DB-free image acceptance:** these values pass the configuration schema,
   not a database connection. Payload Local API calls during Next static generation
-  can still require data. The functional release gate still retains non-style
-  failures. A real Linux build, generated-artifact inspection and packaged
-  startup/static-asset probes remain pending; no static-generation workaround or
-  test waiver is introduced here. Packaging smoke is not private-preview,
+  can still require data. A real Linux build, generated-artifact inspection and
+  packaged startup/static-asset probes require separate evidence. Packaging smoke is not private-preview,
   authentication, commerce or provider acceptance.
 - **Real runtime remains explicit:** the Payload schema still rejects missing or
   invalid database/secret inputs. Provision the dedicated Sophomores database,
@@ -125,28 +121,15 @@ The separate, guarded existing-VPS backup and isolated restore modules are
 documented in [BACKUP-RECOVERY.md](BACKUP-RECOVERY.md). They are not deployment
 stages and never start the application or restore production.
 
-## Release-check contract — Batch 7b
+## Release-check contract
 
-- `pnpm test` remains the complete **prebuild** suite. Its existing database,
-  provider and built-runtime opt-in boundaries remain; this is not all acceptance.
-- `pnpm test:functional` selects the Docker release gate. It excludes exactly
-  `tests/styling/deferred-article-grid.test.tsx` and
-  `tests/styling/deferred-clock-delegation.test.ts`. These contain the retained
-  CSS assertions only; content, image behavior, accessible status, animation
-  behavior, auth, payments and source-ownership checks remain blocking.
-- `pnpm test:styling` runs those assertions visibly and returns their real status.
-  Their owner-approved nonblocking disposition does not delete or fix them, and
-  is not visual acceptance. Default discovery still includes both files.
-- Local agents use `pnpm test:functional:guarded`,
-  `pnpm test:styling:guarded` or `pnpm test:guarded`, serially. Mode conflicts fail
-  before any environment loading or database access. The gate-partition tests
-  assert exhaustive, disjoint discovery and retain the architecture check.
-- Behavior tests use semantic scope and current translated labels where needed,
-  not frozen UX sentences. Catalogue output checks belong to localization tests;
-  rewriting prose must not by itself invalidate focus or purchase-flow checks.
-
-See the [current 7b panel](../docs/reference/commerce-launch-plan.md#step-7b) for
-actual evidence and blocking findings. No green release or image is implied.
+- Docker and `pnpm ci` run Next type generation, TypeScript, and Next build,
+  without running tests or migrating a database.
+- `pnpm test` discovers only the retained money, account, ticket, and privacy
+  checks in `tests/`. Local agents use `pnpm test:guarded` with a granted slot.
+  Database proofs remain separately opt-in.
+- Other suites live in `archive/tests-20261129/`. They are historical source,
+  not current runners; neither app checks nor the image collect them.
 
 ## Runtime and persistence contract — not activation
 
@@ -181,7 +164,7 @@ claim a DB-free build, media-capable image or successful migration.
 
 1. **snapshot** — copy an allowlisted, fingerprinted source tree into this run.
 2. **build** — use local Docker's default builder to produce a Linux image;
-   run the app tests, Next type generation, typecheck and build inside it.
+   run Next type generation, typecheck and build inside it.
 3. **smoke** — start an isolated, resource-limited container without external
    network or published ports; check `/`, a referenced Next static asset and
    `/favicon.ico`; remove only the inspected container belonging to this run.
@@ -348,11 +331,11 @@ Docker recipe.
 The current profile includes `src/`, the required `messages/` directory, and the exact
 patches declared by `pnpm-workspace.yaml` (`patches/payload.patch` and
 `patches/next-transition-router@0.2.11.patch`), alongside the existing
-root fonts, configuration, public assets, tests, scripts and design inputs.
+root fonts, configuration, public assets, scripts and design inputs. Test trees
+and their archive are excluded.
 A missing locale directory or declared patch fails closed; individual locale files
 are copied and fingerprinted, not checked for import completeness. `src/hideaway/` stays
-in the source snapshot because retained tests reference it; inclusion is not
-activation of that quarantined code. Secret, symlink, source-race and destination
+in the source snapshot; inclusion is not activation of that quarantined code. Secret, symlink, source-race and destination
 checks still apply to both profiles.
 
 The Docker dependency layer copies the declared patch before frozen installation.

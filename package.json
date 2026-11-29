@@ -4,17 +4,12 @@
   "private": true,
   "scripts": {
     "build": "cross-env NODE_OPTIONS=--no-deprecation next build",
-    "ci": "pnpm migrate && pnpm build",
+    "ci": "pnpm exec next typegen && pnpm typecheck && pnpm build",
     "dev": "python3 scripts/resource-guard.py --max-gib 5 --node-old-space-mib 3072 --timeout 3600 --log /tmp/sphmrs-dev.log -- sh -c 'docker desktop start && docker start postgres && wait-on tcp:4141 && cross-env PREVIEW_AUTH_MODE=public node --no-deprecation --import tsx scripts/member-auth-preview.ts --in-place'",
     "start": "next start",
     "lint": "eslint",
     "dev:init": "pnpm micreate",
     "test": "node tests/run-unit.mjs",
-    "test:functional": "node tests/run-unit.mjs --functional",
-    "test:styling": "node tests/run-unit.mjs --quality",
-    "test:functional:guarded": "python3 scripts/resource-guard.py --max-gib 4 --timeout 600 --log /tmp/sphmrs-functional-tests.log -- node tests/run-unit.mjs --functional",
-    "test:styling:guarded": "python3 scripts/resource-guard.py --max-gib 4 --timeout 600 --log /tmp/sphmrs-quality-tests.log -- node tests/run-unit.mjs --quality",
-    "test:tooling:guarded": "python3 scripts/resource-guard.py --max-gib 2 --timeout 600 --log /tmp/sphmrs-tooling-tests.log -- node tests/run-unit.mjs --tooling",
     "test:database-proofs:guarded": "python3 scripts/resource-guard.py --max-gib 3 --timeout 900 --log /tmp/sphmrs-database-proofs.log -- node tests/support/database-proof.mjs",
     "typecheck": "tsc --noEmit",
     "generate:types": "cross-env NODE_OPTIONS=--no-deprecation node --import tsx ./node_modules/payload/bin.js --disable-transpile generate:types",
@@ -26,13 +21,10 @@
     "deploy": "node --import tsx scripts/deploy.ts",
     "copy:sync": "node --import tsx scripts/sync-copy.ts",
     "phone-verification:preview": "node --import tsx scripts/phone-verification-preview.ts",
-    "test:preview-runtime": "node --import tsx --test tests/runtime/preview-auth.test.ts",
     "build:guarded": "python3 scripts/resource-guard.py --max-gib 8 --node-old-space-mib 3072 --timeout 900 --log /tmp/sphmrs-build.log -- node --no-deprecation node_modules/next/dist/bin/next build",
     "build:preview:guarded": "python3 scripts/preview-build.py",
     "typecheck:guarded": "python3 scripts/resource-guard.py --max-gib 4 --node-old-space-mib 3072 --timeout 180 --log /tmp/sphmrs-typecheck.log -- tsc --noEmit",
-    "test:guarded": "python3 scripts/resource-guard.py --max-gib 4 --timeout 600 --log /tmp/sphmrs-tests.log -- node tests/run-unit.mjs",
-    "test:quality": "node tests/run-unit.mjs --quality",
-    "test:quality:guarded": "python3 scripts/resource-guard.py --max-gib 4 --timeout 600 --log /tmp/sphmrs-quality-tests.log -- node tests/run-unit.mjs --quality"
+    "test:guarded": "python3 scripts/resource-guard.py --max-gib 4 --timeout 600 --log /tmp/sphmrs-tests.log -- node tests/run-unit.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

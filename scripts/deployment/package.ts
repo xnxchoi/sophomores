@@ -11,7 +11,6 @@ const directories = [
   "utils",
   "public",
   "styles",
-  "tests",
   "scripts"
 ];
 const files = [
@@ -56,7 +55,7 @@ type Entry = Readonly<{
 // These exact directories are named "keys" because they hold the code for Unlock and wallet keys, not key material.
 // Only these exact paths skip the name rule; every file under them must be TypeScript and is checked for key material
 // (a heuristic: it does not catch base64-encoded raw keys).
-const codeOnlyKeyDirectories = new Set(["src/lib/commerce/keys", "tests/commerce/keys"]);
+const codeOnlyKeyDirectories = new Set(["src/lib/commerce/keys"]);
 const keyMaterial = [
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, // a literal PEM private key (regexes that describe one use -{5}, not five dashes)
   /\b(?:0x)?[0-9a-fA-F]{64,}\b/, // a raw private key in hex (32 bytes or longer)
@@ -150,7 +149,7 @@ function manifest(root: string): Entry[] {
   if (!proxyStat) throw new Error(`Missing required build input: ${proxy}`);
   if (proxyStat.isSymbolicLink()) throw new Error(`Symlink build input rejected: ${proxy}`);
   if (!proxyStat.isFile()) throw new Error(`Unexpected build input type (file): ${proxy}`);
-  const selectedDirectories = srcProfile ? ["src", "messages", "public", "tests", "scripts"] : directories;
+  const selectedDirectories = srcProfile ? ["src", "messages", "public", "scripts"] : directories;
   // src/proxy.ts is mandatory above, but src recursion must copy it only once.
   // Every patch pnpm-workspace.yaml declares: the frozen install fails without its exact file.
   const workspacePatches = ["patches/payload.patch", "patches/next-transition-router@0.2.11.patch"];

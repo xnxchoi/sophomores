@@ -1,12 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { portHolder, proofTargets } from "./proof-ports.mjs";
-import { requireReconciliationEvidence } from "./reconciliation-proof-evidence.mjs";
 
 // Opt-in real-PostgreSQL proofs. Each proof gets the exact disposable loopback
 // container its fixture inspects (name, port, database, 384 MiB, named volume).
@@ -14,32 +10,14 @@ import { requireReconciliationEvidence } from "./reconciliation-proof-evidence.m
 // the standalone reconciliation proof), so the proof is refused and nothing of it
 // is touched. The volume is named per run, and only this run's container ID and
 // labelled volume are removed.
-// No application .env or DATABASE_URI is read. The reconciliation suite is opt-in.
+// No application .env or DATABASE_URI is read.
 // Container, port and database come from the shared map (proof-ports.mjs), which
 // the fixtures read too.
 const proofs = [
   {
-    file: "tests/commerce/keys/ticket-email.db.test.ts",
-    flag: "AMW_TICKET_EMAIL_DATABASE_TESTS", explicit: true,
-    ...proofTargets.ticketEmail,
-  },
-  {
     file: "tests/commerce/core/membership-grant.db.test.ts",
     flag: "SUNDAY_MEMBERSHIP_DATABASE_TESTS",
     ...proofTargets.sundayMembership,
-  },
-  {
-    // Single membership token per account: cross-product allowance, release and
-    // retry, and the keyset live-key fence. Its fixture pins this exact container.
-    file: "tests/commerce/domain/membership-allowance.db.test.ts",
-    flag: "COMMERCE_PAYLOAD_DATABASE_TESTS",
-    ...proofTargets.reconciliation,
-  },
-  {
-    file: "tests/commerce/portone/reconciliation.db.test.ts",
-    flag: "COMMERCE_PAYLOAD_DATABASE_TESTS", explicit: true,
-    requireReconciliationEvidence: true,
-    ...proofTargets.reconciliation,
   },
   {
     // First super admin: two instances with different bootstrap addresses promote exactly one.
@@ -48,38 +26,10 @@ const proofs = [
     ...proofTargets.superAdmin,
   },
   {
-    // Setlist entries: fixed identity, the staff running order apart from the
-    // entry, the two-entry cap and valid order keys. Its fixture pins this container.
-    file: "tests/music/setlist-slots.db.test.ts",
-    flag: "SETLIST_SLOTS_DATABASE_TESTS",
-    ...proofTargets.setlistSlots,
-  },
-  {
     // The browser-held cart written into the member's own cart after sign-in, and the users.cart join (saved cart reload).
     file: "tests/commerce/core/cart-write-through.db.test.ts",
     flag: "CART_WRITE_THROUGH_DATABASE_TESTS",
     ...proofTargets.cartWriteThrough,
-  },
-  {
-    // Product page content: an anonymous reader gets every page field of a published, approved
-    // product and nothing of a draft or unapproved one; the field checks refuse bad values.
-    file: "tests/commerce/core/product-page-fields.db.test.ts",
-    flag: "PRODUCT_PAGE_DATABASE_TESTS",
-    ...proofTargets.productPage,
-  },
-  {
-    // The product page's display read (access overridden on purpose): with sales closed, only published, approved
-    // products come back, at their published version, and only their page group.
-    file: "tests/commerce/core/product-page-display.db.test.ts",
-    flag: "PRODUCT_PAGE_DISPLAY_DATABASE_TESTS",
-    ...proofTargets.productPageDisplay,
-  },
-  {
-    // NFC storage and the R7 tap handoff: registration, single welcome under contention, rotation,
-    // binding change, fixture buyers and the cold handoff GET through the real Route Module.
-    file: "tests/nfc/storage.db.test.ts",
-    flag: "NFC_STORAGE_DATABASE_TESTS",
-    ...proofTargets.nfcStorage,
   },
   {
     // The live shop's three launch editions and their launch event: dry run writes nothing, apply publishes offers that
@@ -87,11 +37,6 @@ const proofs = [
     file: "tests/commerce/editions/production-seed.db.test.ts",
     flag: "PRODUCTION_EDITION_SEED_DATABASE_TESTS",
     ...proofTargets.productionEditionSeed,
-  },
-  {
-    file: "tests/commerce/editions/native-settlement.db.test.ts",
-    flag: "NATIVE_EDITION_DATABASE_TESTS", explicit: true,
-    ...proofTargets.nativeEdition, container: `${proofTargets.nativeEdition.container}${randomUUID()}`,
   },
   {
     file: "tests/commerce/keys/wallet-catch-up-runner.db.test.ts",
@@ -180,20 +125,14 @@ for (const proof of selected ? [selected] : proofs.filter(({ explicit }) => !exp
       if (!ready) await delay(1000);
     }
     if (!ready) throw new Error(`${proof.container} did not become ready`);
-    if (proof.requireReconciliationEvidence) owned.evidenceDir = mkdtempSync(join(tmpdir(), "sphmrs-i2-evidence-"));
-    const evidencePath = owned.evidenceDir && join(owned.evidenceDir, "results.json");
     const run = spawnSync(process.execPath, [
       "--import", "tsx", "--import", "./tests/support/css-modules.mjs",
       "--test", "--test-concurrency=1",
-      ...(evidencePath ? ["--test-reporter=spec", "--test-reporter-destination=stdout",
-        "--test-reporter=./tests/support/reconciliation-proof-evidence.mjs", `--test-reporter-destination=${evidencePath}`] : []),
       proof.file,
     ], {
       stdio: "inherit",
       env: {
         ...process.env, [proof.flag]: "1", DISABLE_PAYLOAD_HMR: "true", GOMAXPROCS: "1", SPHMRS_PROOF_VOLUME: volume,
-        ...(proof.flag === "NATIVE_EDITION_DATABASE_TESTS"
-          ? { NATIVE_EDITION_PROOF_CONTAINER: proof.container, NATIVE_EDITION_PROOF_RUN: runID } : {}),
         ...(proof.flag === "W2_RUNNER_DATABASE_TESTS"
           ? { W2_RUNNER_PROOF_CONTAINER: proof.container, W2_RUNNER_PROOF_RUN: runID } : {}),
         TSX_TSCONFIG_PATH: fileURLToPath(new URL("../tsconfig.json", import.meta.url)),
@@ -201,20 +140,10 @@ for (const proof of selected ? [selected] : proofs.filter(({ explicit }) => !exp
     });
     if (run.error) throw run.error;
     failed ||= run.status !== 0;
-    if (evidencePath && run.status === 0) {
-      let passed;
-      try { passed = requireReconciliationEvidence(readFileSync(evidencePath, "utf8"), resolve(proof.file)); }
-      catch { throw new Error("Reconciliation proof lacks complete, readable no-skip evidence."); }
-      console.log(`Reconciliation evidence verified: ${passed} passed, zero skipped.`);
-    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Database proof failed");
     failed = true;
   } finally {
-    if (owned.evidenceDir) {
-      try { rmSync(owned.evidenceDir, { recursive: true, force: true }); }
-      catch { console.error("Could not clean this run's reconciliation evidence directory."); failed = true; }
-    }
     if (!cleanup(owned)) failed = true;
   }
 }

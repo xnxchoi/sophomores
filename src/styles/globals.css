@@ -378,6 +378,9 @@
   --foreground-off: var(--white);
   --foreground-faded: var(--stone);
   --n-s-btn: var(--foreground);
+  /* The header pill buttons outside the header's own scrub (site-header sets it there): the dark surface, Gunmetal,
+     under the Titanium ink (owner, 29 Nov: the light glass was "the wrong ... color for darkmode"). */
+  --button-background: oklch(from var(--dark-grey) l c h / 0.85);
 }
 
 /* As Hideaway: the frame turns light only while the menu is open in dark. */

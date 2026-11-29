@@ -279,10 +279,20 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     const alpha = scrollToBtbgop.get();
     return navState.get() ? 0 : alpha;
   });
-  // The pill glass from the owner's palette (Palette r3): the scrubbed lightness above becomes a mix of Singer Stone
-  // (86.6 %) and Pewter (57.3 %), so 78.94 and 66.06 land where they were, at the same scrubbed alpha.
-  const btStonePct = useTransform(() => ((themeOK.get() - 57.3) / (86.6 - 57.3)) * 100);
-  const btBackground = useMotionTemplate`oklch(from color-mix(in oklab, var(--stone) ${btStonePct}%, var(--light-grey)) l c h / ${btbgop})`;
+  // The pill glass from the owner's palette (Palette r3). Light: the scrubbed lightness above becomes a mix of Singer
+  // Stone (86.6 %) and Pewter (57.3 %) at the scrubbed alpha. color-mix takes only 0-100 %, and the scrub runs past
+  // either end (light scrolled: 53 %), which made the whole colour invalid and the pills vanished on scroll; it is
+  // clamped. Dark (owner, 29 Nov: "the buttons for the headers have the wrong fucking color for darkmode"): the
+  // theme's own surface (Gunmetal) under the Titanium ink, not the light glass, from 0.85 at the top to 0.6 scrolled.
+  const btStonePct = useTransform(() => Math.min(100, Math.max(0, ((themeOK.get() - 57.3) / (86.6 - 57.3)) * 100)));
+  const btBackground = useTransform(() => {
+    if (navState.get()) return "transparent";
+    if (themeValue.get() === "dark") {
+      const alpha = 0.85 - ((0.25 - scrollToBtbgop.get()) / 0.15) * 0.25;
+      return `oklch(from var(--surface) l c h / ${alpha})`;
+    }
+    return `oklch(from color-mix(in oklab, var(--stone) ${btStonePct.get()}%, var(--light-grey)) l c h / ${btbgop.get()})`;
+  });
   const btBlurPx = useTransform(() => {
     const progress = scrubPosition.get();
     return navState.get() ? 0 : 4 + progress * 10;

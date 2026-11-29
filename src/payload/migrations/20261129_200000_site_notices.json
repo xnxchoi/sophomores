@@ -8410,6 +8410,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "page_details_roman_count": {
+          "name": "page_details_roman_count",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
         "page_details_words": {
           "name": "page_details_words",
           "type": "numeric",
@@ -10068,6 +10074,12 @@
         },
         "version_page_details_pages": {
           "name": "version_page_details_pages",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version_page_details_roman_count": {
+          "name": "version_page_details_roman_count",
           "type": "numeric",
           "primaryKey": false,
           "notNull": false
@@ -19488,5 +19500,5 @@
     "columns": {}
   },
   "id": "a34be5df-3bf4-4b64-92e2-1ef4ca35a235",
-  "prevId": "3a87249f-b3c1-4e13-8415-89a5afc9705b"
+  "prevId": "ab3a7737-f02f-4ede-aa91-bde5bf054e0a"
 }

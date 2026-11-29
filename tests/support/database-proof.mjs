@@ -39,6 +39,12 @@ const proofs = [
     ...proofTargets.productionEditionSeed,
   },
   {
+    // Per-language text: saving the Korean version of a product page or the business facts leaves the English untouched.
+    file: "tests/payload/content-locales.db.test.ts",
+    flag: "CONTENT_LOCALES_DATABASE_TESTS",
+    ...proofTargets.contentLocales,
+  },
+  {
     file: "tests/commerce/keys/wallet-catch-up-runner.db.test.ts",
     flag: "W2_RUNNER_DATABASE_TESTS", explicit: true,
     ...proofTargets.walletRunner, container: `${proofTargets.walletRunner.container}${randomUUID()}`,

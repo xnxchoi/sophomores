@@ -17,9 +17,10 @@ export const BusinessInfo: GlobalConfig = {
   admin: { description: label.businessInformationDescription },
   access: { read: teamRead, update: staffWrite },
   fields: [
-    { name: "tradeName", type: "text", label: label.tradeName },
-    { name: "representative", type: "text", label: label.businessRepresentative },
-    { name: "businessAddress", type: "text", label: label.businessAddress },
+    { name: "editingLanguage", type: "ui", admin: { components: { Field: "@/payload/admin/localization/editing-language#EditingLanguage" } } },
+    { name: "tradeName", type: "text", localized: true, label: label.tradeName },
+    { name: "representative", type: "text", localized: true, label: label.businessRepresentative },
+    { name: "businessAddress", type: "text", localized: true, label: label.businessAddress },
     { name: "bizNum", type: "text", label: label.bizNum },
     { name: "mailOrderRegistration", type: "text", label: label.mailOrderRegistration,
       admin: { description: label.mailOrderRegistrationDescription } },
@@ -27,7 +28,7 @@ export const BusinessInfo: GlobalConfig = {
     { name: "customerServiceEmail", type: "email", label: label.customerServiceEmail },
     // Korean e-commerce disclosure: the hosting service provider (호스팅서비스 제공자). Optional, so the other facts still
     // count as complete without it; the footer prints it once it is filled.
-    { name: "hostingProvider", type: "text", label: label.hostingProvider,
+    { name: "hostingProvider", type: "text", localized: true, label: label.hostingProvider,
       admin: { description: label.hostingProviderDescription } },
     { name: "terms", type: "richText", label: label.termsOfUse, editor: policyEditor, localized: true },
     { name: "privacy", type: "richText", label: label.privacyPolicy, editor: policyEditor, localized: true },

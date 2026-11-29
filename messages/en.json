@@ -923,6 +923,7 @@
       "productInclusions": "Also included",
       "productInclusionsHelp": "Rows under [ Included ] on the product page, after The book (and, for a bundle, Membership and one ticket, named on the event's Ticket tab). For what this edition adds. Empty: only those rows.",
       "productPageHelp": "Everything on this product's page in the shop, grouped by where it shows.",
+      "editingLanguage": "You're editing the {language} version. Text fields change only this language; numbers, links and images are shared by both.",
       "productSectionShelf": "Shop shelf",
       "productSectionTop": "Product page: title and description",
       "productSectionBuy": "Product page: buy box and included",

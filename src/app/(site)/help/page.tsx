@@ -30,7 +30,7 @@ export default async function HelpPage() {
     const payload = await getPayload({ config });
     try { disclosure = await loadPublishedCommerceDisclosure(payload); }
     catch { console.error("Published help contact information is unavailable."); }
-    try { facts = (await loadBusinessInformation(payload)).facts; }
+    try { facts = (await loadBusinessInformation(payload, locale)).facts; }
     catch { console.error("Business information is unavailable."); }
     // The Help prose is edited in the admin (help-content global); an empty field renders nothing.
     try { copy = await loadHelpCopy(payload, locale); }

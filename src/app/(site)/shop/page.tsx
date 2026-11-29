@@ -41,7 +41,7 @@ export default async function ShopPage() {
       const ids = editions.products.map((entry) => entry.product.productID);
       const viewer = await homePageDraftViewer(payload, { draftMode: (await draftMode()).isEnabled, headers: await headers() });
       staff = Boolean(viewer);
-      const documents = await loadProductPageDocuments(payload, ids, { draft: staff }).catch(() => [] as unknown[]);
+      const documents = await loadProductPageDocuments(payload, ids, { draft: staff, locale: await getLocale() }).catch(() => [] as unknown[]);
       for (const id of ids) contents[id] = readProductPageContent(documents.find((document) => String((document as { id?: unknown }).id) === id));
       event = await loadShopEvent(payload, ids, await getLocale(), viewer).catch(() => null);
     }

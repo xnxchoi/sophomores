@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { getLocale } from "next-intl/server";
 import { getPayload } from "@/payload";
 import { type BusinessFacts, loadBusinessInformation } from "@/payload/globals/business-info";
 import { loadPublishedCommerceDisclosure } from "@/lib/commerce/catalogue";
@@ -15,7 +16,8 @@ export const loadSellerFacts = cache(async (): Promise<FooterSellerFacts | null>
   let filled: Partial<BusinessFacts> = {};
   let seller: SellerInformation | null = null;
   try {
-    filled = (await loadBusinessInformation(payload)).filled;
+    // In the visitor's language: the trade name, representative, address and hosting provider are per language.
+    filled = (await loadBusinessInformation(payload, (await getLocale()) === "ko" ? "ko" : "en")).filled;
   } catch {
     console.error("Business information is unavailable.");
   }

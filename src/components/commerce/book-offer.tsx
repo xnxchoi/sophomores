@@ -50,6 +50,7 @@ export function CommerceShopView({ shop, contents = {}, initialOpen, initialFoli
       highlighter: t("highlighter"), pinkHighlighter: t("pinkHighlighter"), yellowHighlighter: t("yellowHighlighter"),
       magnifierOn: t("magnifierOn"), magnifierOff: t("magnifierOff"),
       copySpreadLink: t("copySpreadLink"), spreadLinkCopied: t("spreadLinkCopied"),
+      event: { label: t("eventLabel"), title: t("eventTitle"), when: t("eventWhen"), body: t("eventBody"), link: t("eventLink") },
       siteMenu: { menu: t("siteMenu"), toggle: t("siteMenuToggle"), products: t("siteMenuProducts"), sections: t("siteMenuSections"), cart: t("cart") } }} items={entries.map(({ product, offer, content, title, price, href }) => ({
       id: product.productID, title, price, href, stageArt: content.stageArt ?? firstImage(product), pages: pageTextures(content), pageCount: content.details?.pages ?? undefined,
       romanCount: content.details?.romanCount ?? undefined,

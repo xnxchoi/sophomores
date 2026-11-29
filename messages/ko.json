@@ -914,7 +914,12 @@
       "magnifierOn": "",
       "magnifierOff": "",
       "copySpreadLink": "",
-      "spreadLinkCopied": ""
+      "spreadLinkCopied": "",
+      "eventLabel": "첫 번째 밤",
+      "eventTitle": "Sophomores Edition I",
+      "eventWhen": "12월 18일 금요일 · 오후 8시 30분 입장",
+      "eventBody": "서로 다른 세계에서 자기 일을 해 나가는 사람들이 하룻밤 한자리에 모여요. édition personnelle과 Premium에는 입장권이 하나씩 포함돼 있어요.",
+      "eventLink": "자세히 보기"
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "",

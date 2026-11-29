@@ -881,7 +881,35 @@
       "entryLinkCode": "",
       "entryLinkCodeLength": "",
       "entryLinkCodeDescription": "",
-      "entryLinkNote": ""
+      "entryLinkNote": "",
+      "event": "이벤트",
+      "events": "이벤트",
+      "eventsDescription": "/events에 보이는 이벤트입니다. 게시해야 보이고, 초안은 보이지 않습니다. 판매 상태는 연결한 티켓 이벤트에서 가져옵니다.",
+      "eventSlug": "주소",
+      "eventSlugInvalid": "영문 소문자, 숫자, 하이픈 하나씩만 쓸 수 있습니다.",
+      "eventSlugDescription": "페이지 주소는 /events/<주소>입니다. 예: seoul-2026",
+      "eventHeroImage": "이미지",
+      "eventTicketEvent": "티켓 이벤트",
+      "eventTicketEventDescription": "선택 사항입니다. 티켓을 판매하는 이벤트와 페이지를 연결합니다.",
+      "eventDetails": "상세 정보",
+      "eventTitle": "제목",
+      "eventStartsAt": "시작",
+      "eventEndsAt": "종료",
+      "eventStatus": "상태",
+      "eventStatusScheduled": "예정",
+      "eventStatusPostponed": "연기",
+      "eventStatusCancelled": "취소",
+      "eventBrief": "요약",
+      "eventVenues": "장소",
+      "eventVenueName": "이름",
+      "eventVenueAddress": "주소",
+      "eventVenueMapUrl": "지도 링크",
+      "eventSchedule": "일정",
+      "eventScheduleDescription": "진행 순서입니다. 한 줄에 한 순서씩 적습니다.",
+      "eventScheduleTime": "시간",
+      "eventScheduleItem": "내용",
+      "eventScheduleNote": "메모",
+      "eventBody": "본문"
     }
   },
   "Customer": {
@@ -1517,7 +1545,8 @@
       "shop": "",
       "help": "",
       "account": "",
-      "team": ""
+      "team": "",
+      "events": ""
     },
     "panelRows": {
       "profile": "프로필",
@@ -1886,6 +1915,19 @@
       "empty": "",
       "allEssays": "",
       "latest": ""
+    },
+    "events": {
+      "title": "이벤트",
+      "upcoming": "예정",
+      "past": "지난 이벤트",
+      "empty": "아직 이벤트가 없습니다.",
+      "schedule": "일정",
+      "venue": "장소",
+      "tickets": "티켓",
+      "soldOut": "매진",
+      "postponed": "연기",
+      "cancelled": "취소",
+      "allEvents": "전체 이벤트"
     }
   },
   "System": {
@@ -2296,6 +2338,7 @@
     "orders": "",
     "order": "",
     "checkout": "",
-    "welcome": ""
+    "welcome": "",
+    "events": "이벤트"
   }
 }

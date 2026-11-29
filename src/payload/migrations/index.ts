@@ -39,6 +39,8 @@ import * as migration_20261128_120000_ticket_email_evidence from './20261128_120
 import * as migration_20261129_052937_product_roman_count from './20261129_052937_product_roman_count';
 import * as migration_20261129_200000_site_notices from './20261129_200000_site_notices';
 
+import * as migration_20261129_200001_tonight_fields from './20261129_200001_tonight_fields';
+
 export const migrations = [
   {
     up: migration_20261026_071140.up,
@@ -229,5 +231,10 @@ export const migrations = [
     up: migration_20261129_200000_site_notices.up,
     down: migration_20261129_200000_site_notices.down,
     name: '20261129_200000_site_notices',
+  },
+  {
+    up: migration_20261129_200001_tonight_fields.up,
+    down: migration_20261129_200001_tonight_fields.down,
+    name: '20261129_200001_tonight_fields',
   },
 ];

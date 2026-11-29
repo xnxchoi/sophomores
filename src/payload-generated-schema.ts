@@ -20,7 +20,7 @@ import {
   numeric,
   serial,
   jsonb,
-  type AnyPgColumn,
+  type PgTableExtraConfigValue,
   text,
   pgEnum
 } from "@payloadcms/db-postgres/drizzle/pg-core";
@@ -99,6 +99,27 @@ export const enum_setlists_provider = pgEnum("enum_setlists_provider", [
   "spotify",
   "both"
 ]);
+export const enum_events_details_status = pgEnum("enum_events_details_status", [
+  "scheduled",
+  "postponed",
+  "cancelled"
+]);
+export const enum_events_status = pgEnum("enum_events_status", [
+  "draft",
+  "published"
+]);
+export const enum__events_v_version_details_status = pgEnum(
+  "enum__events_v_version_details_status",
+  ["scheduled", "postponed", "cancelled"]
+);
+export const enum__events_v_version_status = pgEnum(
+  "enum__events_v_version_status",
+  ["draft", "published"]
+);
+export const enum__events_v_published_locale = pgEnum(
+  "enum__events_v_published_locale",
+  ["en", "ko"]
+);
 export const enum_team_members_status = pgEnum("enum_team_members_status", [
   "draft",
   "published"
@@ -170,9 +191,26 @@ export const enum_products_page_formats_effect = pgEnum(
   "enum_products_page_formats_effect",
   ["none", "hologram", "radio"]
 );
+export const enum_products_page_book_draft_pages_kind = pgEnum(
+  "enum_products_page_book_draft_pages_kind",
+  [
+    "plain",
+    "logo",
+    "title",
+    "colophon",
+    "contents",
+    "epigraph",
+    "prose",
+    "heading"
+  ]
+);
 export const enum_products_commerce_model = pgEnum(
   "enum_products_commerce_model",
   ["legacy-v1", "native-edition-v2"]
+);
+export const enum_products_page_book_inside_source = pgEnum(
+  "enum_products_page_book_inside_source",
+  ["images", "pdf", "draft"]
 );
 export const enum_products_status = pgEnum("enum_products_status", [
   "draft",
@@ -182,9 +220,26 @@ export const enum__products_v_version_page_formats_effect = pgEnum(
   "enum__products_v_version_page_formats_effect",
   ["none", "hologram", "radio"]
 );
+export const enum__products_v_version_page_book_draft_pages_kind = pgEnum(
+  "enum__products_v_version_page_book_draft_pages_kind",
+  [
+    "plain",
+    "logo",
+    "title",
+    "colophon",
+    "contents",
+    "epigraph",
+    "prose",
+    "heading"
+  ]
+);
 export const enum__products_v_version_commerce_model = pgEnum(
   "enum__products_v_version_commerce_model",
   ["legacy-v1", "native-edition-v2"]
+);
+export const enum__products_v_version_page_book_inside_source = pgEnum(
+  "enum__products_v_version_page_book_inside_source",
+  ["images", "pdf", "draft"]
 );
 export const enum__products_v_version_status = pgEnum(
   "enum__products_v_version_status",
@@ -294,13 +349,13 @@ export const enum_commerce_redemptions_kind = pgEnum(
   "enum_commerce_redemptions_kind",
   ["part-i-drink", "shared-transfer"]
 );
-export const enum_commerce_key_grant_intents_recipient_mode = pgEnum(
-  "enum_commerce_key_grant_intents_recipient_mode",
-  ["member_safe", "guest_email"]
-);
 export const enum_commerce_key_grant_intents_purpose = pgEnum(
   "enum_commerce_key_grant_intents_purpose",
   ["primary", "member-event"]
+);
+export const enum_commerce_key_grant_intents_recipient_mode = pgEnum(
+  "enum_commerce_key_grant_intents_recipient_mode",
+  ["member_safe", "guest_email"]
 );
 export const enum_commerce_key_grant_intents_state = pgEnum(
   "enum_commerce_key_grant_intents_state",
@@ -987,7 +1042,7 @@ export const home_page_locales = pgTable(
     notice2Sender: varchar("notice2_sender").default("Ticket sales open"),
     notice2Time: varchar("notice2_time").default("In ~10 days"),
     notice2Body: varchar("notice2_body").default(
-      "Something is taking shape. Ticket sales open in around ten days. The first night is still under wraps."
+      "Something is taking shape. Ticket sales open in around ten days."
     ),
     centerHeadline: varchar("center_headline").default(
       "It Didn’t Begin With A Club.\nIt Began With A Question."
@@ -1297,7 +1352,7 @@ export const _home_page_v_locales = pgTable(
     ),
     version_notice2Time: varchar("version_notice2_time").default("In ~10 days"),
     version_notice2Body: varchar("version_notice2_body").default(
-      "Something is taking shape. Ticket sales open in around ten days. The first night is still under wraps."
+      "Something is taking shape. Ticket sales open in around ten days."
     ),
     version_centerHeadline: varchar("version_center_headline").default(
       "It Didn’t Begin With A Club.\nIt Began With A Question."
@@ -2032,6 +2087,434 @@ export const site_notices_locales = pgTable(
   ]
 );
 
+export const events_details_venues = pgTable(
+  "events_details_venues",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: varchar("id").primaryKey(),
+    mapUrl: varchar("map_url")
+  },
+  (columns) => [
+    index("events_details_venues_order_idx").on(columns._order),
+    index("events_details_venues_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [events.id],
+      name: "events_details_venues_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const events_details_venues_locales = pgTable(
+  "events_details_venues_locales",
+  {
+    name: varchar("name"),
+    address: varchar("address"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("events_details_venues_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("events_details_venues_locales_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [events_details_venues.id],
+      name: "events_details_venues_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const events_details_schedule = pgTable(
+  "events_details_schedule",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: varchar("id").primaryKey(),
+    time: varchar("time")
+  },
+  (columns) => [
+    index("events_details_schedule_order_idx").on(columns._order),
+    index("events_details_schedule_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [events.id],
+      name: "events_details_schedule_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const events_details_schedule_locales = pgTable(
+  "events_details_schedule_locales",
+  {
+    item: varchar("item"),
+    note: varchar("note"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("events_details_schedule_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("events_details_schedule_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [events_details_schedule.id],
+      name: "events_details_schedule_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    slug: varchar("slug"),
+    ticketEvent: uuid("ticket_event_id").references(() => commerce_events.id, {
+      onDelete: "set null"
+    }),
+    heroImage: uuid("hero_image_id").references(() => media.id, {
+      onDelete: "set null"
+    }),
+    details_startsAt: timestamp("details_starts_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    details_endsAt: timestamp("details_ends_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    details_status:
+      enum_events_details_status("details_status").default("scheduled"),
+    updatedAt: timestamp("updated_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    _status: enum_events_status("_status").default("draft")
+  },
+  (columns) => [
+    uniqueIndex("events_slug_idx").on(columns.slug),
+    uniqueIndex("events_ticket_event_idx").on(columns.ticketEvent),
+    index("events_hero_image_idx").on(columns.heroImage),
+    index("events_details_details_starts_at_idx").on(columns.details_startsAt),
+    index("events_updated_at_idx").on(columns.updatedAt),
+    index("events_created_at_idx").on(columns.createdAt),
+    index("events__status_idx").on(columns._status)
+  ]
+);
+
+export const events_locales = pgTable(
+  "events_locales",
+  {
+    details_title: varchar("details_title"),
+    details_tagline: varchar("details_tagline"),
+    details_concept: varchar("details_concept"),
+    details_theme: varchar("details_theme"),
+    details_brief: varchar("details_brief"),
+    details_body: jsonb("details_body"),
+    warp_preludeLeft: varchar("warp_prelude_left"),
+    warp_preludeRight: varchar("warp_prelude_right"),
+    warp_passage1: varchar("warp_passage1"),
+    warp_passage2: varchar("warp_passage2"),
+    warp_warpCaption: varchar("warp_warp_caption"),
+    warp_notice1Sender: varchar("warp_notice1_sender"),
+    warp_notice1Time: varchar("warp_notice1_time"),
+    warp_notice1Body: varchar("warp_notice1_body"),
+    warp_notice2Sender: varchar("warp_notice2_sender"),
+    warp_notice2Time: varchar("warp_notice2_time"),
+    warp_notice2Body: varchar("warp_notice2_body"),
+    warp_centerHeadline: varchar("warp_center_headline"),
+    warp_skipLabel: varchar("warp_skip_label"),
+    warp_chapterLabels_hero: varchar("warp_chapter_labels_hero"),
+    warp_chapterLabels_origin: varchar("warp_chapter_labels_origin"),
+    warp_chapterLabels_strategy: varchar("warp_chapter_labels_strategy"),
+    warp_chapterLabels_people: varchar("warp_chapter_labels_people"),
+    warp_chapterLabels_contacts: varchar("warp_chapter_labels_contacts"),
+    shop_kicker: varchar("shop_kicker"),
+    shop_blurb: varchar("shop_blurb"),
+    ticket_name: varchar("ticket_name"),
+    ticket_note: varchar("ticket_note"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("events_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("events_locales_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [events.id],
+      name: "events_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _events_v_version_details_venues = pgTable(
+  "_events_v_version_details_venues",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    mapUrl: varchar("map_url"),
+    _uuid: varchar("_uuid")
+  },
+  (columns) => [
+    index("_events_v_version_details_venues_order_idx").on(columns._order),
+    index("_events_v_version_details_venues_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_events_v.id],
+      name: "_events_v_version_details_venues_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _events_v_version_details_venues_locales = pgTable(
+  "_events_v_version_details_venues_locales",
+  {
+    name: varchar("name"),
+    address: varchar("address"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_events_v_version_details_venues_locales_locale_parent_id_un"
+    ).on(columns._locale, columns._parentID),
+    index("_events_v_version_details_venues_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_events_v_version_details_venues.id],
+      name: "_events_v_version_details_venues_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _events_v_version_details_schedule = pgTable(
+  "_events_v_version_details_schedule",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    time: varchar("time"),
+    _uuid: varchar("_uuid")
+  },
+  (columns) => [
+    index("_events_v_version_details_schedule_order_idx").on(columns._order),
+    index("_events_v_version_details_schedule_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_events_v.id],
+      name: "_events_v_version_details_schedule_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _events_v_version_details_schedule_locales = pgTable(
+  "_events_v_version_details_schedule_locales",
+  {
+    item: varchar("item"),
+    note: varchar("note"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_events_v_version_details_schedule_locales_locale_parent_id_"
+    ).on(columns._locale, columns._parentID),
+    index("_events_v_version_details_schedule_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_events_v_version_details_schedule.id],
+      name: "_events_v_version_details_schedule_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _events_v = pgTable(
+  "_events_v",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    parent: uuid("parent_id").references(() => events.id, {
+      onDelete: "set null"
+    }),
+    version_slug: varchar("version_slug"),
+    version_ticketEvent: uuid("version_ticket_event_id").references(
+      () => commerce_events.id,
+      {
+        onDelete: "set null"
+      }
+    ),
+    version_heroImage: uuid("version_hero_image_id").references(
+      () => media.id,
+      {
+        onDelete: "set null"
+      }
+    ),
+    version_details_startsAt: timestamp("version_details_starts_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    version_details_endsAt: timestamp("version_details_ends_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    version_details_status: enum__events_v_version_details_status(
+      "version_details_status"
+    ).default("scheduled"),
+    version_updatedAt: timestamp("version_updated_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    version_createdAt: timestamp("version_created_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    version__status:
+      enum__events_v_version_status("version__status").default("draft"),
+    createdAt: timestamp("created_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    snapshot: boolean("snapshot"),
+    publishedLocale: enum__events_v_published_locale("published_locale"),
+    latest: boolean("latest"),
+    autosave: boolean("autosave")
+  },
+  (columns) => [
+    index("_events_v_parent_idx").on(columns.parent),
+    index("_events_v_version_version_slug_idx").on(columns.version_slug),
+    index("_events_v_version_version_ticket_event_idx").on(
+      columns.version_ticketEvent
+    ),
+    index("_events_v_version_version_hero_image_idx").on(
+      columns.version_heroImage
+    ),
+    index("_events_v_version_details_version_details_starts_at_idx").on(
+      columns.version_details_startsAt
+    ),
+    index("_events_v_version_version_updated_at_idx").on(
+      columns.version_updatedAt
+    ),
+    index("_events_v_version_version_created_at_idx").on(
+      columns.version_createdAt
+    ),
+    index("_events_v_version_version__status_idx").on(columns.version__status),
+    index("_events_v_created_at_idx").on(columns.createdAt),
+    index("_events_v_updated_at_idx").on(columns.updatedAt),
+    index("_events_v_snapshot_idx").on(columns.snapshot),
+    index("_events_v_published_locale_idx").on(columns.publishedLocale),
+    index("_events_v_latest_idx").on(columns.latest),
+    index("_events_v_autosave_idx").on(columns.autosave)
+  ]
+);
+
+export const _events_v_locales = pgTable(
+  "_events_v_locales",
+  {
+    version_details_title: varchar("version_details_title"),
+    version_details_tagline: varchar("version_details_tagline"),
+    version_details_concept: varchar("version_details_concept"),
+    version_details_theme: varchar("version_details_theme"),
+    version_details_brief: varchar("version_details_brief"),
+    version_details_body: jsonb("version_details_body"),
+    version_warp_preludeLeft: varchar("version_warp_prelude_left"),
+    version_warp_preludeRight: varchar("version_warp_prelude_right"),
+    version_warp_passage1: varchar("version_warp_passage1"),
+    version_warp_passage2: varchar("version_warp_passage2"),
+    version_warp_warpCaption: varchar("version_warp_warp_caption"),
+    version_warp_notice1Sender: varchar("version_warp_notice1_sender"),
+    version_warp_notice1Time: varchar("version_warp_notice1_time"),
+    version_warp_notice1Body: varchar("version_warp_notice1_body"),
+    version_warp_notice2Sender: varchar("version_warp_notice2_sender"),
+    version_warp_notice2Time: varchar("version_warp_notice2_time"),
+    version_warp_notice2Body: varchar("version_warp_notice2_body"),
+    version_warp_centerHeadline: varchar("version_warp_center_headline"),
+    version_warp_skipLabel: varchar("version_warp_skip_label"),
+    version_warp_chapterLabels_hero: varchar(
+      "version_warp_chapter_labels_hero"
+    ),
+    version_warp_chapterLabels_origin: varchar(
+      "version_warp_chapter_labels_origin"
+    ),
+    version_warp_chapterLabels_strategy: varchar(
+      "version_warp_chapter_labels_strategy"
+    ),
+    version_warp_chapterLabels_people: varchar(
+      "version_warp_chapter_labels_people"
+    ),
+    version_warp_chapterLabels_contacts: varchar(
+      "version_warp_chapter_labels_contacts"
+    ),
+    version_shop_kicker: varchar("version_shop_kicker"),
+    version_shop_blurb: varchar("version_shop_blurb"),
+    version_ticket_name: varchar("version_ticket_name"),
+    version_ticket_note: varchar("version_ticket_note"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex("_events_v_locales_locale_parent_id_unique").on(
+      columns._locale,
+      columns._parentID
+    ),
+    index("_events_v_locales_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_events_v.id],
+      name: "_events_v_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const team_members = pgTable(
   "team_members",
   {
@@ -2141,8 +2624,7 @@ export const nfc_card_epochs = pgTable(
       .defaultNow()
       .notNull()
   },
-  // Explicit return type breaks inference through the generated self-FK.
-  (columns): import("@payloadcms/db-postgres/drizzle/pg-core").PgTableExtraConfigValue[] => [
+  (columns): PgTableExtraConfigValue[] => [
     index("nfc_card_epochs_card_idx").on(columns.card),
     uniqueIndex("nfc_card_epochs_previous_epoch_idx").on(columns.previousEpoch),
     uniqueIndex("nfc_card_epochs_mac_fingerprint_idx").on(
@@ -2319,26 +2801,6 @@ export const products_images = pgTable(
   ]
 );
 
-export const products_page_about_links = pgTable(
-  "products_page_about_links",
-  {
-    _order: integer("_order").notNull(),
-    _parentID: uuid("_parent_id").notNull(),
-    id: varchar("id").primaryKey(),
-    label: varchar("label"),
-    url: varchar("url")
-  },
-  (columns) => [
-    index("products_page_about_links_order_idx").on(columns._order),
-    index("products_page_about_links_parent_id_idx").on(columns._parentID),
-    foreignKey({
-      columns: [columns["_parentID"]],
-      foreignColumns: [products.id],
-      name: "products_page_about_links_parent_id_fk"
-    }).onDelete("cascade")
-  ]
-);
-
 export const products_page_formats = pgTable(
   "products_page_formats",
   {
@@ -2357,6 +2819,46 @@ export const products_page_formats = pgTable(
       columns: [columns["_parentID"]],
       foreignColumns: [products.id],
       name: "products_page_formats_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const products_page_inclusions = pgTable(
+  "products_page_inclusions",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: varchar("id").primaryKey(),
+    label: varchar("label"),
+    note: varchar("note")
+  },
+  (columns) => [
+    index("products_page_inclusions_order_idx").on(columns._order),
+    index("products_page_inclusions_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products.id],
+      name: "products_page_inclusions_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const products_page_about_links = pgTable(
+  "products_page_about_links",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: varchar("id").primaryKey(),
+    label: varchar("label"),
+    url: varchar("url")
+  },
+  (columns) => [
+    index("products_page_about_links_order_idx").on(columns._order),
+    index("products_page_about_links_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products.id],
+      name: "products_page_about_links_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -2464,24 +2966,42 @@ export const products_page_gallery = pgTable(
   ]
 );
 
+export const products_page_book_draft_pages = pgTable(
+  "products_page_book_draft_pages",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: varchar("id").primaryKey(),
+    kind: enum_products_page_book_draft_pages_kind("kind").default("prose"),
+    heading: varchar("heading"),
+    body: varchar("body"),
+    folio: varchar("folio")
+  },
+  (columns) => [
+    index("products_page_book_draft_pages_order_idx").on(columns._order),
+    index("products_page_book_draft_pages_parent_id_idx").on(columns._parentID),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products.id],
+      name: "products_page_book_draft_pages_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const products_page_book_pages = pgTable(
   "products_page_book_pages",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: varchar("id").primaryKey(),
-    front: uuid("front_id").references(() => media.id, {
-      onDelete: "set null"
-    }),
-    back: uuid("back_id").references(() => media.id, {
+    image: uuid("image_id").references(() => media.id, {
       onDelete: "set null"
     })
   },
   (columns) => [
     index("products_page_book_pages_order_idx").on(columns._order),
     index("products_page_book_pages_parent_id_idx").on(columns._parentID),
-    index("products_page_book_pages_front_idx").on(columns.front),
-    index("products_page_book_pages_back_idx").on(columns.back),
+    index("products_page_book_pages_image_idx").on(columns.image),
     foreignKey({
       columns: [columns["_parentID"]],
       foreignColumns: [products.id],
@@ -2524,11 +3044,11 @@ export const products = pgTable(
     ),
     page_shelfTitle: varchar("page_shelf_title"),
     page_shelfOrder: numeric("page_shelf_order", { mode: "number" }),
-    page_kicker: varchar("page_kicker"),
-    page_byline: varchar("page_byline"),
     page_stageArt: uuid("page_stage_art_id").references(() => media.id, {
       onDelete: "set null"
     }),
+    page_kicker: varchar("page_kicker"),
+    page_byline: varchar("page_byline"),
     page_longDescription: jsonb("page_long_description"),
     page_about_heading: varchar("page_about_heading"),
     page_about_body: jsonb("page_about_body"),
@@ -2541,8 +3061,10 @@ export const products = pgTable(
     page_details_spineMM: numeric("page_details_spine_m_m", { mode: "number" }),
     page_details_weightG: numeric("page_details_weight_g", { mode: "number" }),
     page_details_pages: numeric("page_details_pages", { mode: "number" }),
+    page_details_romanCount: numeric("page_details_roman_count", {
+      mode: "number"
+    }),
     page_details_words: numeric("page_details_words", { mode: "number" }),
-    page_details_romanCount: numeric("page_details_roman_count", { mode: "number" }),
     page_book_coverDiffuse: uuid("page_book_cover_diffuse_id").references(
       () => media.id,
       {
@@ -2578,6 +3100,24 @@ export const products = pgTable(
         onDelete: "set null"
       }
     ),
+    page_book_insideSource: enum_products_page_book_inside_source(
+      "page_book_inside_source"
+    ).default("images"),
+    page_book_draft_style_paper: varchar("page_book_draft_style_paper").default(
+      "#f8f4ea"
+    ),
+    page_book_draft_style_ink: varchar("page_book_draft_style_ink").default(
+      "#1d1d1b"
+    ),
+    page_book_draft_style_typeSize: numeric("page_book_draft_style_type_size", {
+      mode: "number"
+    }).default(36),
+    page_book_draft_style_leading: numeric("page_book_draft_style_leading", {
+      mode: "number"
+    }).default(1.5),
+    page_book_draft_style_margin: numeric("page_book_draft_style_margin", {
+      mode: "number"
+    }).default(150),
     updatedAt: timestamp("updated_at", {
       mode: "string",
       withTimezone: true,
@@ -2677,29 +3217,6 @@ export const _products_v_version_images = pgTable(
   ]
 );
 
-export const _products_v_version_page_about_links = pgTable(
-  "_products_v_version_page_about_links",
-  {
-    _order: integer("_order").notNull(),
-    _parentID: uuid("_parent_id").notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    label: varchar("label"),
-    url: varchar("url"),
-    _uuid: varchar("_uuid")
-  },
-  (columns) => [
-    index("_products_v_version_page_about_links_order_idx").on(columns._order),
-    index("_products_v_version_page_about_links_parent_id_idx").on(
-      columns._parentID
-    ),
-    foreignKey({
-      columns: [columns["_parentID"]],
-      foreignColumns: [_products_v.id],
-      name: "_products_v_version_page_about_links_parent_id_fk"
-    }).onDelete("cascade")
-  ]
-);
-
 export const _products_v_version_page_formats = pgTable(
   "_products_v_version_page_formats",
   {
@@ -2722,6 +3239,52 @@ export const _products_v_version_page_formats = pgTable(
       columns: [columns["_parentID"]],
       foreignColumns: [_products_v.id],
       name: "_products_v_version_page_formats_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _products_v_version_page_inclusions = pgTable(
+  "_products_v_version_page_inclusions",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    label: varchar("label"),
+    note: varchar("note"),
+    _uuid: varchar("_uuid")
+  },
+  (columns) => [
+    index("_products_v_version_page_inclusions_order_idx").on(columns._order),
+    index("_products_v_version_page_inclusions_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v.id],
+      name: "_products_v_version_page_inclusions_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _products_v_version_page_about_links = pgTable(
+  "_products_v_version_page_about_links",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    label: varchar("label"),
+    url: varchar("url"),
+    _uuid: varchar("_uuid")
+  },
+  (columns) => [
+    index("_products_v_version_page_about_links_order_idx").on(columns._order),
+    index("_products_v_version_page_about_links_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v.id],
+      name: "_products_v_version_page_about_links_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -2844,16 +3407,42 @@ export const _products_v_version_page_gallery = pgTable(
   ]
 );
 
+export const _products_v_version_page_book_draft_pages = pgTable(
+  "_products_v_version_page_book_draft_pages",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    kind: enum__products_v_version_page_book_draft_pages_kind("kind").default(
+      "prose"
+    ),
+    heading: varchar("heading"),
+    body: varchar("body"),
+    folio: varchar("folio"),
+    _uuid: varchar("_uuid")
+  },
+  (columns) => [
+    index("_products_v_version_page_book_draft_pages_order_idx").on(
+      columns._order
+    ),
+    index("_products_v_version_page_book_draft_pages_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v.id],
+      name: "_products_v_version_page_book_draft_pages_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const _products_v_version_page_book_pages = pgTable(
   "_products_v_version_page_book_pages",
   {
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    front: uuid("front_id").references(() => media.id, {
-      onDelete: "set null"
-    }),
-    back: uuid("back_id").references(() => media.id, {
+    image: uuid("image_id").references(() => media.id, {
       onDelete: "set null"
     }),
     _uuid: varchar("_uuid")
@@ -2863,8 +3452,7 @@ export const _products_v_version_page_book_pages = pgTable(
     index("_products_v_version_page_book_pages_parent_id_idx").on(
       columns._parentID
     ),
-    index("_products_v_version_page_book_pages_front_idx").on(columns.front),
-    index("_products_v_version_page_book_pages_back_idx").on(columns.back),
+    index("_products_v_version_page_book_pages_image_idx").on(columns.image),
     foreignKey({
       columns: [columns["_parentID"]],
       foreignColumns: [_products_v.id],
@@ -2924,14 +3512,14 @@ export const _products_v = pgTable(
     version_page_shelfOrder: numeric("version_page_shelf_order", {
       mode: "number"
     }),
-    version_page_kicker: varchar("version_page_kicker"),
-    version_page_byline: varchar("version_page_byline"),
     version_page_stageArt: uuid("version_page_stage_art_id").references(
       () => media.id,
       {
         onDelete: "set null"
       }
     ),
+    version_page_kicker: varchar("version_page_kicker"),
+    version_page_byline: varchar("version_page_byline"),
     version_page_longDescription: jsonb("version_page_long_description"),
     version_page_about_heading: varchar("version_page_about_heading"),
     version_page_about_body: jsonb("version_page_about_body"),
@@ -2952,10 +3540,11 @@ export const _products_v = pgTable(
     version_page_details_pages: numeric("version_page_details_pages", {
       mode: "number"
     }),
+    version_page_details_romanCount: numeric(
+      "version_page_details_roman_count",
+      { mode: "number" }
+    ),
     version_page_details_words: numeric("version_page_details_words", {
-      mode: "number"
-    }),
-    version_page_details_romanCount: numeric("version_page_details_roman_count", {
       mode: "number"
     }),
     version_page_book_coverDiffuse: uuid(
@@ -2988,6 +3577,28 @@ export const _products_v = pgTable(
     ).references(() => media.id, {
       onDelete: "set null"
     }),
+    version_page_book_insideSource:
+      enum__products_v_version_page_book_inside_source(
+        "version_page_book_inside_source"
+      ).default("images"),
+    version_page_book_draft_style_paper: varchar(
+      "version_page_book_draft_style_paper"
+    ).default("#f8f4ea"),
+    version_page_book_draft_style_ink: varchar(
+      "version_page_book_draft_style_ink"
+    ).default("#1d1d1b"),
+    version_page_book_draft_style_typeSize: numeric(
+      "version_page_book_draft_style_type_size",
+      { mode: "number" }
+    ).default(36),
+    version_page_book_draft_style_leading: numeric(
+      "version_page_book_draft_style_leading",
+      { mode: "number" }
+    ).default(1.5),
+    version_page_book_draft_style_margin: numeric(
+      "version_page_book_draft_style_margin",
+      { mode: "number" }
+    ).default(150),
     version_updatedAt: timestamp("version_updated_at", {
       mode: "string",
       withTimezone: true,
@@ -4084,11 +4695,11 @@ export const commerce_key_grant_intents = pgTable(
       .references(() => transactions.id, {
         onDelete: "set null"
       }),
-    entitlement: uuid("entitlement_id")
+    entitlement: uuid("entitlement_id").notNull(),
+    purpose: enum_commerce_key_grant_intents_purpose("purpose")
       .notNull()
-      .references(() => commerce_admissions.id, {
-        onDelete: "set null"
-      }),
+      .default("primary"),
+    ticketTokenKey: varchar("ticket_token_key"),
     beneficiaryUser: uuid("beneficiary_user_id").references(() => users.id, {
       onDelete: "set null"
     }),
@@ -4096,8 +4707,6 @@ export const commerce_key_grant_intents = pgTable(
       enum_commerce_key_grant_intents_recipient_mode(
         "recipient_mode"
       ).notNull(),
-    purpose: enum_commerce_key_grant_intents_purpose("purpose").notNull().default("primary"),
-    ticketTokenKey: varchar("ticket_token_key"),
     state: enum_commerce_key_grant_intents_state("state")
       .notNull()
       .default("awaiting_wallet"),
@@ -4184,14 +4793,13 @@ export const commerce_key_grant_intents = pgTable(
     ),
     index("commerce_key_grant_intents_order_idx").on(columns.order),
     index("commerce_key_grant_intents_payment_idx").on(columns.payment),
-    index("commerce_key_grant_intents_entitlement_idx").on(
-      columns.entitlement
+    index("commerce_key_grant_intents_entitlement_idx").on(columns.entitlement),
+    uniqueIndex("commerce_key_grant_intents_ticket_token_key_idx").on(
+      columns.ticketTokenKey
     ),
     index("commerce_key_grant_intents_beneficiary_user_idx").on(
       columns.beneficiaryUser
     ),
-    uniqueIndex("entitlement_purpose_idx").on(columns.entitlement, columns.purpose),
-    uniqueIndex("commerce_key_grant_intents_ticket_token_key_idx").on(columns.ticketTokenKey),
     index("commerce_key_grant_intents_state_idx").on(columns.state),
     index("commerce_key_grant_intents_next_attempt_at_idx").on(
       columns.nextAttemptAt
@@ -4206,12 +4814,21 @@ export const commerce_key_grant_intents = pgTable(
     ),
     index("commerce_key_grant_intents_updated_at_idx").on(columns.updatedAt),
     index("commerce_key_grant_intents_created_at_idx").on(columns.createdAt),
+    uniqueIndex("entitlement_purpose_idx").on(
+      columns.entitlement,
+      columns.purpose
+    ),
     index("wallet_catch_up_cursor_idx").on(
       columns.state,
       columns.recipientMode,
       columns.createdAt,
       columns.id
-    )
+    ),
+    foreignKey({
+      columns: [columns["entitlement"]],
+      foreignColumns: [commerce_admissions.id],
+      name: "commerce_key_grant_intents_entitlement_id_commerce__bfecdd16_fk"
+    }).onDelete("set null")
   ]
 );
 
@@ -4365,6 +4982,7 @@ export const payload_locked_documents_rels = pgTable(
     "setlist-positionsID": uuid("setlist_positions_id"),
     notificationsID: uuid("notifications_id"),
     "site-noticesID": uuid("site_notices_id"),
+    eventsID: uuid("events_id"),
     "team-membersID": uuid("team_members_id"),
     addressesID: uuid("addresses_id"),
     productsID: uuid("products_id"),
@@ -4441,6 +5059,7 @@ export const payload_locked_documents_rels = pgTable(
     index("payload_locked_documents_rels_site_notices_id_idx").on(
       columns["site-noticesID"]
     ),
+    index("payload_locked_documents_rels_events_id_idx").on(columns.eventsID),
     index("payload_locked_documents_rels_team_members_id_idx").on(
       columns["team-membersID"]
     ),
@@ -4604,6 +5223,11 @@ export const payload_locked_documents_rels = pgTable(
       columns: [columns["site-noticesID"]],
       foreignColumns: [site_notices.id],
       name: "payload_locked_documents_rels_site_notices_fk"
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [columns["eventsID"]],
+      foreignColumns: [events.id],
+      name: "payload_locked_documents_rels_events_fk"
     }).onDelete("cascade"),
     foreignKey({
       columns: [columns["team-membersID"]],
@@ -4924,6 +5548,7 @@ export const business_info = pgTable("business_info", {
   mailOrderRegistration: varchar("mail_order_registration"),
   customerServicePhone: varchar("customer_service_phone"),
   customerServiceEmail: varchar("customer_service_email"),
+  hostingProvider: varchar("hosting_provider"),
   updatedAt: timestamp("updated_at", {
     mode: "string",
     withTimezone: true,
@@ -5028,6 +5653,9 @@ export const site_editorial = pgTable(
     featuredSetlist: uuid("featured_setlist_id").references(() => setlists.id, {
       onDelete: "set null"
     }),
+    featuredEvent: uuid("featured_event_id").references(() => events.id, {
+      onDelete: "set null"
+    }),
     updatedAt: timestamp("updated_at", {
       mode: "string",
       withTimezone: true,
@@ -5040,7 +5668,8 @@ export const site_editorial = pgTable(
     })
   },
   (columns) => [
-    index("site_editorial_featured_setlist_idx").on(columns.featuredSetlist)
+    index("site_editorial_featured_setlist_idx").on(columns.featuredSetlist),
+    index("site_editorial_featured_event_idx").on(columns.featuredEvent)
   ]
 );
 
@@ -5608,6 +6237,165 @@ export const relations_site_notices = relations(site_notices, ({ many }) => ({
     relationName: "_locales"
   })
 }));
+export const relations_events_details_venues_locales = relations(
+  events_details_venues_locales,
+  ({ one }) => ({
+    _parentID: one(events_details_venues, {
+      fields: [events_details_venues_locales._parentID],
+      references: [events_details_venues.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_events_details_venues = relations(
+  events_details_venues,
+  ({ one, many }) => ({
+    _parentID: one(events, {
+      fields: [events_details_venues._parentID],
+      references: [events.id],
+      relationName: "details_venues"
+    }),
+    _locales: many(events_details_venues_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_events_details_schedule_locales = relations(
+  events_details_schedule_locales,
+  ({ one }) => ({
+    _parentID: one(events_details_schedule, {
+      fields: [events_details_schedule_locales._parentID],
+      references: [events_details_schedule.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_events_details_schedule = relations(
+  events_details_schedule,
+  ({ one, many }) => ({
+    _parentID: one(events, {
+      fields: [events_details_schedule._parentID],
+      references: [events.id],
+      relationName: "details_schedule"
+    }),
+    _locales: many(events_details_schedule_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_events_locales = relations(
+  events_locales,
+  ({ one }) => ({
+    _parentID: one(events, {
+      fields: [events_locales._parentID],
+      references: [events.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_events = relations(events, ({ one, many }) => ({
+  ticketEvent: one(commerce_events, {
+    fields: [events.ticketEvent],
+    references: [commerce_events.id],
+    relationName: "ticketEvent"
+  }),
+  heroImage: one(media, {
+    fields: [events.heroImage],
+    references: [media.id],
+    relationName: "heroImage"
+  }),
+  details_venues: many(events_details_venues, {
+    relationName: "details_venues"
+  }),
+  details_schedule: many(events_details_schedule, {
+    relationName: "details_schedule"
+  }),
+  _locales: many(events_locales, {
+    relationName: "_locales"
+  })
+}));
+export const relations__events_v_version_details_venues_locales = relations(
+  _events_v_version_details_venues_locales,
+  ({ one }) => ({
+    _parentID: one(_events_v_version_details_venues, {
+      fields: [_events_v_version_details_venues_locales._parentID],
+      references: [_events_v_version_details_venues.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__events_v_version_details_venues = relations(
+  _events_v_version_details_venues,
+  ({ one, many }) => ({
+    _parentID: one(_events_v, {
+      fields: [_events_v_version_details_venues._parentID],
+      references: [_events_v.id],
+      relationName: "version_details_venues"
+    }),
+    _locales: many(_events_v_version_details_venues_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__events_v_version_details_schedule_locales = relations(
+  _events_v_version_details_schedule_locales,
+  ({ one }) => ({
+    _parentID: one(_events_v_version_details_schedule, {
+      fields: [_events_v_version_details_schedule_locales._parentID],
+      references: [_events_v_version_details_schedule.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__events_v_version_details_schedule = relations(
+  _events_v_version_details_schedule,
+  ({ one, many }) => ({
+    _parentID: one(_events_v, {
+      fields: [_events_v_version_details_schedule._parentID],
+      references: [_events_v.id],
+      relationName: "version_details_schedule"
+    }),
+    _locales: many(_events_v_version_details_schedule_locales, {
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__events_v_locales = relations(
+  _events_v_locales,
+  ({ one }) => ({
+    _parentID: one(_events_v, {
+      fields: [_events_v_locales._parentID],
+      references: [_events_v.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__events_v = relations(_events_v, ({ one, many }) => ({
+  parent: one(events, {
+    fields: [_events_v.parent],
+    references: [events.id],
+    relationName: "parent"
+  }),
+  version_ticketEvent: one(commerce_events, {
+    fields: [_events_v.version_ticketEvent],
+    references: [commerce_events.id],
+    relationName: "version_ticketEvent"
+  }),
+  version_heroImage: one(media, {
+    fields: [_events_v.version_heroImage],
+    references: [media.id],
+    relationName: "version_heroImage"
+  }),
+  version_details_venues: many(_events_v_version_details_venues, {
+    relationName: "version_details_venues"
+  }),
+  version_details_schedule: many(_events_v_version_details_schedule, {
+    relationName: "version_details_schedule"
+  }),
+  _locales: many(_events_v_locales, {
+    relationName: "_locales"
+  })
+}));
 export const relations_team_members = relations(team_members, ({ one }) => ({
   user: one(users, {
     fields: [team_members.user],
@@ -5704,16 +6492,6 @@ export const relations_products_images = relations(
     })
   })
 );
-export const relations_products_page_about_links = relations(
-  products_page_about_links,
-  ({ one }) => ({
-    _parentID: one(products, {
-      fields: [products_page_about_links._parentID],
-      references: [products.id],
-      relationName: "page_about_links"
-    })
-  })
-);
 export const relations_products_page_formats = relations(
   products_page_formats,
   ({ one }) => ({
@@ -5721,6 +6499,26 @@ export const relations_products_page_formats = relations(
       fields: [products_page_formats._parentID],
       references: [products.id],
       relationName: "page_formats"
+    })
+  })
+);
+export const relations_products_page_inclusions = relations(
+  products_page_inclusions,
+  ({ one }) => ({
+    _parentID: one(products, {
+      fields: [products_page_inclusions._parentID],
+      references: [products.id],
+      relationName: "page_inclusions"
+    })
+  })
+);
+export const relations_products_page_about_links = relations(
+  products_page_about_links,
+  ({ one }) => ({
+    _parentID: one(products, {
+      fields: [products_page_about_links._parentID],
+      references: [products.id],
+      relationName: "page_about_links"
     })
   })
 );
@@ -5779,6 +6577,16 @@ export const relations_products_page_gallery = relations(
     })
   })
 );
+export const relations_products_page_book_draft_pages = relations(
+  products_page_book_draft_pages,
+  ({ one }) => ({
+    _parentID: one(products, {
+      fields: [products_page_book_draft_pages._parentID],
+      references: [products.id],
+      relationName: "page_book_draft_pages"
+    })
+  })
+);
 export const relations_products_page_book_pages = relations(
   products_page_book_pages,
   ({ one }) => ({
@@ -5787,15 +6595,10 @@ export const relations_products_page_book_pages = relations(
       references: [products.id],
       relationName: "page_book_pages"
     }),
-    front: one(media, {
-      fields: [products_page_book_pages.front],
+    image: one(media, {
+      fields: [products_page_book_pages.image],
       references: [media.id],
-      relationName: "front"
-    }),
-    back: one(media, {
-      fields: [products_page_book_pages.back],
-      references: [media.id],
-      relationName: "back"
+      relationName: "image"
     })
   })
 );
@@ -5825,11 +6628,14 @@ export const relations_products = relations(products, ({ one, many }) => ({
     references: [media.id],
     relationName: "page_stageArt"
   }),
-  page_about_links: many(products_page_about_links, {
-    relationName: "page_about_links"
-  }),
   page_formats: many(products_page_formats, {
     relationName: "page_formats"
+  }),
+  page_inclusions: many(products_page_inclusions, {
+    relationName: "page_inclusions"
+  }),
+  page_about_links: many(products_page_about_links, {
+    relationName: "page_about_links"
   }),
   page_praise: many(products_page_praise, {
     relationName: "page_praise"
@@ -5876,6 +6682,9 @@ export const relations_products = relations(products, ({ one, many }) => ({
     references: [media.id],
     relationName: "page_book_coverGlitter"
   }),
+  page_book_draft_pages: many(products_page_book_draft_pages, {
+    relationName: "page_book_draft_pages"
+  }),
   page_book_pages: many(products_page_book_pages, {
     relationName: "page_book_pages"
   }),
@@ -5898,16 +6707,6 @@ export const relations__products_v_version_images = relations(
     })
   })
 );
-export const relations__products_v_version_page_about_links = relations(
-  _products_v_version_page_about_links,
-  ({ one }) => ({
-    _parentID: one(_products_v, {
-      fields: [_products_v_version_page_about_links._parentID],
-      references: [_products_v.id],
-      relationName: "version_page_about_links"
-    })
-  })
-);
 export const relations__products_v_version_page_formats = relations(
   _products_v_version_page_formats,
   ({ one }) => ({
@@ -5915,6 +6714,26 @@ export const relations__products_v_version_page_formats = relations(
       fields: [_products_v_version_page_formats._parentID],
       references: [_products_v.id],
       relationName: "version_page_formats"
+    })
+  })
+);
+export const relations__products_v_version_page_inclusions = relations(
+  _products_v_version_page_inclusions,
+  ({ one }) => ({
+    _parentID: one(_products_v, {
+      fields: [_products_v_version_page_inclusions._parentID],
+      references: [_products_v.id],
+      relationName: "version_page_inclusions"
+    })
+  })
+);
+export const relations__products_v_version_page_about_links = relations(
+  _products_v_version_page_about_links,
+  ({ one }) => ({
+    _parentID: one(_products_v, {
+      fields: [_products_v_version_page_about_links._parentID],
+      references: [_products_v.id],
+      relationName: "version_page_about_links"
     })
   })
 );
@@ -5973,6 +6792,16 @@ export const relations__products_v_version_page_gallery = relations(
     })
   })
 );
+export const relations__products_v_version_page_book_draft_pages = relations(
+  _products_v_version_page_book_draft_pages,
+  ({ one }) => ({
+    _parentID: one(_products_v, {
+      fields: [_products_v_version_page_book_draft_pages._parentID],
+      references: [_products_v.id],
+      relationName: "version_page_book_draft_pages"
+    })
+  })
+);
 export const relations__products_v_version_page_book_pages = relations(
   _products_v_version_page_book_pages,
   ({ one }) => ({
@@ -5981,15 +6810,10 @@ export const relations__products_v_version_page_book_pages = relations(
       references: [_products_v.id],
       relationName: "version_page_book_pages"
     }),
-    front: one(media, {
-      fields: [_products_v_version_page_book_pages.front],
+    image: one(media, {
+      fields: [_products_v_version_page_book_pages.image],
       references: [media.id],
-      relationName: "front"
-    }),
-    back: one(media, {
-      fields: [_products_v_version_page_book_pages.back],
-      references: [media.id],
-      relationName: "back"
+      relationName: "image"
     })
   })
 );
@@ -6029,11 +6853,14 @@ export const relations__products_v = relations(
       references: [media.id],
       relationName: "version_page_stageArt"
     }),
-    version_page_about_links: many(_products_v_version_page_about_links, {
-      relationName: "version_page_about_links"
-    }),
     version_page_formats: many(_products_v_version_page_formats, {
       relationName: "version_page_formats"
+    }),
+    version_page_inclusions: many(_products_v_version_page_inclusions, {
+      relationName: "version_page_inclusions"
+    }),
+    version_page_about_links: many(_products_v_version_page_about_links, {
+      relationName: "version_page_about_links"
     }),
     version_page_praise: many(_products_v_version_page_praise, {
       relationName: "version_page_praise"
@@ -6080,6 +6907,12 @@ export const relations__products_v = relations(
       references: [media.id],
       relationName: "version_page_book_coverGlitter"
     }),
+    version_page_book_draft_pages: many(
+      _products_v_version_page_book_draft_pages,
+      {
+        relationName: "version_page_book_draft_pages"
+      }
+    ),
     version_page_book_pages: many(_products_v_version_page_book_pages, {
       relationName: "version_page_book_pages"
     }),
@@ -6540,6 +7373,11 @@ export const relations_payload_locked_documents_rels = relations(
       references: [site_notices.id],
       relationName: "site-notices"
     }),
+    eventsID: one(events, {
+      fields: [payload_locked_documents_rels.eventsID],
+      references: [events.id],
+      relationName: "events"
+    }),
     "team-membersID": one(team_members, {
       fields: [payload_locked_documents_rels["team-membersID"]],
       references: [team_members.id],
@@ -6751,6 +7589,11 @@ export const relations_site_editorial = relations(
       references: [setlists.id],
       relationName: "featuredSetlist"
     }),
+    featuredEvent: one(events, {
+      fields: [site_editorial.featuredEvent],
+      references: [events.id],
+      relationName: "featuredEvent"
+    }),
     _locales: many(site_editorial_locales, {
       relationName: "_locales"
     })
@@ -6790,6 +7633,11 @@ type DatabaseSchema = {
   enum_tracks_sync_status: typeof enum_tracks_sync_status;
   enum_setlists_status: typeof enum_setlists_status;
   enum_setlists_provider: typeof enum_setlists_provider;
+  enum_events_details_status: typeof enum_events_details_status;
+  enum_events_status: typeof enum_events_status;
+  enum__events_v_version_details_status: typeof enum__events_v_version_details_status;
+  enum__events_v_version_status: typeof enum__events_v_version_status;
+  enum__events_v_published_locale: typeof enum__events_v_published_locale;
   enum_team_members_status: typeof enum_team_members_status;
   enum_nfc_cards_status: typeof enum_nfc_cards_status;
   enum_nfc_card_epochs_status: typeof enum_nfc_card_epochs_status;
@@ -6798,10 +7646,14 @@ type DatabaseSchema = {
   enum_nfc_card_events_reason: typeof enum_nfc_card_events_reason;
   enum_addresses_country: typeof enum_addresses_country;
   enum_products_page_formats_effect: typeof enum_products_page_formats_effect;
+  enum_products_page_book_draft_pages_kind: typeof enum_products_page_book_draft_pages_kind;
   enum_products_commerce_model: typeof enum_products_commerce_model;
+  enum_products_page_book_inside_source: typeof enum_products_page_book_inside_source;
   enum_products_status: typeof enum_products_status;
   enum__products_v_version_page_formats_effect: typeof enum__products_v_version_page_formats_effect;
+  enum__products_v_version_page_book_draft_pages_kind: typeof enum__products_v_version_page_book_draft_pages_kind;
   enum__products_v_version_commerce_model: typeof enum__products_v_version_commerce_model;
+  enum__products_v_version_page_book_inside_source: typeof enum__products_v_version_page_book_inside_source;
   enum__products_v_version_status: typeof enum__products_v_version_status;
   enum__products_v_published_locale: typeof enum__products_v_published_locale;
   enum_carts_currency: typeof enum_carts_currency;
@@ -6827,8 +7679,8 @@ type DatabaseSchema = {
   enum_commerce_admissions_status: typeof enum_commerce_admissions_status;
   enum_commerce_admissions_stock_disposition: typeof enum_commerce_admissions_stock_disposition;
   enum_commerce_redemptions_kind: typeof enum_commerce_redemptions_kind;
-  enum_commerce_key_grant_intents_recipient_mode: typeof enum_commerce_key_grant_intents_recipient_mode;
   enum_commerce_key_grant_intents_purpose: typeof enum_commerce_key_grant_intents_purpose;
+  enum_commerce_key_grant_intents_recipient_mode: typeof enum_commerce_key_grant_intents_recipient_mode;
   enum_commerce_key_grant_intents_state: typeof enum_commerce_key_grant_intents_state;
   enum_payload_jobs_log_task_slug: typeof enum_payload_jobs_log_task_slug;
   enum_payload_jobs_log_state: typeof enum_payload_jobs_log_state;
@@ -6890,6 +7742,18 @@ type DatabaseSchema = {
   notifications: typeof notifications;
   site_notices: typeof site_notices;
   site_notices_locales: typeof site_notices_locales;
+  events_details_venues: typeof events_details_venues;
+  events_details_venues_locales: typeof events_details_venues_locales;
+  events_details_schedule: typeof events_details_schedule;
+  events_details_schedule_locales: typeof events_details_schedule_locales;
+  events: typeof events;
+  events_locales: typeof events_locales;
+  _events_v_version_details_venues: typeof _events_v_version_details_venues;
+  _events_v_version_details_venues_locales: typeof _events_v_version_details_venues_locales;
+  _events_v_version_details_schedule: typeof _events_v_version_details_schedule;
+  _events_v_version_details_schedule_locales: typeof _events_v_version_details_schedule_locales;
+  _events_v: typeof _events_v;
+  _events_v_locales: typeof _events_v_locales;
   team_members: typeof team_members;
   nfc_cards: typeof nfc_cards;
   nfc_card_epochs: typeof nfc_card_epochs;
@@ -6897,24 +7761,28 @@ type DatabaseSchema = {
   nfc_card_events: typeof nfc_card_events;
   addresses: typeof addresses;
   products_images: typeof products_images;
-  products_page_about_links: typeof products_page_about_links;
   products_page_formats: typeof products_page_formats;
+  products_page_inclusions: typeof products_page_inclusions;
+  products_page_about_links: typeof products_page_about_links;
   products_page_praise: typeof products_page_praise;
   products_page_typefaces: typeof products_page_typefaces;
   products_page_materials: typeof products_page_materials;
   products_page_techniques: typeof products_page_techniques;
   products_page_gallery: typeof products_page_gallery;
+  products_page_book_draft_pages: typeof products_page_book_draft_pages;
   products_page_book_pages: typeof products_page_book_pages;
   products: typeof products;
   products_rels: typeof products_rels;
   _products_v_version_images: typeof _products_v_version_images;
-  _products_v_version_page_about_links: typeof _products_v_version_page_about_links;
   _products_v_version_page_formats: typeof _products_v_version_page_formats;
+  _products_v_version_page_inclusions: typeof _products_v_version_page_inclusions;
+  _products_v_version_page_about_links: typeof _products_v_version_page_about_links;
   _products_v_version_page_praise: typeof _products_v_version_page_praise;
   _products_v_version_page_typefaces: typeof _products_v_version_page_typefaces;
   _products_v_version_page_materials: typeof _products_v_version_page_materials;
   _products_v_version_page_techniques: typeof _products_v_version_page_techniques;
   _products_v_version_page_gallery: typeof _products_v_version_page_gallery;
+  _products_v_version_page_book_draft_pages: typeof _products_v_version_page_book_draft_pages;
   _products_v_version_page_book_pages: typeof _products_v_version_page_book_pages;
   _products_v: typeof _products_v;
   _products_v_rels: typeof _products_v_rels;
@@ -7011,6 +7879,18 @@ type DatabaseSchema = {
   relations_notifications: typeof relations_notifications;
   relations_site_notices_locales: typeof relations_site_notices_locales;
   relations_site_notices: typeof relations_site_notices;
+  relations_events_details_venues_locales: typeof relations_events_details_venues_locales;
+  relations_events_details_venues: typeof relations_events_details_venues;
+  relations_events_details_schedule_locales: typeof relations_events_details_schedule_locales;
+  relations_events_details_schedule: typeof relations_events_details_schedule;
+  relations_events_locales: typeof relations_events_locales;
+  relations_events: typeof relations_events;
+  relations__events_v_version_details_venues_locales: typeof relations__events_v_version_details_venues_locales;
+  relations__events_v_version_details_venues: typeof relations__events_v_version_details_venues;
+  relations__events_v_version_details_schedule_locales: typeof relations__events_v_version_details_schedule_locales;
+  relations__events_v_version_details_schedule: typeof relations__events_v_version_details_schedule;
+  relations__events_v_locales: typeof relations__events_v_locales;
+  relations__events_v: typeof relations__events_v;
   relations_team_members: typeof relations_team_members;
   relations_nfc_cards: typeof relations_nfc_cards;
   relations_nfc_card_epochs: typeof relations_nfc_card_epochs;
@@ -7018,24 +7898,28 @@ type DatabaseSchema = {
   relations_nfc_card_events: typeof relations_nfc_card_events;
   relations_addresses: typeof relations_addresses;
   relations_products_images: typeof relations_products_images;
-  relations_products_page_about_links: typeof relations_products_page_about_links;
   relations_products_page_formats: typeof relations_products_page_formats;
+  relations_products_page_inclusions: typeof relations_products_page_inclusions;
+  relations_products_page_about_links: typeof relations_products_page_about_links;
   relations_products_page_praise: typeof relations_products_page_praise;
   relations_products_page_typefaces: typeof relations_products_page_typefaces;
   relations_products_page_materials: typeof relations_products_page_materials;
   relations_products_page_techniques: typeof relations_products_page_techniques;
   relations_products_page_gallery: typeof relations_products_page_gallery;
+  relations_products_page_book_draft_pages: typeof relations_products_page_book_draft_pages;
   relations_products_page_book_pages: typeof relations_products_page_book_pages;
   relations_products_rels: typeof relations_products_rels;
   relations_products: typeof relations_products;
   relations__products_v_version_images: typeof relations__products_v_version_images;
-  relations__products_v_version_page_about_links: typeof relations__products_v_version_page_about_links;
   relations__products_v_version_page_formats: typeof relations__products_v_version_page_formats;
+  relations__products_v_version_page_inclusions: typeof relations__products_v_version_page_inclusions;
+  relations__products_v_version_page_about_links: typeof relations__products_v_version_page_about_links;
   relations__products_v_version_page_praise: typeof relations__products_v_version_page_praise;
   relations__products_v_version_page_typefaces: typeof relations__products_v_version_page_typefaces;
   relations__products_v_version_page_materials: typeof relations__products_v_version_page_materials;
   relations__products_v_version_page_techniques: typeof relations__products_v_version_page_techniques;
   relations__products_v_version_page_gallery: typeof relations__products_v_version_page_gallery;
+  relations__products_v_version_page_book_draft_pages: typeof relations__products_v_version_page_book_draft_pages;
   relations__products_v_version_page_book_pages: typeof relations__products_v_version_page_book_pages;
   relations__products_v_rels: typeof relations__products_v_rels;
   relations__products_v: typeof relations__products_v;

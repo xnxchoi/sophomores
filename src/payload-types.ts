@@ -99,6 +99,7 @@ export interface Config {
     'setlist-positions': SetlistPosition;
     notifications: Notification;
     'site-notices': SiteNotice;
+    events: Event;
     'team-members': TeamMember;
     'nfc-cards': NfcCard;
     'nfc-card-epochs': NfcCardEpoch;
@@ -168,6 +169,7 @@ export interface Config {
     'setlist-positions': SetlistPositionsSelect<false> | SetlistPositionsSelect<true>;
     notifications: NotificationsSelect<false> | NotificationsSelect<true>;
     'site-notices': SiteNoticesSelect<false> | SiteNoticesSelect<true>;
+    events: EventsSelect<false> | EventsSelect<true>;
     'team-members': TeamMembersSelect<false> | TeamMembersSelect<true>;
     'nfc-cards': NfcCardsSelect<false> | NfcCardsSelect<true>;
     'nfc-card-epochs': NfcCardEpochsSelect<false> | NfcCardEpochsSelect<true>;
@@ -290,6 +292,9 @@ export interface Admin {
   id: string;
   email: string;
   name: string;
+  /**
+   * What this person can do in admin. New @sophomores.co sign-ins start as Team (view only); a Super Admin changes it here.
+   */
   role: 'admin' | 'editor' | 'staff' | 'viewer';
   /**
    * Can link Apple Music and sync setlists. Only a super admin can change this.
@@ -513,12 +518,33 @@ export interface Product {
   maximumPerPerson?: number | null;
   publicationApproved?: boolean | null;
   reservedQuantity?: number | null;
+  /**
+   * Everything on this product's page in the shop, grouped by where it shows.
+   */
   page?: {
+    /**
+     * The book's name on its shelf card and spine. Empty: the product title.
+     */
     shelfTitle?: string | null;
+    /**
+     * Its place on the shop shelf, lowest first. Empty: after the numbered books.
+     */
     shelfOrder?: number | null;
-    kicker?: string | null;
-    byline?: string | null;
+    /**
+     * The picture behind the book on the shop shelf. Empty: the product's first image.
+     */
     stageArt?: (string | null) | Media;
+    /**
+     * The small bracketed label above the title on the product page. Empty: the default below.
+     */
+    kicker?: string | null;
+    /**
+     * The italic line under the title, shown as + byline +. Empty: hidden.
+     */
+    byline?: string | null;
+    /**
+     * Under [ Description ] on the product page. Empty: the product's short description.
+     */
     longDescription?: {
       root: {
         type: string;
@@ -534,7 +560,35 @@ export interface Product {
       };
       [k: string]: unknown;
     } | null;
+    /**
+     * Extra rows under the buy row (other formats or links). Empty: none.
+     */
+    formats?:
+      | {
+          label: string;
+          url?: string | null;
+          note?: string | null;
+          effect?: ('none' | 'hologram' | 'radio') | null;
+          id?: string | null;
+        }[]
+      | null;
+    /**
+     * Rows under [ Included ] on the product page, after The book (and, for a bundle, Membership and one ticket, named on the event's Ticket tab). For what this edition adds. Empty: only those rows.
+     */
+    inclusions?:
+      | {
+          label: string;
+          note?: string | null;
+          id?: string | null;
+        }[]
+      | null;
+    /**
+     * After the buy box: a heading, text and links. Empty: hidden.
+     */
     about?: {
+      /**
+       * The bracketed heading. Empty: the default below.
+       */
       heading?: string | null;
       body?: {
         root: {
@@ -559,22 +613,9 @@ export interface Product {
           }[]
         | null;
     };
-    formats?:
-      | {
-          label: string;
-          url?: string | null;
-          note?: string | null;
-          effect?: ('none' | 'hologram' | 'radio') | null;
-          id?: string | null;
-        }[]
-      | null;
-    inclusions?:
-      | {
-          label: string;
-          note?: string | null;
-          id?: string | null;
-        }[]
-      | null;
+    /**
+     * Quotes in a full-width band under the book on the product page. Empty: hidden.
+     */
     praise?:
       | {
           quote: string;
@@ -584,11 +625,17 @@ export interface Product {
           id?: string | null;
         }[]
       | null;
+    /**
+     * Under [ Colophon ] → Details on the product page.
+     */
     details?: {
       trimWidthMM?: number | null;
       trimHeightMM?: number | null;
       spineMM?: number | null;
       weightG?: number | null;
+      /**
+       * Also sets the 3D book's length while its page images are missing.
+       */
       pages?: number | null;
       /**
        * Front-matter pages numbered i, ii, iii before page 1. Leave empty if there are none.
@@ -596,6 +643,9 @@ export interface Product {
       romanCount?: number | null;
       words?: number | null;
     };
+    /**
+     * A list under [ Colophon ] on the product page. Empty: hidden.
+     */
     typefaces?:
       | {
           name: string;
@@ -603,18 +653,27 @@ export interface Product {
           id?: string | null;
         }[]
       | null;
+    /**
+     * A list under [ Colophon ] on the product page. Empty: hidden.
+     */
     materials?:
       | {
           item: string;
           id?: string | null;
         }[]
       | null;
+    /**
+     * A list under [ Colophon ] on the product page. Empty: hidden.
+     */
     techniques?:
       | {
           item: string;
           id?: string | null;
         }[]
       | null;
+    /**
+     * Images beside the colophon on the product page. Empty: hidden.
+     */
     gallery?:
       | {
           image: string | Media;
@@ -622,32 +681,71 @@ export interface Product {
           id?: string | null;
         }[]
       | null;
+    /**
+     * The 3D book on the shop shelf and in Open book. Cover art, emboss, foil and gloss share the cover's layout (stripe.press's atlas): 1920 × 1300 px, back on the left, spine at 875–1044 px, front on the right.
+     */
     book?: {
+      /**
+       * The printed cover, full colour. Empty: the plain grey placeholder.
+       */
       coverDiffuse?: (string | null) | Media;
+      /**
+       * The material's grain (cloth, paper): a small seamless greyscale tile, 512 × 512 px, spread across the whole cover. Not cover art. Empty: paper grain.
+       */
       coverBumpBase?: (string | null) | Media;
+      /**
+       * Raised or pressed areas, greyscale: white up, black down. Empty: flat.
+       */
       coverBumpCustom?: (string | null) | Media;
+      /**
+       * Where foil shines: white is foil, black is none. Empty: no foil.
+       */
       coverFoil?: (string | null) | Media;
+      /**
+       * Where the cover is glossy: white is gloss. Empty: matte.
+       */
       coverGloss?: (string | null) | Media;
+      /**
+       * Not shown yet: the 3D book uses one shared glitter tile.
+       */
       coverGlitter?: (string | null) | Media;
+      /**
+       * Images: upload each page in the list below. PDF: turn the printed book's PDF into pages. Draft: lay out pages from text you write here. For PDF or Draft, press Make pages.
+       */
       insideSource?: ('images' | 'pdf' | 'draft') | null;
+      /**
+       * Each row is one page, in reading order. Press Make pages to lay them out.
+       */
       draft?: {
         pages?:
           | {
               kind: 'plain' | 'logo' | 'title' | 'colophon' | 'contents' | 'epigraph' | 'prose' | 'heading';
               heading?: string | null;
+              /**
+               * A blank line starts a new paragraph.
+               */
               body?: string | null;
               folio?: string | null;
               id?: string | null;
             }[]
           | null;
         style?: {
+          /**
+           * A hex colour, like #f8f4ea.
+           */
           paper?: string | null;
+          /**
+           * A hex colour, like #f8f4ea.
+           */
           ink?: string | null;
           typeSize?: number | null;
           leading?: number | null;
           margin?: number | null;
         };
       };
+      /**
+       * The book's pages in reading order, one image per page, 1312 × 2000 px. Make pages fills this list and saves it as a draft: publish the product to show them in the shop. Empty: Open book shows disabled.
+       */
       pages?:
         | {
             image: string | Media;
@@ -907,7 +1005,7 @@ export interface MemberWalletCatchUp {
   createdAt: string;
 }
 /**
- * Multi-version webpage narrative copies. Any staff can save drafts; only Super Admins can publish or change the designated fallback document.
+ * The Teaser page at /, shown only inside the Teaser window. Any staff can save drafts; only Super Admins can publish or change the designated fallback document.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "home-page".
@@ -1297,6 +1395,203 @@ export interface SiteNotice {
   publishedAt: string;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * Events on /events. Publish to show one; drafts stay hidden. Sale state comes from the linked ticketing event.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "events".
+ */
+export interface Event {
+  id: string;
+  /**
+   * The page is /events/<address>, for example seoul-2026.
+   */
+  slug: string;
+  /**
+   * Optional. Links the page to the event tickets are sold for.
+   */
+  ticketEvent?: (string | null) | CommerceEvent;
+  /**
+   * Large image on the event's page, under the brief.
+   */
+  heroImage?: (string | null) | Media;
+  details: {
+    /**
+     * The event's name on /events, its page and anywhere the site names it.
+     */
+    title: string;
+    /**
+     * Seoul time. Sorts /events and shows beside the title.
+     */
+    startsAt: string;
+    /**
+     * Optional. Shown after the start time. After it, the event moves to Past.
+     */
+    endsAt?: string | null;
+    /**
+     * Postponed or Cancelled shows a mark beside the title; Cancelled also hides tickets.
+     */
+    status: 'scheduled' | 'postponed' | 'cancelled';
+    /**
+     * One short line under the title on the event's page. Empty: nothing shows.
+     */
+    tagline?: string | null;
+    /**
+     * The night's concept, for the event's page and its captions. Empty: nothing shows.
+     */
+    concept?: string | null;
+    /**
+     * The night's theme. Empty: nothing shows.
+     */
+    theme?: string | null;
+    /**
+     * Two or three lines under the title on /events and the event's page.
+     */
+    brief?: string | null;
+    /**
+     * Right column of the event's page; the first name also shows on /events. The map link opens in a new tab (https only).
+     */
+    venues?:
+      | {
+          name: string;
+          address?: string | null;
+          mapUrl?: string | null;
+          id?: string | null;
+        }[]
+      | null;
+    /**
+     * Right column of the event's page, under the venue: the running order, one row per slot.
+     */
+    schedule?:
+      | {
+          time: string;
+          item: string;
+          note?: string | null;
+          id?: string | null;
+        }[]
+      | null;
+    /**
+     * The long text on the event's page, under the image.
+     */
+    body?: {
+      root: {
+        type: string;
+        children: {
+          type: any;
+          version: number;
+          [k: string]: unknown;
+        }[];
+        direction: ('ltr' | 'rtl') | null;
+        format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+        indent: number;
+        version: number;
+      };
+      [k: string]: unknown;
+    } | null;
+  };
+  warp?: {
+    /**
+     * First words on the Teaser page, left half, before the warp.
+     */
+    preludeLeft?: string | null;
+    /**
+     * Right half of the opening headline.
+     */
+    preludeRight?: string | null;
+    /**
+     * First line that passes during the warp.
+     */
+    passage1?: string | null;
+    /**
+     * Second line that passes during the warp.
+     */
+    passage2?: string | null;
+    /**
+     * Short line centred as the warp arrives, before the ring. Empty: nothing shows.
+     */
+    warpCaption?: string | null;
+    /**
+     * Name on the notice card.
+     */
+    notice1Sender?: string | null;
+    /**
+     * Time label on the notice card, for example 'now'.
+     */
+    notice1Time?: string | null;
+    /**
+     * The first notice card after the warp.
+     */
+    notice1Body?: string | null;
+    /**
+     * Name on the notice card.
+     */
+    notice2Sender?: string | null;
+    /**
+     * Time label on the notice card, for example 'now'.
+     */
+    notice2Time?: string | null;
+    /**
+     * The second notice card after the warp.
+     */
+    notice2Body?: string | null;
+    /**
+     * Big headline after the ring.
+     */
+    centerHeadline?: string | null;
+    /**
+     * The skip link at the bottom of the warp.
+     */
+    skipLabel?: string | null;
+    /**
+     * Names in the chapter menu, top to bottom.
+     */
+    chapterLabels?: {
+      /**
+       * One name in the chapter menu.
+       */
+      hero?: string | null;
+      /**
+       * One name in the chapter menu.
+       */
+      origin?: string | null;
+      /**
+       * One name in the chapter menu.
+       */
+      strategy?: string | null;
+      /**
+       * One name in the chapter menu.
+       */
+      people?: string | null;
+      /**
+       * One name in the chapter menu.
+       */
+      contacts?: string | null;
+    };
+  };
+  shop?: {
+    /**
+     * Small label above the event's name in the shop. Empty: the shop's own label shows.
+     */
+    kicker?: string | null;
+    /**
+     * Two or three lines about the night in the shop's event section. Empty: nothing shows.
+     */
+    blurb?: string | null;
+  };
+  ticket?: {
+    /**
+     * Fills {ticket} in lines such as 'Includes one free {ticket}'. Empty: Member Ticket.
+     */
+    name?: string | null;
+    /**
+     * One line under the ticket in the account, for example what to bring. Empty: nothing shows.
+     */
+    note?: string | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2042,6 +2337,10 @@ export interface PayloadLockedDocument {
         value: string | SiteNotice;
       } | null)
     | ({
+        relationTo: 'events';
+        value: string | Event;
+      } | null)
+    | ({
         relationTo: 'team-members';
         value: string | TeamMember;
       } | null)
@@ -2624,6 +2923,85 @@ export interface SiteNoticesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "events_select".
+ */
+export interface EventsSelect<T extends boolean = true> {
+  slug?: T;
+  ticketEvent?: T;
+  heroImage?: T;
+  details?:
+    | T
+    | {
+        title?: T;
+        startsAt?: T;
+        endsAt?: T;
+        status?: T;
+        tagline?: T;
+        concept?: T;
+        theme?: T;
+        brief?: T;
+        venues?:
+          | T
+          | {
+              name?: T;
+              address?: T;
+              mapUrl?: T;
+              id?: T;
+            };
+        schedule?:
+          | T
+          | {
+              time?: T;
+              item?: T;
+              note?: T;
+              id?: T;
+            };
+        body?: T;
+      };
+  warp?:
+    | T
+    | {
+        preludeLeft?: T;
+        preludeRight?: T;
+        passage1?: T;
+        passage2?: T;
+        warpCaption?: T;
+        notice1Sender?: T;
+        notice1Time?: T;
+        notice1Body?: T;
+        notice2Sender?: T;
+        notice2Time?: T;
+        notice2Body?: T;
+        centerHeadline?: T;
+        skipLabel?: T;
+        chapterLabels?:
+          | T
+          | {
+              hero?: T;
+              origin?: T;
+              strategy?: T;
+              people?: T;
+              contacts?: T;
+            };
+      };
+  shop?:
+    | T
+    | {
+        kicker?: T;
+        blurb?: T;
+      };
+  ticket?:
+    | T
+    | {
+        name?: T;
+        note?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "team-members_select".
  */
 export interface TeamMembersSelect<T extends boolean = true> {
@@ -2746,23 +3124,10 @@ export interface ProductsSelect<T extends boolean = true> {
     | {
         shelfTitle?: T;
         shelfOrder?: T;
+        stageArt?: T;
         kicker?: T;
         byline?: T;
-        stageArt?: T;
         longDescription?: T;
-        about?:
-          | T
-          | {
-              heading?: T;
-              body?: T;
-              links?:
-                | T
-                | {
-                    label?: T;
-                    url?: T;
-                    id?: T;
-                  };
-            };
         formats?:
           | T
           | {
@@ -2778,6 +3143,19 @@ export interface ProductsSelect<T extends boolean = true> {
               label?: T;
               note?: T;
               id?: T;
+            };
+        about?:
+          | T
+          | {
+              heading?: T;
+              body?: T;
+              links?:
+                | T
+                | {
+                    label?: T;
+                    url?: T;
+                    id?: T;
+                  };
             };
         praise?:
           | T
@@ -3344,6 +3722,10 @@ export interface BusinessInfo {
   mailOrderRegistration?: string | null;
   customerServicePhone?: string | null;
   customerServiceEmail?: string | null;
+  /**
+   * Enter the company that hosts the site. It shows with the seller information in the footer.
+   */
+  hostingProvider?: string | null;
   terms?: {
     root: {
       type: string;
@@ -3437,11 +3819,15 @@ export interface SiteEditorial {
   siteTitle?: string | null;
   siteDescription?: string | null;
   featuredSetlist?: (string | null) | Setlist;
+  /**
+   * The current event. Used by the shop event section, product pages and the Teaser; its Teaser, Shop and Ticket tabs supply the wording.
+   */
+  featuredEvent?: (string | null) | Event;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
 /**
- * When the Warp home shows at /. Outside the window, and without an entry link, visitors go to the default home.
+ * When the Teaser shows at /. Outside the window, and without an entry link, visitors see the default home.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "home-entry".
@@ -3449,14 +3835,14 @@ export interface SiteEditorial {
 export interface HomeEntry {
   id: string;
   /**
-   * Seoul time. The Warp shows to everyone while both are set and now is between them.
+   * Seoul time. The Teaser shows to everyone while both are set and now is between them.
    */
   warpStart?: string | null;
   warpStart_tz?: 'Asia/Seoul' | null;
   warpEnd?: string | null;
   warpEnd_tz?: 'Asia/Seoul' | null;
   /**
-   * A link to /w/ followed by a code opens the Warp for 6 hours from the first visit. Delete a row to stop its link.
+   * A link to /w/ followed by a code opens the Teaser for 6 hours from the first visit. Delete a row to stop its link.
    */
   entryLinks?:
     | {
@@ -3499,6 +3885,7 @@ export interface BusinessInfoSelect<T extends boolean = true> {
   mailOrderRegistration?: T;
   customerServicePhone?: T;
   customerServiceEmail?: T;
+  hostingProvider?: T;
   terms?: T;
   privacy?: T;
   refund?: T;
@@ -3550,6 +3937,7 @@ export interface SiteEditorialSelect<T extends boolean = true> {
   siteTitle?: T;
   siteDescription?: T;
   featuredSetlist?: T;
+  featuredEvent?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

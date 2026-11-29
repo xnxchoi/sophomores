@@ -19,6 +19,9 @@ import { NextIntlClientProvider } from "next-intl";
 import { getPayload } from "payload";
 import config from "@payload-config";
 import { loadSiteEditorial } from "@/payload/globals/site-editorial";
+import { loadSiteNotices } from "@/payload/collections/site-notices";
+import type { SiteNotice } from "@/lib/content/site-notices";
+import { SiteNoticesProvider } from "@/components/shell/site-notices";
 import { getLocale, getMessages } from "next-intl/server";
 import { pick } from "lodash-es";
 import { shellDelivery } from "@/i18n/client-namespaces";
@@ -63,6 +66,16 @@ async function readContactEmail(): Promise<string | null> {
   }
 }
 
+/** The site notices in the visitor's language; a failed read shows no bell (shell/site-notices). */
+async function readSiteNotices(locale: "en" | "ko"): Promise<SiteNotice[]> {
+  try {
+    return await loadSiteNotices(await getPayload({ config }), locale);
+  } catch {
+    console.error("Site notices unavailable.");
+    return [];
+  }
+}
+
 export default async function RootLayout({
   children
 }: {
@@ -75,6 +88,8 @@ export default async function RootLayout({
   const headerMember = readHeaderMemberState(await headers());
   // Not awaited either: the pill shows at once and Contact joins it when the read lands.
   const contactEmail = readContactEmail();
+  // Streamed like the two above: the bell joins when its read lands.
+  const siteNotices = readSiteNotices(locale === "ko" ? "ko" : "en");
 
   return (
     <html
@@ -105,6 +120,8 @@ export default async function RootLayout({
           messages={pick(messages, shellDelivery)}
         >
           <Providers>
+            {/* The notices read for the header's bell (owner, 29 Nov: "In the header, right group"; shell/site-notices). */}
+            <SiteNoticesProvider notices={siteNotices}>
             {/* One in-place sign-in sheet for the site's sign-in buttons, with the phone step's bilingual copy. */}
             <VerificationMessages messages={verificationCatalogues()}>
             <AccountSheetProvider initialCapabilities={await loadPublicMemberCapabilities()}>
@@ -121,6 +138,7 @@ export default async function RootLayout({
             </ClientLayout>
             </AccountSheetProvider>
             </VerificationMessages>
+            </SiteNoticesProvider>
           </Providers>
         </NextIntlClientProvider>
       </body>

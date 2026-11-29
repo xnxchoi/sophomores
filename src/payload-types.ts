@@ -97,6 +97,7 @@ export interface Config {
     setlists: Setlist;
     'setlist-positions': SetlistPosition;
     notifications: Notification;
+    'site-notices': SiteNotice;
     'team-members': TeamMember;
     'nfc-cards': NfcCard;
     'nfc-card-epochs': NfcCardEpoch;
@@ -165,6 +166,7 @@ export interface Config {
     setlists: SetlistsSelect<false> | SetlistsSelect<true>;
     'setlist-positions': SetlistPositionsSelect<false> | SetlistPositionsSelect<true>;
     notifications: NotificationsSelect<false> | NotificationsSelect<true>;
+    'site-notices': SiteNoticesSelect<false> | SiteNoticesSelect<true>;
     'team-members': TeamMembersSelect<false> | TeamMembersSelect<true>;
     'nfc-cards': NfcCardsSelect<false> | NfcCardsSelect<true>;
     'nfc-card-epochs': NfcCardEpochsSelect<false> | NfcCardEpochsSelect<true>;
@@ -1250,6 +1252,25 @@ export interface Notification {
   createdAt: string;
 }
 /**
+ * Short notices under the bell on every page. Only switched-on notices show, newest first; a newer one opens the stack for visitors who haven't seen it.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-notices".
+ */
+export interface SiteNotice {
+  id: string;
+  title: string;
+  text: string;
+  /**
+   * Optional. A site path such as /shop, or an https address.
+   */
+  href?: string | null;
+  active?: boolean | null;
+  publishedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "team-members".
  */
@@ -1977,6 +1998,10 @@ export interface PayloadLockedDocument {
         value: string | Notification;
       } | null)
     | ({
+        relationTo: 'site-notices';
+        value: string | SiteNotice;
+      } | null)
+    | ({
         relationTo: 'team-members';
         value: string | TeamMember;
       } | null)
@@ -2541,6 +2566,19 @@ export interface NotificationsSelect<T extends boolean = true> {
   href?: T;
   imageUrl?: T;
   read?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-notices_select".
+ */
+export interface SiteNoticesSelect<T extends boolean = true> {
+  title?: T;
+  text?: T;
+  href?: T;
+  active?: T;
+  publishedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

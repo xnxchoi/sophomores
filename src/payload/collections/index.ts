@@ -8,6 +8,7 @@ import { Notifications } from "./notifications";
 import { Playlists } from "./playlists";
 import { Posts } from "./posts";
 import { SetlistPositions } from "./setlist-positions";
+import { SiteNotices } from "./site-notices";
 import { Setlists } from "./setlists";
 import { Tags } from "./tags";
 import { TeamMembers } from "./team-members";
@@ -26,5 +27,6 @@ export const contentCollections: CollectionConfig[] = [
   Setlists,
   SetlistPositions,
   Notifications,
+  SiteNotices,
   TeamMembers
 ];

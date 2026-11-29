@@ -35,9 +35,9 @@ import * as migration_20261124_140000_order_refund from './20261124_140000_order
 import * as migration_20261127_100000_business_info_biz_num from './20261127_100000_business_info_biz_num';
 import * as migration_20261127_033000_product_maximum_per_person from './20261127_033000_product_maximum_per_person';
 import * as migration_20261127_110000_editions_cart_snapshot from './20261127_110000_editions_cart_snapshot';
-
 import * as migration_20261128_120000_ticket_email_evidence from './20261128_120000_ticket_email_evidence';
 import * as migration_20261129_052937_product_roman_count from './20261129_052937_product_roman_count';
+import * as migration_20261129_200000_site_notices from './20261129_200000_site_notices';
 
 export const migrations = [
   {
@@ -224,5 +224,10 @@ export const migrations = [
     up: migration_20261129_052937_product_roman_count.up,
     down: migration_20261129_052937_product_roman_count.down,
     name: '20261129_052937_product_roman_count',
+  },
+  {
+    up: migration_20261129_200000_site_notices.up,
+    down: migration_20261129_200000_site_notices.down,
+    name: '20261129_200000_site_notices',
   },
 ];

@@ -6,6 +6,9 @@ import type { Notification } from "@/lib/content/slots";
 import { useNotificationInbox } from "@/components/notifications/notification-inbox";
 import { DarkmodeButton } from "@/components/UX/DarkMode/Darkmode";
 import { AccountPanel, NotificationPanel, SearchPanel } from "./header-panels";
+import { BellGlyph } from "./bell-glyph";
+import { BodyLayer } from "./body-layer";
+import { SiteNoticesBell } from "./site-notices";
 import { escapeLayer, readEscape } from "./_shared/escape-layers";
 import { useTourStore } from "@/components/UX/Tour";
 import { useRPStore } from "@/providers/RP_Pro";
@@ -18,8 +21,7 @@ import { usePathname } from "next/navigation";
 import { ShoppingBagIcon, UserIcon } from "@phosphor-icons/react";
 import { Suspense, use, type MouseEvent, type ReactNode } from "react";
 import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { siteLayer } from "@/constants/site-layers";
 import { Button } from "@/components/core/Button";
 
@@ -156,21 +158,6 @@ function HitArea({ children, className }: { children: ReactNode; className?: str
       <span className="flex rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-current">{children}</span>
     </span>
   );
-}
-
-/**
- * Header panels render on the body, not inside the header: the reading header is a clipped, blurred pill
- * (`overflow: hidden`, `backdrop-filter`), which contains and clips anything fixed or absolute inside it,
- * so a panel there would be invisible yet reachable by Tab. After hydration only, like other portals. The
- * Controlbar (controlbar/) renders on the body through it for the same reason.
- */
-export function BodyLayer({ children }: { children: ReactNode }) {
-  const mounted = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false
-  );
-  return mounted ? createPortal(children, document.body) : null;
 }
 
 /**
@@ -321,10 +308,7 @@ export function NotificationButton({ notifications = [] }: { notifications?: Not
       onClick={toggle}
     >
       <span className="text-[12px] tracking-[-0.01em]">{inbox.unread.length}</span>
-      <svg className="bell-icon size-[14px]" viewBox="0 0 45 45" fill="none" stroke="currentColor" aria-hidden="true">
-        <path d="m40.7,34.79c-1.21-1.07-2.26-2.31-3.14-3.66-.96-1.87-1.53-3.92-1.69-6.01v-6.18c.02-6.81-5.04-12.57-11.8-13.44v-1.61c0-.92-.75-1.67-1.67-1.67s-1.67.75-1.67,1.67v1.64c-6.69.93-11.68,6.65-11.66,13.41v6.18c-.16,2.1-.73,4.14-1.69,6.01-.86,1.35-1.9,2.58-3.09,3.66-.27.24-.42.58-.42.94v1.7c0,.69.56,1.25,1.25,1.25h34.75c.69,0,1.25-.56,1.25-1.25v-1.7c0-.36-.16-.7-.43-.94Zm-34.22,1.39c1.16-1.12,2.19-2.38,3.05-3.75,1.21-2.26,1.91-4.75,2.06-7.31v-6.18c-.2-6.03,4.52-11.08,10.55-11.29,6.03-.2,11.08,4.52,11.29,10.55,0,.25,0,.49,0,.74v6.18c.15,2.56.86,5.05,2.06,7.31.86,1.37,1.89,2.63,3.05,3.75H6.48Z" />
-        <path d="m22.56,42.85c1.63-.04,2.99-1.24,3.22-2.85h-6.58c.24,1.66,1.68,2.87,3.35,2.85Z" />
-      </svg>
+      <BellGlyph className="bell-icon" />
     </Button>
     {/* A sibling of the bell, not inside it: a click in the list must not toggle the bell. */}
     <BodyLayer>
@@ -463,7 +447,7 @@ function AccountEntry({ member }: { member: Promise<HeaderMemberState> }) {
  * R-P17a). Search, notifications and the mode switch stay in the reading view until they have real data
  * and a working theme writer. On touch phones Cart stays (owner: "Keep on top") and Account moves to the
  * Controlbar; Shop is already hidden below md, and anywhere in the shop it isn't shown at all (owner: no Shop link
- * to where you already are).
+ * to where you already are). The site notices' bell ends the group whenever there are notices (shell/site-notices).
  */
 export function SiteHeaderActions({ member }: { member?: Promise<HeaderMemberState> }) {
   const nav = useTranslations("Customer.navigation");
@@ -488,6 +472,8 @@ export function SiteHeaderActions({ member }: { member?: Promise<HeaderMemberSta
       ) : (
         <HeaderLink href="/me" label={nav("account")} icon={<UserIcon aria-hidden="true" className="size-3.5 shrink-0" />} />
       )}
+      {/* The site notices' bell, last in the group (owner, 29 Nov: "In the header, right group"); none without notices. */}
+      <SiteNoticesBell />
     </div>
   );
 }

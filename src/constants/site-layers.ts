@@ -3,7 +3,7 @@
  *
  * 0  in-flow page content
  * 1  shared canvas, above the page and below the header
- * 2  site header
+ * 2  site header, and the site notices' bell and cards just under it (shell/site-notices)
  * 3  a focused portrait. It covers the page, including the header, and stays under dialogs.
  * 5  the shared canvas while the menu is open, so the gradient sits above the page.
  * 6  the menu frame. The window in the middle shows the gradient and the item preview.
@@ -24,6 +24,7 @@
 export const siteLayer = {
   canvas: 1,
   header: 2,
+  notices: 2,
   focus: 3,
   helpPill: 11,
   menuCanvas: 5,

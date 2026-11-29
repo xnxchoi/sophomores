@@ -777,6 +777,16 @@
       "helpShippingIntroduction": "Introduction",
       "siteEditorial": "Site details",
       "siteEditorialDescription": "The site's title and description for search and link previews, and the setlist /music shows.",
+      "siteNotice": "Site notice",
+      "siteNotices": "Site notices",
+      "siteNoticesDescription": "Short notices under the bell on every page. Only switched-on notices show, newest first; a newer one opens the stack for visitors who haven't seen it.",
+      "siteNoticeTitle": "Title",
+      "siteNoticeText": "Text",
+      "siteNoticeLink": "Link",
+      "siteNoticeLinkDescription": "Optional. A site path such as /shop, or an https address.",
+      "siteNoticeLinkInvalid": "Use a site path starting with / or an https address.",
+      "siteNoticeActive": "Show on the site",
+      "siteNoticePublishedAt": "Published",
       "siteTitle": "Site title",
       "siteDescription": "Site description",
       "featuredSetlist": "Featured setlist",
@@ -1111,6 +1121,11 @@
       "cart": "Cart",
       "logIn": "Sign in",
       "controlbar": "Shortcuts"
+    },
+    "components_shell_site_notices": {
+      "showNotices": "{count, plural, one {Show # notice} other {Show # notices}}",
+      "hideNotices": "Hide notices",
+      "closeNotice": "Close"
     },
     "components_shell_header_panels": {
       "notifications": "Notifications",

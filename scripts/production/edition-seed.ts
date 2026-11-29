@@ -1,8 +1,12 @@
 // The three launch editions for the live shop (owner, 29 Nov: "add the 3"). Payload Local API with the owning req only,
-// idempotent, and it never replaces or rewrites anything: an edition it already made is left exactly as staff last
-// edited it, and a record it did not make that holds one of its IDs, titles or option values stops the run.
+// idempotent, and it never replaces or rewrites anything. Every record it would reuse is checked before the first write:
+// a record it did not make that holds one of its IDs, titles, option values or the event name, or a fixed-ID record
+// whose identity (type name, option value and type, SKU product and option, product model and type) no longer holds,
+// stops the run. Staff edits to its own records (copy, image, window, price, stock) are kept and reported as drift.
+// A run that stopped between its two commits leaves a partial edition; a rerun creates only what is missing.
 // The CLI is scripts/seed-production-editions.ts; tests/commerce/editions/production-seed.db.test.ts proves it.
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import type { CollectionSlug, PayloadRequest, Where } from "payload";
 import { loadCommerceEditionOffer } from "../../src/lib/commerce/editions";
 import { inCommerceTransaction, lockCommerce, relationshipID } from "../../src/lib/commerce/_shared/transaction";
@@ -22,16 +26,18 @@ export const PLACEHOLDER_FILENAME = "edition-cover-placeholder-v1.png";
 
 // The launch event the bundle editions' free ticket admits to; the shop never lists it. Owner, 20 Nov: "Door check-in
 // begins at 20:30", "Part I : 2030-2230", "Event date is december 18th"; 29 Nov: "50 people max", "event can stay".
-// Transport covers every admission. Approved for publication so checkout admits the bundles (sales open on 29 Nov).
-// No record gives the guest claim cutoff, so it is doors; the Unlock ticket target (a lock address, immutable once
-// set) is left for staff. Both are owner items.
-export const launchEvent = {
-  id: productionEditionIDs.launchEvent, name: "Sophomores Edition I", capacity: 50, transportCapacity: 50,
-  partIStartsAt: DOORS_AT, partIEndsAt: "2026-12-18T13:30:00.000Z", claimCutoffAt: DOORS_AT, publicationApproved: true,
-} as const;
+// Transport covers every admission. The guest claim cutoff has no record: it is an explicit input, and the event is
+// approved for publication (a reservation prerequisite, reservations.ts:200) only when that input is given. Without it
+// the cutoff placeholder is doors and the event stays unapproved. The Unlock ticket target (a lock address, immutable
+// once set) is left for staff.
+export function launchEvent(claimCutoffAt?: string) {
+  return { id: productionEditionIDs.launchEvent, name: "Sophomores Edition I", capacity: 50, transportCapacity: 50,
+    partIStartsAt: DOORS_AT, partIEndsAt: "2026-12-18T13:30:00.000Z",
+    claimCutoffAt: claimCutoffAt ?? DOORS_AT, publicationApproved: claimCutoffAt !== undefined };
+}
 
-// Prices and entitlements are edition rule v1 (src/lib/commerce/edition-rules.ts); the seed checks the published offer
-// against it after writing. Descriptions are drafts for the owner to edit in the CMS: the shop already says what each
+// Prices and entitlements are edition rule v1 (src/lib/commerce/edition-rules.ts); every published offer is checked
+// against it after a run. Descriptions are drafts for the owner to edit in the CMS: the shop already says what each
 // edition includes, so they describe the edition without listing its contents again. Initial stock (owner, 29 Nov:
 // Book only "actually 20"; each bundle 50, with the launch event's capacity of 50 capping the two bundles together)
 // is set only when this seed creates the SKU; afterwards stock is staff's, through the CMS stock adjustment.
@@ -51,19 +57,30 @@ export type EditionSeedOptions = {
   image?: string;
   saleStartsAt: string;
   saleEndsAt?: string;
+  /** The owner-approved guest claim cutoff. Only with it is the launch event approved for publication. */
+  claimCutoffAt?: string;
 };
 
 type Action = "create" | "exists" | "reuse";
+type Offer = { title: string; priceKRW: number; maximumQuantity: number; membershipSignet: boolean; freeLaunchTicket: boolean };
 export type EditionSeedReport = {
+  /** "planned" for a dry run; "complete" when every edition's published offer matches rule v1; else "attention". */
+  status: "planned" | "complete" | "attention";
   applied: boolean;
   image: { id: string; action: Action; placeholder: boolean };
   editionType: { id: string; action: Action };
-  event: { id: string; action: Action; record: typeof launchEvent; others: { id: string; name: string }[] };
+  event: { id: string; action: Action; desired: ReturnType<typeof launchEvent>; drift: string[] };
   editions: {
     kind: string; productID: string; optionID: string; variantID: string;
+    /** new: nothing exists yet; complete: all three exist; partial: an earlier run stopped between its commits. */
+    state: "new" | "partial" | "complete";
     product: Action; option: Action; variant: Action;
-    record: { product: Record<string, unknown>; option: Record<string, unknown>; variant: Record<string, unknown> };
-    offer?: { title: string; priceKRW: number; maximumQuantity: number; membershipSignet: boolean; freeLaunchTicket: boolean } | null;
+    /** What this seed writes when it creates the record. An existing record is never rewritten. */
+    desired: { product: Record<string, unknown>; option: Record<string, unknown>; variant: Record<string, unknown> };
+    /** Fields of an existing record that differ from `desired` (staff edits, kept as they are). */
+    drift: string[];
+    offer?: Offer | null;
+    problem?: string;
   }[];
   ownerItems: string[];
 };
@@ -73,76 +90,103 @@ function refuse(condition: unknown, message: string): asserts condition {
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const instant = (value: string | undefined) => value === undefined || !Number.isNaN(Date.parse(value));
+const relationOrNull = (value: unknown) => { try { return value == null ? null : relationshipID(value); } catch { return null; } };
+/** A comparable form of a stored depth-0 field (relationships are already IDs): array rows without their own row ID, dates as ISO instants. */
+function comparable(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(comparable);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "id").map(([key, inner]) => [key, comparable(inner)]));
+  }
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(Date.parse(value))) return new Date(value).toISOString();
+  return value ?? null;
+}
+const driftOf = (stored: object, desired: Record<string, unknown>) => Object.keys(desired)
+  .filter((key) => key !== "id" && !isDeepStrictEqual(comparable(Reflect.get(stored, key)), comparable(desired[key])));
 
 /** Plans from a read-only preflight; writes only when `apply` is set and the plan has no conflict. */
 export async function seedProductionEditions(req: PayloadRequest, options: EditionSeedOptions): Promise<EditionSeedReport> {
   const saleEndsAt = options.saleEndsAt ?? DOORS_AT;
-  refuse(!Number.isNaN(Date.parse(options.saleStartsAt)) && !Number.isNaN(Date.parse(saleEndsAt))
-    && Date.parse(options.saleStartsAt) < Date.parse(saleEndsAt), "the sale window must start before it ends.");
+  refuse(instant(options.saleStartsAt) && instant(saleEndsAt) && Date.parse(options.saleStartsAt) < Date.parse(saleEndsAt),
+    "the sale window must start before it ends.");
+  refuse(instant(options.claimCutoffAt), "--claim-cutoff must be an instant.");
   refuse(options.image === undefined || uuid.test(options.image), "--image must be a media document ID.");
+  const event = launchEvent(options.claimCutoffAt && new Date(options.claimCutoffAt).toISOString());
   const local = { req, overrideAccess: true, depth: 0 } as const;
+  // Constrained ID/title/value lookups, counted across the whole collection (totalDocs), never a truncated list.
   const find = (collection: string, where: Where, draft = false) => req.payload.find({ ...local,
-    collection: collection as CollectionSlug, where, limit: 2, pagination: false, ...(draft ? { draft: true } : {}) });
+    collection: collection as CollectionSlug, where, limit: 2, ...(draft ? { draft: true } : {}) });
   const byID = (id: string): Where => ({ id: { equals: id } });
 
   const plan = async (): Promise<EditionSeedReport> => {
     let image: EditionSeedReport["image"];
     if (options.image) {
-      refuse((await find("media", byID(options.image))).docs.length === 1, "the --image media document does not exist.");
+      refuse((await find("media", byID(options.image))).totalDocs === 1, "the --image media document does not exist.");
       image = { id: options.image, action: "reuse", placeholder: false };
     } else {
       const found = await find("media", { or: [byID(productionEditionIDs.placeholderImage), { filename: { equals: PLACEHOLDER_FILENAME } }] });
-      refuse(found.docs.length === 0 || (found.docs.length === 1 && found.docs[0]?.id === productionEditionIDs.placeholderImage),
+      refuse(found.totalDocs === 0 || (found.totalDocs === 1 && found.docs[0]?.id === productionEditionIDs.placeholderImage),
         `another media document holds ${PLACEHOLDER_FILENAME}.`);
-      image = { id: productionEditionIDs.placeholderImage, action: found.docs.length ? "exists" : "create", placeholder: true };
+      image = { id: productionEditionIDs.placeholderImage, action: found.totalDocs ? "exists" : "create", placeholder: true };
     }
 
-    // Ours by ID, left as staff last edited it; another event under its name stops the run.
-    const events = await req.payload.find({ ...local, collection: "commerce-events" as CollectionSlug, limit: 50, pagination: false });
-    const named = events.docs.filter((doc) => doc.id === launchEvent.id || Reflect.get(doc, "name") === launchEvent.name);
-    refuse(named.length === 0 || (named.length === 1 && named[0]?.id === launchEvent.id),
-      `another commerce event already holds "${launchEvent.name}" or its ID.`);
-    const event: EditionSeedReport["event"] = { id: launchEvent.id, action: named.length ? "exists" : "create", record: launchEvent,
-      others: events.docs.filter((doc) => doc.id !== launchEvent.id)
-        .map((doc) => ({ id: String(doc.id), name: String(Reflect.get(doc, "name") ?? "") })) };
+    // Ours by ID (kept as staff last edited it; differences are drift); another event under its name stops the run.
+    const events = await find("commerce-events", { or: [byID(event.id), { name: { equals: event.name } }] });
+    const storedEvent = events.docs[0];
+    refuse(events.totalDocs === 0 || (events.totalDocs === 1 && storedEvent?.id === event.id),
+      `another commerce event already holds "${event.name}" or its ID.`);
+    const eventReport: EditionSeedReport["event"] = { id: event.id, action: storedEvent ? "exists" : "create", desired: event,
+      drift: storedEvent ? driftOf(storedEvent, event) : [] };
 
-    // One shared "edition" type: the shop reads variantTypes by that name (editions.ts). Reuse a sole existing one.
+    // One shared "edition" type: the shop reads variantTypes by that name (editions.ts). Reuse a sole existing one,
+    // and a type holding the fixed ID must still be that edition type.
     const types = await find("variantTypes", { or: [byID(productionEditionIDs.editionType), { name: { equals: "edition" } }] });
-    refuse(types.docs.length <= 1, "more than one edition variant type exists.");
+    refuse(types.totalDocs <= 1 && types.docs.every((doc) => Reflect.get(doc, "name") === "edition"),
+      "the edition variant type is ambiguous, or its fixed ID holds another type.");
     const typeID = types.docs[0] ? String(types.docs[0].id) : productionEditionIDs.editionType;
     const editionType = { id: typeID,
-      action: (!types.docs.length ? "create" : typeID === productionEditionIDs.editionType ? "exists" : "reuse") as Action };
+      action: (!types.totalDocs ? "create" : typeID === productionEditionIDs.editionType ? "exists" : "reuse") as Action };
 
     const editions: EditionSeedReport["editions"] = [];
     for (const edition of productionEditions) {
+      const desired = {
+        product: { id: edition.productID, title: edition.title, description: edition.description, _status: "published",
+          publicationApproved: true, commerceModel: "native-edition-v2", images: [{ image: image.id }], variantTypes: [typeID],
+          saleStartsAt: options.saleStartsAt, saleEndsAt, ...(edition.bundle ? { event: event.id } : {}) },
+        option: { id: edition.optionID, label: edition.title, value: edition.kind, variantType: typeID },
+        variant: { id: edition.variantID, product: edition.productID, options: [edition.optionID], _status: "published",
+          publicationApproved: true, priceInKRWEnabled: true, priceInKRW: edition.priceKRW, inventory: edition.stock },
+      };
       const products = await find("products", { or: [byID(edition.productID), { title: { equals: edition.title } }] }, true);
       const product = products.docs[0];
-      const ours = products.docs.length === 1 && product?.id === edition.productID;
-      refuse(products.docs.length === 0 || ours, `another product already holds "${edition.title}" or its ID.`);
-      // Ours is left exactly as staff last edited it (title, copy, image, window); only its identity must still hold.
-      if (ours) refuse(Reflect.get(product, "commerceModel") === "native-edition-v2",
-        `the product with ${edition.title}'s ID is not a native edition.`);
+      refuse(products.totalDocs === 0 || (products.totalDocs === 1 && product?.id === edition.productID),
+        `another product already holds "${edition.title}" or its ID.`);
+      if (product) refuse(Reflect.get(product, "commerceModel") === "native-edition-v2"
+        && isDeepStrictEqual(comparable(Reflect.get(product, "variantTypes")), [typeID]),
+      `the product with ${edition.title}'s ID is no longer a native edition of the edition type.`);
       const optionRows = await find("variantOptions", { or: [byID(edition.optionID),
         { and: [{ variantType: { equals: typeID } }, { value: { equals: edition.kind } }] }] });
       const option = optionRows.docs[0];
-      refuse(optionRows.docs.length === 0 || (optionRows.docs.length === 1 && option?.id === edition.optionID
-        && relationshipID(Reflect.get(option, "variantType")) === typeID),
-      `another edition option already holds "${edition.kind}" or its ID.`);
-      const variantRows = await find("variants", { or: [byID(edition.variantID), { product: { equals: edition.productID } }] }, true);
-      const variant = variantRows.docs[0];
-      refuse(variantRows.docs.length === 0 || (variantRows.docs.length === 1 && variant?.id === edition.variantID
-        && relationshipID(Reflect.get(variant, "product")) === edition.productID),
-      `another variant already belongs to "${edition.title}" or holds its ID.`);
+      refuse(optionRows.totalDocs === 0 || (optionRows.totalDocs === 1 && option?.id === edition.optionID
+        && Reflect.get(option, "value") === edition.kind && relationOrNull(Reflect.get(option, "variantType")) === typeID),
+      `another edition option holds "${edition.kind}" or its ID, or its fixed ID no longer names that edition.`);
+      const variants = await find("variants", { or: [byID(edition.variantID), { product: { equals: edition.productID } }] }, true);
+      const variant = variants.docs[0];
+      refuse(variants.totalDocs === 0 || (variants.totalDocs === 1 && variant?.id === edition.variantID
+        && relationOrNull(Reflect.get(variant, "product")) === edition.productID
+        && isDeepStrictEqual(comparable(Reflect.get(variant, "options")), [edition.optionID])),
+      `another SKU belongs to "${edition.title}" or holds its ID, or its fixed ID no longer binds this edition's option.`);
+      // A SKU needs its product and option, so one without them is never this seed's own partial state.
+      refuse(!variant || (product && option), `the ${edition.kind} SKU exists without its product or option.`);
+      const present = [product, option, variant].filter(Boolean).length;
       editions.push({ kind: edition.kind, productID: edition.productID, optionID: edition.optionID, variantID: edition.variantID,
-        product: ours ? "exists" : "create", option: option ? "exists" : "create", variant: variant ? "exists" : "create",
-        record: {
-          product: { id: edition.productID, title: edition.title, description: edition.description, _status: "published",
-            publicationApproved: true, commerceModel: "native-edition-v2", images: [{ image: image.id }], variantTypes: [typeID],
-            saleStartsAt: options.saleStartsAt, saleEndsAt, ...(edition.bundle ? { event: launchEvent.id } : {}) },
-          option: { id: edition.optionID, label: edition.title, value: edition.kind, variantType: typeID },
-          variant: { id: edition.variantID, product: edition.productID, options: [edition.optionID], _status: "published",
-            publicationApproved: true, priceInKRWEnabled: true, priceInKRW: edition.priceKRW, inventory: edition.stock },
-        } });
+        state: present === 0 ? "new" : present === 3 ? "complete" : "partial",
+        product: product ? "exists" : "create", option: option ? "exists" : "create", variant: variant ? "exists" : "create",
+        desired, drift: [
+          ...(product ? driftOf(product, desired.product).map((key) => `product.${key}`) : []),
+          ...(option ? driftOf(option, desired.option).map((key) => `option.${key}`) : []),
+          ...(variant ? driftOf(variant, desired.variant).map((key) => `variant.${key}`) : []),
+        ] });
     }
 
     const ownerItems = [
@@ -150,19 +194,21 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
       "Initial stock: Book only 20, édition personnelle 50, Premium 50; the launch event's capacity of 50 caps the "
         + "two bundles together. Adjust it in the CMS.",
       ...(image.placeholder ? ["Every edition shows the grey labelled placeholder cover: replace the image in the CMS."] : []),
-      "Launch event Sophomores Edition I: the guest claim cutoff is doors (20:30; no record) and its Unlock ticket "
-        + "target is unset: set both in the CMS.",
+      ...(event.publicationApproved ? [] : ["Launch event Sophomores Edition I is not approved for publication, so the bundle "
+        + "editions can't be reserved: rerun with --claim-cutoff=<owner-approved instant>, or set the cutoff and approve it in the CMS."]),
+      "Launch event: its Unlock ticket target is unset: set it in the CMS.",
       "Per-person maximum is unset on every edition (no limit beyond one per order): set it in the CMS if wanted.",
       "The sale window ends at doors, 18 Dec 2026 20:30 KST: change Sale starts/ends in the CMS if that's wrong.",
     ];
-    return { applied: false, image, editionType, event, editions, ownerItems };
+    return { status: "planned", applied: false, image, editionType, event: eventReport, editions, ownerItems };
   };
 
   if (!options.apply) return plan();
   const create = (collection: string, id: string, data: Record<string, unknown>) => req.payload.create({
     ...local, collection: collection as CollectionSlug, data: data as never, context: serverChosenIDContext(id),
     ...(["products", "variants"].includes(collection) ? { draft: false } : {}) });
-  // Payload's variant hook reads the product and options outside this transaction, so they commit first.
+  // Payload's variant hook reads the product and options outside this transaction, so they commit first. If the run
+  // stops after this commit, those editions are "partial" and a rerun creates only their SKUs.
   const report = await inCommerceTransaction(req, async () => {
     await lockCommerce(req, ["production-edition-seed"]);
     const planned = await plan();
@@ -172,13 +218,13 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
         data: { id: planned.image.id, alt: "Placeholder cover" } as never,
         file: { name: PLACEHOLDER_FILENAME, mimetype: "image/png", size: data.length, data } });
     }
-    if (planned.event.action === "create") await create("commerce-events", launchEvent.id, { ...launchEvent });
+    if (planned.event.action === "create") await create("commerce-events", event.id, { ...event });
     if (planned.editionType.action === "create") {
       await create("variantTypes", planned.editionType.id, { id: planned.editionType.id, name: "edition", label: "Edition" });
     }
     for (const edition of planned.editions) {
-      if (edition.product === "create") await create("products", edition.productID, edition.record.product);
-      if (edition.option === "create") await create("variantOptions", edition.optionID, edition.record.option);
+      if (edition.product === "create") await create("products", edition.productID, edition.desired.product);
+      if (edition.option === "create") await create("variantOptions", edition.optionID, edition.desired.option);
     }
     return planned;
   });
@@ -188,21 +234,21 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
       if (edition.variant !== "create") continue;
       // Re-read under the lock: a concurrent run may have made it since the plan.
       const rows = await find("variants", { or: [byID(edition.variantID), { product: { equals: edition.productID } }] }, true);
-      refuse(rows.docs.length === 0, `a variant for ${edition.kind} appeared during the run.`);
-      await create("variants", edition.variantID, edition.record.variant);
+      refuse(rows.totalDocs === 0, `a SKU for ${edition.kind} appeared during the run; rerun to reconcile.`);
+      await create("variants", edition.variantID, edition.desired.variant);
     }
   });
-  // What the shop now reads: the published offer for each edition, checked against rule v1 for anything made this run.
+  // What the shop now reads, for every edition (new or existing): its published offer against rule v1.
   for (const edition of report.editions) {
     const offer = await loadCommerceEditionOffer(req.payload, edition.productID, req);
     const expected = productionEditions.find((candidate) => candidate.kind === edition.kind)!;
     edition.offer = offer && { title: offer.title, priceKRW: offer.priceKRW, maximumQuantity: offer.maximumQuantity,
       membershipSignet: offer.editionEntitlements.membershipSignet, freeLaunchTicket: offer.editionEntitlements.freeLaunchTicket };
-    if (edition.product === "create" || edition.variant === "create") {
-      refuse(offer?.editionKind === edition.kind && offer.priceKRW === expected.priceKRW && offer.maximumQuantity === 1
-        && offer.editionEntitlements.membershipSignet === expected.bundle && offer.purchaseReady === false,
-      `the published ${edition.kind} offer does not match edition rule v1.`);
+    if (!offer) edition.problem = "no published offer: the shop can't show or sell it (see drift)";
+    else if (offer.editionKind !== edition.kind || offer.priceKRW !== expected.priceKRW || offer.maximumQuantity !== 1
+      || offer.editionEntitlements.membershipSignet !== expected.bundle || offer.purchaseReady !== false) {
+      edition.problem = "the published offer does not match edition rule v1";
     }
   }
-  return { ...report, applied: true };
+  return { ...report, applied: true, status: report.editions.some((edition) => edition.problem) ? "attention" : "complete" };
 }

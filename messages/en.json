@@ -1722,7 +1722,9 @@
     },
     "themeControl": {
       "switchToDarkMode": "Switch to dark mode.",
-      "switchToLightMode": "Switch to light mode."
+      "switchToLightMode": "Switch to light mode.",
+      "lightModeActive": "Light mode. Switch to dark mode.",
+      "darkModeActive": "Dark mode. Switch to light mode."
     },
     "policy": {
       "terms": "Terms of use",

@@ -15,7 +15,7 @@ export function shortcutYields(event: KeyboardEvent): boolean {
     && target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role=textbox]")) return true;
   const origin = escapeOrigin(target, doc);
   if (origin === "header" || origin === "panel" || origin === "menu") return true;
-  // Focus inside the shop (its root carries data-shop-root: the scene, the reader's bar, the site menu, the cart
+  // Focus inside the shop (its root carries data-shop-root: the scene, the reader's bar, the cart
   // column), or on no control at all (the body, where focus rests on the shop page); anything else, such as a footer
   // link, keeps its keys.
   if (origin === "page" && !(target instanceof Element && target.closest("[data-shop-root]"))) return true;

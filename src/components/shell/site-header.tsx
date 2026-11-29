@@ -2,9 +2,10 @@
 
 import { siteLayer } from "@/constants/site-layers";
 import { MenuButton } from "@/components/UX/Menu/MenuButton";
+import { DarkmodeButton } from "@/components/UX/DarkMode/Darkmode";
 import { useFrameState, useRPStore } from "@/providers/RP_Pro";
 import { useIsMobile } from "@/providers/MiddleMan";
-import { useTheme } from "@/providers/Theme";
+import { useTheme, useThemeLocked } from "@/providers/Theme";
 import { BrandMark } from "@/components/core/BrandMark";
 import { Link } from "@/components/core/Link/Link";
 import { animate, cancelFrame, clamp, frame, mix, type AnimationPlaybackControls } from "motion";
@@ -16,7 +17,7 @@ import { SPRING_EASE, TWEEN_EASE } from "@/constants/animations";
 import { useTransitionState } from "next-transition-router";
 import { useWindowResize } from "@/utilities/use_window_resize";
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { HeaderActions, SiteHeaderActions, useCloseMenuOnNavigate } from "./header-actions";
+import { HeaderActions, HitArea, SiteHeaderActions, useCloseMenuOnNavigate } from "./header-actions";
 import { Controlbar } from "./controlbar";
 import { useFooterReveal } from "./Footer/footer-visibility";
 import { useReadingPosts } from "./reading-chrome";
@@ -234,6 +235,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
 
   const { isMobile } = useIsMobile();
   const theme = useTheme((state) => state.theme);
+  const themeLocked = useThemeLocked();
   const { top, left, right } = useFrameState();
   // The page transition's stores (useTransitionSetter writes the leave type and the wipe; Missing sets 'slide').
   const outType = useRPStore((state) => state.transitionOutType);
@@ -279,9 +281,8 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     const alpha = scrollToBtbgop.get();
     return navState.get() ? 0 : alpha;
   });
-  // The pill glass from the owner's palette (Palette r3): the scrubbed lightness above becomes a mix of Singer Stone
-  // (86.6 %) and Pewter (57.3 %), so 78.94 and 66.06 land where they were, at the same scrubbed alpha.
-  const btStonePct = useTransform(() => ((themeOK.get() - 57.3) / (86.6 - 57.3)) * 100);
+  // The scrub can run past both palette endpoints; color-mix requires a percentage between 0 and 100.
+  const btStonePct = useTransform(() => clamp(0, 100, ((themeOK.get() - 57.3) / (86.6 - 57.3)) * 100));
   const btBackground = useMotionTemplate`oklch(from color-mix(in oklab, var(--stone) ${btStonePct}%, var(--light-grey)) l c h / ${btbgop})`;
   const btBlurPx = useTransform(() => {
     const progress = scrubPosition.get();
@@ -541,9 +542,8 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
       }}
-      className="site-header group/header fixed left-1/2 m-0 w-full max-md:w-[calc(100%-20px)] overflow-hidden rounded-full p-0 data-[menu=open]:text-[var(--n-s-menu-i)] data-[menu=open]:[--foreground:var(--n-s-menu-i)]"
-      // Open menu (The Hideaway: HeaderClient.tsx:164-175): the mark and controls take the frame's ink,
-      // --n-s-menu-i, following the menu state.
+      className="site-header group/header fixed left-1/2 m-0 w-full max-md:w-[calc(100%-20px)] overflow-hidden rounded-full p-0 data-[menu=open]:text-foreground data-[menu=open]:[--foreground:var(--menu-open-ink)] data-[menu=open]:[--background:var(--menu-open-surface)] data-[menu=open]:[&_:where(button,a)]:text-foreground!"
+      // The mark and controls use the same ink as the open menu links, not the page theme's ink.
       data-menu={open ? "open" : "closed"}
       style={{
         top: mainTop,
@@ -559,18 +559,18 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     >
       {/* The pill's tint and blur follow the scrub (HeaderClient.tsx:555-570). They fade with the hidden header, so
           Home shows no header (owner, 19 Nov). */}
-      <div className="pointer-events-none absolute inset-0 transition-opacity duration-300 group-data-[visible=false]/header:opacity-0" aria-hidden="true">
+      <div className="pointer-events-none absolute inset-0 transition-opacity duration-300 group-data-[visible=false]/header:opacity-0 group-data-[menu=open]/header:opacity-0" aria-hidden="true">
         <m.div className="absolute top-0 left-0 z-1 h-full w-full bg-(--stone)/35 dark:bg-singer-stone/35" style={{ opacity: scrubPosition }} />
         <m.div className="absolute top-0 left-0 z-2 h-full w-full backdrop-blur-[20px]" style={{ opacity: scrubPosition }} />
       </div>
-      <HeaderFX progressRate={ssss} fxVisibility={visible} />
+      <HeaderFX progressRate={ssss} fxVisibility={visible && !open} />
       {/* Hidden: the sides fade out (The Hideaway's internalOpacity spring, HeaderClient.tsx:586-693) and take no taps;
           they stay focusable, and focus shows the header. */}
       <m.div
         className={cn("site-header-inner relative z-20 flex h-12 lg:h-[54px] items-center justify-between", !visible && "pointer-events-none")}
         style={{ y: innerY, paddingLeft: innerPX, paddingRight: innerPX, paddingTop: innerPTop, left: innerLeft, right: innerRight }}
       >
-        <m.div id="l-side" className="z-20" style={{ opacity: internalOpacity, y: sectionY, x: sectionLX }}>
+        <m.div id="l-side" className="z-20 flex items-center gap-1" style={{ opacity: internalOpacity, y: sectionY, x: sectionLX }}>
           {/* The pill clips its rolling label, so its 44px target comes from this wrapper and its focus ring from a
               pill-sized one inside it (never around the 44px target). A tap in the wrapper's margin reaches the
               button; keyboard focus stays on the button itself. */}
@@ -584,6 +584,12 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
               <MenuButton />
             </span>
           </span>
+          {/* Keep the standard toggle out of the right group's way when the notice bell is present. */}
+          {!posts && !themeLocked && (
+            <HitArea className="max-[480px]:hidden phone:hidden">
+              <DarkmodeButton />
+            </HitArea>
+          )}
         </m.div>
         {/* The Hideaway's centred mark (#c-side, absolute in its estate.scss:137): its height is the mark's, so the
             scrub moves it -25% to -50% of its own height. The 44px target is the link's ::before; the keyboard ring

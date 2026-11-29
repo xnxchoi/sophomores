@@ -64,6 +64,7 @@ export function Controlbar({
   const { isMobile, isTouch } = useIsMobile();
   const owns = isMobile && isTouch;
   const menuOpen = useRPStore((state) => state.navIsOpen);
+  const themeLocked = useThemeLocked();
   const pathname = usePathname();
   const setSideDrawerOpen = useRPStore((state) => state.setSideDrawerOpen);
   const setSearchSheetOpen = useRPStore((state) => state.setSearchSheetOpen);
@@ -108,6 +109,16 @@ export function Controlbar({
         ) : null}
       </AnimatePresence>
       {owns && posts ? <SearchSheet posts={posts} returnFocus={searchTrigger} /> : null}
+      {/* Keep the switch above the closed rail without raising it over dialogs. */}
+      {posts === undefined && !themeLocked && (
+        <div
+          inert={menuOpen}
+          className="fixed right-4 bottom-[calc(var(--frame-bottom)+0.5rem)] hidden rounded-full bg-(--n-s-menu) text-foreground [--foreground:var(--n-s-menu-i)] [@media(width<480px)_and_(hover:hover)_and_(pointer:fine)]:flex"
+          style={{ zIndex: siteLayer.controlbar }}
+        >
+          <ThemeButton className="[&>*]:translate-y-0" />
+        </div>
+      )}
     </BodyLayer>
   );
 }
@@ -170,7 +181,7 @@ function Strip({
       // exception) target standing on the band's foot, so it reaches up beyond the band (6 px), never into the safe area
       // or below the screen; its visible part is moved down to the band's middle by its own class.
       // Help's list, portalled into the row's Help place, sets its own surface and ink (the faded tokens, help-pill.tsx).
-      className="fixed inset-x-0 bottom-0 bg-(--n-s-menu) pb-[env(safe-area-inset-bottom)] text-foreground [--foreground:var(--n-s-menu-i)]"
+      className="fixed inset-x-0 bottom-0 hidden bg-(--n-s-menu) pb-[env(safe-area-inset-bottom)] text-foreground [--foreground:var(--n-s-menu-i)] phone:block"
       style={{ zIndex: siteLayer.controlbar }}
     >
       <div
@@ -302,13 +313,13 @@ function ZoneButton({ active, className, ...props }: ComponentProps<"button"> & 
 }
 
 /** Light and dark. Not rendered while the page holds its own theme (owner rule; the Strip drops its column). */
-function ThemeButton() {
+function ThemeButton({ className }: { className?: string }) {
   const t = useTranslations("Customer.themeControl");
   const theme = useTheme((store) => store.theme);
   const toggleTheme = useTheme((store) => store.toggleTheme);
   return (
-    <ZoneButton aria-label={theme === "light" ? t("switchToDarkMode") : t("switchToLightMode")} onClick={() => toggleTheme()}>
-      {theme === "dark" ? (
+    <ZoneButton className={className} aria-label={theme === "light" ? t("lightModeActive") : t("darkModeActive")} onClick={() => toggleTheme()}>
+      {theme === "light" ? (
         <FocusShape className="flex group-focus-visible/focus:outline-current"><Sun aria-hidden="true" className="size-4" strokeWidth={1.5} /></FocusShape>
       ) : (
         <FocusShape className="flex group-focus-visible/focus:outline-current"><Moon aria-hidden="true" className="size-4" strokeWidth={1.5} /></FocusShape>

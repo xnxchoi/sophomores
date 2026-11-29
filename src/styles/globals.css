@@ -307,10 +307,19 @@
   --dark-ground: var(--black);
   /* The header pill buttons' glass: Singer Stone at a quarter, over the blur. */
   --button-background: color-mix(in oklab, var(--stone) 25%, transparent);
-  /* Hideaway's viewport frame and its ink (the open menu's links): Carbon Darker -1 and Titanium in both themes. */
+  /* Closed viewport frame, plus the inverse surface/ink pair for the open menu. */
   --n-s-menu: var(--carbon-deep);
   --n-s-menu-i: var(--white);
+  --menu-open-surface: var(--black);
+  --menu-open-ink: var(--white);
   --n-s-btn: var(--foreground);
+}
+
+/* Interpolate once on the menu root; rails and corner paths inherit the same paint on every frame. */
+@property --menu-frame-paint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
 }
 
 /* Touch phones (the bottom bar's rule: under 640 px with no hover): the bar is the frame's bottom side (owner, 22 Nov:
@@ -377,14 +386,9 @@
   --background-faded: var(--black-lighter-2);
   --foreground-off: var(--white);
   --foreground-faded: var(--stone);
+  --menu-open-surface: var(--white);
+  --menu-open-ink: var(--carbon-deep);
   --n-s-btn: var(--foreground);
-}
-
-/* As Hideaway: the frame turns light only while the menu is open in dark. */
-:root[data-theme="dark"] body.menu__open *,
-.dark body.menu__open * {
-  --n-s-menu: var(--white);
-  --n-s-menu-i: var(--carbon-deep);
 }
 
 @layer base {

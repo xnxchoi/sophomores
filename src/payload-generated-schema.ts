@@ -2467,6 +2467,7 @@ export const products = pgTable(
     page_details_weightG: numeric("page_details_weight_g", { mode: "number" }),
     page_details_pages: numeric("page_details_pages", { mode: "number" }),
     page_details_words: numeric("page_details_words", { mode: "number" }),
+    page_details_romanCount: numeric("page_details_roman_count", { mode: "number" }),
     page_book_coverDiffuse: uuid("page_book_cover_diffuse_id").references(
       () => media.id,
       {
@@ -2877,6 +2878,9 @@ export const _products_v = pgTable(
       mode: "number"
     }),
     version_page_details_words: numeric("version_page_details_words", {
+      mode: "number"
+    }),
+    version_page_details_romanCount: numeric("version_page_details_roman_count", {
       mode: "number"
     }),
     version_page_book_coverDiffuse: uuid(

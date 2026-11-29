@@ -502,6 +502,9 @@ export interface Product {
   saleEndsAt?: string | null;
   dispatchSchedule?: string | null;
   shippingFeeKRW?: number | null;
+  /**
+   * Leave blank for no product limit. Membership and guest ticket rules still apply.
+   */
   maximumPerPerson?: number | null;
   publicationApproved?: boolean | null;
   reservedQuantity?: number | null;
@@ -575,6 +578,10 @@ export interface Product {
       spineMM?: number | null;
       weightG?: number | null;
       pages?: number | null;
+      /**
+       * Front-matter pages numbered i, ii, iii before page 1. Leave empty if there are none.
+       */
+      romanCount?: number | null;
       words?: number | null;
     };
     typefaces?:
@@ -2704,6 +2711,7 @@ export interface ProductsSelect<T extends boolean = true> {
               spineMM?: T;
               weightG?: T;
               pages?: T;
+              romanCount?: T;
               words?: T;
             };
         typefaces?:

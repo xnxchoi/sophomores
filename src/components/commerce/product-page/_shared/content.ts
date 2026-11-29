@@ -31,7 +31,8 @@ const contentSchema = z.object({
   praise: list(z.object({ quote: z.string().min(1).max(600), name: z.string().min(1), role: optional(z.string()), url: optional(httpsURL) }), 8),
   details: optional(z.object({
     trimWidthMM: optional(z.number().positive()), trimHeightMM: optional(z.number().positive()), spineMM: optional(z.number().positive()),
-    weightG: optional(z.number().int().positive()), pages: optional(z.number().int().positive()), words: optional(z.number().int().positive())
+    weightG: optional(z.number().int().positive()), pages: optional(z.number().int().positive()), words: optional(z.number().int().positive()),
+    romanCount: optional(z.number().int().nonnegative())
   })),
   typefaces: list(z.object({ name: z.string().min(1), foundry: optional(z.string()) }), 12),
   materials: list(z.object({ item: z.string().min(1) }), 16),

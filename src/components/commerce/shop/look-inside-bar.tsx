@@ -18,7 +18,8 @@ import { spreadLabel, type Folios } from "./_shared/folios";
  * page each frame. From 900 px it follows the details' praise as that scrolls in: their eased praise exit (rate 24/s,
  * steps capped at 50 ms), smoothstepped, lifts the bar by up to (2.6 + 32 / canvas) / 2 × the canvas height, and the bar
  * leaves once that is a third of the way. Below 900 px it stays put and fades over the first 300 px the visitor scrolls
- * down (counted from where their own wheel or touch scrolling began), and leaves at nothing.
+ * down (counted from where their own wheel, touch or keyboard scrolling began, so the shop's own scrolling never fades
+ * it), and leaves at nothing.
  */
 /**
  * Their magnifier glyph (pages__FloatingMagnifier and LookInsideControlBar__MagnifierGlyph): on, the lens grows 1.35×,
@@ -151,6 +152,12 @@ function useScrollMorph(shown: boolean, measure?: { exit: () => number; canvasHe
     if (!shown || !outer || !inner) return;
     let frame = 0, last = 0, eased = 0, base = window.scrollY, scrolled = false, gone: boolean | null = null;
     const own = () => { scrolled = true; };
+    // A narrow desktop window scrolls by keyboard too; those keys are the visitor's own scrolling as much as a wheel is.
+    const ownKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"].includes(event.key)) scrolled = true;
+    };
     const leave = (next: boolean) => { if (next !== gone) { gone = next; setHidden(next); } };
     const tick = (now: number) => {
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
@@ -174,10 +181,11 @@ function useScrollMorph(shown: boolean, measure?: { exit: () => number; canvasHe
     };
     window.addEventListener("wheel", own, { passive: true });
     window.addEventListener("touchmove", own, { passive: true });
+    window.addEventListener("keydown", ownKey);
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("wheel", own); window.removeEventListener("touchmove", own);
+      window.removeEventListener("wheel", own); window.removeEventListener("touchmove", own); window.removeEventListener("keydown", ownKey);
       outer.style.transform = ""; inner.style.opacity = "";
     };
   }, [shown]);

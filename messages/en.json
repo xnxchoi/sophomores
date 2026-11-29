@@ -809,6 +809,8 @@
       "productWeight": "Weight (g)",
       "productPages": "Pages",
       "productWords": "Words",
+      "productRomanPages": "Roman-numbered pages",
+      "productRomanPagesHelp": "Front-matter pages numbered i, ii, iii before page 1. Leave empty if there are none.",
       "productTypefaces": "Typefaces",
       "productFoundry": "Foundry",
       "productMaterials": "Materials",

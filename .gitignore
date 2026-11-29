@@ -79,3 +79,12 @@ docs/qa/handoff-prep-20261112/tests-baseline-20261112/*.log
 
 # Orca lane mailboxes (owner, 2026-11-23: "Yes, ignore .inbox/")
 .inbox/
+/public/.qspacesettings/meta.json
+!/.Ulysses-Settings.plist
+
+# Local-only owner files
+Staff/
+references/StripePress/
+references/Mersi-Files/
+.qspacesettings/
+/media/

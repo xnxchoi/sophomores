@@ -16,6 +16,10 @@ const staffOnly: Access = ({ req }) => isCmsStaff(req.user);
 export function restrictDocumentLocks(config: SanitizedConfig): SanitizedConfig {
   const locks = config.collections.find((collection) => collection.slug === "payload-locked-documents");
   if (!locks) return config;
+  // Only slugs the lock's document field actually relates to: the adapter rejects a relationTo it doesn't know.
+  const documentField = locks.fields.find((field) => "name" in field && field.name === "document");
+  const lockable: string[] = documentField && "relationTo" in documentField ? [documentField.relationTo].flat() : [];
+  const teamLockable = teamCollections.filter((slug) => lockable.includes(slug));
   locks.access = {
     ...locks.access,
     create: staffOnly,
@@ -24,7 +28,10 @@ export function restrictDocumentLocks(config: SanitizedConfig): SanitizedConfig 
     read: ({ req }): boolean | Where => {
       if (isCmsStaff(req.user)) return true;
       if (!isCmsTeam(req.user)) return false;
-      const visible: Where = { or: [{ "document.relationTo": { in: teamCollections } }, { globalSlug: { in: teamGlobals } }] };
+      // One scalar clause per collection: the Postgres adapter matches a polymorphic relationTo against a single slug.
+      const visible: Where = {
+        or: [...teamLockable.map((slug) => ({ "document.relationTo": { equals: slug } })), { globalSlug: { in: teamGlobals } }]
+      };
       return visible;
     }
   };

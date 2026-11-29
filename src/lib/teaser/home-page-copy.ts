@@ -1,5 +1,5 @@
 import type { Payload, TypedUser } from "payload";
-import { isCmsStaff } from "@/lib/auth/access";
+import { isCmsTeam } from "@/lib/auth/access";
 
 /**
  * Who may see Home drafts on this request: the CMS staff member whose session is verified now, or null.
@@ -15,7 +15,7 @@ export async function homePageDraftViewer(
   if (!draftMode) return null;
   try {
     const { user } = await payload.auth({ headers });
-    return isCmsStaff(user) ? (user as TypedUser) : null;
+    return isCmsTeam(user) ? (user as TypedUser) : null;
   } catch {
     return null;
   }

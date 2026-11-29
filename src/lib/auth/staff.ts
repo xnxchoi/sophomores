@@ -79,7 +79,8 @@ export async function ensureStaffAdminProvisioned(
       data: {
         name: params.name || email.split("@")[0] || "Staff Member",
         email,
-        role: "staff"
+        // Owner 29 Nov: everyone at @sophomores.co is on the team, view only until a super admin promotes them.
+        role: "viewer"
       }
     });
     // Bootstrap owns its own transaction. Sign-in/startup can promote once this row is committed.

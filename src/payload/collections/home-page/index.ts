@@ -1,7 +1,7 @@
 import english from "../../../../messages/en.json";
 import type { CollectionConfig, Where } from "payload";
 import { APIError } from "payload";
-import { isCmsStaff, isCmsSuperAdmin } from "@/lib/auth/access";
+import { isCmsStaff, isCmsSuperAdmin, isCmsTeam } from "@/lib/auth/access";
 
 export const HomePage: CollectionConfig = {
   slug: "home-page",
@@ -38,8 +38,8 @@ export const HomePage: CollectionConfig = {
     // Payload docs (versions/drafts): `draft` alone doesn't hide drafts, access does. Staff read every copy
     // and version; the public reads the published copy and the designated fallback copy, never another draft.
     read: ({ req }): true | Where =>
-      isCmsStaff(req.user) || { or: [{ _status: { equals: "published" } }, { isFallback: { equals: true } }] },
-    readVersions: ({ req }) => isCmsStaff(req.user),
+      isCmsTeam(req.user) || { or: [{ _status: { equals: "published" } }, { isFallback: { equals: true } }] },
+    readVersions: ({ req }) => isCmsTeam(req.user),
     // Verified CMS staff only; a role or collection claim alone is not staff.
     create: ({ req }) => isCmsStaff(req.user),
     update: ({ req }) => isCmsStaff(req.user),

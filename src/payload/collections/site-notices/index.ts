@@ -1,7 +1,7 @@
 import english from "../../../../messages/en.json";
 import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, Endpoint, FieldHook, Payload, TextFieldSingleValidation, Where } from "payload";
 import { revalidatePath } from "next/cache";
-import { isCmsStaff } from "@/lib/auth/access";
+import { isCmsTeam } from "@/lib/auth/access";
 import { staffWrite } from "../access";
 import { normalizeNoticeHref, SITE_NOTICES_LIMIT, toSiteNotices, type SiteNotice } from "@/lib/content/site-notices";
 
@@ -9,7 +9,7 @@ const label = english.Staff.schema;
 
 /** Visitors read only switched-on notices whose time has come; staff read every row. */
 const activeOrStaff: Access = ({ req }) => {
-  if (isCmsStaff(req.user)) return true;
+  if (isCmsTeam(req.user)) return true;
   const live: Where = { and: [{ active: { equals: true } }, { publishedAt: { less_than_equal: new Date().toISOString() } }] };
   return live;
 };

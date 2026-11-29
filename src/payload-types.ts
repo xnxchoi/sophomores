@@ -290,7 +290,7 @@ export interface Admin {
   id: string;
   email: string;
   name: string;
-  role: 'admin' | 'editor' | 'staff';
+  role: 'admin' | 'editor' | 'staff' | 'viewer';
   /**
    * Can link Apple Music and sync setlists. Only a super admin can change this.
    */

@@ -643,6 +643,8 @@
       "superAdmin": "Super Admin",
       "editorialCopywriter": "Editorial & Copywriter",
       "eventHostDoorStaff": "Event Host / Door Staff",
+      "teamViewOnly": "Team (view only)",
+      "adminRoleDescription": "What this person can do in admin. New @sophomores.co sign-ins start as Team (view only); a Super Admin changes it here.",
       "setlistCurator": "Setlist curator",
       "setlistCuratorDescription": "Can link Apple Music and sync setlists. Only a super admin can change this.",
       "slotIdentityIsFixed": "A member's entry can't be moved. Delete it and add a new one.",

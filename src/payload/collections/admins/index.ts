@@ -33,6 +33,7 @@ export const Admins: CollectionConfig = {
   },
   admin: {
     useAsTitle: "email",
+    defaultColumns: ["email", "name", "role"],
     group: english.Staff.schema.staffAdministration,
     description:
       english.Staff.schema.internalStaffAccountsAuthorizedToEditWebsiteCopy
@@ -53,17 +54,20 @@ export const Admins: CollectionConfig = {
     {
       name: "role",
       type: "select",
-      defaultValue: "editor",
+      // New team members can look at everything and change nothing until a super admin promotes them.
+      defaultValue: "viewer",
       options: [
         { label: english.Staff.schema.superAdmin, value: "admin" },
         { label: english.Staff.schema.editorialCopywriter, value: "editor" },
-        { label: english.Staff.schema.eventHostDoorStaff, value: "staff" }
+        { label: english.Staff.schema.eventHostDoorStaff, value: "staff" },
+        { label: english.Staff.schema.teamViewOnly, value: "viewer" }
       ],
-      required: true
+      required: true,
+      admin: { description: english.Staff.schema.adminRoleDescription }
     },
     {
       // Setlist curator authority is granted, never derived: provisioning from a
-      // verified staff-domain email creates role "staff" and leaves this false.
+      // verified staff-domain email creates role "viewer" and leaves this false.
       name: "setlistCurator",
       type: "checkbox",
       defaultValue: false,

@@ -2,14 +2,23 @@ import type { Access, CollectionConfig, Field, FieldAccess } from "payload";
 
 // Payload's generic role helpers do not distinguish the customer collection from
 // our separate verified staff strategy. Keep this cross-collection boundary here.
-export function isCmsStaff(user: unknown): boolean {
-  if (!user || typeof user !== "object") return false;
+function staffRole(user: unknown): string | null {
+  if (!user || typeof user !== "object") return null;
   const principal = user as Record<string, unknown>;
-  return (
-    principal.collection === "admins" &&
-    principal._strategy === "staff-better-auth" &&
-    ["staff", "editor", "admin"].includes(String(principal.role))
-  );
+  return principal.collection === "admins" && principal._strategy === "staff-better-auth" ? String(principal.role) : null;
+}
+
+/** Staff who may act: door staff, editors and super admins. Every write and every private read stays on this. */
+export function isCmsStaff(user: unknown): boolean {
+  return ["staff", "editor", "admin"].includes(staffRole(user) ?? "");
+}
+
+/**
+ * Anyone on the team, including Team (view only): admin entry, the site's content and its drafts in admin and
+ * Live Preview. Opt in per read; customers, orders, payments and secrets stay on isCmsStaff or super admin.
+ */
+export function isCmsTeam(user: unknown): boolean {
+  return isCmsStaff(user) || staffRole(user) === "viewer";
 }
 
 export function isCmsSuperAdmin(user: unknown): boolean {
@@ -55,13 +64,13 @@ export const customerAccess: NonNullable<CollectionConfig["access"]> = {
 };
 
 export const administratorAccess: NonNullable<CollectionConfig["access"]> = {
-  admin: ({ req }) => isCmsStaff(req.user),
+  admin: ({ req }) => isCmsTeam(req.user),
   create: superAdmin,
   update: superAdmin,
   delete: superAdmin,
   read: ({ req }) => {
     if (isCmsSuperAdmin(req.user)) return true;
-    return isCmsStaff(req.user) ? { id: { equals: req.user!.id } } : false;
+    return isCmsTeam(req.user) ? { id: { equals: req.user!.id } } : false;
   }
 };
 

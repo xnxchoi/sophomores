@@ -38,7 +38,7 @@ function isAuthEndpoint(request: NextRequest): boolean {
   const { pathname } = request.nextUrl;
   if (isRsc(request)) return false;
   if (request.method === "GET" || request.method === "HEAD") {
-    return ["/login", "/logout", "/api/session/verify"].includes(pathname);
+    return ["/preview-sign-in", "/logout", "/api/session/verify"].includes(pathname);
   }
   return (
     request.method === "POST" &&
@@ -135,7 +135,7 @@ export function proxy(request: NextRequest): Response {
     if (isAuthEndpoint(request)) {
       return privateResponse(
         NextResponse.next(),
-        ["/login", "/logout"].includes(request.nextUrl.pathname)
+        ["/preview-sign-in", "/logout"].includes(request.nextUrl.pathname)
       );
     }
     if (isCompiledStylesheet(request))
@@ -156,7 +156,7 @@ export function proxy(request: NextRequest): Response {
       // Next's proxy adapter requires an absolute Location. Only the validated
       // configured origin may supply it, never a client-controlled Host header.
       return privateResponse(
-        NextResponse.redirect(new URL("/login", config.origin), 303)
+        NextResponse.redirect(new URL("/preview-sign-in", config.origin), 303)
       );
     }
     return privateResponse(

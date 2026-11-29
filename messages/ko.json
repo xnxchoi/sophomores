@@ -453,6 +453,7 @@
     "passcode": "비밀번호",
     "remember": "이 브라우저에서 로그인 상태 유지",
     "preview": "미리보기",
+    "signIn": "로그인",
     "signOut": "로그아웃하시겠습니까?",
     "thisWillEndThePreviewSessionInThisBrowser": "이 브라우저의 미리보기 세션이 종료됩니다.",
     "signOutLabel": "로그아웃",

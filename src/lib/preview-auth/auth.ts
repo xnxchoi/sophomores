@@ -112,7 +112,7 @@ async function authenticate(req: Request, context: AuthContext): Promise<Respons
   let valid: boolean;
   try { valid = await verifyPassword(config, form.username, form.password); }
   finally { hashes.release(); }
-  if (!valid) return respond(303, "", { Location: "/login?error=credentials" });
+  if (!valid) return respond(303, "", { Location: "/preview-sign-in?error=credentials" });
   limiter.reset(ip);
   const now = Math.floor(clock() / 1000);
   const remember = form.remember === "yes";
@@ -129,7 +129,7 @@ export function createAuthHandlers(config: unknown, { clock = Date.now, verifyPa
     logout: (req: Request): Promise<Response> => safe(() => {
       if (req.method !== "POST") return respond(405, "", { Allow: "POST" });
       if (!sameOrigin(req, context.config.origin)) return respond(403, "Request rejected.");
-      return respond(303, "", { Location: "/login", "Set-Cookie": clearCookie() });
+      return respond(303, "", { Location: "/preview-sign-in", "Set-Cookie": clearCookie() });
     }),
     verify: (req: Request): Promise<Response> => safe(() => {
       if (!["GET", "HEAD"].includes(req.method)) return respond(405, "", { Allow: "GET, HEAD" });

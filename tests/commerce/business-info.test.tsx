@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { pathHidesFooter } from "@/components/shell/Footer/footer-visibility";
+import { pathFooterInFlow, pathHidesFooter } from "@/components/shell/Footer/footer-visibility";
 import { parseBusinessInformation } from "@/payload/globals/business-info";
 import { PolicyPage } from "@/app/(site)/_commerce/policy-page";
 // PolicyPage renders the site's custom Link, which needs the device, cursor and router contexts.
@@ -252,6 +252,17 @@ test("the footer hides only on Team, sign-in, the account home and settings, and
     "/essays/in/2"
   ]) {
     assert.equal(pathHidesFooter(path), false, path);
+  }
+});
+
+// Owner, 29 Nov, on sign-in: "this should all be visible, even in the mobile, without having to scroll down".
+test("the footer sits in the page's flow on sign-in only, where it shows", () => {
+  for (const path of ["/sign-in", "/sign-in/x"]) {
+    assert.equal(pathFooterInFlow(path), true, path);
+    assert.equal(pathHidesFooter(path), false, path);
+  }
+  for (const path of ["/", "/shop", "/shop/checkout", "/tickets", "/help", "/sign-inx", "/account"]) {
+    assert.equal(pathFooterInFlow(path), false, path);
   }
 });
 

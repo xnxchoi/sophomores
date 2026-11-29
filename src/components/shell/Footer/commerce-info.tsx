@@ -20,10 +20,14 @@ export function CommerceInfo({ facts }: { facts: FooterSellerFacts | null }) {
           taking the rest, where the address and email wrap. The same block on every width. Rows on a 26 px pitch (16 px
           lines, 10 px apart) and a 24 px (md: 40 px) gap to the values: the owner's "TOO tight" (28 Nov). The phone's
           target reaches 28 px up and the legal links' targets end 25 px above this block (20 px either side of the
-          divider), so only a phone with no plain row above it needs room: pt-1 (Review-B, 28 Nov). */}
+          divider), so only a phone with no plain row above it needs room: pt-1 (Review-B, 28 Nov).
+          On a phone-width sign-in (FooterGate's in-flow wrapper, below sm) the pairs run on as one wrapped paragraph, two
+          or three lines, so the sign-in step and the footer share one screen (NFC lane, 29 Nov). The phone and email keep
+          their up and down reach, so on adjacent lines their targets still meet without crossing; with 4 px between lines a
+          phone on the second line reaches up to 1 px short of the legal links' targets. */}
       <dl
         className={cn(
-          "grid max-w-[44rem] grid-cols-[fit-content(45%)_minmax(0,1fr)] gap-x-6 gap-y-2.5 md:gap-x-10",
+          "grid max-w-[44rem] grid-cols-[fit-content(45%)_minmax(0,1fr)] gap-x-6 gap-y-2.5 md:gap-x-10 max-sm:in-data-[footer=in-flow]:flex max-sm:in-data-[footer=in-flow]:flex-wrap max-sm:in-data-[footer=in-flow]:gap-x-3 max-sm:in-data-[footer=in-flow]:gap-y-1",
           facts.customerServicePhone && rowsAbovePhone(facts) === 0 && "pt-1"
         )}
       >
@@ -59,7 +63,7 @@ function rowsAbovePhone(facts: FooterSellerFacts): number {
  */
 function InfoItem({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="col-span-2 grid grid-cols-subgrid items-baseline">
+    <div className="col-span-2 grid grid-cols-subgrid items-baseline max-sm:in-data-[footer=in-flow]:flex max-sm:in-data-[footer=in-flow]:gap-1">
       <dt className="text-[9px] leading-4 tracking-[0.06em] text-footer-muted uppercase">{label}</dt>
       <dd className="min-w-0 text-[9px] leading-4 break-words text-foreground">{children}</dd>
     </div>

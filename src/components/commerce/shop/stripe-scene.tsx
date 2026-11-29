@@ -166,7 +166,7 @@ function stripeBook({ id, title, stageArt, pages, pageCount, romanCount, cover =
     startPage: 1, stackThicknessPct: 0.8, pageColor: PALETTE.titanium.hex, images: { background: stageArt ?? blank },
     material: {
       id, title, author: "", slug: id,
-      palette: { backgroundColor: PALETTE.singerStone.hex, color: PALETTE.gunmetal.hex, coverColor: PALETTE.titanium.hex, gradientSwatch: TEX + "shared/diffuse_none.png" },
+      palette: { backgroundColor: PALETTE.singerStone.hex, color: PALETTE.carbon.hex, coverColor: PALETTE.titanium.hex, gradientSwatch: TEX + "shared/diffuse_none.png" },
       material: {
         shininess: 8, reflectiveness: 0.2, thickness: 3, diffuseMapCustom: cover.diffuse ?? TEX + "cover-placeholder.png", diffuseBaseColor: paletteRGB("titanium"),
         bumpMapBase: cover.bumpBase ?? TEX + "shared/bump_paper.png", bumpScaleBase: cover.bumpBase ? 0.055 : 0.03,

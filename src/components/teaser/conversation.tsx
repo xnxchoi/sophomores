@@ -30,7 +30,7 @@ import {
 
 export const messageVariants = {
   inactive: { backgroundColor: "var(--color-carbon)", color: "var(--color-titanium)" },
-  first: { backgroundColor: "var(--color-gunmetal)", color: "var(--color-titanium)" },
+  first: { backgroundColor: "var(--color-carbon)", color: "var(--color-titanium)" },
   active: { backgroundColor: "var(--color-signal-orange)", color: "var(--color-carbon-deep)" }
 };
 

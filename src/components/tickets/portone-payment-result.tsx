@@ -268,7 +268,7 @@ function PaymentResult({
     <main className="mx-auto flex min-h-[60svh] w-full max-w-[960px] items-center px-6 py-20 min-[800px]:px-8">
       <section
         aria-labelledby="payment-heading"
-        className="w-full max-w-lg space-y-5 rounded-2xl border border-gunmetal bg-carbon/50 p-6 min-[800px]:p-8"
+        className="w-full max-w-lg space-y-5 rounded-2xl border border-carbon bg-carbon/50 p-6 min-[800px]:p-8"
       >
         <p className="text-xs tracking-[0.16em] text-pewter uppercase">
           {t('ticketsPayment')}</p>
@@ -329,7 +329,7 @@ function PaymentResult({
               setResult({ paymentId, status: "checking" });
               setAttempt((value) => value + 1);
             }}
-            className="min-h-12 w-full rounded-xl bg-titanium px-5 py-3 text-sm font-medium text-carbon-deep transition-colors hover:bg-singer-stone focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium disabled:bg-gunmetal disabled:text-pewter"
+            className="min-h-12 w-full rounded-xl bg-titanium px-5 py-3 text-sm font-medium text-carbon-deep transition-colors hover:bg-singer-stone focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium disabled:bg-carbon disabled:text-pewter"
           >
             {status === "checking" ? t('checking') : t('checkAgain')}
           </Button>
@@ -342,7 +342,7 @@ function PaymentResult({
               disabled={resuming || status === "checking"}
               aria-busy={resuming}
               onClick={resume}
-              className="min-h-12 w-full rounded-xl border border-gunmetal-lighter-2 px-5 py-3 text-sm font-medium text-titanium transition-colors hover:bg-gunmetal focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium disabled:text-pewter"
+              className="min-h-12 w-full rounded-xl border border-gunmetal-lighter-2 px-5 py-3 text-sm font-medium text-titanium transition-colors hover:bg-carbon focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium disabled:text-pewter"
             >
               {resuming ? t('openingPayment') : t('resumePayment')}
             </Button>

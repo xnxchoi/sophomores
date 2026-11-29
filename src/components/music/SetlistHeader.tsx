@@ -167,7 +167,7 @@ export function SetlistHeader({ setlist, contributedCount, archiveOnly = false }
                 type="button"
                 onClick={async () => setShowManualCopy(!(await copy(shareUrl)))}
                 aria-label={t("copySetlistLink")}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-carbon/90 px-4 text-xs font-medium text-white transition-colors hover:bg-gunmetal focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white shrink-0"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-carbon/90 px-4 text-xs font-medium text-white transition-colors hover:bg-carbon focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white shrink-0"
               >
                 {copyState === "copied" ? (
                   <>

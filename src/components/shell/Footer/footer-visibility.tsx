@@ -120,10 +120,10 @@ export function FXFrameOff() {
 }
 
 /**
- * Renders the footer only where it shows. From md up it is pinned under the page, which lifts off it (Osklen
- * study, owner 20 Nov: "yes to the pinned footer"): CSS `sticky` keeps it at the window's foot while the page,
- * one layer up with its own background, covers it until the page's end scrolls past. Below md it scrolls
- * normally. This replaces the 19 Nov fade, rise and blur, so the footer never reveals twice. `sticky` keeps
+ * Renders the footer only where it shows. It is pinned under the page, which lifts off it (Osklen study, owner 20
+ * Nov: "yes to the pinned footer"; phones too since 29 Nov): CSS `sticky` keeps it at the window's foot while the
+ * page, one layer up with its own background, covers it until the page's end scrolls past. Sign-in keeps it in the
+ * flow (one screen). This replaces the 19 Nov fade, rise and blur, so the footer never reveals twice. `sticky` keeps
  * working when RPage scales or moves its inner div for the menu; a `fixed` footer would not.
  */
 export function FooterGate({ children }: { children: ReactNode }) {
@@ -132,9 +132,13 @@ export function FooterGate({ children }: { children: ReactNode }) {
   // In the flow (sign-in): on the page's near-black ground, which also fills the footer's mt-1.5 gap, so the screen
   // reads as one surface. data-footer marks it for the footer's compact phone form (footer-shell, commerce-info).
   if (pathFooterInFlow(pathname)) return <div data-footer="in-flow" className="bg-carbon-deep [--footer-ground:var(--color-carbon-deep)]">{children}</div>;
-  // From md up it tucks the page's corner radius (--page-radius) under the page's end, so the footer itself shows behind
-  // the page's rounded bottom corners and no other colour shows in them. Its own top padding (md:pt-12) keeps the links' targets 10 px clear of the page.
-  return <div className="md:sticky md:bottom-0 md:z-0 md:mt-[calc(var(--page-radius)*-1)]">{children}</div>;
+  // Pinned under the page at every width (owner, 29 Nov: "the footer to look on mobile as it does on pc: it should look
+  // like the page is sliding and revealing the footer"). It tucks the page's corner radius (--page-radius) under the
+  // page's end, so the footer itself shows behind the page's rounded bottom corners and no other colour shows in them.
+  // Its own top padding (pt-12) keeps the links' targets 10 px clear of the page. On touch phones the bottom bar's
+  // spacer follows the page, so at the very end the footer rises the bar's height above it, with the scroll, no jump;
+  // while pinned its foot is under the bar like any content.
+  return <div className="sticky bottom-0 z-0 mt-[calc(var(--page-radius)*-1)]">{children}</div>;
 }
 
 /**
@@ -263,11 +267,11 @@ function CoveredPage({ children }: { children: ReactNode }) {
     // Rounded bottom corners (owner, 21 Nov: "And rounded corners it is"; 26 Nov: "It needs to be rounded wider so that it
     // doesn't look awkward"). --page-radius is the owner's 28 px (27 Nov), now that the
     // page edge meets the frame's window. The page runs under the side rails, so the arc enters from behind
-    // the frame. A clip at the rails would also cut the shop's fixed scene and controls. Below md the footer isn't pinned,
-    // so the page keeps square corners. overflow-clip keeps a page's own full-width background (such as /shop's) inside
+    // the frame. A clip at the rails would also cut the shop's fixed scene and controls. Phones round it too, now that
+    // the footer is pinned there as well (owner, 29 Nov). overflow-clip keeps a page's own full-width background (such as /shop's) inside
     // the rounding; unlike overflow-hidden it isn't a scroll container, so sticky children still work. No shadow (owner,
     // 28 Nov: "drop the shadow, keep the gap"): it showed as a grey band in the footer's mt-1.5 gap on phones.
-    <div ref={cover} data-themed="background-color" className="relative z-1 mx-page-inset bg-background md:overflow-clip md:rounded-b-page">
+    <div ref={cover} data-themed="background-color" className="relative z-1 mx-page-inset overflow-clip rounded-b-page bg-background">
       {children}
       <div ref={end} aria-hidden="true" />
     </div>

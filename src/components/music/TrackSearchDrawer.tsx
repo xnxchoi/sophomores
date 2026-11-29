@@ -181,7 +181,7 @@ export function TrackSearchDrawer({
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {/* Artwork thumbnail with play button overlay */}
-                      <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-gunmetal">
+                      <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-carbon">
                         {track.coverUrl ? (
                           <Image
                             src={track.coverUrl}
@@ -247,7 +247,7 @@ export function TrackSearchDrawer({
                         className={cn(
                           "inline-flex h-9 items-center justify-center rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
                           isSelected
-                            ? "bg-gunmetal text-singer-stone"
+                            ? "bg-carbon text-singer-stone"
                             : "bg-white text-black hover:bg-singer-stone"
                         )}
                       >

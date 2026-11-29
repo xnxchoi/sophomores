@@ -702,7 +702,7 @@ export function TicketSelection({
           >
             <section
               aria-labelledby="ticket-choice-heading"
-              className="min-w-0 rounded-[24px] border border-gunmetal bg-carbon/50 p-6 sm:p-8"
+              className="min-w-0 rounded-[24px] border border-carbon bg-carbon/50 p-6 sm:p-8"
             >
               <h2
                 id="ticket-choice-heading"
@@ -768,7 +768,7 @@ export function TicketSelection({
                   ))}
                 </div>
               </fieldset>
-              <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-gunmetal pt-6">
+              <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-carbon pt-6">
                 <label htmlFor={quantityId} className="text-[14px] font-medium">
                   {t('quantity')}</label>
                 <NumberField.Root
@@ -792,7 +792,7 @@ export function TicketSelection({
                     <NumberField.Decrement
                       aria-label={t('removeOneTicket')}
                       render={<motion.button whileTap={{ scale: 0.94 }} />}
-                      className="flex size-[44px] items-center justify-center rounded-[10px] border-0 bg-transparent text-titanium transition-colors hover:bg-gunmetal focus-visible:outline-2 focus-visible:outline-titanium disabled:opacity-30"
+                      className="flex size-[44px] items-center justify-center rounded-[10px] border-0 bg-transparent text-titanium transition-colors hover:bg-carbon focus-visible:outline-2 focus-visible:outline-titanium disabled:opacity-30"
                     >
                       <Minus aria-hidden="true" className="size-[17px]" />
                     </NumberField.Decrement>
@@ -807,7 +807,7 @@ export function TicketSelection({
                     <NumberField.Increment
                       aria-label={t('addOneTicket')}
                       render={<motion.button whileTap={{ scale: 0.94 }} />}
-                      className="flex size-[44px] items-center justify-center rounded-[10px] border-0 bg-transparent text-titanium transition-colors hover:bg-gunmetal focus-visible:outline-2 focus-visible:outline-titanium disabled:opacity-30"
+                      className="flex size-[44px] items-center justify-center rounded-[10px] border-0 bg-transparent text-titanium transition-colors hover:bg-carbon focus-visible:outline-2 focus-visible:outline-titanium disabled:opacity-30"
                     >
                       <Plus aria-hidden="true" className="size-[17px]" />
                     </NumberField.Increment>
@@ -832,7 +832,7 @@ export function TicketSelection({
             </section>
             <section
               aria-labelledby="ticket-summary-heading"
-              className="min-w-0 rounded-[24px] border border-gunmetal bg-carbon/50 p-6 sm:p-8"
+              className="min-w-0 rounded-[24px] border border-carbon bg-carbon/50 p-6 sm:p-8"
             >
               <h2
                 ref={eligible ? setSummaryHeading : undefined}
@@ -855,7 +855,7 @@ export function TicketSelection({
                       : t('chooseQuantity')}
                 </span>
               </div>
-              <div className="mt-6 border-t border-gunmetal pt-6">
+              <div className="mt-6 border-t border-carbon pt-6">
                 <p className="m-0 text-[12px] leading-5 text-pewter">
                   {readyQuote ? t('testTotal') : t('total')}
                 </p>

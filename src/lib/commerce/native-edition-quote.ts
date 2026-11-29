@@ -55,7 +55,7 @@ export async function readNativeEditionQuote(
   }));
   if (!approval.success || !approval.data.shippingCountries.includes(terms.data.shippingCountry)) return null;
   const offer = await loadCommerceEditionOffer(req.payload, productID, req);
-  if (!offer || offer.edition.variantID !== variantID) return null;
+  if (!offer || offer.edition.variantID !== variantID || offer.availableQuantity === null || offer.availableQuantity < 1) return null;
   const { edition, title, editionRuleVersion, editionKind, maximumQuantity, editionEntitlements } = offer;
   const variants = await req.payload.find({
     collection: "variants", draft: false, depth: 0, limit: 1, overrideAccess: true, req,

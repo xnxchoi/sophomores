@@ -58,7 +58,8 @@ function fixture({
           products: [{
             id: productID, commerceModel: "native-edition-v2", _status: "published", publicationApproved: parentApproved,
             title: productTitle, description: "Book description", images: [{ image: "img" }],
-            variantTypes: ["type"], updatedAt: "parent-r1",
+            variantTypes: ["type"], updatedAt: "parent-r1", reservedQuantity: 0,
+            event: { id: "event", publicationApproved: true, capacity: 5, transportCapacity: 5, committedQuantity: 0, reservedQuantity: 0 },
           }],
           variants: limit === 1 ? [{ ...reread, product: productID }] : [
             nativeSKU, ...(secondSKU ? [{ ...nativeSKU, id: "v2", options: ["o2"] }] : []),

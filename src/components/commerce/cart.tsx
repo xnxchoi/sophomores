@@ -28,7 +28,7 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
   const offer = useTranslations("Customer.components_commerce_book_offer");
-  const { lines, waiting, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref,
+  const { lines, waiting, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
     removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   const localPending = memberID !== undefined && memberID === localPendingFor;
 
@@ -87,11 +87,11 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
       <nav aria-label={t("nextSteps")} className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-6">
         {!signedIn && lines.length > 0 && onSignIn
           ? <Button variant="bare" type="button" onClick={onSignIn} className="inline-flex h-10 w-full items-center justify-center rounded-full border border-foreground bg-transparent px-3 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:h-11">{t("signInToSave")}</Button>
-          : signedIn && salesClosed && !purchased && lines.length > 0
-            /* Payments off: Checkout shows, disabled, with the shop's own word for it (owner: "Release pending"). */
+          : signedIn && (salesClosed || editionStockReason) && !purchased && lines.length > 0
+            /* The closed-sale message takes precedence over edition stock. */
             ? <div className="grid w-full gap-2">
               <Button variant="bare" type="button" disabled aria-describedby="cart-checkout-closed" className="inline-flex h-10 w-full items-center justify-center rounded-full border border-foreground bg-transparent px-3 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 focus-visible:outline-2 pointer-coarse:h-11 disabled:opacity-60">{t("continueToCheckout")}</Button>
-              <p id="cart-checkout-closed" className="text-xs leading-5 text-muted-foreground">{offer("purchaseNotOpen")}</p>
+              <p id="cart-checkout-closed" className="text-xs leading-5 text-muted-foreground">{!salesClosed && editionStockReason ? t(editionStockReason) : offer("purchaseNotOpen")}</p>
             </div>
           : checkoutAvailable && checkoutHref ? <Link href={checkoutHref} className="inline-flex h-10 w-full items-center justify-center rounded-full border border-foreground bg-transparent px-3 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:h-11">{t("continueToCheckout")}</Link>
             : <Link href="/shop" className="inline-flex h-10 w-full items-center justify-center rounded-full border border-foreground bg-transparent px-3 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:h-11">{lines.length ? t("continueToShop") : t("visitShop")}</Link>}

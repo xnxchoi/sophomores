@@ -9,7 +9,7 @@ import { sharedGuestSalePin } from "./event-tickets";
  * not one offer"). Published display facts only, never purchase permission:
  * - membership: the legacy offer, the one product the server cart accepts and checks out (ecommerce.ts, one line, no
  *   variants, legacy catalogue only).
- * - edition: one published SKU per product; shipping and availability are checked by checkout, not this projection.
+ * - edition: one published SKU per product; stock is advisory; checkout still verifies availability and shipping.
  */
 export type CartProduct = Readonly<{
   productID: string;
@@ -42,7 +42,7 @@ export function cartProductsFrom(offer: CommerceOffer | null, editions: Commerce
   if (editions?.status === "displayable") for (const { product, offer: edition } of editions.products) {
     if (products.some((known) => known.productID === product.productID)) continue;
     products.push({ productID: product.productID, kind: "edition", editionVariantID: edition.edition.variantID, title: product.title, image: firstImage(product.images, product.title),
-      unitPriceKRW: edition.priceKRW, shippingKRW: null, maxQuantity: 1, availableQuantity: null,
+      unitPriceKRW: edition.priceKRW, shippingKRW: null, maxQuantity: 1, availableQuantity: edition.availableQuantity,
       productHref: "/shop/products/" + encodeURIComponent(product.productID) });
   }
   return products;

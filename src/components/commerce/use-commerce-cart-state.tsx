@@ -78,6 +78,8 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   const [named, setNamed] = useState<readonly CartProduct[]>([]);
   const [settled, setSettled] = useState<ReadonlySet<string>>(() => new Set());
   const asked = useRef(new Set<string>());
+  const stockRead = useRef(0);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const products = named.length ? [...loaded, ...named.filter((r) => !loaded.some((known) => known.productID === r.productID))] : loaded;
   const lineProductID = (item: (typeof items)[number]) => String((typeof item.product === "object" ? item.product?.id : item.product) ?? "");
   const unknownIDs = [...new Set([...items, ...localItems].map(lineProductID))].filter((id) => id && !products.some((known) => known.productID === id)).sort();
@@ -85,13 +87,16 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   useEffect(() => {
     if (!resolveProducts || !unknownKey || asked.current.has(unknownKey)) return;
     asked.current.add(unknownKey);
+    const version = stockRead.current;
     const ids = JSON.parse(unknownKey) as string[];
     resolveProducts(ids)
       // Only editions for the IDs asked about; a resolver never names the membership product.
-      .then((found) => setNamed((prev) => [...prev, ...found.filter((product) => product.kind === "edition"
-        && ids.includes(product.productID) && !prev.some((known) => known.productID === product.productID))]), () => {})
-      .finally(() => setSettled((prev) => new Set(prev).add(unknownKey)));
-  }, [resolveProducts, unknownKey]);
+      .then((found) => {
+        if (version === stockRead.current) setNamed((prev) => [...prev, ...found.filter((product) => product.kind === "edition"
+          && ids.includes(product.productID) && !prev.some((known) => known.productID === product.productID))]);
+      }, () => {})
+      .finally(() => { if (version === stockRead.current) setSettled((prev) => new Set(prev).add(unknownKey)); });
+  }, [resolveProducts, unknownKey, refreshVersion]);
   const resolving = !!unknownKey && !settled.has(unknownKey);
   const pending = action?.kind === "removing" || action?.kind === "refreshing";
   const busy = pending || isLoading;
@@ -125,11 +130,16 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   const variant = !!line && "variant" in line && line.variant != null;
   const edition = resolved?.kind === "edition" && resolved.quoted && resolved.unitPriceKRW !== null ? resolved : undefined;
   const savedVariant = typeof line?.variant === "object" ? line.variant?.id : line?.variant;
-  const publishedSKU = edition && products.find((known) => known.productID === edition.productID)?.editionVariantID;
+  const editionProduct = edition && products.find((known) => known.productID === edition.productID);
+  const publishedSKU = editionProduct?.editionVariantID;
   const cartOwner = typeof cart?.customer === "object" ? cart?.customer?.id : cart?.customer;
   const ownActiveCart = !!cart && cart.status === "active" && memberID !== undefined && cartOwner != null && String(cartOwner) === memberID;
-  const editionCheckout = !!editionCheckoutHref && !!publishedSKU && savedVariant === publishedSKU && !guest && !waiting && !resolving && !busy && !purchased
+  const candidate = !!editionCheckoutHref && !!publishedSKU && savedVariant === publishedSKU && !guest && !waiting && !resolving && !busy && !purchased
     && quantity === 1 && localItems.length === 0 && ownActiveCart;
+  const stock = editionProduct?.availableQuantity;
+  const editionStockReason = !candidate ? null : stock === 0 ? "editionSoldOut"
+    : typeof stock !== "number" || !Number.isSafeInteger(stock) || stock < 1 ? "editionAvailabilityUnknown" : null;
+  const editionCheckout = candidate && !editionStockReason;
   const checkoutReason: CheckoutReason = waiting ? "loading"
     : items.length === 0 ? "empty"
     : purchased ? "purchased"
@@ -179,7 +189,16 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     if (changing.current || busy || !cart?.id) return;
     changing.current = true;
     setAction({ kind: "refreshing" });
-    try { await refreshCart(); setAction({ kind: "refreshed" }); }
+    try {
+      await refreshCart();
+      // Manual refresh rechecks stock even for a line already named or a previous failed lookup.
+      stockRead.current += 1;
+      asked.current = new Set();
+      setNamed([]);
+      setSettled(new Set());
+      setRefreshVersion(stockRead.current);
+      setAction({ kind: "refreshed" });
+    }
     catch { setAction({ kind: "refresh-error" }); }
     finally { changing.current = false; }
   }
@@ -188,7 +207,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     lines, waiting, resolvingDetails: resolving, busy, feedback, purchased,
     subtotalKRW: quoted ? subtotal : edition ? (edition.unitPriceKRW ?? 0) * edition.quantity : null,
     shippingKRW: quoted ? membership.shippingKRW : null, totalKRW: quoted ? total : null,
-    checkoutAvailable: editionCheckout, checkoutReason, checkoutHref: editionCheckout ? editionCheckoutHref : null,
+    checkoutAvailable: editionCheckout, editionStockReason, checkoutReason, checkoutHref: editionCheckout ? editionCheckoutHref : null,
     removingLineID: action?.kind === "removing" ? action.itemID : null, refreshing: action?.kind === "refreshing",
     canRefresh: !!cart, remove, refresh, localLines, removeLocal, memberID,
   };

@@ -3,7 +3,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { APIError, type PayloadRequest, type GroupField, type CollectionSlug } from 'payload'
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import { z } from 'zod'
-import { guestCheckoutQuoteSchema, shippingAddressSchema } from '../contracts'
+import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, shippingAddressSchema } from '../contracts'
+import { nativeCheckoutQuote, sameNativeCheckoutQuote } from '../native-checkout-quote'
+import { nativeLiveCheckoutReady } from './native-live'
 import { optionalRelationshipID, purchaseSnapshotSchema } from '../purchase-snapshot'
 import { commerceSnapshotHash } from '../snapshot-hash'
 import { buildCommerceSnapshot } from '../catalogue'
@@ -52,6 +54,11 @@ export function adapterConfig(deps: AdapterDependencies): PortOneConfig {
     throw new Error('Payment channel unavailable')
   }
   return config
+}
+
+// Injected configurations are private test seams, never derived from a request.
+export function canStartNativePayment(deps: AdapterDependencies, config: PortOneConfig): boolean {
+  return deps.config !== undefined ? deps.allowNativeEditions === true : nativeLiveCheckoutReady(config)
 }
 
 export async function providerPayment(deps: AdapterDependencies, paymentID: string, req: PayloadRequest): Promise<unknown> {
@@ -251,13 +258,19 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
               || row.portone.channelKey !== config.channelKey) throw new Error('Payment attempt cannot be rebound')
             return { message: 'Existing payment attempt', transactionID: row.id, paymentID: row.portone.paymentID, outcome: 'status-only' }
           }
-          const snapshot = await buildCommerceSnapshot({ req, cart, shippingAddress, allowNativeEditions: deps.allowNativeEditions })
+          const snapshot = await buildCommerceSnapshot({ req, cart, shippingAddress, allowNativeEditions: canStartNativePayment(deps, config) })
           const expected = guestCheckoutQuoteSchema.optional().parse(req.data?.guestQuote)
+          const expectedNative = nativeCheckoutQuoteSchema.optional().parse(req.data?.nativeQuote)
           // A fresh Guest charge needs the reviewed quote. Do not return a payment request or
           // write an attempt/reservation on mismatch; replay above still uses its saved attempt.
           if (snapshot.version === 3
             ? !expected || expected.productID !== snapshot.productID || expected.quantity !== snapshot.quantity || expected.totalAmount !== snapshot.totalAmount
             : expected) return { message: 'Guest quote changed', outcome: 'guest-quote-changed' }
+          if (snapshot.version === 2) {
+            const current = z.object({ status: z.literal('active') }).safeParse(cart).success
+              ? nativeCheckoutQuote(snapshot, await currentRefundTerms(req, snapshot)) : null
+            if (!expectedNative || !current || !sameNativeCheckoutQuote(expectedNative, current)) return { message: 'Native quote changed', outcome: 'native-quote-changed' }
+          } else if (expectedNative) return { message: 'Native quote changed', outcome: 'native-quote-changed' }
           // The refund terms beside Pay must still be the ones that apply: re-derived now, against the event's current
           // start (Review-B r3). A change (the cutoff passed, the start moved) opens nothing; the page shows the new
           // terms and waits for a new press.
@@ -294,6 +307,7 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
             throw error
           }
           const row = await readPortOneTransaction(req, paymentID, transactionsSlug)
+          if (snapshot.version === 2 && !canStartNativePayment(deps, config)) throw new Error('Native checkout unavailable')
           const request = paymentRequest(config, row, { email: req.user!.email, name: req.user!.name })
           return { message: 'Payment prepared', transactionID: id, paymentID, paymentRequest: request, outcome: 'prepared' }
         })

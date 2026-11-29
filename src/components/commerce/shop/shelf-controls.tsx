@@ -25,8 +25,10 @@ export type ShelfHub = {
  * show 500 ms after a selection, once the cover has turned to at least 0.85 of face-out and only while the pointer is on
  * the book or the pills (always on a coarse pointer); they fade in over 240 ms and cut out at once.
  */
-export function ShelfPills({ shown, hub, rects, labels, onDetails, onOpenBook }: { shown: boolean; hub: ShelfHub;
-  rects: Ref<Map<number, BookRect>>; labels: { details: string; openBook: string };
+export function ShelfPills({ shown, hub, rects, labels, onDetails, onOpenBook, openBookReadable }: { shown: boolean; hub: ShelfHub;
+  rects: Ref<Map<number, BookRect>>; labels: { details: string; openBook: string; pagesToCome: string };
+  /** Whether the face-out book has its inside pages; without them its "Open book" shows disabled and marked. */
+  openBookReadable: (index: number) => boolean;
   onDetails: (index: number) => void;
   /** Omitted without WebGL (their `onLookInside: et ? void 0 : …`). */
   onOpenBook?: (index: number) => void }) {
@@ -97,7 +99,11 @@ export function ShelfPills({ shown, hub, rects, labels, onDetails, onOpenBook }:
   return <div aria-hidden={!visible} className={cn("pointer-events-none fixed inset-0 z-30 max-[900px]:hidden", visible ? "opacity-100 transition-opacity duration-240 ease-[ease-out]" : "opacity-0")}>
     <div ref={row} className="fixed top-0 left-0 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3">
       <ShelfPill visible={visible} label={labels.details} onEnter={() => { hovered.current = true; }} onPress={() => onDetails(to())} />
-      {onOpenBook && <ShelfPill visible={visible} label={labels.openBook} onEnter={() => { hovered.current = true; }} onPress={() => onOpenBook(to())} />}
+      {onOpenBook && (openBookReadable(to())
+        ? <ShelfPill visible={visible} label={labels.openBook} onEnter={() => { hovered.current = true; }} onPress={() => onOpenBook(to())} />
+        : <span onMouseEnter={() => { hovered.current = true; }} aria-disabled="true"
+            className={cn("inline-flex cursor-not-allowed items-center rounded-[40px] bg-background px-4 py-[7.2px] text-[15px] leading-[1.4] whitespace-nowrap text-foreground/45",
+              visible ? "pointer-events-auto" : "pointer-events-none")}>{labels.openBook} · {labels.pagesToCome}</span>)}
     </div>
   </div>;
 }

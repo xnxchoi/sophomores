@@ -27,6 +27,8 @@ export type LookInsideSource = {
   /** Scroll the home onto a book before it comes forward (their `ut` / the shelf seat). */
   place: (index: number) => void;
   book: (index: number) => Book | null;
+  /** Whether a book has its inside pages yet (owner, 29 Nov: no fake pages; until they're uploaded it doesn't open). */
+  readable: (index: number) => boolean;
 };
 
 export function useLookInside(hub: SceneHub, detailIndex: number | null, source: { current: LookInsideSource }) {
@@ -112,7 +114,7 @@ export function useLookInside(hub: SceneHub, detailIndex: number | null, source:
 
   /** In the details: open the open book's pages (their `pg` / `px`). */
   const openInDetail = useCallback(() => {
-    if (openRef.current || detailIndex == null) return;
+    if (openRef.current || detailIndex == null || !source.current.readable(detailIndex)) return;
     setPeek(false); setOpen(true); resetFrozen(); openTweens();
   }, [detailIndex, openTweens]);   // eslint-disable-line react-hooks/exhaustive-deps
   /** In the details: close the pages (their `pm`). */
@@ -122,6 +124,7 @@ export function useLookInside(hub: SceneHub, detailIndex: number | null, source:
 
   /** On the home: bring a book forward and open it (their `hz`). */
   const openOnHome = useCallback((index: number) => {
+    if (!source.current.readable(index)) return;
     const t = timers.current;
     window.clearTimeout(t.homeClose); t.homeClose = 0;
     (hub as unknown as { holdSpineSelection?: () => void }).holdSpineSelection?.();
@@ -236,7 +239,7 @@ export function useLookInside(hub: SceneHub, detailIndex: number | null, source:
     coverPeekHovered: pillHover, lookInsidePageIndex: page, setLookInsidePageIndex: setPage,
     onLookInsideDragClose: () => closeRef.current(),
     onLookInsideCanvasPointerMissed: () => { if (openRef.current) closeRef.current(); },
-    onDetailBookClick: () => openInDetail(), onDetailBookHoverChange: (hovered: boolean) => setPeek(hovered),
+    onDetailBookClick: () => openInDetail(), onDetailBookHoverChange: (hovered: boolean) => setPeek(hovered && detailIndex != null && source.current.readable(detailIndex)),
     homeLookInside: home,
   };
   return { open, home, homeIndex, peek, pillHover, setPillHover, page, setPage, turnBy, openInDetail, openOnHome, close, sceneProps };

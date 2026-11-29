@@ -44,7 +44,7 @@ const contentSchema = z.object({
   book: optional(z.object({
     coverDiffuse: optional(media), coverBumpBase: optional(media), coverBumpCustom: optional(media),
     coverFoil: optional(media), coverGloss: optional(media), coverGlitter: optional(media),
-    pages: list(z.object({ front: optional(media), back: optional(media) }), 24)
+    pages: list(z.object({ image: optional(media) }), 1000)
   }))
 });
 

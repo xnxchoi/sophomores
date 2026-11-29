@@ -11,6 +11,7 @@ import { PriceInput as PriceInput_b91672ccd6e8b071c11142ab941fedfb } from '@payl
 import { OrderOperationsField as OrderOperationsField_46effbc591fa0c531a7ccfee04875f68 } from '@/payload/admin/commerce/fields'
 import { VariantOptionsSelector as VariantOptionsSelector_b91672ccd6e8b071c11142ab941fedfb } from '@payloadcms/plugin-ecommerce/rsc'
 import { EventManifestField as EventManifestField_46effbc591fa0c531a7ccfee04875f68 } from '@/payload/admin/commerce/fields'
+import { InsidePagesMakerField as InsidePagesMakerField_a8d9498430da3e6b3d8f0165547d01cf } from '@/payload/admin/book-pages/fields'
 import { AdmissionOperationsField as AdmissionOperationsField_46effbc591fa0c531a7ccfee04875f68 } from '@/payload/admin/commerce/fields'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { RscEntryLexicalField as RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -59,6 +60,7 @@ export const importMap = {
   "@/payload/admin/commerce/fields#OrderOperationsField": OrderOperationsField_46effbc591fa0c531a7ccfee04875f68,
   "@payloadcms/plugin-ecommerce/rsc#VariantOptionsSelector": VariantOptionsSelector_b91672ccd6e8b071c11142ab941fedfb,
   "@/payload/admin/commerce/fields#EventManifestField": EventManifestField_46effbc591fa0c531a7ccfee04875f68,
+  "@/payload/admin/book-pages/fields#InsidePagesMakerField": InsidePagesMakerField_a8d9498430da3e6b3d8f0165547d01cf,
   "@/payload/admin/commerce/fields#AdmissionOperationsField": AdmissionOperationsField_46effbc591fa0c531a7ccfee04875f68,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalField": RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e,

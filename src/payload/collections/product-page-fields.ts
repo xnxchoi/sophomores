@@ -14,6 +14,7 @@ const proseEditor = lexicalEditor({ features: [ParagraphFeature(), ItalicFeature
 const httpsOnly = (value: unknown) =>
   value == null || value === "" || (typeof value === "string" && value.startsWith("https://") && URL.canParse(value)) || "Use a full https:// link";
 const wholeNumber = (value: unknown) => value == null || (Number.isSafeInteger(value) && Number(value) >= 0) || "Use a whole number, 0 or more";
+const hexColour = (value: unknown) => value == null || value === "" || (typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)) || "Use a colour like #f8f4ea";
 const oneDecimal = (value: unknown) =>
   value == null || (typeof value === "number" && value >= 0 && Math.abs(value * 10 - Math.round(value * 10)) < 1e-9) || "Use a number with at most one decimal, 0 or more";
 
@@ -101,9 +102,43 @@ export const ProductPageFields: Field[] = [{
         { name: "coverFoil", type: "upload", relationTo: "media", label: label.productBookFoilMask, admin: where(label.productBookFoilMaskHelp) },
         { name: "coverGloss", type: "upload", relationTo: "media", label: label.productBookGlossMask, admin: where(label.productBookGlossMaskHelp) },
         { name: "coverGlitter", type: "upload", relationTo: "media", label: label.productBookGlitterTile, admin: where(label.productBookGlitterTileHelp) },
-        { name: "pages", type: "array", maxRows: 24, label: label.productBookPages, admin: where(label.productBookPagesHelp), fields: [
-          { name: "front", type: "upload", relationTo: "media", label: label.productBookPageFront },
-          { name: "back", type: "upload", relationTo: "media", label: label.productBookPageBack },
+        // The inside pages (owner, 29 Nov: the printed book's PDF, or a styled draft, chosen per book). Both are made into
+        // page images in the staff member's browser (admin/book-pages) and written to `pages`, which Open book reads.
+        { name: "insideSource", type: "select", defaultValue: "images", label: label.productBookInsideSource,
+          admin: where(label.productBookInsideSourceHelp), options: [
+            { label: label.productBookInsideImages, value: "images" },
+            { label: label.productBookInsidePdf, value: "pdf" },
+            { label: label.productBookInsideDraft, value: "draft" },
+          ] },
+        { name: "insideMaker", type: "ui", admin: { components: { Field: "@/payload/admin/book-pages/fields#InsidePagesMakerField" } } },
+        { name: "draft", type: "group", label: label.productBookDraft,
+          admin: { ...where(label.productBookDraftHelp), condition: (_data: unknown, siblingData: { insideSource?: string } | undefined) => siblingData?.insideSource === "draft" },
+          fields: [
+            { name: "pages", type: "array", maxRows: 200, label: label.productBookDraftPages, fields: [
+              { name: "kind", type: "select", required: true, defaultValue: "prose", label: label.productBookDraftKind, options: [
+                { label: label.productBookDraftKindPlain, value: "plain" },
+                { label: label.productBookDraftKindLogo, value: "logo" },
+                { label: label.productBookDraftKindTitle, value: "title" },
+                { label: label.productBookDraftKindColophon, value: "colophon" },
+                { label: label.productBookDraftKindContents, value: "contents" },
+                { label: label.productBookDraftKindEpigraph, value: "epigraph" },
+                { label: label.productBookDraftKindProse, value: "prose" },
+                { label: label.productBookDraftKindHeading, value: "heading" },
+              ] },
+              { name: "heading", type: "text", maxLength: 120, label: label.productBookDraftHeading },
+              { name: "body", type: "textarea", maxLength: 4000, label: label.productBookDraftBody, admin: where(label.productBookDraftBodyHelp) },
+              { name: "folio", type: "text", maxLength: 12, label: label.productBookDraftFolio },
+            ] },
+            { name: "style", type: "group", label: label.productBookDraftStyle, fields: [
+              { name: "paper", type: "text", defaultValue: "#f8f4ea", validate: hexColour, label: label.productBookDraftPaper, admin: where(label.productBookDraftColourHelp, "#f8f4ea") },
+              { name: "ink", type: "text", defaultValue: "#1d1d1b", validate: hexColour, label: label.productBookDraftInk, admin: where(label.productBookDraftColourHelp, "#1d1d1b") },
+              { name: "typeSize", type: "number", defaultValue: 36, min: 16, max: 96, label: label.productBookDraftTypeSize },
+              { name: "leading", type: "number", defaultValue: 1.5, min: 1, max: 2.5, label: label.productBookDraftLeading },
+              { name: "margin", type: "number", defaultValue: 150, min: 40, max: 400, label: label.productBookDraftMargin },
+            ] },
+          ] },
+        { name: "pages", type: "array", maxRows: 1000, label: label.productBookPages, admin: where(label.productBookPagesHelp), fields: [
+          { name: "image", type: "upload", relationTo: "media", required: true, label: label.productBookPageImage },
         ] },
       ] },
     ] },

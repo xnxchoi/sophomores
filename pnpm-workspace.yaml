@@ -6,6 +6,10 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
 
+# pdfjs-dist renders in the admin browser only; its native canvas (for Node rendering) is never needed.
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"
+
 publicHoistPattern:
   - "*eslint*"
 overrides:

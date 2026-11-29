@@ -4,6 +4,14 @@ export function unlockTicketEmailMode(env: Readonly<Record<string, string | unde
   return env.UNLOCK_TICKET_EMAIL_ENABLED === "0" ? "off" : "default";
 }
 
+/**
+ * A separate authority resolves buyer and metadata from the claimed intent.
+ * It must fence the attempt, enforce single-use admission across grant attempts,
+ * and never send an explicit email or use the grant signer.
+ */
+export type PrepareTicketEmail = (input: Readonly<{ intentID: string; attemptID: string; signal: AbortSignal }>) =>
+  Promise<"acknowledged" | "skipped" | "unconfirmed">;
+
 const address = z.string().regex(/^0x[0-9a-f]{40}$/i).transform(value => value.toLowerCase());
 export const ticketEmailState = z.strictObject({
   recipient: address,

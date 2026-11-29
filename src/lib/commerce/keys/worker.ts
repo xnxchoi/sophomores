@@ -3,6 +3,7 @@ import type { Payload, PayloadRequest, Where } from "payload";
 import { withCommerceWrite } from "../access";
 import { matchesFrozenEventTicket, sameTicketTarget, sharedEventTicketsEnabled, sharedTicketTarget } from "../event-tickets";
 import { purchaseSnapshotSchema } from "../purchase-snapshot";
+import { hasRefundRequest } from "../portone/refund";
 import { releaseInvalidatedSeats, releaseInvalidatedSeatsSweep } from "../seat-release";
 import { findCommerce, inCommerceTransaction, inPaymentTransaction, lockCommerce, paymentTransactionOutcome, readCommerce, relationshipID, updateCommerce, type CommerceDocument } from "../_shared/transaction";
 import {
@@ -11,8 +12,8 @@ import {
   type ReplaceOutcome, type TransactionFee,
 } from "./contracts";
 import type { KeyGrantTarget, RebroadcastInput } from "./contracts";
-import { attemptGrantedTicketEmail } from "./ticket-email";
-import { unlockTicketEmailMode, type TicketEmailTransport } from "./ticket-email-contract";
+import { attemptGrantedTicketEmail, verifiedTicketBuyer } from "./ticket-email";
+import { unlockTicketEmailMode, type PrepareTicketEmail, type TicketEmailTransport } from "./ticket-email-contract";
 
 /*
  * ADR-0004 worker. Explicitly invoked (no scheduler yet) with a chain adapter.
@@ -473,8 +474,39 @@ export async function deliverGrantedTicketEmail({ payload, intentID, transport, 
   });
 }
 
+type DispatchPass = Pass & { prepareTicketEmail?: PrepareTicketEmail };
+const METADATA_BUDGET_MS = 1_500;
+
+async function prepareClaimedTicketEmail(payload: Payload, intentID: string, attemptID: string, prepare: PrepareTicketEmail,
+  now: () => Date, deadline: number | undefined, log: (line: string) => void = console.error) {
+  const enabled = () => unlockTicketEmailMode() !== "off" &&
+    (deadline === undefined || deadline - now().getTime() > 2 * METADATA_BUDGET_MS);
+  if (!enabled()) return;
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<"unconfirmed">(resolve => {
+    timer = setTimeout(() => { stop.abort(); resolve("unconfirmed"); }, METADATA_BUDGET_MS);
+  });
+  try {
+    // Check local admission only. Never hold the commerce or signer locks over
+    // the handoff; the independent writer must establish its own authority.
+    const attempt = async () => {
+      const eligible = await inGrant(payload, intentID, async (req, intent, held) =>
+        !held && intent.state === "submitted" && intent.attemptID === attemptID && intent.attempts === 1 && !intent.txHash &&
+        !await hasRefundRequest(req, relationshipID(intent.payment)) && Boolean(await verifiedTicketBuyer(req, intent)));
+      if (!eligible || stop.signal.aborted || !enabled()) return "skipped";
+      return prepare({ intentID, attemptID, signal: stop.signal });
+    };
+    const result = await Promise.race([attempt(), expired]);
+    if (result === "acknowledged" || result === "skipped") return;
+  } catch { /* An exception is not evidence of non-execution. */ }
+  finally { if (timer !== undefined) clearTimeout(timer); stop.abort(); }
+  try { log(JSON.stringify({ event: "key_grant_ticket_email_metadata_unconfirmed", intent: intentID })); }
+  catch { /* Email diagnostics cannot alter a grant. */ }
+}
+
 /** Dispatch up to `limit` pending intents. Returns how many were dispatched. */
-export async function dispatchKeyGrants({ payload, adapter, limit = 10, now = () => new Date(), log, deadline, scope }: Pass): Promise<number> {
+export async function dispatchKeyGrants({ payload, adapter, limit = 10, now = () => new Date(), log, deadline, scope, prepareTicketEmail }: DispatchPass): Promise<number> {
   if (pastDeadline(deadline, now)) return 0;
   await sweepInterruptedClaims(payload, now, deadline, scope);
   await requeueRetryable(payload, now, deadline, scope);
@@ -488,6 +520,9 @@ export async function dispatchKeyGrants({ payload, adapter, limit = 10, now = ()
     const claimed = await claim(payload, row.id, now(), scope);
     if (!claimed) continue;
     dispatched++;
+    if (prepareTicketEmail && claimed.intent.attempts === 1) {
+      await prepareClaimedTicketEmail(payload, row.id, claimed.attemptID, prepareTicketEmail, now, deadline, log);
+    }
     const outcome = await lockedSend<Prepared & { nonce: number }, never>(payload, adapter.signer, async () => {
       if (await signerHeld(payload, adapter.signer)) return { kind: "notSent", code: "signer_held" };
       if (!inScope(scope, row.id)) return { kind: "notSent", code: "outside_allowlist" }; // again, right before signing

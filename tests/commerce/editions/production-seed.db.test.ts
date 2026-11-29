@@ -6,6 +6,7 @@ import { PLACEHOLDER_FILENAME, DOORS_AT, productionEditionIDs, productionEdition
 import { loadCommerceEditionOffer } from "@/lib/commerce/editions";
 import { resolveNativeCartLine } from "@/lib/commerce/native-cart-line";
 import { isolateTransport, openProofDatabase } from "../core/payment-postgres-fixture";
+import { serverChosenIDContext } from "@/payload/server-chosen-ids";
 import { proofTargets } from "../../support/proof-ports.mjs";
 
 const target = proofTargets.productionEditionSeed;
@@ -23,6 +24,17 @@ test("the live shop's three editions seed once through Payload, and a rerun or a
   const count = async (collection: string) => (await db.payload.count({ ...local, collection: collection as CollectionSlug })).totalDocs;
   const counts = async () => Promise.all(["products", "variants", "variantOptions", "variantTypes", "media", "commerce-events"].map(count));
 
+  // An event of ours with another Unlock target stops the run; one with none (an earlier seed run) is configured.
+  const event = (data: Record<string, unknown>) => db.payload.create({ ...local, collection: "commerce-events" as CollectionSlug,
+    context: serverChosenIDContext(productionEditionIDs.launchEvent), data: { id: productionEditionIDs.launchEvent,
+      name: "Sophomores Edition I", capacity: 50, transportCapacity: 50, partIStartsAt: DOORS_AT, partIEndsAt: "2026-12-18T13:30:00.000Z",
+      claimCutoffAt: DOORS_AT, ...data } as never });
+  await event({ checkInAuthority: "unlock-events",
+    unlockTicketConfiguration: { version: 1, mode: "shared", chainID: 137, eventLock: `0x${"1".repeat(40)}` } });
+  await assert.rejects(seedProductionEditions(req, { apply: false, saleStartsAt }), /different Unlock ticket target/);
+  await db.payload.delete({ ...local, collection: "commerce-events" as CollectionSlug, id: productionEditionIDs.launchEvent });
+  await event({});
+
   // Dry run: the full plan, nothing written.
   const dry = await seedProductionEditions(req, { apply: false, saleStartsAt });
   assert.deepEqual([dry.applied, dry.status], [false, "planned"]);
@@ -30,12 +42,12 @@ test("the live shop's three editions seed once through Payload, and a rerun or a
   // Without an owner-approved claim cutoff the event would stay unapproved for publication.
   assert.deepEqual([dry.event.desired.publicationApproved, dry.event.desired.claimCutoffAt], [false, DOORS_AT]);
   assert.deepEqual(dry.editions.map(({ product, option, variant }) => [product, option, variant]), Array(3).fill(["create", "create", "create"]));
-  assert.deepEqual([dry.image.action, dry.image.placeholder, dry.editionType.action, dry.event.action], ["create", true, "create", "create"]);
+  assert.deepEqual([dry.image.action, dry.image.placeholder, dry.editionType.action, dry.event.action], ["create", true, "create", "configure"]);
   assert.equal(dry.editions[0]?.desired.product.saleEndsAt, DOORS_AT);
   assert.equal(dry.editions.some(({ desired }) => String(desired.product.description).includes("PREVIEW")), false);
   assert.deepEqual(dry.editions.map(({ desired }) => desired.product.event ?? null), [null, productionEditionIDs.launchEvent, productionEditionIDs.launchEvent]);
   assert.deepEqual(dry.editions.map(({ desired }) => desired.variant.inventory), [20, 50, 50]);
-  assert.deepEqual(await counts(), [0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(await counts(), [0, 0, 0, 0, 0, 1]);
 
   // Apply: the three published offers match edition rule v1, share one placeholder cover, and carry the owner's stock.
   const applied = await seedProductionEditions(req, { apply: true, saleStartsAt, claimCutoffAt });
@@ -45,10 +57,12 @@ test("the live shop's three editions seed once through Payload, and a rerun or a
     membershipSignet: edition.bundle, freeLaunchTicket: edition.bundle })));
   const media = await db.payload.findByID({ ...local, collection: "media", id: productionEditionIDs.placeholderImage });
   assert.equal(media.filename, PLACEHOLDER_FILENAME);
-  const event = await db.payload.findByID({ ...local, collection: "commerce-events" as CollectionSlug, id: productionEditionIDs.launchEvent });
+  // Configuring an existing event sets only its Unlock target: its cutoff and (un)approval stay as they were.
+  const stored = await db.payload.findByID({ ...local, collection: "commerce-events" as CollectionSlug, id: productionEditionIDs.launchEvent });
   assert.deepEqual(["name", "capacity", "transportCapacity", "partIStartsAt", "partIEndsAt", "claimCutoffAt", "publicationApproved",
-    "reservedQuantity", "committedQuantity"].map((key) => Reflect.get(event, key)),
-  ["Sophomores Edition I", 50, 50, DOORS_AT, "2026-12-18T13:30:00.000Z", claimCutoffAt, true, 0, 0]);
+    "reservedQuantity", "committedQuantity", "checkInAuthority", "unlockTicketConfiguration"].map((key) => Reflect.get(stored, key)),
+  ["Sophomores Edition I", 50, 50, DOORS_AT, "2026-12-18T13:30:00.000Z", DOORS_AT, false, 0, 0, "unlock-events",
+    { version: 1, mode: "shared", chainID: 137, eventLock: "0xef6414927acb08f4d5a35cc9e5de07b9f3255060" }]);
   for (const edition of productionEditions) {
     const product = await db.payload.findByID({ ...local, collection: "products", id: edition.productID });
     assert.deepEqual([product.saleStartsAt, product.saleEndsAt, product.event ?? null, product.maximumPerPerson ?? null],
@@ -74,7 +88,9 @@ test("the live shop's three editions seed once through Payload, and a rerun or a
   assert.deepEqual([rerun.status, rerun.editions.map(({ state }) => state)], ["complete", ["complete", "complete", "complete"]]);
   assert.deepEqual(rerun.editions.map(({ drift }) => drift),
     [["product.description", "product.saleStartsAt"], ["product.saleStartsAt"], ["product.saleStartsAt"]]);
-  assert.deepEqual(rerun.event.drift, []);
+  // The event predates the cutoff input, so it keeps its own (doors, unapproved) and reports them as drift.
+  assert.deepEqual(rerun.event.drift, ["claimCutoffAt", "publicationApproved"]);
+  assert.equal(rerun.ownerItems.some((item) => item.includes("not approved for publication")), true);
   assert.deepEqual([rerun.image.action, rerun.editionType.action, rerun.event.action], ["exists", "exists", "exists"]);
   assert.deepEqual(await offers(), before, "a rerun never rewrites timestamps or facts");
   const edited = await db.payload.findByID({ ...local, collection: "products", id: productionEditions[0]!.productID });

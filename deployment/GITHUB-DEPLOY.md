@@ -54,7 +54,9 @@ Environments (Settings → Environments), each with its own secrets and variable
 3. For each target, write `/etc/sophomores/<target>/deploy.conf` (root, 0600) from the sealed launch spec:
    `APP_NAME`, `APP_NETWORK`, `APP_ALIAS` (the name the ingress proxies to), `ENV_FILE` (that target's root-0600 env
    file, for production `/etc/sophomores/production/app.env`), and `RUN_ARGS_FILE` (one extra `docker run` argument per
-   line: media volume, the read-only CA mount, memory/cpu/pids limits, user and security options), and
+   line: media volume, the read-only CA mount, memory/cpu/pids limits, user and security options),
+   `IMAGE_REPO` (`ghcr.io/xnxchoi/sophomores`; the swap refuses any image that is not exactly
+   `IMAGE_REPO@sha256:<64 hex>`), and
    `INGRESS_HEALTH_URL` (that target's `https://<host>/api/health` through nginx; `INGRESS_CURL_OPTS` may add for example
    `--resolve <host>:443:127.0.0.1` to keep the check on this host).
 4. Link `/usr/local/sbin/sophomores-deploy-recover` to the same file (`ln -s sophomores-deploy-swap ...`). It is for an

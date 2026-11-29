@@ -43,11 +43,13 @@ die() { say "FAIL: $*"; exit 1; }
 [ "$(stat -c '%U %a' "$CONF" 2>/dev/null)" = "root 600" ] || die "config missing or unsafe (root 0600 required)"
 # shellcheck disable=SC1090
 . "$CONF"
-for key in APP_NAME APP_NETWORK APP_ALIAS ENV_FILE RUN_ARGS_FILE INGRESS_HEALTH_URL; do
+for key in APP_NAME APP_NETWORK APP_ALIAS ENV_FILE RUN_ARGS_FILE INGRESS_HEALTH_URL IMAGE_REPO; do
   [ -n "${!key:-}" ] || die "$key is not set in the config"
 done
 [ "$(stat -c '%U %a' "$ENV_FILE" 2>/dev/null)" = "root 600" ] || die "env file missing or not root 0600"
 [ -f "$RUN_ARGS_FILE" ] || die "run args file missing"
+# The only image this target runs: IMAGE_REPO (e.g. ghcr.io/xnxchoi/sophomores), a plain ghcr.io repository path.
+[[ "$IMAGE_REPO" =~ ^ghcr\.io/[a-z0-9._-]+(/[a-z0-9._-]+)+$ ]] || die "IMAGE_REPO must be a ghcr.io repository path"
 BOOTSTRAP="${BOOTSTRAP:-0}"
 
 install -d -m 700 /var/log/sophomores-deploy "$LOG_DIR" /var/lib/sophomores-deploy "$STATE_DIR"
@@ -250,7 +252,9 @@ fi
 
 # --- swap ----------------------------------------------------------------------------------------------------------
 IMAGE="${2:-}"
-[[ "$IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || die "image must be a ghcr.io digest reference"
+# Exactly this target's repository at a digest: the swap reads this target's env file, so no other image may run with it.
+[[ "$IMAGE" =~ ^(.+)@sha256:[0-9a-f]{64}$ ]] && [ "${BASH_REMATCH[1]}" = "$IMAGE_REPO" ] \
+  || die "image must be $IMAGE_REPO@sha256:<64 hex>"
 echo "target $TARGET image $IMAGE bootstrap $BOOTSTRAP"
 
 # Before the candidate exists, a failure leaves the live container untouched.

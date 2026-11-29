@@ -35,14 +35,15 @@ Environments (Settings → Environments), each with its own secrets and variable
 
 | Environment | Deployment branches | Secrets | Variables |
 |---|---|---|---|
-| `preview` | any | `DEPLOY_SSH_KEY` (key A), `DEPLOY_KNOWN_HOSTS`, `GHCR_READ_TOKEN` | `DEPLOY_HOST`, `DEPLOY_USER` = `deploy-preview` |
-| `production` | `main` only; required reviewers: yourself | `DEPLOY_SSH_KEY` (key B), `DEPLOY_KNOWN_HOSTS`, `GHCR_READ_TOKEN` | `DEPLOY_HOST`, `DEPLOY_USER` = `deploy-production` |
+| `preview` | any | `DEPLOY_SSH_KEY` (key A), `DEPLOY_KNOWN_HOSTS` | `DEPLOY_HOST`, `DEPLOY_USER` = `deploy-preview` |
+| `production` | `main` only; required reviewers: yourself | `DEPLOY_SSH_KEY` (key B), `DEPLOY_KNOWN_HOSTS` | `DEPLOY_HOST`, `DEPLOY_USER` = `deploy-production` |
 
 - `DEPLOY_SSH_KEY`: the private half of an ed25519 key made only for that environment
   (`ssh-keygen -t ed25519 -f sophomores-deploy-<env> -N ""`). Use two different keys.
 - `DEPLOY_KNOWN_HOSTS`: the VPS host key line (`ssh-keyscan -t ed25519 <vps-host>`), checked against the VPS's own
   fingerprint.
-- `GHCR_READ_TOKEN`: a token with `read:packages` only, so the VPS can pull the image.
+- `GHCR_READ_TOKEN` is optional. Leave it unset for a public package; for a private package, use a token
+  with `read:packages` only so the VPS can pull the image.
 
 ## What goes on the VPS (Maintenance, on Courtney's GO)
 

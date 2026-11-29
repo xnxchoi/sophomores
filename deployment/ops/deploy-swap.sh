@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sophomores-deploy-swap <preview|production> <ghcr.io/...@sha256:...>   (GHCR read token on stdin)
+# sophomores-deploy-swap <preview|production> <ghcr.io/...@sha256:...>   (optional GHCR read token on stdin)
 # sophomores-deploy-recover <preview|production>                           (the same file, installed under both names)
 #
 # Installed on the VPS as /usr/local/sbin/sophomores-deploy-swap (root 0755), with /usr/local/sbin/sophomores-deploy-recover
@@ -270,14 +270,16 @@ elif [ "$BOOTSTRAP" != 1 ]; then
 fi
 
 say "pull"
-IFS= read -r -t 10 registry_read || true
-[ -n "${registry_read:-}" ] || die "no registry token on stdin"
+IFS= read -r -t 10 registry_read || registry_read=""
 export DOCKER_CONFIG; DOCKER_CONFIG="$(mktemp -d)"
 trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-printf '%s' "$registry_read" | d login ghcr.io -u token --password-stdin
+# An explicit empty GHCR auth entry disables host credential-helper discovery.
+printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
+if [ -n "${registry_read:-}" ]; then
+  printf '%s' "$registry_read" | d login ghcr.io -u token --password-stdin
+fi
 unset registry_read
 DOCKER_TIMEOUT=600 d pull --quiet "$IMAGE" || die "pull failed"
-d logout ghcr.io
 
 # One extra docker-run argument per line (mounts, limits, user, security options), exactly as the sealed spec gives them.
 mapfile -t EXTRA < <(grep -vE '^\s*(#|$)' "$RUN_ARGS_FILE")

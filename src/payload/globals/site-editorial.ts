@@ -70,6 +70,15 @@ export const SiteEditorial: GlobalConfig = {
       label: label.featuredSetlist,
       // Only a setlist the public can open: the admin offers these, and a save of any other is refused.
       filterOptions: () => FEATURABLE_SETLIST
+    },
+    {
+      // The site's current event (owner, 29 Nov: site-wide, not on the temporary Teaser). Its record supplies the
+      // event-dependent wording (events: tabs Teaser, Shop, Ticket). Read with getFeaturedEvent (lib/content/events.server).
+      name: "featuredEvent",
+      type: "relationship",
+      relationTo: "events" as never,
+      label: label.siteFeaturedEvent,
+      admin: { description: label.siteFeaturedEventDescription }
     }
   ]
 };

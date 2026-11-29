@@ -2,9 +2,9 @@ import "server-only";
 import type { CollectionSlug, Payload, TypedUser } from "payload";
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 import { loadPublishedCommerceEditions } from "@/lib/commerce/editions";
-import { resolveHomePageCopy } from "@/lib/teaser/home-page-copy";
+import { eventCaptionDefaults } from "./event-defaults";
 
-/** Event-dependent wording for other pages, each "" when staff left it empty (the page then shows its own text). */
+/** Event-dependent wording for other pages: what staff wrote, else the page's own text before (event-defaults); "" only where there was none. */
 export type EventCaptions = {
   warp: {
     preludeLeft: string; preludeRight: string; passage1: string; passage2: string; warpCaption: string;
@@ -78,13 +78,15 @@ const safeLink = (value: unknown) => {
   return url.protocol === "https:" && !url.username && !url.password ? url.href : "";
 };
 const statuses = new Set(["scheduled", "postponed", "cancelled"]);
-const pick = <K extends string>(source: Texts, keys: readonly K[]) =>
-  Object.fromEntries(keys.map((key) => [key, text(source?.[key])])) as Record<K, string>;
+/** Each caption as staff wrote it, or the page's own text before (its default) when the field is empty. */
+const pick = <K extends string>(source: Texts, keys: readonly K[], fallback: Record<string, string> = {}) =>
+  Object.fromEntries(keys.map((key) => [key, text(source?.[key]) || (fallback[key] ?? "")])) as Record<K, string>;
 const warpKeys = ["preludeLeft", "preludeRight", "passage1", "passage2", "warpCaption", "notice1Sender", "notice1Time",
   "notice1Body", "notice2Sender", "notice2Time", "notice2Body", "centerHeadline", "skipLabel"] as const;
 const chapterKeys = ["hero", "origin", "strategy", "people", "contacts"] as const;
 
-function toEventView(doc: EventDoc, tickets: EventView["tickets"]): EventView | null {
+function toEventView(doc: EventDoc, tickets: EventView["tickets"], locale: "en" | "ko"): EventView | null {
+  const defaults = eventCaptionDefaults[locale];
   const slug = text(doc.slug);
   const title = text(doc.details?.title);
   const startsAt = text(doc.details?.startsAt);
@@ -115,9 +117,9 @@ function toEventView(doc: EventDoc, tickets: EventView["tickets"]): EventView | 
     body: doc.details?.body ?? null,
     ticketEvent: id(doc.ticketEvent),
     tickets,
-    warp: { ...pick(doc.warp as Texts, warpKeys), chapterLabels: pick(doc.warp?.chapterLabels, chapterKeys) },
-    shop: pick(doc.shop, ["kicker", "blurb"] as const),
-    ticket: pick(doc.ticket, ["name", "note"] as const)
+    warp: { ...pick(doc.warp as Texts, warpKeys, defaults.warp), chapterLabels: pick(doc.warp?.chapterLabels, chapterKeys, defaults.chapterLabels) },
+    shop: pick(doc.shop, ["kicker", "blurb"] as const, defaults.shop),
+    ticket: pick(doc.ticket, ["name", "note"] as const, defaults.ticket)
   };
 }
 
@@ -161,7 +163,7 @@ async function readEvents(payload: Payload, locale: "en" | "ko", where: Record<s
     ...(where ? { where: where as never } : {})
   });
   const events = await Promise.all(
-    (docs as EventDoc[]).map(async (doc) => toEventView(doc, await ticketsFor(payload, id(doc.ticketEvent))))
+    (docs as EventDoc[]).map(async (doc) => toEventView(doc, await ticketsFor(payload, id(doc.ticketEvent)), locale))
   );
   return events.filter((event): event is EventView => event !== null);
 }
@@ -183,17 +185,17 @@ export async function loadEventForTicketEvent(payload: Payload, locale: "en" | "
 }
 
 /**
- * The site's current event (home-page.featuredEvent on the home copy the visitor sees), or null when none is set or it
- * isn't published. Pass `homeCopy` when the caller has already resolved it, to skip the second read.
+ * The site's current event (site-editorial.featuredEvent, site-wide), or null when none is set or it isn't published
+ * (drafts too for a verified staff viewer). `homeCopy` is accepted for callers written against the earlier version and
+ * is no longer used.
  */
 export async function getFeaturedEvent(
   payload: Payload,
   locale: "en" | "ko",
-  { viewer = null, homeCopy }: EventReader & { homeCopy?: Record<string, unknown> | null } = {}
+  { viewer = null }: EventReader & { homeCopy?: Record<string, unknown> | null } = {}
 ): Promise<EventView | null> {
-  const copy = homeCopy !== undefined ? homeCopy : await resolveHomePageCopy(payload, { locale, staff: viewer });
-  const featured = copy?.featuredEvent as EventDoc["ticketEvent"];
-  const eventID = id(featured);
+  const editorial = await payload.findGlobal({ slug: "site-editorial" as never, depth: 0, overrideAccess: false });
+  const eventID = id((editorial as { featuredEvent?: EventDoc["ticketEvent"] } | null)?.featuredEvent);
   if (!eventID) return null;
   return (await readEvents(payload, locale, { id: { equals: eventID } }, 1, { viewer }))[0] ?? null;
 }

@@ -1,7 +1,28 @@
 import english from "../../../../messages/en.json";
-import type { CollectionConfig } from "payload";
+import type { CollectionConfig, Field } from "payload";
 import { v7 as uuidv7 } from "uuid";
-import { orderAccess, serverOwnedField } from "@/lib/auth/access";
+import { isCmsSuperAdmin, orderAccess, serverOwnedField } from "@/lib/auth/access";
+
+const transfer = english.Staff.bankTransfer;
+
+// Added to the plugin's immutable commerce fields (not a second orders collection).
+export const paymentRecordFields: Field[] = [
+  { name: "paymentMode", label: transfer.paymentMode, type: "select", options: [
+    { label: transfer.test, value: "test" }, { label: transfer.live, value: "live" }, { label: transfer.manual, value: "manual" },
+  ] },
+  { name: "paymentChannel", label: transfer.paymentChannel, type: "text", maxLength: 200 },
+  { name: "paymentMethod", label: transfer.paymentMethod, type: "select", options: [
+    { label: transfer.card, value: "card" }, { label: transfer.bankTransfer, value: "bank-transfer" },
+  ] },
+  { name: "transferReference", label: transfer.reference, type: "text", unique: true, maxLength: 64 },
+  { name: "transferDeadline", label: transfer.deadline, type: "date", index: true, admin: { date: { pickerAppearance: "dayAndTime" } } },
+  { name: "transferBankName", label: transfer.bankName, type: "text", maxLength: 100 },
+  { name: "transferHolder", label: transfer.holder, type: "text", maxLength: 120 },
+  { name: "transferAccountNumber", label: transfer.accountNumber, type: "text", maxLength: 80 },
+  { name: "transferConfirmedAt", label: transfer.confirmedAt, type: "date" },
+  { name: "transferConfirmedBy", label: transfer.confirmedBy, type: "text", maxLength: 128,
+    access: { read: ({ req }) => isCmsSuperAdmin(req.user) } },
+];
 
 export const Orders: CollectionConfig = {
   slug: "orders",
@@ -91,6 +112,7 @@ export const Orders: CollectionConfig = {
           value: "portone"
         },
         { label: english.Staff.schema.stripeInternationalCreditCards, value: "stripe" },
+        { label: transfer.bankTransfer, value: "bank-transfer" },
         { label: english.Staff.schema.complimentaryStaffGuestList, value: "complimentary" }
       ],
       required: true

@@ -1,4 +1,4 @@
-import { isReviewEditorProfile, staffAuthOrigin } from '../../auth/review-editor-policy'
+import { isReviewEditorProfile, isSandboxRuntime, reviewEditorOrigin, staffAuthOrigin } from '../../auth/review-editor-policy'
 import { getPayloadMemberRuntime } from '../../member-auth/payload-runtime'
 import { productionOrigin } from '../../phone-verification/server/config'
 import { isPinnedSandboxChannel, loadPortOneConfig, reviewedTestChannel, type PortOneConfig } from '../../tickets/portone/config'
@@ -19,20 +19,47 @@ export function nativeLiveChannelDiagnostic(env: Environment): string {
   } catch { return 'Invalid PortOne server settings; check the configured origin, channel and credential formats.' }
 }
 
-// A browser flag, a valid TEST channel, or an HTTPS preview is not live sales authority.
-export function nativeLiveCheckoutReady(
+/** Both production states require the active public origin AND the same configured member origin. */
+export function nativeProductionCheckoutState(
   channel: PortOneConfig | null,
   env: Environment = process.env,
   memberOrigin = () => getPayloadMemberRuntime()?.config.origin,
-): boolean {
+): 'disabled' | 'inspection' | 'live' {
   try {
-    if (!channel || channel.mode !== 'live' || env.PORTONE_PAYMENT_MODE !== 'live' ||
+    if (!channel || channel.mode !== env.PORTONE_PAYMENT_MODE ||
       env.NODE_ENV !== 'production' || env.PREVIEW_AUTH_MODE !== 'public' || env.PREVIEW_RUNTIME !== undefined ||
-      isReviewEditorProfile(channel.origin, env) || channel.localKpnTestCheckout ||
-      reviewedTestChannel?.channelKey === channel.channelKey || isPinnedSandboxChannel(channel, env)) return false
+      isReviewEditorProfile(channel.origin, env) || channel.localKpnTestCheckout) return 'disabled'
     const current = loadPortOneConfig(env)
-    return current?.mode === 'live' && current.origin === channel.origin && current.storeId === channel.storeId &&
-      current.channelKey === channel.channelKey && productionOrigin(channel.origin) === channel.origin &&
-      channel.origin === staffAuthOrigin(env) && channel.origin === memberOrigin()
-  } catch { return false }
+    if (current?.mode !== channel.mode || current.origin !== channel.origin || current.storeId !== channel.storeId ||
+      current.channelKey !== channel.channelKey || productionOrigin(channel.origin) !== channel.origin ||
+      channel.origin !== staffAuthOrigin(env) || channel.origin !== memberOrigin()) return 'disabled'
+    if (current.mode === 'live') return 'live'
+    const reviewed = current.storeId === reviewedTestChannel?.storeId && current.channelKey === reviewedTestChannel.channelKey
+    return current.origin === 'https://sophomores.co' && (reviewed || isPinnedSandboxChannel(current, env)) ? 'inspection' : 'disabled'
+  } catch { return 'disabled' }
+}
+
+export function nativeLiveCheckoutReady(...args: Parameters<typeof nativeProductionCheckoutState>): boolean {
+  return nativeProductionCheckoutState(...args) === 'live'
+}
+
+/** The sandbox and loopback KPN tooling were approved for guest/legacy tickets, not native-edition sales. */
+export function canRecordTestCard(config: PortOneConfig, nativeEdition: boolean, env: Environment = process.env,
+  memberOrigin = () => getPayloadMemberRuntime()?.config.origin): boolean {
+  if (config.mode !== 'test') return false
+  if (nativeProductionCheckoutState(config, env, memberOrigin) === 'inspection') return true
+  if (nativeEdition || config.origin !== staffAuthOrigin(env) || config.origin !== memberOrigin()) return false
+  const active = loadPortOneConfig(env)
+  if (!active || active.mode !== 'test' || active.storeId !== config.storeId || active.channelKey !== config.channelKey ||
+    active.origin !== config.origin) return false
+  return active.localKpnTestCheckout || (config.origin === reviewEditorOrigin && isSandboxRuntime(env))
+}
+
+/** A bank order and a superseded card channel never enter provider reconciliation. */
+export function acceptsPortOneAttempt(config: PortOneConfig, row: {
+  checkoutMethod?: string | null
+  portone: { storeID: string; channelKey: string; paymentMode?: string | null }
+}): boolean {
+  return row.checkoutMethod !== 'bank-transfer' && row.portone.storeID === config.storeId &&
+    row.portone.channelKey === config.channelKey && (row.portone.paymentMode == null || row.portone.paymentMode === config.mode)
 }

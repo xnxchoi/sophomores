@@ -5,6 +5,29 @@ import { CopyButton } from "@/components/core/Button";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { ReceiptShare } from "./receipt-share";
 import { ReceiptDelivery } from "./receipt-delivery";
+import type { expireOwnedTransfer } from "@/lib/commerce/bank-transfer";
+
+export async function TransferInstructions({ transfer }: { transfer: NonNullable<Awaited<ReturnType<typeof expireOwnedTransfer>>> }) {
+  const [locale, t] = await Promise.all([getLocale(), getTranslations("Customer.components_commerce_orders")]);
+  const complete = Boolean(transfer.bankName && transfer.holder && transfer.accountNumber);
+  return <section aria-labelledby="transfer-heading" className="max-w-xl space-y-5">
+    <h2 id="transfer-heading" className="text-2xl tracking-tight">{t("status.awaiting-transfer")}</h2>
+    <p className="text-sm leading-relaxed">{t(complete ? "transferInstructions" : "transferDetailsUnavailable")}</p>
+    <dl className="divide-y divide-border border-y border-border text-sm">
+      <ReceiptRow label={t("transferAmount")}>{new Intl.NumberFormat(locale, { style: "currency", currency: "KRW" }).format(transfer.amount)}</ReceiptRow>
+      {complete && <>
+        <ReceiptRow label={t("transferBank")}><span className="wrap-anywhere">{transfer.bankName}</span></ReceiptRow>
+        <ReceiptRow label={t("transferHolder")}><span className="wrap-anywhere">{transfer.holder}</span></ReceiptRow>
+        <ReceiptRow label={t("transferAccount")}><span className="select-all wrap-anywhere">{transfer.accountNumber}</span></ReceiptRow>
+      </>}
+      <ReceiptRow label={t("transferReference")}><span className="select-all wrap-anywhere">{transfer.reference}</span></ReceiptRow>
+      <ReceiptRow label={t("transferDeadline")}><time dateTime={transfer.deadline}>{new Intl.DateTimeFormat(locale, {
+        timeZone: "Asia/Seoul", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+      }).format(new Date(transfer.deadline))}</time></ReceiptRow>
+    </dl>
+    <p className="text-sm leading-relaxed text-muted-foreground">{t("transferDeadlineDetail")}</p>
+  </section>;
+}
 
 export async function InvoiceCertificate({ receipt, principal }: {
   receipt: Omit<OrderReceipt, "address" | "fulfillment">; principal: string;

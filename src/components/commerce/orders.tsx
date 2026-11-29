@@ -10,7 +10,7 @@ import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 const orderRecordSchema = z.object({
   id: z.uuid(),
   createdAt: z.iso.datetime({ offset: true }),
-  status: z.enum(["processing", "completed", "cancelled", "refunded", "pending", "paid", "held"]).nullish(),
+  status: z.enum(["awaiting-transfer", "processing", "completed", "cancelled", "refunded", "pending", "paid", "held"]).nullish(),
   amount: z.int().min(0).nullish(),
   totalAmount: z.int().min(0).nullish(),
   currency: z.enum(["KRW", "USD"]).nullish(),

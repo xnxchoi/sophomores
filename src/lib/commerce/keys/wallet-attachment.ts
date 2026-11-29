@@ -5,6 +5,7 @@ import { MAX_ORDER_UNITS } from "../contracts";
 import { lockCommerce, readCommerce, relationshipID, requirePaymentTransaction, updateCommerce, type CommerceDocument } from "../_shared/transaction";
 import { keyGrantOperationKey, memberEventGrantOperationKey, MEMBER_EVENT_GRANT, parseKeyGrantTarget, type KeyGrantTarget } from "./contracts";
 import { recordKeyGrantIntents } from "./intents";
+import { isFundedPayment } from "../payment-funding";
 import { readMemberWalletBinding, lockMemberWallet, recordMemberWallet } from "./member-wallet";
 import { guestTicketTarget, matchesFrozenEventTicket, sameTicketTarget, sharedTicketMode, sharedEventTicketsEnabled } from "../event-tickets";
 import { purchaseSnapshotSchema } from "../purchase-snapshot";
@@ -79,6 +80,8 @@ async function attachLocked(req: PayloadRequest, previous: CommerceDocument, bin
   const admission = await readCommerce(req, "commerce-admissions", relationshipID(previous.entitlement));
   const payment = await readCommerce(req, "transactions", relationshipID(previous.payment));
   validateIntent(intent, previous, binding, admission, payment);
+  const order = await readCommerce(req, "orders", relationshipID(previous.order));
+  if (!isFundedPayment(order, payment)) return "held";
   let lock: string;
   const memberEvent = intent.purpose === MEMBER_EVENT_GRANT;
   const admissionTarget = guestTicketTarget.safeParse(admission.ticketTarget);
@@ -93,7 +96,6 @@ async function attachLocked(req: PayloadRequest, previous: CommerceDocument, bin
     ticketMode = sharedTicketMode(pinned.data);
     if (memberEvent && (admission.ticketTier !== "member" || !ticketMode)) return "conflict";
     if (ticketMode && !sharedEventTicketsEnabled(relationshipID(admission.event), pinned.data, env)) return "disabled";
-    const order = await readCommerce(req, "orders", relationshipID(admission.order));
     const snapshot = purchaseSnapshotSchema.safeParse(order.commerceSnapshot);
     if (!snapshot.success || snapshot.data.eventID !== relationshipID(admission.event) ||
       snapshot.data.customerID !== binding.member ||

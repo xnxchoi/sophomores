@@ -14,7 +14,8 @@ import { NativeCartCheckout } from "@/components/commerce/native-cart-checkout";
 import { readNativeCheckout, type NativeCheckout } from "@/lib/commerce/native-checkout-quote";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
-import { readNativeCheckoutHref } from "./readiness";
+import { readNativeCheckoutState } from "./readiness";
+import { readBankTransferSettings } from "@/payload/globals/bank-transfer-settings";
 
 export const metadata = {
   title: messages.PageMetadata.checkout,
@@ -31,6 +32,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams?: Pr
   const nativeID = typeof requested === "string" && requested ? requested : null;
   let native: { title: string; offer: CommerceEditionOffer } | null = null;
   let cartCheckout: NativeCheckout | null = null;
+  let bankTransferAvailable = false;
   if (!nativeID && !isReviewCopyRequest()) {
     try {
       const payload = await getPayload({ config });
@@ -38,7 +40,12 @@ export default async function CheckoutPage({ searchParams }: { searchParams?: Pr
       // MEMBER: the verified session is the only viewer; its own active cart is read with its own access.
       const { user } = await payload.auth({ headers: requestHeaders });
       if (user?.collection === "users") {
-        cartCheckout = await readNativeCheckout(await createLocalReq({ req: { headers: requestHeaders }, user }, payload));
+        const req = await createLocalReq({ req: { headers: requestHeaders }, user }, payload);
+        cartCheckout = await readNativeCheckout(req);
+        if (cartCheckout) {
+          try { bankTransferAvailable = (await readBankTransferSettings(payload, req)).enabled; }
+          catch { console.error("Bank transfer settings could not be read."); }
+        }
       }
     } catch {
       loadFailed = true;
@@ -57,6 +64,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams?: Pr
     }
   }
 
+  const checkoutState = cartCheckout ? await readNativeCheckoutState() : "disabled";
   return <PageFrame title={t("title")} titleHidden layout="wide">
     {/* stripe.press spec §7 (owner): the top row is one way back, nothing else; Help and the rest sit in the foot row. */}
     <nav aria-label={t("navigation")} className="mb-8">
@@ -65,7 +73,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams?: Pr
     </nav>
 
     {native ? <NativeCheckoutSummary title={native.title} offer={native.offer} /> : cartCheckout ? <NativeCartCheckout {...cartCheckout}
-      payOpen={Boolean(await readNativeCheckoutHref())} initialCapabilities={await loadPublicMemberCapabilities()} signInOffInReview={isReviewCopyRequest()} /> : <section aria-labelledby="checkout-unavailable-heading" className="border-t border-border pt-6">
+      payOpen={checkoutState !== "disabled"} inspection={checkoutState === "inspection"} bankTransferAvailable={bankTransferAvailable}
+      initialCapabilities={await loadPublicMemberCapabilities()} signInOffInReview={isReviewCopyRequest()} /> : <section aria-labelledby="checkout-unavailable-heading" className="border-t border-border pt-6">
       <h2 id="checkout-unavailable-heading" className="text-2xl">{loadFailed ? t("loadFailedTitle") : offerCopy("purchasingIsNotOpen")}</h2>
       {/* A failed load retries in place (Review-B); a closed offer says what is true. */}
       {loadFailed ? <CommerceLoadRetry className="mt-3" />

@@ -83,6 +83,10 @@ export function loadPortOneConfig(env: Environment = process.env): PortOneConfig
     }).parse({ storeId: env.PORTONE_STORE_ID, channelKey: env.PORTONE_CHANNEL_KEY,
       apiSecret: env.PORTONE_API_SECRET, webhookSecret: env.PORTONE_WEBHOOK_SECRET })
     if (values.apiSecret === values.webhookSecret) throw new Error()
+    // A mode label cannot promote a known TEST channel to LIVE, even on callbacks
+    // that don't pass through the checkout page's production-readiness check.
+    if (mode === 'live' && (values.channelKey === reviewedTestChannel?.channelKey ||
+      values.channelKey === env.PORTONE_SANDBOX_TEST_CHANNEL_KEY)) throw new Error()
     if (localKpnTestCheckout && (env.NODE_ENV !== 'development' || origin.protocol !== 'http:'
       || !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
       || !reviewedTestChannel || values.storeId !== reviewedTestChannel.storeId

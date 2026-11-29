@@ -6,6 +6,7 @@ import { isReviewCopyRequest, staffAuthOrigin } from "@/lib/auth/review-editor-p
 import { assertCommerceBrowserAuthority } from "../access";
 import { optionalRelationshipID, purchaseSnapshotSchema } from "../purchase-snapshot";
 import { readCommerce, relationshipID } from "../_shared/transaction";
+import { isFundedPayment } from "../payment-funding";
 import { matchesFrozenEventTicket, sameTicketTarget, sharedEventTicketsEnabled, sharedTicketConfiguration } from "../event-tickets";
 import { isTxHash, keyGrantOperationKey, memberEventGrantOperationKey, MEMBER_EVENT_GRANT, parseKeyGrantTarget, ticketTokenIdentity } from "./contracts";
 
@@ -53,8 +54,8 @@ async function readLabel(req: PayloadRequest, { eventID, lock, tokenID }: z.infe
   const order = await readCommerce(req, "orders", orderID);
   const payment = await readCommerce(req, "transactions", paymentID);
   const snapshot = purchaseSnapshotSchema.safeParse(order.commerceSnapshot);
-  if (order.commerceVersion !== "commerce-v1" || (order.status !== "processing" && order.status !== "completed") ||
-    relationshipID(order.customer) !== sponsor || payment.status !== "succeeded" || optionalRelationshipID(payment.order) !== orderID ||
+  if (order.commerceVersion !== "commerce-v1" || !isFundedPayment(order, payment) ||
+    relationshipID(order.customer) !== sponsor || optionalRelationshipID(payment.order) !== orderID ||
     relationshipID(payment.customer) !== sponsor || payment.commerceReviewHold || payment.commerceResolutionConflict ||
     !snapshot.success || snapshot.data.customerID !== sponsor || snapshot.data.eventID !== eventID ||
     !matchesFrozenEventTicket(event, tier, snapshot.data.productID, expected) ||

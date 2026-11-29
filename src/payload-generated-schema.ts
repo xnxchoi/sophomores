@@ -199,6 +199,7 @@ export const enum_orders_status = pgEnum("enum_orders_status", [
   "completed",
   "cancelled",
   "refunded",
+  "awaiting-transfer",
   "pending",
   "paid",
   "held"
@@ -209,8 +210,17 @@ export const enum_orders_currency = pgEnum("enum_orders_currency", [
 ]);
 export const enum_orders_payment_provider = pgEnum(
   "enum_orders_payment_provider",
-  ["portone", "stripe", "complimentary"]
+  ["portone", "stripe", "bank-transfer", "complimentary"]
 );
+export const enum_orders_payment_mode = pgEnum("enum_orders_payment_mode", [
+  "test",
+  "live",
+  "manual"
+]);
+export const enum_orders_payment_method = pgEnum("enum_orders_payment_method", [
+  "card",
+  "bank-transfer"
+]);
 export const enum_orders_commerce_version = pgEnum(
   "enum_orders_commerce_version",
   ["legacy", "commerce-v1"]
@@ -231,6 +241,10 @@ export const enum_transactions_payment_method = pgEnum(
   "enum_transactions_payment_method",
   ["portone"]
 );
+export const enum_transactions_portone_payment_mode = pgEnum(
+  "enum_transactions_portone_payment_mode",
+  ["test", "live", "manual"]
+);
 export const enum_transactions_status = pgEnum("enum_transactions_status", [
   "pending",
   "processing",
@@ -243,6 +257,10 @@ export const enum_transactions_status = pgEnum("enum_transactions_status", [
 export const enum_transactions_currency = pgEnum("enum_transactions_currency", [
   "KRW"
 ]);
+export const enum_transactions_checkout_method = pgEnum(
+  "enum_transactions_checkout_method",
+  ["card", "bank-transfer"]
+);
 export const enum_variants_status = pgEnum("enum_variants_status", [
   "draft",
   "published"
@@ -3202,6 +3220,24 @@ export const orders = pgTable(
     paymentReference: varchar("payment_reference"),
     prepareKey: varchar("prepare_key"),
     prepareFingerprint: varchar("prepare_fingerprint"),
+    paymentMode: enum_orders_payment_mode("payment_mode"),
+    paymentChannel: varchar("payment_channel"),
+    paymentMethod: enum_orders_payment_method("payment_method"),
+    transferReference: varchar("transfer_reference"),
+    transferDeadline: timestamp("transfer_deadline", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    transferBankName: varchar("transfer_bank_name"),
+    transferHolder: varchar("transfer_holder"),
+    transferAccountNumber: varchar("transfer_account_number"),
+    transferConfirmedAt: timestamp("transfer_confirmed_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    transferConfirmedBy: varchar("transfer_confirmed_by"),
     commerceVersion: enum_orders_commerce_version("commerce_version")
       .notNull()
       .default("legacy"),
@@ -3253,8 +3289,11 @@ export const orders = pgTable(
   },
   (columns) => [
     index("orders_customer_idx").on(columns.customer),
+    index("orders_status_idx").on(columns.status),
     index("orders_user_idx").on(columns.user),
     uniqueIndex("orders_prepare_key_idx").on(columns.prepareKey),
+    uniqueIndex("orders_transfer_reference_idx").on(columns.transferReference),
+    index("orders_transfer_deadline_idx").on(columns.transferDeadline),
     index("orders_commerce_attempt_i_d_idx").on(columns.commerceAttemptID),
     index("orders_updated_at_idx").on(columns.updatedAt),
     index("orders_created_at_idx").on(columns.createdAt)
@@ -3324,6 +3363,9 @@ export const transactions = pgTable(
     portone_prepareKey: varchar("portone_prepare_key").notNull(),
     portone_snapshot: jsonb("portone_snapshot").notNull(),
     portone_snapshotHash: varchar("portone_snapshot_hash").notNull(),
+    portone_paymentMode: enum_transactions_portone_payment_mode(
+      "portone_payment_mode"
+    ),
     portone_storeID: varchar("portone_store_i_d").notNull(),
     portone_channelKey: varchar("portone_channel_key").notNull(),
     billingAddress_title: varchar("billing_address_title"),
@@ -3350,6 +3392,7 @@ export const transactions = pgTable(
     }),
     amount: numeric("amount", { mode: "number" }),
     currency: enum_transactions_currency("currency").default("KRW"),
+    checkoutMethod: enum_transactions_checkout_method("checkout_method"),
     commerceReviewHold: boolean("commerce_review_hold").default(false),
     commerceResolutionConflict: boolean("commerce_resolution_conflict").default(
       false
@@ -4915,6 +4958,27 @@ export const business_info_locales = pgTable(
     }).onDelete("cascade")
   ]
 );
+
+export const bank_transfer_settings = pgTable("bank_transfer_settings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  enabled: boolean("enabled").default(false),
+  bankName: varchar("bank_name"),
+  holder: varchar("holder"),
+  accountNumber: varchar("account_number"),
+  deadlineHours: numeric("deadline_hours", { mode: "number" })
+    .notNull()
+    .default(48),
+  updatedAt: timestamp("updated_at", {
+    mode: "string",
+    withTimezone: true,
+    precision: 3
+  }),
+  createdAt: timestamp("created_at", {
+    mode: "string",
+    withTimezone: true,
+    precision: 3
+  })
+});
 
 export const help_content = pgTable("help_content", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -6649,6 +6713,10 @@ export const relations_business_info = relations(business_info, ({ many }) => ({
     relationName: "_locales"
   })
 }));
+export const relations_bank_transfer_settings = relations(
+  bank_transfer_settings,
+  () => ({})
+);
 export const relations_help_content_locales = relations(
   help_content_locales,
   ({ one }) => ({
@@ -6739,13 +6807,17 @@ type DatabaseSchema = {
   enum_orders_status: typeof enum_orders_status;
   enum_orders_currency: typeof enum_orders_currency;
   enum_orders_payment_provider: typeof enum_orders_payment_provider;
+  enum_orders_payment_mode: typeof enum_orders_payment_mode;
+  enum_orders_payment_method: typeof enum_orders_payment_method;
   enum_orders_commerce_version: typeof enum_orders_commerce_version;
   enum_orders_fulfillment_status: typeof enum_orders_fulfillment_status;
   enum_orders_fulfillment_return_disposition: typeof enum_orders_fulfillment_return_disposition;
   enum_orders_commerce_refund_source: typeof enum_orders_commerce_refund_source;
   enum_transactions_payment_method: typeof enum_transactions_payment_method;
+  enum_transactions_portone_payment_mode: typeof enum_transactions_portone_payment_mode;
   enum_transactions_status: typeof enum_transactions_status;
   enum_transactions_currency: typeof enum_transactions_currency;
+  enum_transactions_checkout_method: typeof enum_transactions_checkout_method;
   enum_variants_status: typeof enum_variants_status;
   enum__variants_v_version_status: typeof enum__variants_v_version_status;
   enum__variants_v_published_locale: typeof enum__variants_v_published_locale;
@@ -6880,6 +6952,7 @@ type DatabaseSchema = {
   _commerce_publication_v: typeof _commerce_publication_v;
   business_info: typeof business_info;
   business_info_locales: typeof business_info_locales;
+  bank_transfer_settings: typeof bank_transfer_settings;
   help_content: typeof help_content;
   help_content_locales: typeof help_content_locales;
   site_editorial: typeof site_editorial;
@@ -7000,6 +7073,7 @@ type DatabaseSchema = {
   relations__commerce_publication_v: typeof relations__commerce_publication_v;
   relations_business_info_locales: typeof relations_business_info_locales;
   relations_business_info: typeof relations_business_info;
+  relations_bank_transfer_settings: typeof relations_bank_transfer_settings;
   relations_help_content_locales: typeof relations_help_content_locales;
   relations_help_content: typeof relations_help_content;
   relations_site_editorial_locales: typeof relations_site_editorial_locales;

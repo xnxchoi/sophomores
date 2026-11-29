@@ -14,6 +14,7 @@ import { channelType, classifyPaymentRisk, minimalPaymentRiskProof, validatePaid
 import { providerPaymentId } from '../../tickets/portone/payment-id'
 import { assertReconciliationFence, retainReconciliationRisk, assertOrdinaryReconciliation, readUnresolvedSettlementProof, assertResultIdentity, listPaidReviewCases, listContradictedAttempts, paidReviewCustomerLock, recordVerifiedCancellation, recordPaymentContradiction, isClosedByVerifiedCancellation } from './accounting'
 import { projectLocalResult } from './result'
+import { acceptsPortOneAttempt } from './native-live'
 
 const inputSchema = z.strictObject({ transactionID: z.uuid(), paymentID: providerPaymentId })
 const failedEvidence = z.object({ id: providerPaymentId, status: z.literal('FAILED'), storeId: z.string(),
@@ -89,6 +90,11 @@ export async function hasUnresolvedPaidReview(req: PayloadRequest, row: Awaited<
   row.commerceResolutionConflict === true)) return false
   // Otherwise only this attempt's exact, consistent settlement satisfies the case.
   // An order for a replacement, or a bare succeeded or cancelled status, is not a disposition.
+  if (row.portone.paymentMode === 'test' && row.order) {
+    const result = await projectLocalResult(req, row)
+    return result.outcome !== 'awaiting-transfer' && result.outcome !== 'confirmed' &&
+      !(result.outcome === 'local-terminal' && result.status === 'cancelled')
+  }
   return row.status !== 'succeeded' || (await projectLocalResult(req, row)).outcome !== 'confirmed'
 }
 
@@ -121,7 +127,7 @@ export async function retireFailedPayment(req: PayloadRequest, input: ReviewInpu
   const config = adapterConfig(deps)
   const row = await readPortOneTransaction(req, input.paymentID)
   if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== row.portone.snapshot.customerID
-    || row.portone.storeID !== config.storeId || row.portone.channelKey !== config.channelKey) throw new Error('Attempt mismatch')
+    || !acceptsPortOneAttempt(config, row)) throw new Error('Attempt mismatch')
   if (['failed', 'cancelled', 'refunded'].includes(row.status)) return
   // Fetch/debit before opening the financial transaction; current state is still
   // rechecked under the common attempt -> reservation lock order below.
@@ -159,7 +165,8 @@ export async function assertPaymentRiskReviewed(req: PayloadRequest, input: { tr
   if (await req.transactionID) throw new Error('Risk preflight cannot commit a caller-owned transaction')
   if (deferredRisk.has(req)) throw new Error('Previously observed payment risk remains unresolved')
   const row = await readPortOneTransaction(req, input.paymentID)
-  if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== row.portone.snapshot.customerID) throw new Error('Payment owner mismatch')
+  if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== row.portone.snapshot.customerID ||
+    !acceptsPortOneAttempt(adapterConfig(deps), row)) throw new Error('Payment owner mismatch')
   const retained = holdOnly ? await readUnresolvedSettlementProof(req) : undefined
   const evidence = retained ?? minimalPaymentRiskProof(await providerPayment(deps, input.paymentID, req))
   return reviewPaymentEvidence(req, input, evidence, providerEventID, deps, holdOnly)
@@ -196,7 +203,7 @@ async function reviewPaymentEvidence(req: PayloadRequest, input: ReviewInput, ev
   const row = await readPortOneTransaction(req, input.paymentID)
   const snapshot = row.portone.snapshot
   if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== snapshot.customerID
-    || row.portone.storeID !== config.storeId || row.portone.channelKey !== config.channelKey) throw new Error('Payment owner mismatch')
+    || !acceptsPortOneAttempt(config, row)) throw new Error('Payment owner mismatch')
   const expected = { mode: config.mode, paymentID: input.paymentID, customerID: snapshot.customerID,
     storeID: config.storeId, channelKey: config.channelKey, totalAmount: snapshot.totalAmount, currency: snapshot.currency }
   const risk = classifyPaymentRisk(evidence, expected)
@@ -218,6 +225,8 @@ async function reviewPaymentEvidence(req: PayloadRequest, input: ReviewInput, ev
       const context = await lockReservationContext(req, row.id)
       const current = await readPortOneTransaction(req, input.paymentID)
       if (current.portone.snapshotHash !== row.portone.snapshotHash) throw new Error('Payment snapshot changed')
+      // A test cancellation racing a manual receipt is not evidence of a wire reversal.
+      if (current.order && config.mode === 'test') return false
       // Serialize even the clear decision with retirement. A PAID observation
       // must not disappear merely because an older FAILED GET held this lock.
       if (!holdOnly && risk === 'clear' && !['failed', 'cancelled', 'refunded'].includes(current.status)

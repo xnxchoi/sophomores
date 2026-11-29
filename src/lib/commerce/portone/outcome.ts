@@ -2,6 +2,7 @@ import type { PurchaseSnapshot } from '../purchase-snapshot'
 import type { ConfirmTransportObservation } from './confirm-transport'
 
 export type LocalPaymentResult =
+  | { outcome: 'awaiting-transfer'; transactionID: string; paymentID: string; cartID: string; orderID: string }
   | { outcome: 'confirmed'; transactionID: string; paymentID: string; cartID: string; orderID: string;
       snapshot: PurchaseSnapshot; assurance: 'local-consistency' }
   | { outcome: 'review-required'; orderID?: string }

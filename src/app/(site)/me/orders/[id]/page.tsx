@@ -3,15 +3,17 @@ import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
+import { createLocalReq } from "payload";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { getPayload } from "@/payload";
 import { readOrderDetail, receiptPrincipal } from "@/lib/commerce/receipt/http";
+import { expireOwnedTransfer } from "@/lib/commerce/bank-transfer";
 import { receiptWithoutDelivery } from "@/lib/commerce/receipt/order-receipt";
 import { eligibleCommerceCustomer } from "@/lib/commerce/access";
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 import { Link } from "@/components/core/Link/Link";
 import { PageFrame } from "@/components/commerce/page-frame";
-import { InvoiceCertificate, OrderRecordView } from "@/components/commerce/receipt";
+import { InvoiceCertificate, OrderRecordView, TransferInstructions } from "@/components/commerce/receipt";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { memberSignInHref } from "@/lib/member-auth/paths";
 
@@ -36,6 +38,9 @@ export default async function OrderDetailPage({
   const requestHeaders = await headers();
   const { user } = await payload.auth({ headers: requestHeaders });
   if (!user) redirect(memberSignInHref("/me/orders"));
+  const transfer = user.collection === "users"
+    ? await expireOwnedTransfer(await createLocalReq({ req: { headers: requestHeaders }, user }, payload), result.data)
+    : null;
   const detail = await readOrderDetail({ payload, user }, result.data, async () => {
     const runtime = getPayloadMemberRuntime();
     return runtime ? eligibleCommerceCustomer(new Request(runtime.config.origin, { headers: requestHeaders })) : null;
@@ -45,7 +50,8 @@ export default async function OrderDetailPage({
   const orders = await getTranslations("Customer.components_commerce_orders");
   return <PageFrame title={t("title")} displayTitle>
     <Link href="/me/orders" prefetch={false} className="group/focus mb-6 inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{orders("backToOrders")}</FocusShape></Link>
-    {detail?.kind === "receipt" ? <InvoiceCertificate receipt={receiptWithoutDelivery(detail.receipt)} principal={receiptPrincipal(user)} /> :
+    {detail?.kind === "record" && detail.record.status === "awaiting-transfer" && transfer ? <TransferInstructions transfer={transfer} /> :
+      detail?.kind === "receipt" ? <InvoiceCertificate receipt={receiptWithoutDelivery(detail.receipt)} principal={receiptPrincipal(user)} /> :
       detail?.kind === "record" ? <OrderRecordView record={detail.record} /> :
         <p role="status" className="py-8 text-sm text-muted-foreground">{orders("orderUnavailable")}</p>}
     {detail?.kind === "receipt" && detail.guestTickets === "ready" && <Link href="/shop/invitations" prefetch={false} className="group/focus mt-6 inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-2">{invitations("title")}</FocusShape></Link>}

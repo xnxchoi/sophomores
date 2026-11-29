@@ -41,7 +41,7 @@ export function receiptWithoutDelivery({ address: _address, fulfillment: _fulfil
   return receipt;
 }
 
-const recordStatus = z.enum(["processing", "completed", "cancelled", "refunded", "pending", "paid", "held"]);
+const recordStatus = z.enum(["awaiting-transfer", "processing", "completed", "cancelled", "refunded", "pending", "paid", "held"]);
 const recordAmount = z.int().min(0);
 
 /** An accessible order record is not proof that a customer receipt can be produced. */

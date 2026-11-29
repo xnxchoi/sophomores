@@ -6,6 +6,9 @@ import { sharedGuestSalePin } from "@/lib/commerce/event-tickets";
 import { loadCommerceOffer } from "@/lib/commerce/catalogue";
 import { hasGuestSponsorMembership } from "@/lib/commerce/membership";
 import { guestPayState } from "@/lib/commerce/portone/guest-pay-ready";
+import { adapterConfig } from "@/lib/commerce/portone/adapter";
+import { nativeProductionCheckoutState } from "@/lib/commerce/portone/native-live";
+import { readBankTransferSettings } from "@/payload/globals/bank-transfer-settings";
 import { GuestTicketPurchase } from "@/components/commerce/guest-ticket-purchase";
 import { PageFrame } from "@/components/commerce/page-frame";
 import { refundPolicy, refundTerms } from "@/lib/commerce/refund-policy";
@@ -26,10 +29,18 @@ export default async function GuestInvitationsPage() {
     if (!await hasGuestSponsorMembership(payload, String(user.id))) return frame(t("membersOnly"));
     const offer = await loadCommerceOffer(payload, undefined, sale.productID);
     if (!offer?.ticketTarget || offer.event.id !== sale.eventID || offer.productID !== sale.productID) return frame(t("unavailable"));
+    const payState = guestPayState();
+    const channel = payState === "ready" ? adapterConfig({}) : null;
+    let bankTransferAvailable = false;
+    if (nativeProductionCheckoutState(channel) !== "disabled") {
+      try { bankTransferAvailable = (await readBankTransferSettings(payload)).enabled; }
+      catch { console.error("Bank transfer settings could not be read."); }
+    }
     return <PageFrame title={t("title")}>
       <GuestTicketPurchase customerID={String(user.id)} productID={offer.productID} title={offer.title}
         priceKRW={offer.priceKRW} available={Math.min(offer.maximumQuantity, offer.availableQuantity)}
-        limit={offer.maximumQuantity} locale={await getLocale()} payState={guestPayState()}
+        limit={offer.maximumQuantity} locale={await getLocale()} payState={payState}
+        bankTransferAvailable={bankTransferAvailable} inspection={channel?.mode === "test"}
         // The same rule staff refunds apply to a guest ticket for this event, as of now (eventStartsAt is its Part I start).
         refundTerms={refundTerms(refundPolicy({ version: 3, kind: "guest-ticket-v1", eventID: offer.event.id }), offer.event.eventStartsAt)} />
     </PageFrame>;

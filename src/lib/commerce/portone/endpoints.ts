@@ -12,6 +12,7 @@ import { withPaidReviewDecision, withSignedRiskEvidence } from './accounting'
 import { channelType } from './proof'
 import { refundTermsSchema } from '../refund-policy'
 import { currentRefundTerms, sameRefundTerms } from './refund-terms'
+import { acceptsPortOneAttempt, canRecordTestCard } from './native-live'
 
 const verifiedWebhooks = new WeakMap<PayloadRequest, { id: string; type: string }>()
 /** A capability held for one verified native request dispatch, never req.context/body. */
@@ -83,9 +84,10 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
       const row = await readOwnedPortOneTransaction(req, input.paymentID, principal)
       if (row.id !== input.transactionID || row.portone.snapshot.customerID !== String(req.user?.id)
         || input.cartID && input.cartID !== row.portone.snapshot.cartID
-        || row.portone.storeID !== config.storeId || row.portone.channelKey !== config.channelKey) throw new Error('Attempt mismatch')
+        || !acceptsPortOneAttempt(config, row)) throw new Error('Attempt mismatch')
       const statusOnly = () => response(200, { message: 'Payment status only', outcome: 'status-only',
         transactionID: row.id, paymentID: input.paymentID, status: row.status })
+      if (config.mode === 'test' && !deps.config && !canRecordTestCard(config, row.portone.snapshot.version === 2)) return statusOnly()
       return await runReconciliation(req, input, 'resume', async () => {
         if (row.status !== 'pending') return statusOnly()
         // Held native attempts retain status; only the live checkout authority may reopen the SDK.
@@ -154,6 +156,7 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
       if ((!previous && rates.size >= 1024) || previous && previous.count >= 20) throw new Error('Please retry later')
       rates.set(event.data.paymentId, { count: (previous?.count ?? 0) + 1, expires: previous?.expires ?? now + 60000 })
       const row = await readPortOneTransaction(req, event.data.paymentId)
+      if (!acceptsPortOneAttempt(config, row)) throw new Error('Payment channel mismatch')
       const customer = await req.payload.findByID({ collection: 'users', id: row.portone.snapshot.customerID,
         overrideAccess: true, depth: 0, req })
       if (String(customer.id) !== row.portone.snapshot.customerID) throw new Error('Customer mismatch')

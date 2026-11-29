@@ -11,6 +11,7 @@ import { commerceSnapshotHash } from './snapshot-hash'
 import type { PortOneTransaction } from './portone/adapter'
 import { matchesFrozenEventTicket, sameTicketTarget } from './event-tickets'
 import { eventAccountKey } from './event-account'
+import { queueOrderMail } from './mail/queue'
 
 type TransferEdit = 'deadline' | 'instructions'
 const edits = new WeakMap<PayloadRequest, { orderID: string; change: TransferEdit }>()
@@ -121,6 +122,8 @@ export async function placeAwaitingTransfer(req: PayloadRequest, row: PortOneTra
     await updateCommerce(req, 'transactions', row.id, { status: 'processing', order: order.id })
     // The buyer placed an order. Close this cart, but do not consume stock or settle the reservation.
     await updateCommerce(req, 'carts', snapshot.cartID, { purchasedAt: new Date().toISOString() })
+    // A direct transfer order carries its account details: email them once the order commits.
+    if (direct && settings.enabled) queueOrderMail(req, 'bank-transfer', order.id, snapshot.customerID)
     return { message: 'Awaiting transfer', outcome: 'awaiting-transfer' as const, transactionID: row.id, orderID: order.id }
   })
 }

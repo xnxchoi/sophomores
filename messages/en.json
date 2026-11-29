@@ -2556,5 +2556,60 @@
     "checkout": "Checkout — Sophomores",
     "welcome": "Welcome",
     "events": "Events"
+  },
+  "Mail": {
+    "common": {
+      "wordmark": "Sophomores"
+    },
+    "signInCode": {
+      "subject": "Your Sophomores sign-in code",
+      "preview": "Enter it within 5 minutes.",
+      "heading": "Your sign-in code",
+      "body": "Enter this code to sign in to Sophomores. It expires in 5 minutes.",
+      "caution": "Don’t share this code with anyone. If you didn’t ask for it, you can ignore this email."
+    },
+    "signInLink": {
+      "subject": "Your Sophomores sign-in link",
+      "preview": "It works once and expires in 5 minutes.",
+      "heading": "Sign in to Sophomores",
+      "body": "Use the button below to sign in. The link works once and expires in 5 minutes.",
+      "action": "Sign in",
+      "fallback": "If the button doesn’t open, copy this link into your browser:",
+      "caution": "If you didn’t ask to sign in, you can ignore this email."
+    },
+    "orderConfirmation": {
+      "subject": "We’ve confirmed your Sophomores order",
+      "preview": "Your receipt is attached.",
+      "heading": "We’ve received your payment",
+      "body": "Your order is confirmed. We’ve attached the receipt as a PDF, and you can see the order in your account anytime.",
+      "bodyWithoutReceipt": "Your order is confirmed. You can see it in your account anytime.",
+      "orderNumber": "Order",
+      "date": "Date",
+      "quantity": "Quantity",
+      "unitPrice": "Price",
+      "shipping": "Shipping",
+      "total": "Total",
+      "deliverTo": "Delivery",
+      "action": "View order"
+    },
+    "bankTransfer": {
+      "subject": "Bank transfer details for your Sophomores order",
+      "preview": "Transfer by {deadline} to keep your order.",
+      "heading": "Transfer by {deadline}",
+      "body": "Send the amount below to this account and enter the order code as your transfer reference. We’ll confirm your order after we check the deposit.",
+      "amount": "Amount",
+      "bank": "Bank",
+      "holder": "Account holder",
+      "account": "Account number",
+      "reference": "Order code",
+      "deadline": "Deadline",
+      "deadlineValue": "{time} (Seoul time)",
+      "deadlineNote": "If we haven’t confirmed the deposit by the deadline, your reservation expires.",
+      "action": "View order"
+    },
+    "ticket": {
+      "heading": "Your ticket is ready",
+      "body": "Show the QR code in this email at the door."
+    }
   }
 }

@@ -13,6 +13,7 @@ import type { PayloadAuthOptions } from "payload-auth";
 import type { BetterAuthOptions as BetterAuthOptionsType } from "better-auth";
 import { loadMemberMailConfig } from "@/lib/member-auth/mail-config";
 import { createMemberMailer, type MemberMailer } from "@/lib/member-auth/mail";
+import { localeFromCookieHeader } from "@/i18n/locales";
 import {
   adminMagicLinkAllowed,
   cmsAdminCallbackPath
@@ -54,6 +55,10 @@ export const getAuthMailer = () => {
   }
 };
 
+/** The visitor's site language (NEXT_LOCALE) for sign-in mail; the mailer reads anything else as Korean. */
+const requestLocale = (ctx?: { headers?: Headers; request?: Request }) =>
+  localeFromCookieHeader(ctx?.headers?.get("cookie") ?? ctx?.request?.headers.get("cookie")) ?? undefined;
+
 export function createBetterAuthPlugins(
   delivery: { mailer?: MemberMailer | null; appURL?: string } = {}
 ) {
@@ -81,7 +86,7 @@ export function createBetterAuthPlugins(
         if (!adminMagicLinkAllowed(email, url, (address) => isStaffAddress(address, origin))) return;
         const mailer = "mailer" in delivery ? delivery.mailer : getAuthMailer();
         if (!mailer) throw new Error("Email delivery is unavailable.");
-        await mailer({ type: "magic-link", email, url });
+        await mailer({ type: "magic-link", email, url, locale: requestLocale(ctx) });
       }
     }),
     // 3. Email OTP fallback
@@ -94,13 +99,13 @@ export function createBetterAuthPlugins(
       disableSignUp: !isReviewEditorProfile(origin),
       rateLimit: { window: 60, max: 3 },
       changeEmail: { enabled: false },
-      sendVerificationOTP: ({ email, otp, type }) => sendTrackedEmailCode(async () => {
+      sendVerificationOTP: ({ email, otp, type }, ctx) => sendTrackedEmailCode(async () => {
         if (isReviewEditorProfile(origin)) assertReviewEditorRecipient(origin, email);
         if (type !== "sign-in")
           throw new Error("This verification flow is unavailable.");
         const mailer = "mailer" in delivery ? delivery.mailer : getAuthMailer();
         if (!mailer) throw new Error("Email delivery is unavailable.");
-        await mailer({ type: "email-otp", email, otp });
+        await mailer({ type: "email-otp", email, otp, locale: requestLocale(ctx) });
       })
     }),
     // 4. Passkey biometric authentication

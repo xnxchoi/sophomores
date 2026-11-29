@@ -53,10 +53,6 @@ export const ProductPageFields: Field[] = [{
         { name: "label", type: "text", required: true, maxLength: 80, label: label.productListItem },
         { name: "note", type: "text", maxLength: 120, label: label.productFormatNote },
       ] },
-      // How the book reaches the buyer (shipping or pickup); empty until it's decided.
-      { name: "delivery", type: "group", label: label.productDelivery, fields: [
-        { name: "book", type: "richText", editor: proseEditor, label: label.productDeliveryBook, admin: where(label.productDeliveryBookHelp) },
-      ] },
     ] },
     { type: "collapsible", label: label.productSectionAbout, fields: [
       { name: "about", type: "group", label: label.productAbout, admin: where(label.productAboutHelp), fields: [

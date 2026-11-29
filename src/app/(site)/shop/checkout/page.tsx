@@ -1,5 +1,5 @@
 import messages from "../../../../../messages/en.json";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { connection } from "next/server";
 import { headers } from "next/headers";
 import { createLocalReq, getPayload } from "payload";
@@ -9,6 +9,7 @@ import { Link } from "@/components/core/Link/Link";
 import { CommerceLoadRetry } from "@/components/commerce/load-retry";
 import { loadCommerceEditionOffer, loadPublishedCommerceEditions, type CommerceEditionOffer } from "@/lib/commerce/editions";
 import { NativeCheckoutSummary } from "@/components/commerce/book-offer";
+import { loadShopEvent } from "../shop-event";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { NativeCartCheckout } from "@/components/commerce/native-cart-checkout";
 import { readNativeCheckout, type NativeCheckout } from "@/lib/commerce/native-checkout-quote";
@@ -30,7 +31,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams?: Pr
   let loadFailed = false;
   const requested = (await searchParams)?.product;
   const nativeID = typeof requested === "string" && requested ? requested : null;
-  let native: { title: string; offer: CommerceEditionOffer } | null = null;
+  let native: { title: string; offer: CommerceEditionOffer; ticketName: string | null } | null = null;
   let cartCheckout: NativeCheckout | null = null;
   let bankTransferAvailable = false;
   if (!nativeID && !isReviewCopyRequest()) {
@@ -57,7 +58,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams?: Pr
       const payload = await getPayload({ config });
       // A native product goes only to E1's display projection, never into the legacy cart or settlement.
       const [catalogue, edition] = await Promise.all([loadPublishedCommerceEditions(payload, undefined, nativeID), loadCommerceEditionOffer(payload, nativeID)]);
-      if (catalogue.status === "displayable" && edition && catalogue.product.productID === edition.productID) native = { title: catalogue.product.title, offer: edition };
+      if (catalogue.status === "displayable" && edition && catalogue.product.productID === edition.productID) {
+        // The ticket's name is its event's own (owner, 29 Nov: event wording from the event record).
+        const event = await loadShopEvent(payload, [nativeID], await getLocale()).catch(() => null);
+        native = { title: catalogue.product.title, offer: edition, ticketName: event?.ticketName ?? null };
+      }
     } catch {
       loadFailed = true;
       console.error("Published checkout information is unavailable.");
@@ -72,7 +77,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams?: Pr
       <Link href={native ? "/shop/products/" + encodeURIComponent(native.offer.productID) : "/shop/cart"} className="group/focus inline-flex min-h-11 items-center gap-2 text-xs uppercase tracking-[0.04em] underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="inline-flex items-center gap-[inherit] outline-offset-4"><span aria-hidden="true">←</span>{native ? offerCopy("productDetails") : t("backToCart")}</FocusShape></Link>
     </nav>
 
-    {native ? <NativeCheckoutSummary title={native.title} offer={native.offer} /> : cartCheckout ? <NativeCartCheckout {...cartCheckout}
+    {native ? <NativeCheckoutSummary title={native.title} offer={native.offer} ticketName={native.ticketName} /> : cartCheckout ? <NativeCartCheckout {...cartCheckout}
       payOpen={checkoutState !== "disabled"} inspection={checkoutState === "inspection"} bankTransferAvailable={bankTransferAvailable}
       initialCapabilities={await loadPublicMemberCapabilities()} signInOffInReview={isReviewCopyRequest()} /> : <section aria-labelledby="checkout-unavailable-heading" className="border-t border-border pt-6">
       <h2 id="checkout-unavailable-heading" className="text-2xl">{loadFailed ? t("loadFailedTitle") : offerCopy("purchasingIsNotOpen")}</h2>

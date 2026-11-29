@@ -575,23 +575,6 @@ export interface Product {
           id?: string | null;
         }[]
       | null;
-    delivery?: {
-      book?: {
-        root: {
-          type: string;
-          children: {
-            type: any;
-            version: number;
-            [k: string]: unknown;
-          }[];
-          direction: ('ltr' | 'rtl') | null;
-          format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
-          indent: number;
-          version: number;
-        };
-        [k: string]: unknown;
-      } | null;
-    };
     praise?:
       | {
           quote: string;
@@ -2777,11 +2760,6 @@ export interface ProductsSelect<T extends boolean = true> {
               label?: T;
               note?: T;
               id?: T;
-            };
-        delivery?:
-          | T
-          | {
-              book?: T;
             };
         praise?:
           | T

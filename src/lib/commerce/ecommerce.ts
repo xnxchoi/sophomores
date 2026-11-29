@@ -7,6 +7,7 @@ import { z } from "zod";
 import { isCmsSuperAdmin } from "../auth/access";
 import { CommerceEditionCollections, CommerceEditionProductFields } from "../../payload/collections/commerce-editions";
 import { ProductPageFields } from "../../payload/collections/product-page-fields";
+import { livePreviewAt } from "../../payload/admin/live-preview";
 import { commerceEditionProductSchema } from "./editions";
 import { Orders, paymentRecordFields } from "../../payload/collections/orders";
 import { assertCommerceBrowserMutation, assertCommerceCartMutation, commerceAdmin, commerceAdminField, commerceAttemptCreate, commerceOwnerRead, commerceServerField, commerceServerWrite } from "./access";
@@ -286,7 +287,8 @@ const captureProductSubmission: CollectionBeforeOperationHook = ({ args, operati
 function productsOverride(defaultCollection: CollectionConfig): CollectionConfig {
   // readVersions: Payload's default lets any signed-in user (members included) read every version, drafts and all.
   return { ...defaultCollection, access: { ...defaultCollection.access, admin: commerceAdmin, delete: deny, readVersions: commerceAdmin },
-    admin: { ...defaultCollection.admin, useAsTitle: "title" }, fields: [...defaultCollection.fields, ...CommerceEditionProductFields,
+    // Live Preview (owner, 29 Nov 15:54): the product's own shop address, through the shared draft-mode entry.
+    admin: { ...defaultCollection.admin, useAsTitle: "title", livePreview: livePreviewAt(({ data }) => "/shop/products/" + encodeURIComponent(String(data.id ?? ""))) }, fields: [...defaultCollection.fields, ...CommerceEditionProductFields,
       { name: "title", type: "text", required: true }, { name: "description", type: "textarea", required: true },
       { name: "images", type: "array", fields: [{ name: "image", type: "upload", relationTo: "media", required: true }] },
       { name: "event", type: "relationship", relationTo: "commerce-events" as never },

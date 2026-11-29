@@ -28,7 +28,9 @@ export type ShelfEntry = { productID: string; title: string; current: boolean };
  * Content comes from the product's `page` fields (ProductPageContent); a section without content isn't drawn.
  * On a phone the strip and art sit at the top, pinned, and everything else scrolls up over them.
  */
-export function ProductPage({ product, offer, content, shelf }: { product: EditionProduct; offer: CommerceEditionOffer; content: ProductPageContent; shelf: readonly ShelfEntry[] }) {
+export function ProductPage({ product, offer, content, shelf, ticketName }: { product: EditionProduct; offer: CommerceEditionOffer; content: ProductPageContent; shelf: readonly ShelfEntry[];
+  /** The event's own name for its ticket (its Ticket tab); the shared default when unset. */
+  ticketName?: string | null }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
   const art = content.stageArt ?? firstImage(product);
   return <PageInset as="main" className="pt-[4.5rem] pb-24 text-foreground lg:grid lg:grid-cols-[minmax(0,1.58fr)_minmax(0,1fr)] lg:items-start lg:gap-x-10">
@@ -45,7 +47,7 @@ export function ProductPage({ product, offer, content, shelf }: { product: Editi
           <FocusShape className="inline-flex items-center gap-[inherit]"><ArrowLeftIcon aria-hidden="true" className="size-3.5" />{t("allProducts")}</FocusShape>
         </Link>
       </div>
-      <ProductInfo product={product} offer={offer} content={content} />
+      <ProductInfo product={product} offer={offer} content={content} ticketName={ticketName} />
     </div>
 
     <ProductExtras content={content} />
@@ -56,7 +58,8 @@ export function ProductPage({ product, offer, content, shelf }: { product: Editi
  * The product's information column: label, title, byline, description, the format rows (purchase not open) and about.
  * Shared by the product page and the shop's details column (shop-home.tsx, opened in stripe.press's scene).
  */
-export function ProductInfo({ product, offer, content }: { product: EditionProduct; offer: CommerceEditionOffer; content: ProductPageContent }) {
+export function ProductInfo({ product, offer, content, ticketName }: { product: EditionProduct; offer: CommerceEditionOffer; content: ProductPageContent;
+  ticketName?: string | null }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
   return <>
     <header className="border-t border-foreground pt-3">
@@ -79,7 +82,7 @@ export function ProductInfo({ product, offer, content }: { product: EditionProdu
         {content.formats.map((format) => <FormatRow key={format.label} {...format} />)}
       </ul>}
       <p className="mt-3 text-xs leading-5 text-muted-foreground text-pretty">
-        {offer.editionEntitlements.membershipSignet ? t("includesBundle") : t("includesBookOnly")}
+        {offer.editionEntitlements.membershipSignet ? t("includesBundle", { ticket: ticketName ?? t("defaultTicketName") }) : t("includesBookOnly")}
         {offer.maximumQuantity === 1 && <> {t("onePerAccount")}.</>}
       </p>
     </section>

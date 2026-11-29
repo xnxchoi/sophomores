@@ -115,7 +115,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
             <motion.p
               key={step}
               className={cn(
-                "text-center [grid-area:1/1]",
+                "text-center [grid-area:1/1] [word-break:keep-all] [text-wrap:balance]",
                 returning
                   ? "font-teaser-serif text-2xl leading-[1.4] text-bone"
                   : "font-sans text-teaser-body uppercase short:max-md:text-base short:max-md:leading-[1.1]"

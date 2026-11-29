@@ -93,7 +93,9 @@ export const segmentNamespaces = {
   ],
   // The Teaser's sign-up (owner, 29 Nov: /pre-launch).
   // The phone step shows the mail-here message card and countdown (Verification) with its copy buttons (Interface).
-  "pre-launch": ["Interface", "PreLaunch", "Verification"],
+  // The chapter bar's labels (Navigation) and its skip control (System) live inside the segment's own provider, which
+  // replaces the shell's messages there: without them the bar printed raw keys (30 Nov live check).
+  "pre-launch": ["Interface", "Navigation", "PreLaunch", "System", "Verification"],
   privacy: ["Customer.policy"],
   refund: ["Customer.policy"],
   shop: [

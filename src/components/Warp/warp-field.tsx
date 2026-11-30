@@ -3,7 +3,8 @@ import { useTranslations } from "next-intl";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Component, useEffect, useMemo, useRef, type ReactNode } from "react";
-import type { MotionValue } from "motion/react";
+import { type MotionValue, useMotionValue } from "motion/react";
+import { TickerFrameloop } from "@/components/gl/ticker-frameloop";
 import { Color, MathUtils, ShaderMaterial, Vector2, Vector3 } from "three";
 import { resolveFlameConfig } from "@/components/gl/flame-backdrop/config";
 import { createFragmentShader } from "@/components/gl/flame-backdrop/shaders";
@@ -500,6 +501,31 @@ class FieldBoundary extends Component<
   }
 }
 
+/** stripe.press's rate: the 3D eases toward the scroll by 1 − e^(−8·dt) each frame. */
+const SCROLL_DAMPING = 8;
+
+type DampedPair = readonly [source: MotionValue<number>, damped: MotionValue<number>];
+
+/**
+ * The canvas's scroll inputs, damped toward the page's values once per drawn frame (three `MathUtils.damp`, the
+ * stripe.press approach), so the 3D follows the scroll smoothly and never shakes when scroll samples arrive unevenly.
+ * Mounted first in the Canvas, so Ring and Filaments read the same damped values in the same frame. It snaps to the
+ * page whenever the canvas starts drawing again.
+ */
+function ScrollDamping({ pairs, active }: { pairs: readonly DampedPair[]; active: boolean }) {
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (active) seeded.current = false;
+  }, [active]);
+  useFrame((_, delta) => {
+    const step = Math.min(Math.max(delta, 0), 0.1);
+    for (const [source, damped] of pairs)
+      damped.set(seeded.current ? MathUtils.damp(damped.get(), source.get(), SCROLL_DAMPING, step) : source.get());
+    seeded.current = true;
+  });
+  return null;
+}
+
 export default function WarpField({
   progress,
   opening,
@@ -509,27 +535,43 @@ export default function WarpField({
   onReady,
   tuning = DEFAULT_WARP_TUNING
 }: Props) {
+  const dampedProgress = useMotionValue(progress.get());
+  const dampedSettlement = useMotionValue(settlement.get());
+  const dampedCorona = useMotionValue(coronaProgress?.get() ?? 0);
+  const pairs = useMemo<DampedPair[]>(
+    () => [
+      [progress, dampedProgress],
+      [settlement, dampedSettlement],
+      ...(coronaProgress ? [[coronaProgress, dampedCorona] as const] : [])
+    ],
+    [progress, settlement, coronaProgress, dampedProgress, dampedSettlement, dampedCorona]
+  );
   return (
     <FieldBoundary onReady={onReady}>
       <Canvas
         className={"pointer-events-none relative h-full w-full overflow-hidden"}
         dpr={[1, 1.5]}
-        frameloop={active ? "always" : "demand"}
+        // Drawn from the page clock while active (TickerFrameloop); on demand otherwise.
+        frameloop={active ? "never" : "demand"}
+        // The canvas is fixed: scrolling never moves it, so R3F need not re-measure on scroll.
+        resize={{ scroll: false }}
         gl={{ alpha: true, antialias: false }}
         // Native canvas fallback children mount even when WebGL is supported.
         // Only actual rendered frames (or the error boundary) may mark ready.
         fallback={<FieldMessage />}
       >
+        <TickerFrameloop active={active} />
+        <ScrollDamping pairs={pairs} active={active} />
         <Ring
-          progress={progress}
-          coronaProgress={coronaProgress}
-          settlement={settlement}
+          progress={dampedProgress}
+          coronaProgress={coronaProgress ? dampedCorona : undefined}
+          settlement={dampedSettlement}
           tuning={tuning}
         />
         <Filaments
-          progress={progress}
+          progress={dampedProgress}
           opening={opening}
-          settlement={settlement}
+          settlement={dampedSettlement}
           onReady={onReady}
           tuning={tuning}
         />

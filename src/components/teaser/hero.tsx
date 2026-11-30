@@ -2,7 +2,8 @@
 
 import type { MotionValue } from "motion/react";
 import { SenderText } from "./sender-text";
-import { motion, useMotionValueEvent, useScroll, useTransform } from "motion/react";
+import { motion, useTransform } from "motion/react";
+import { useChapterActivity } from "./use-scroll-progress";
 import type { ReactNode, RefObject } from "react";
 import { useTeaserContent } from "./content-provider";
 import { motionTokens } from "@/lib/motion-tokens";
@@ -53,13 +54,7 @@ export function Hero({
   onActive
 }: Props) {
   const content = useTeaserContent();
-  const { scrollYProgress: activityProgress } = useScroll({
-    target: sectionRef,
-    offset: ["start 40%", "end 40%"]
-  });
-  useMotionValueEvent(activityProgress, "change", (value) => {
-    if (value > 0 && value < 1) onActive?.("hero");
-  });
+  useChapterActivity(sectionRef, "hero", onActive);
   const headerOpacity = useTransform(position, [2, 2.65], [1, 0]);
   const statementActive = useTransform(position, (value) => value >= 2.5);
   return (

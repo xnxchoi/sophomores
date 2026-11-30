@@ -49,7 +49,7 @@ one is deleted.
 ## Stages
 
 1. State: the hub (50016), scroll helpers (73900), seat helpers (2449) and catalogue helpers (67168) as plain TypeScript in
-   `src/components/commerce/shop/scene/`. The host reads them from there.
+   `src/components/commerce/shop/_shared/scene/`. The host reads them from there.
 2. Canvas and render loop (76489, 76509): our Canvas with `frameloop="never"` and `TickerFrameloop`, so the book draws in the same
    tick as Lenis and the scroll read.
 3. The book and its shaders (10174, 36604, 91519, 41585), with the features already built around the scene (menu, keys,
@@ -60,3 +60,7 @@ one is deleted.
 
 - 1 Dec: plan written; vendor change 14 (render clock via the ticker) tried and reverted (saved outside the repo); the five
   `stripe-port-*-20261129` branches are not in main (see `git branch --no-merged main`).
+- 1 Dec: stage 1 begun. `_shared/scene/hub-constants.ts` (178 plain constants) and `hub-tables.ts` (100 data tables in dependency
+  order) are ported from module 50016 with names and values unchanged: 278 of its 451 exports. 173 remain: the live refs and
+  the functions (spine stepping and drag, queues, seat maths), which go in `hub.ts` next. Nothing reads these files yet; the
+  host switches to them when the hub is complete.

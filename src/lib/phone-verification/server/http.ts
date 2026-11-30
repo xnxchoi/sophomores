@@ -3,7 +3,7 @@ import { VerificationError } from './contracts';
 import type { PhoneVerificationService } from './service';
 import type { VerificationRepository } from './contracts';
 import { parseZohoNotification, verifyZohoSignature } from './zoho';
-import { hasConfiguredRequestAuthority, trustedClientAddress } from './local-request';
+import { configuredRequestOrigin, trustedClientAddress } from './local-request';
 
 export const SESSION_COOKIE = 'sophomores-verification-local';
 /** The pre-launch sign-up's consumer: which policies it accepts, and its own short-lived phone token. */
@@ -75,9 +75,11 @@ function sessionToken(request: Request, create = false): string {
 function accept(request: Request, origin: string, method: string, browser = false): void {
   if (request.method !== method) throw new HttpError(405, 'METHOD_NOT_ALLOWED');
   const url = new URL(request.url);
-  if (!hasConfiguredRequestAuthority(request, origin) || url.search || request.headers.has('rsc')
+  // The configured origin, or the shop host's (SHOP_HOST); a browser's Origin must name the same one.
+  const own = configuredRequestOrigin(request, origin);
+  if (!own || url.search || request.headers.has('rsc')
     || request.headers.get('sec-fetch-site') === 'cross-site') throw new HttpError(403, 'INVALID_ORIGIN');
-  if (browser && request.headers.get('origin') !== origin) throw new HttpError(403, 'INVALID_ORIGIN');
+  if (browser && request.headers.get('origin') !== own) throw new HttpError(403, 'INVALID_ORIGIN');
 }
 function jsonType(request: Request): void {
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') throw new HttpError(415, 'INVALID_CONTENT_TYPE');
@@ -102,7 +104,7 @@ export function createPhoneVerificationHandlers(deps: Dependencies) {
         await requireReceiver();
         // The per-address limit keys on X-Real-IP only behind the configured trusted proxy (local-request.ts);
         // every other request shares one bucket, so a forged header never buys a fresh limit.
-        const ipKey = trustedClientAddress(request, deps.origin) ?? 'loopback';
+        const ipKey = trustedClientAddress(request, configuredRequestOrigin(request, deps.origin) ?? deps.origin) ?? 'loopback';
         const data = await deps.service.issue({ sessionToken: token, phone: (input as { phone: string }).phone, ipKey });
         const response = verificationJson(201, { success: true, data });
         response.headers.set('Set-Cookie', `${SESSION_COOKIE}=${token}; Path=/api/phone-verification; HttpOnly; SameSite=Strict; Max-Age=1800${deps.origin.startsWith('https:') ? '; Secure' : ''}`);

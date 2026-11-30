@@ -8,6 +8,7 @@ import { APIError, addOAuthServerContext, createAuthMiddleware, getOAuthState, g
 import { identifierCookieToken } from "./identifier";
 import { accountTrayPasskeyContext, acknowledgeAccountTrayPasskey, assertPasskeyUserVerification, memberAuthPath, passkeyAccountPaths, phoneIdentifierFlowHeaders } from "./server";
 import { MEMBER_ACCOUNT_PATH, MEMBER_ACCOUNT_CONTINUATION_PATH, memberSocialReturn } from "./paths";
+import { configuredRequestOrigin } from "../phone-verification/server/local-request";
 
 const allowedPaths = new Set([
   "/member-email-entry/check", "/get-session", "/sign-out", "/sign-in/social", "/callback/google", "/callback/apple", "/callback/kakao", "/link-social", "/list-accounts",
@@ -81,10 +82,13 @@ export function createPayloadAuthBefore(origin: string,
         if (session && (session.user.emailVerified !== true || !isConfiguredStaffEmail(origin, session.user.email))) throw forbidden();
       }
     }
+    // The host this request addressed: the app origin, or the shop host (SHOP_HOST). Callback URLs are checked against it,
+    // and a social sign-in started on the shop host returns there (the provider callback itself stays on the app origin).
+    const site = !review && context.request ? configuredRequestOrigin(context.request, origin) ?? origin : origin;
     const social = path === "/sign-in/social" || path === "/link-social" || path.startsWith("/callback/");
-    assertPayloadAuthRequest(origin, path, context.body, query,
+    assertPayloadAuthRequest(site, path, context.body, query,
       social && !review ? (typeof providers === "function" ? await providers() : providers) : []);
-    const socialReturn = path === "/sign-in/social" ? memberSocialReturn(origin, context.body?.callbackURL) : undefined;
+    const socialReturn = path === "/sign-in/social" ? memberSocialReturn(site, context.body?.callbackURL) : undefined;
     if (path === "/multi-session/set-active" && identifierCookieToken(new Headers(context.headers))) throw forbidden();
     if (path === "/sign-in/social" || path === "/link-social") {
       const token = identifierCookieToken(new Headers(context.headers));
@@ -111,10 +115,9 @@ export function createPayloadAuthBefore(origin: string,
     }
     if (["/sign-in/social", "/link-social", "/sign-in/magic-link"].includes(path)
       && context.body?.callbackURL !== cmsAdminCallbackPath && context.body?.callbackURL !== `${origin}${cmsAdminCallbackPath}`) {
-      return { context: { body: { ...context.body,
-        callbackURL: socialReturn ?? MEMBER_ACCOUNT_PATH,
-        errorCallbackURL: socialReturn ?? MEMBER_ACCOUNT_PATH,
-        newUserCallbackURL: socialReturn ?? MEMBER_ACCOUNT_PATH } } };
+      // Absolute only for a social flow from the shop host; the magic link's own verify keeps the relative path.
+      const back = `${site !== origin && path !== "/sign-in/magic-link" ? site : ""}${socialReturn ?? MEMBER_ACCOUNT_PATH}`;
+      return { context: { body: { ...context.body, callbackURL: back, errorCallbackURL: back, newUserCallbackURL: back } } };
     }
   });
 }

@@ -2,7 +2,7 @@ import { APIError, type Access, type FieldAccess, type PayloadRequest } from "pa
 import { activeAccountSession, purchaseEligible } from "./purchase-eligibility";
 import { isCmsSuperAdmin } from "../auth/access";
 import { getPayloadMemberRuntime } from "../member-auth/payload-runtime";
-import { hasConfiguredRequestAuthority } from "../phone-verification/server/local-request";
+import { configuredRequestOrigin } from "../phone-verification/server/local-request";
 
 // This capability lives outside serializable req.context/body. Only server code
 // holding this module can enter it; generic REST and CMS writes cannot forge it.
@@ -73,19 +73,24 @@ function rateCommerceCustomer(customerID: string): void {
   rates.set(customerID, { count: (previous?.count ?? 0) + 1, expires: previous?.expires ?? now + 60_000 });
 }
 
-/** Same-origin commerce policy; read-only GET discovery does not require Origin. */
-export function assertCommerceBrowserAuthority(req: Request | PayloadRequest, origin: string, mode: "read" | "mutation"): void {
+/**
+ * Same-origin commerce policy; read-only GET discovery does not require Origin. The request may address the configured
+ * origin or the shop host (SHOP_HOST), and a supplied Origin must name that same host. Returns the origin it addressed.
+ */
+export function assertCommerceBrowserAuthority(req: Request | PayloadRequest, origin: string, mode: "read" | "mutation"): string {
   if (!req.url) throw new APIError("Commerce request rejected", 403);
   const url = new URL(req.url);
   const suppliedOrigin = req.headers.get("origin");
   const fetchSite = req.headers.get("sec-fetch-site");
-  if (!hasConfiguredRequestAuthority(new Request(url, { headers: req.headers }), origin)
-    || (suppliedOrigin !== null && suppliedOrigin !== origin)
-    || (mode === "mutation" && (suppliedOrigin !== origin || url.search))
+  const own = configuredRequestOrigin(new Request(url, { headers: req.headers }), origin);
+  if (!own
+    || (suppliedOrigin !== null && suppliedOrigin !== own)
+    || (mode === "mutation" && (suppliedOrigin !== own || url.search))
     || (mode === "read" && (req.method !== "GET" || (fetchSite !== null && !["same-origin", "none"].includes(fetchSite))))
     || fetchSite === "cross-site" || req.headers.has("rsc")) {
     throw new APIError("Commerce request rejected", 403);
   }
+  return own;
 }
 
 export async function assertCommerceBrowserMutation(req: PayloadRequest): Promise<string> {

@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { authShopOrigin } from "../../auth/shop-host";
 
 /**
  * Next dev can normalize Request.url to its loopback bind address while retaining
@@ -58,6 +59,18 @@ export function hasConfiguredRequestAuthority(request: Request, origin: string, 
   const forwardedHost = request.headers.get("x-forwarded-host");
   return listener !== null && actual.origin === listener && host === expected.host
     && (forwardedHost === null || forwardedHost === expected.host);
+}
+
+/**
+ * Which of the site's own origins this request is addressed to, by the same authority rules: the configured origin, else
+ * the shop origin when SHOP_HOST is set (src/lib/auth/shop-host.ts), else null. A caller that also checks the Origin
+ * header compares it with this result, so a request to one host never passes with the other host's Origin. With
+ * SHOP_HOST unset this is exactly `hasConfiguredRequestAuthority(request, origin) ? origin : null`.
+ */
+export function configuredRequestOrigin(request: Request, origin: string, env: Env = process.env): string | null {
+  if (hasConfiguredRequestAuthority(request, origin, env)) return origin;
+  const shop = authShopOrigin(origin, env);
+  return shop !== null && hasConfiguredRequestAuthority(request, shop, env) ? shop : null;
 }
 
 /**

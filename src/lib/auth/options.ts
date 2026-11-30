@@ -30,9 +30,12 @@ import { isVerifiedStaff, ensureStaffAdminProvisioned, isStaffAddress, onStaffSi
 import { bootstrapSuperAdminEmail } from "@/payload/seed/super-admin";
 import { logAuthFailure } from "@/lib/auth/failure-log";
 import { assertReviewEditorRecipient, hasReviewOwner, isReviewEditorProfile, staffAuthOrigin } from "@/lib/auth/review-editor-policy";
+import { authShopOrigin, sharedAuthCookieOptions } from "@/lib/auth/shop-host";
 
 const appURL = staffAuthOrigin();
 const reviewOnly = isReviewEditorProfile(appURL);
+// One sign-in across the main host and SHOP_HOST (owner, 30 Nov). Throws at boot when SHOP_HOST is not under the app host.
+const shopOrigin = reviewOnly ? null : authShopOrigin(appURL);
 const providers = reviewOnly ? {} : memberSocialProviders();
 export const getAuthMailer = () => {
   try {
@@ -112,7 +115,8 @@ export function createBetterAuthPlugins(
     passkey({
       rpID: new URL(origin).hostname,
       rpName: "Sophomores",
-      origin,
+      // The shop host is under the app host, so the same rpID covers ceremonies started there.
+      origin: shopOrigin && origin === appURL ? [origin, shopOrigin] : origin,
       ...createPayloadPasskeyPolicy(),
       authenticatorSelection: {
         userVerification: "required",
@@ -129,7 +133,7 @@ export const betterAuthPlugins = createBetterAuthPlugins();
 export const betterAuthOptions = {
   appName: "Sophomores",
   baseURL: appURL,
-  trustedOrigins: reviewOnly ? [appURL] : memberTrustedOrigins(appURL, providers),
+  trustedOrigins: reviewOnly ? [appURL] : memberTrustedOrigins(appURL, providers, shopOrigin ? [shopOrigin] : []),
   secret: process.env.BETTER_AUTH_SECRET || process.env.PAYLOAD_SECRET,
   plugins: betterAuthPlugins,
   socialProviders: providers,
@@ -188,7 +192,9 @@ export const betterAuthOptions = {
       generateId: "uuid"
     },
     // https site URLs (production) always issue Secure cookies; local http keeps Better Auth defaults.
-    ...(appURL.startsWith("https://") ? { useSecureCookies: true } : {})
+    ...(appURL.startsWith("https://") ? { useSecureCookies: true } : {}),
+    // With SHOP_HOST: Domain=<app host> and a prefix naming that domain, so preview and production never collide.
+    ...(shopOrigin ? sharedAuthCookieOptions(appURL) : {})
   },
   hooks: { before: createPayloadAuthBefore(appURL, () => readySocialProviders(providers)) },
   databaseHooks: {

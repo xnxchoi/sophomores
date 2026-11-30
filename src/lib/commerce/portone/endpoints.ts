@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { assertCommerceBrowserMutation } from '../access'
 import { hasLocalRequestAuthority } from '../../phone-verification/server/local-request'
 import { providerPaymentId } from '../../tickets/portone/payment-id'
-import { adapterConfig, attemptReadStop, canStartNativePayment, paymentRequest, providerPayment, readOwnedPortOneTransaction, readPortOneTransaction, type AdapterDependencies } from './adapter'
+import { adapterConfig, attemptReadStop, canStartNativePayment, paymentRequest, paymentReturnOrigin, providerPayment, readOwnedPortOneTransaction, readPortOneTransaction, type AdapterDependencies } from './adapter'
 import { assertPaymentRiskReviewed, assertPurchaseWithoutPaidReview, PaymentReviewRequired, retireFailedPayment } from './review'
 import { createPendingEndpoint } from './pending'
 import { createResultEndpoint } from './result'
@@ -126,7 +126,8 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
             transactionID: row.id, paymentID: input.paymentID, refundTerms: late })
           if (row.portone.snapshot.version === 2 && !canStartNativePayment(deps, config)) return statusOnly()
           return response(200, { message: 'Same payment may be resumed', outcome: 'resumable', transactionID: row.id,
-            paymentID: input.paymentID, paymentRequest: paymentRequest(config, row, { email: req.user!.email, name: req.user!.name }) })
+            paymentID: input.paymentID, paymentRequest: paymentRequest(config, row, { email: req.user!.email, name: req.user!.name },
+              paymentReturnOrigin(config, req)) })
         })
       }, deps, { principal })
     } catch (error) {

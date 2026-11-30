@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseStaffExtraEmails } from "@/lib/auth/staff-email";
 import { isReviewEditorProfile, reviewEditorOrigin, staffAuthOrigin } from "@/lib/auth/review-editor-policy";
+import { authShopOrigin } from "@/lib/auth/shop-host";
 import { isPinnedSandboxChannel, loadPaymentMode, loadPortOneConfig } from "@/lib/tickets/portone/config";
 
 // Configuration belongs to Payload; use installed Zod validation directly, not
@@ -17,6 +18,10 @@ export const payloadEnvironmentSchema = z.looseObject({
   // Live payments fail fast at boot when any PortOne key is missing or invalid.
   const env = environment as Record<string, string | undefined>;
   const origin = staffAuthOrigin(env);
+  // The shop host shares the sign-in cookie, so it must sit under the app host on https (src/lib/auth/shop-host.ts).
+  try { authShopOrigin(origin, env); } catch (error) {
+    context.addIssue({ code: "custom", path: ["SHOP_HOST"], message: error instanceof Error ? error.message : "Invalid SHOP_HOST" });
+  }
   if (isReviewEditorProfile(origin, env)) {
     for (const key of ["NEXT_PUBLIC_SERVER_URL", "BETTER_AUTH_URL", "NEXT_PUBLIC_BETTER_AUTH_URL"]) {
       if ((key === "NEXT_PUBLIC_SERVER_URL" || env[key] !== undefined) && env[key] !== reviewEditorOrigin) {

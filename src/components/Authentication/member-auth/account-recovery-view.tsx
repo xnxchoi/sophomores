@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 
 import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { motion } from "motion/react";
-import { LoaderCircle } from "lucide-react";
+import { ActionButton } from "@/components/core/Button";
 import { cn } from "@/lib/utils";
 import { subscribeVisibility } from "@/utils/browser/visibility";
 import { recoveryReceiptSchema, recoveryRequestSchema } from "../../../lib/member-auth/recovery/contracts";
@@ -12,7 +12,7 @@ import { normalizeKoreanMobile } from "../../../lib/phone-verification/model";
 import { normalizeLoginEmail } from "../../../lib/passwordless-login";
 import { VerificationPresentation, VerificationTrayTitle } from "../phone-verification/verification-tray";
 import { Heading, Panel } from "../phone-verification/verification-ui";
-import { AccountButton, AccountInput, AccountPrimaryButton, AccountTextButton } from "./account-controls";
+import { AccountButton, AccountInput, AccountTextButton } from "./account-controls";
 import { DrawnField } from "@/components/ui/input";
 
 /**
@@ -192,10 +192,8 @@ export function AccountRecoveryView({
                   </span>
                 </p>
               )}
-              <AccountPrimaryButton type="submit" disabled={busy || retryRemaining > 0} aria-busy={busy} className="gap-2">
-                {busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
-                {busy ? t("submittingRequest") : t("requestStaffReview")}
-              </AccountPrimaryButton>
+              <ActionButton type="submit" className="w-full" disabled={busy || retryRemaining > 0} status={busy ? "pending" : "idle"}
+                label={t("requestStaffReview")} pendingLabel={t("submittingRequest")} />
             </form>
             <AccountTextButton type="button" className={cn("min-h-11 px-1", page && "mx-auto flex px-3")} onClick={backToLogin}>{t("backToLogIn")}</AccountTextButton>
           </>

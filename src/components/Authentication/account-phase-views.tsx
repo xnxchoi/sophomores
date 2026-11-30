@@ -32,7 +32,7 @@ import { useTranslations } from "next-intl";
 import { useAccountPhaseFocus } from "./account-phase-focus";
 import { VerificationPresentation } from "./phone-verification/verification-tray";
 import { FieldFeedback, useSignInSurface } from "./member-auth/field-feedback";
-import { Button } from "@/components/core/Button";
+import { ActionButton, Button } from "@/components/core/Button";
 import type {
   AccountPhaseViewProps,
   PhaseAction
@@ -278,7 +278,7 @@ function Submit({
   wide = true
 }: {
   props: Props;
-  children: ReactNode;
+  children: string;
   wide?: boolean;
 }) {
   const t = useTranslations("AuthPhase");
@@ -291,14 +291,22 @@ function Submit({
     props.pendingAction !== "passkey" &&
     props.pendingAction !== "magic-link";
   return (
-    // Arc's primary button, as in Arc's Sign in block (owner, 23 Nov: "Arc block, underlined field"). Until an email is
-    // typed, the entry step's Continue is secondary, so Apple's required white button isn't a second white primary in
-    // dark mode (critique, 26 Nov); it fills once there is something to continue with.
-    <Button
+    // The site's status button (Arc's Action button, our look). Until an email is typed, the entry step's Continue is
+    // secondary, so Apple's required white button isn't a second white primary in dark mode (critique, 26 Nov); it
+    // fills once there is something to continue with. The sheet announces sending/verifying itself (announce off).
+    <ActionButton
       type="submit"
       variant={props.phase === "entry" && !props.email.trim() ? "secondary" : "primary"}
-      size="lg"
-      loading={busy}
+      status={busy ? "pending" : "idle"}
+      label={children}
+      pendingLabel={
+        props.pendingAction === "send-code"
+          ? t("sending")
+          : props.pendingAction === "verify-code"
+            ? t("verifying")
+            : t("busy")
+      }
+      announce={false}
       data-phase-action="submit"
       disabled={
         props.busy ||
@@ -312,15 +320,7 @@ function Submit({
           (props.verificationRemaining ?? props.resendRemaining) > 0)
       }
       className={cn("min-w-36", wide ? "w-full" : "ml-auto w-fit")}
-    >
-      {busy
-        ? props.pendingAction === "send-code"
-          ? t("sending")
-          : props.pendingAction === "verify-code"
-            ? t("verifying")
-            : t("busy")
-        : children}
-    </Button>
+    />
   );
 }
 
@@ -540,25 +540,17 @@ function EmailEntry(props: Props) {
                 </Submit>
               )}
               {!props.googleDisabled && (
-                <StudyTextAction
+                <ActionButton
+                  variant="text"
                   data-phase-action="google"
-                  className="relative w-full px-3 text-[14px] font-medium text-muted-foreground disabled:opacity-40 aria-busy:opacity-80"
+                  className="w-full px-3 text-[14px]"
                   disabled={props.busy}
-                  aria-busy={props.busy && props.pendingAction === "google"}
+                  status={props.busy && props.pendingAction === "google" ? "pending" : "idle"}
+                  label={t("google")}
+                  pendingLabel={t("busy")}
+                  announce={false}
                   onClick={() => props.onAction("google")}
-                >
-                  {props.busy && props.pendingAction === "google"
-                    ? t("busy")
-                    : t("google")}
-                  {props.busy && props.pendingAction === "google" && (
-                    <PhaseSpinner
-                      visible={props.visible}
-                      size={15}
-                      duration={1}
-                      className="absolute right-4"
-                    />
-                  )}
-                </StudyTextAction>
+                />
               )}
             </div>
           )}
@@ -725,15 +717,16 @@ function Passkey(props: Props) {
         locale={props.locale}
         className="min-h-14 py-2"
       />
-      <StudyPrimaryAction
+      <ActionButton
         data-phase-action="passkey"
         className="w-full"
         disabled={props.busy}
-        aria-busy={props.busy}
+        status={props.busy ? "pending" : "idle"}
+        label={t("passkey")}
+        pendingLabel={t("busy")}
+        announce={false}
         onClick={() => props.onAction("passkey")}
-      >
-        {props.busy ? t("busy") : t("passkey")}
-      </StudyPrimaryAction>
+      />
       <StudyTextAction
         data-phase-action="email-code"
         className="mt-3 w-full text-[13px] text-muted-foreground"
@@ -819,14 +812,17 @@ function Waiting(props: Props) {
         </span>
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2">
-        <StudyTextAction
+        <ActionButton
+          variant="text"
           data-phase-action="check"
-          className="px-3 text-[13px]"
+          className="px-3 text-foreground"
           disabled={props.busy}
+          status={props.busy ? "pending" : "idle"}
+          label={t("check")}
+          pendingLabel={t("busy")}
+          announce={false}
           onClick={() => props.onAction("check")}
-        >
-          {props.busy ? t("busy") : t("check")}
-        </StudyTextAction>
+        />
         <StudyTextAction
           data-phase-action="edit-phone"
           className="px-3 text-[13px] text-muted-foreground"

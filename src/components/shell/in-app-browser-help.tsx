@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { ActionButton } from "@/components/core/Button";
 import { useDeviceInfo, useRPStore } from "@/providers/RP_Pro";
 
 type CopyStatus = "copying" | "copied" | "failed";
@@ -15,9 +16,9 @@ type CopyStatus = "copying" | "copied" | "failed";
 function CopyPageLink({ status, onCopy }: { status: CopyStatus | null; onCopy: () => void }) {
   const t = useTranslations("Customer.inAppBrowserHelp");
   return <>
-    <Button type="button" variant="outline" aria-disabled={status === "copying"} onClick={onCopy} className="mt-5 min-h-12 w-full rounded-full px-4 text-sm aria-disabled:opacity-50">
-      {status === "copying" ? t("copying") : t("copy")}
-    </Button>
+    {/* The status button (its own copy, which reads the current address); the result stays in the line below. */}
+    <ActionButton variant="secondary" status={status === "copying" ? "pending" : "idle"} label={t("copy")} pendingLabel={t("copying")}
+      onClick={onCopy} className="mt-5 w-full" />
     <p role="status" aria-live="polite" className="mt-3 min-h-5 text-xs leading-relaxed text-muted-foreground">
       {status === "copied" ? t("copied") : status === "failed" ? t("failed") : null}
     </p>

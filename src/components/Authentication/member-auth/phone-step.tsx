@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle } from "lucide-react";
+import { ActionButton } from "@/components/core/Button";
 import { VerificationProvider } from "../phone-verification/phone-verification";
 import { TrialVerificationView } from "../phone-verification/phone-verification-trial";
 import {
@@ -120,13 +120,11 @@ export function MemberPhoneStep({
           onReset={() => { setSuppressResetFocus(false); setExpired(false); void controller.current?.reset(); }}
           onExpire={() => controller.current?.expire()}
           registrationCompletion={<div data-member-phone-completion="" className="space-y-2 pt-1">
-            <AccountPrimaryButton className="relative" type="button" aria-busy={busy} disabled={working || expired || !isPhoneProofReady(snapshot, phone)} onClick={() => {
-              if (!isPhoneProofReady(snapshot, phone) || !snapshot.challenge) { setExpired(true); return; }
-              onBind(snapshot.challenge.id, phone);
-            }}>
-              {busy ? t("finishing") : t("finishRegistration")}
-              {busy && <LoaderCircle aria-hidden="true" className="absolute right-4 size-4 animate-spin" strokeWidth={1.5} />}
-            </AccountPrimaryButton>
+            <ActionButton className="w-full" status={busy ? "pending" : "idle"} label={t("finishRegistration")} pendingLabel={t("finishing")} announce={false}
+              disabled={working || expired || !isPhoneProofReady(snapshot, phone)} onClick={() => {
+                if (!isPhoneProofReady(snapshot, phone) || !snapshot.challenge) { setExpired(true); return; }
+                onBind(snapshot.challenge.id, phone);
+              }} />
             <AccountTextButton className="mx-auto flex px-3 no-underline hover:underline" type="button" disabled={working} onClick={() => { setSuppressResetFocus(false); setExpired(false); void controller.current?.reset(); }}>{t("useADifferentPhone")}</AccountTextButton>
             <p role="status" className="sr-only">{busy ? t("finishingRegistration") : ""}</p>
           </div>}

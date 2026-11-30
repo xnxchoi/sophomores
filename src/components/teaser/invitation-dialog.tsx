@@ -2,6 +2,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/arc/button/button";
+import { ActionButton } from "@/components/core/Button";
 import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { Input } from "@/components/arc/input/input";
 import { Textarea } from "@/components/arc/textarea/textarea";
@@ -164,7 +165,7 @@ export function InvitationDialog({
               onCheckedChange={(next) => setMessageConsent(next === true)} />
             <p className="font-sans text-teaser-label leading-[1.5] text-blanc">{t("messagesDetails")}</p>
             <Feedback message={error} />
-            <PrimaryButton type="submit" loading={busy} disabled={busy}>{t("register")}</PrimaryButton>
+            <PrimaryButton type="submit" loading={busy} pendingLabel={t("registering")} disabled={busy}>{t("register")}</PrimaryButton>
           </form>
         )}
 
@@ -210,8 +211,10 @@ function Feedback({ message }: { message: string | null }) {
   );
 }
 
-function PrimaryButton({ children, ...props }: { children: ReactNode; type: "button" | "submit"; disabled?: boolean; loading?: boolean; onClick?: () => void }) {
-  return <Button variant="primary" size="lg" className="w-full" {...props}>{children}</Button>;
+/** The dialog's primary action as the site's status button: while loading the spinner joins the label in place
+ *  (pendingLabel when the wait has its own words, else the same label), and presses are cancelled until it settles. */
+function PrimaryButton({ children, loading = false, pendingLabel, ...props }: { children: string; type: "button" | "submit"; disabled?: boolean; loading?: boolean; pendingLabel?: string; onClick?: () => void }) {
+  return <ActionButton className="w-full" status={loading ? "pending" : "idle"} label={children} pendingLabel={pendingLabel ?? children} announce={Boolean(pendingLabel)} {...props} />;
 }
 
 function TextButton({ children, label, onClick, autoFocus }: { children: ReactNode; label: string; onClick: () => void; autoFocus?: boolean }) {
@@ -351,9 +354,8 @@ function ChallengeProgress({ state, challenge }: { state: PhoneState; challenge:
             labelKey="verificationCountdownLabel" />
         </div>
         {checkFailed && (
-          <Button variant="secondary" size="lg" type="button" className="w-full" loading={snapshot.busy} onClick={state.refresh}>
-            {t("checkAgain")}
-          </Button>
+          <ActionButton variant="secondary" className="w-full" status={snapshot.busy ? "pending" : "idle"}
+            label={t("checkAgain")} pendingLabel={t("checking")} onClick={state.refresh} />
         )}
         <Button variant="ghost" size="lg" type="button" className="w-full" onClick={state.reset}>{t("changeNumber")}</Button>
       </div>

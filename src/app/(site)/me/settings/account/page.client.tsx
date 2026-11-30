@@ -9,7 +9,7 @@ import { authClient } from "@/lib/auth/client";
 import { signOutAndLeave } from "@/lib/member-auth/browser-copies";
 import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
 import { SubRouteHeader } from "@/components/settings/SubRouteHeader";
-import { ActionButton } from "@/components/settings/ActionField";
+import { ActionButton } from "@/components/core/Button";
 
 interface AccountSectionClientProps {
   user: User;
@@ -86,10 +86,9 @@ export default function AccountSectionClient({ user }: AccountSectionClientProps
           <h2 id="account-signout-heading" className="font-heading text-xl tracking-tight">{t("signOut")}</h2>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t("signOutOfThisSessionOnThisDevice")}</p>
         </div>
-        <ActionButton onClick={handleSignOut} loading={signingOut} icon={<LogOut aria-hidden="true" size={14} />}
-          className="min-h-12 w-full rounded-full border-border bg-background px-6 text-sm text-foreground hover:bg-muted focus-visible:outline-foreground sm:w-auto sm:min-w-40">
-          {t("signOut")}
-        </ActionButton>
+        <ActionButton variant="secondary" onClick={handleSignOut} status={signingOut ? "pending" : "idle"}
+          label={t("signOut")} pendingLabel={t("signingOut")} idleIcon={<LogOut aria-hidden="true" size={14} />}
+          className="w-full sm:w-auto sm:min-w-40" />
       </section>
     </div>
   );

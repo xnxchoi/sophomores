@@ -16,6 +16,7 @@ import { shippingAddressSchema, TICKET_EMAIL_CONSENT, type GuestCheckoutQuote, t
 import { providerPaymentId } from "@/lib/tickets/portone/payment-id";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { ActionButton, Button, CopyButton } from "@/components/core/Button";
+import { ArrowRight } from "lucide-react";
 import { commercePaymentIntentPrefix } from "@/lib/member-auth/browser-copies";
 import { refundTermsSchema, type RefundTerms as Terms } from "@/lib/commerce/refund-policy";
 import { RefundTerms } from "./refund-terms";
@@ -391,13 +392,14 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
         { value: "bank-transfer", label: t("bankTransfer"), disabled: !bankOpen,
           disabledReason: t("bankTransferUnavailable"), description: t("bankTransferDetail") }]} />}
     {/* Always settles back to idle: a confirmed payment replaces this button with the order, so it never shows a success state. */}
-    {!recovery && !retained && !orderID && <ActionButton className="w-full justify-between sm:w-auto" label={t(checkingBankIntent ? "checkTransferOrder" : method === "bank-transfer" ? "placeTransferOrder" : inspection ? "continueTestCard" : "payByCard")} pendingLabel={t('preparing')} successLabel={t("payment")} resetAfterMs={0}
+    {!recovery && !retained && !orderID && <ActionButton className="w-full justify-between sm:w-auto" idleIcon={<ArrowRight aria-hidden="true" size={17} />} label={t(checkingBankIntent ? "checkTransferOrder" : method === "bank-transfer" ? "placeTransferOrder" : inspection ? "continueTestCard" : "payByCard")} pendingLabel={t('preparing')} successLabel={t("payment")} resetAfterMs={0}
       disabled={(unavailable && !busy) || disabled || !cartID || (method === "bank-transfer" && !bankOpen && !checkingBankIntent) || (nativeQuote !== undefined && nativeQuote.cartID !== String(cartID)) || discovery.state !== "ready" || discovery.attempts.length > 0}
       onAction={async () => { await run("start"); throw settled; }} onActionError={() => {}} />}
     {retained && !orderID && <div className="grid gap-3">
       {retainedTerms ? <RefundTerms terms={retainedTerms} />
         : discovery.state === "ready" && <p className="text-sm leading-6 text-foreground text-pretty">{refundCopy('unconfirmed')}</p>}
-      <Button variant="bare" type="button" disabled={unavailable || providerUnavailable} onClick={() => void run("check")} className="h-10 rounded-full border border-foreground bg-transparent px-5 text-[13px] uppercase tracking-[0.04em] text-foreground outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-foreground disabled:opacity-40 pointer-coarse:h-11">{busy ? t('checking') : t('checkPayment')}</Button>
+      <ActionButton variant="secondary" disabled={unavailable || providerUnavailable} status={busy ? "pending" : "idle"}
+        label={t('checkPayment')} pendingLabel={t('checking')} onClick={() => void run("check")} />
 
       <Button variant="bare" type="button" disabled={unavailable || providerUnavailable || reviewHold || !retainedTerms} onClick={() => void run("resume")} className="group/focus inline-flex min-h-11 items-center text-xs uppercase tracking-[0.04em] underline decoration-dotted underline-offset-4 hover:decoration-solid disabled:opacity-40"><FocusShape className="outline-offset-4">{t('resumeSamePayment')}</FocusShape></Button>
       {/* Cancelling retires the attempt for good, so it asks first and offers no undo. Its own row, so the question has room. */}

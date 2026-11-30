@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Link } from "@/components/core/Link/Link";
 import { PageInset } from "@/components/core/PageInset/PageInset";
-import { Button } from "@/components/ui/button";
+import { ActionButton } from "@/components/core/Button";
 import type { MemberWelcomeView } from "@/lib/member-auth/welcome/read";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { useAccountSheetTrigger } from "@/components/auth/use-account-sheet";
@@ -63,12 +63,12 @@ export function WelcomeCard({ view }: { view: MemberWelcomeView }) {
       </motion.div>
 
       <motion.div variants={beat} layout="position" transition={{ layout: settle }} className="space-y-3">
-        {canRetry && <Button type="button" variant="outline" aria-disabled={pending} aria-busy={pending}
-          className="min-h-12 aria-disabled:opacity-60" onClick={() => {
+        {canRetry && <ActionButton variant="secondary" status={pending ? "pending" : "idle"} label={t("tryAgain")} pendingLabel={t("checking")}
+          announce={false} onClick={() => {
             if (pending || retryRequested.current) return;
             retryRequested.current = true;
             startTransition(() => router.refresh());
-          }}>{pending ? t("checking") : t("tryAgain")}</Button>}
+          }} />}
         {view.state === "signed-out" && <Link href={signIn.href} onClick={signIn.onClick} prefetch={false}
           className="inline-flex min-h-12 items-center justify-center rounded-full bg-foreground px-5 py-2 text-sm font-medium text-background hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground">
           {t("signIn")}

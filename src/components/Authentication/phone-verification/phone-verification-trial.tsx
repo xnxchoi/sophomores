@@ -5,7 +5,8 @@ import { attachHaptics } from "../../../lib/haptics";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowUpRight, Check, LoaderCircle } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
+import { ActionButton } from "@/components/core/Button";
 import { cn } from "../../../lib/utils";
 import { VerificationPresentation, VerificationTray, VerificationTrayTitle } from "./verification-tray";
 import {
@@ -35,7 +36,6 @@ import {
   Note,
   Panel,
   PrimaryButton,
-  SecondaryButton,
   TextButton,
   VerificationBoundary,
   VerificationDetails,
@@ -267,16 +267,18 @@ export function TrialVerificationView({
                     setInvalid(false);
                   }}
                 />
-                <PrimaryButton
+                <ActionButton
                   ref={attachHaptics}
                   type="submit"
-                  aria-busy={registration ? snapshot.busy : undefined}
-                  className={cn(registration && "mt-4 min-h-12 justify-center rounded-xl bg-blanc py-3 font-medium")}
+                  className={cn("w-full", registration ? "mt-4" : "mt-5")}
+                  contentClassName={cn(!registration && "w-full justify-between")}
                   disabled={snapshot.busy}
-                >
-                  {t(snapshot.busy ? "creating" : "continueLabel")}
-                  {registration ? snapshot.busy && <LoaderCircle aria-hidden="true" className="absolute right-4 size-4 animate-spin" strokeWidth={1.5} /> : <span aria-hidden="true">↗</span>}
-                </PrimaryButton>
+                  status={snapshot.busy ? "pending" : "idle"}
+                  label={t("continueLabel")}
+                  pendingLabel={t("creating")}
+                  announce={!registration}
+                  idleIcon={registration ? null : <span aria-hidden="true">↗</span>}
+                />
                 {registration && <p role="status" className="sr-only">{snapshot.busy ? t("creating") : ""}</p>}
               </form>
             ) : (
@@ -339,19 +341,19 @@ export function TrialVerificationView({
                         labelKey="trialCountdownLabel"
                       />
                     )}
-                    <SecondaryButton
-                      className={cn(registration && "my-0 rounded-xl")}
-                      type="button"
+                    <ActionButton
+                      variant="secondary"
+                      className={cn("w-full", registration ? "my-0" : "my-3")}
                       disabled={snapshot.busy}
-                      aria-busy={snapshot.busy}
+                      status={snapshot.busy ? "pending" : "idle"}
+                      label={t("check")}
+                      pendingLabel={t("checking")}
+                      announce={!registration}
                       onClick={() => {
                         setCheckedChallenge(challenge.id);
                         onRefresh();
                       }}
-                    >
-                      {t(snapshot.busy ? "checking" : "check")}
-                      {registration && snapshot.busy && <LoaderCircle aria-hidden="true" className="absolute right-4 size-4 animate-spin" strokeWidth={1.5} />}
-                    </SecondaryButton>
+                    />
                     {registration && <p role="status" className="sr-only">{snapshot.busy ? t("checking") : ""}</p>}
                   </>
                 )}

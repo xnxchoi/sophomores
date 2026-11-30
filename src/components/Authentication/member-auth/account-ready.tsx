@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Fingerprint, LoaderCircle } from "lucide-react";
+import { Fingerprint } from "lucide-react";
+import { ActionButton } from "@/components/core/Button";
 import { useTranslations } from "next-intl";
 import { AccountTextButton } from "./account-controls";
 
@@ -52,19 +53,19 @@ export function AccountReady({
       {completionAction}
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4">
         {passkey ? (
-          <AccountTextButton
+          // The label stays (as before) while the fingerprint turns into the spinner; nothing extra is announced.
+          <ActionButton
+            variant="text"
             data-account-ready-passkey=""
-            className="min-w-11 gap-2 no-underline hover:underline"
-            type="button"
+            className="min-w-11"
             disabled={busy || passkey.disabled || !passkey.onClick}
-            aria-busy={passkey.checking}
+            status={passkey.checking ? "pending" : "idle"}
+            label={t(passkey.pending ? "checkPasskeySession" : "addAPasskey")}
+            pendingLabel={t(passkey.pending ? "checkPasskeySession" : "addAPasskey")}
+            announce={false}
+            idleIcon={<Fingerprint aria-hidden="true" className="size-4" strokeWidth={1.5} />}
             onClick={passkey.onClick}
-          >
-            {passkey.checking
-              ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" strokeWidth={1.5} />
-              : <Fingerprint aria-hidden="true" className="size-4" strokeWidth={1.5} />}
-            {t(passkey.pending ? "checkPasskeySession" : "addAPasskey")}
-          </AccountTextButton>
+          />
         ) : <span aria-hidden="true" />}
         <AccountTextButton
           data-account-ready-sign-out=""

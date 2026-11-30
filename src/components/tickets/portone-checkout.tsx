@@ -1,5 +1,5 @@
 "use client";
-import { Button } from "@/components/core/Button";
+import { ActionButton } from "@/components/core/Button";
 import { useTranslations } from "next-intl";
 
 
@@ -199,11 +199,10 @@ export function PortOneCheckoutButton({ quantity, disabled = true, recoveryDisab
   if (!intent && unavailableFallback) return unavailableFallback;
 
   return <div className="space-y-3">
-    <Button variant="bare" ref={button} type="button" disabled={busy || (preparedOrder ? recoveryDisabled : (intent ? recoveryDisabled : disabled) || !storageReady || storageBlocked || (!intent && (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 6)))}
-      aria-busy={busy} onClick={checkout}
-      className="min-h-12 w-full rounded-xl bg-blanc px-5 py-3 text-sm font-medium text-noir transition-colors hover:bg-gris-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc disabled:bg-gris-900 disabled:text-gris-500">
-      {busy ? phase === "recovering" ? t('recoveringCheckout') : t('openingPayment') : preparedOrder ? t('checkPaymentStatus') : storageBlocked || (!intent && disabled) ? t('checkoutUnavailable') : intent ? t('recoverCheckout') : t('payByCard')}
-    </Button>
+    <ActionButton ref={button} className="w-full" disabled={busy || (preparedOrder ? recoveryDisabled : (intent ? recoveryDisabled : disabled) || !storageReady || storageBlocked || (!intent && (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 6)))}
+      onClick={checkout} status={busy ? "pending" : "idle"}
+      label={preparedOrder ? t('checkPaymentStatus') : storageBlocked || (!intent && disabled) ? t('checkoutUnavailable') : intent ? t('recoverCheckout') : t('payByCard')}
+      pendingLabel={phase === "recovering" ? t('recoveringCheckout') : t('openingPayment')} />
     {preparedOrder && <p className="text-sm leading-6 tabular-nums text-gris-200">{preparedOrder.quantity} {preparedOrder.quantity === 1 ? t('ticket') : t('tickets')} · {new Intl.NumberFormat("en-US", { style: "currency", currency: preparedOrder.currency }).format(preparedOrder.currency === "KRW" ? preparedOrder.totalAmount : preparedOrder.totalAmount / 100)}</p>}
     {feedback && <p role="alert" className="text-sm leading-6 text-gris-200">{feedback}</p>}
   </div>;

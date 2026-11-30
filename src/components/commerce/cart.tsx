@@ -1,6 +1,7 @@
 "use client";
 
-import { Button } from "@/components/core/Button";
+import { ActionButton, Button } from "@/components/core/Button";
+import { RotateCw } from "lucide-react";
 import NumberFlow, { NumberFlowGroup } from "@number-flow/react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/components/core/Link/Link";
@@ -60,7 +61,9 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
         <p role="status" aria-atomic="true" className="sr-only">
           {totalKRW !== null ? t("estimatedTotalAnnouncement", { amount: totalKRW.toLocaleString("ko-KR") }) : ""}
         </p>
-        {canRefresh && <Button variant="bare" type="button" disabled={busy} onClick={() => void refresh()} className="group/focus inline-flex min-h-11 items-center text-xs uppercase tracking-[0.04em] underline decoration-dotted underline-offset-4 hover:decoration-solid disabled:opacity-40"><FocusShape className="outline-offset-4">{refreshing ? t("refreshing") : t("refresh")}</FocusShape></Button>}
+        {canRefresh && <ActionButton variant="text" disabled={busy} status={refreshing ? "pending" : "idle"} label={t("refresh")} pendingLabel={t("refreshing")}
+          idleIcon={<RotateCw aria-hidden="true" className="size-3.5" />} onClick={() => void refresh()}
+          className="text-xs uppercase tracking-[0.04em] text-foreground" />}
       </div>
     </div>
     <div className="min-w-0 space-y-6">

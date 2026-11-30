@@ -10,7 +10,8 @@ import { useCommerceCartState, type CartLine } from "@/components/commerce/use-c
 import { useCartColumn } from "@/components/commerce/shop/cart-column";
 import type { CartProduct } from "@/lib/commerce/cart-products";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/core/Button";
+import { ActionButton, Button } from "@/components/core/Button";
+import { RotateCw } from "lucide-react";
 
 /**
  * The cart's lines in the shop's cart column, laid out as stripe.press's cart panel (06w9 page chunk, CartPanelStyles):
@@ -95,9 +96,9 @@ export function ShopCartLines({ products, signedIn, onSignIn, localPendingFor, r
   // Feedback and Refresh whenever the member's cart exists (canRefresh), the empty saved cart included (Review-B, 27 Nov).
   const status = <>
     <p role="status" className="mt-3 min-h-[18px] text-[11px] leading-[1.5] text-muted-foreground">{feedback}</p>
-    {canRefresh && <Button variant="bare" type="button" disabled={busy} onClick={() => void refresh()}
-      className="group/focus inline-flex min-h-8 items-center text-[11px] uppercase tracking-[0.04em] underline decoration-dotted underline-offset-4 hover:decoration-solid disabled:opacity-40 pointer-coarse:min-h-11">
-      <FocusShape className="outline-offset-4">{refreshing ? t("refreshing") : t("refresh")}</FocusShape></Button>}
+    {canRefresh && <ActionButton variant="text" disabled={busy} status={refreshing ? "pending" : "idle"} label={t("refresh")} pendingLabel={t("refreshing")}
+      idleIcon={<RotateCw aria-hidden="true" className="size-3" />} onClick={() => void refresh()}
+      className="min-h-8 text-[11px] uppercase tracking-[0.04em] text-foreground pointer-coarse:min-h-11" />}
   </>;
   if (lines.length === 0) return <div ref={(node) => { root.current = node; }} className="pt-3.5 pl-3.5">
     <p className="text-[13px] leading-[1.5]">{t("empty")}</p>

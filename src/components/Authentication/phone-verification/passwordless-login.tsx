@@ -8,6 +8,7 @@ import {
   type PasswordlessLoginSnapshot
 } from "../../../lib/passwordless-login";
 import { VerificationTrayTitle } from "./verification-tray";
+import { ActionButton } from "@/components/core/Button";
 import {
   Description,
   Heading,
@@ -145,10 +146,9 @@ export function PasswordlessLoginView({
         {!choice &&
           snapshot.status !== "otp" &&
           snapshot.status !== "authenticated" && (
-            <PrimaryButton type="submit" disabled={snapshot.busy}>
-              {snapshot.busy ? text.checking : text.continue}
-              <span aria-hidden="true">↗</span>
-            </PrimaryButton>
+            <ActionButton type="submit" className="mt-5 w-full" contentClassName="w-full justify-between" disabled={snapshot.busy}
+              status={snapshot.busy ? "pending" : "idle"} label={text.continue} pendingLabel={text.checking}
+              idleIcon={<span aria-hidden="true">↗</span>} />
           )}
       </form>
       <AnimatePresence initial={false}>
@@ -174,16 +174,18 @@ export function PasswordlessLoginView({
       {choice && (
         <div className="mt-4 space-y-3">
           {snapshot.attempt?.methods.includes("passkey") && (
-            <SecondaryButton
+            <ActionButton
+              variant="secondary"
               data-login-passkey=""
-              type="button"
+              className="w-full"
               disabled={snapshot.busy}
+              status={snapshot.busy ? "pending" : "idle"}
+              label={text.passkey}
+              pendingLabel={text.checking}
               onClick={() => {
                 void session.current?.retryPasskey();
               }}
-            >
-              {snapshot.busy ? text.checking : text.passkey}
-            </SecondaryButton>
+            />
           )}
           {snapshot.attempt?.methods.includes("otp") && (
             <PrimaryButton

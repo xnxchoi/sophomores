@@ -1,6 +1,6 @@
 "use client";
 import { Link } from "@/components/core/Link/Link";
-import { Button } from "@/components/core/Button";
+import { ActionButton } from "@/components/core/Button";
 import { useTranslations } from "next-intl";
 
 
@@ -320,32 +320,32 @@ function PaymentResult({
           </p>
         )}
         {valid && ["checking", "pending", "unavailable"].includes(status) && (
-          <Button variant="bare"
-            type="button"
+          // `dark`: this page draws its own dark palette (blanc on noir), so the status button reads the dark tokens too.
+          <ActionButton
             disabled={status === "checking" || resuming}
-            aria-busy={status === "checking"}
+            status={status === "checking" ? "pending" : "idle"}
+            label={t('checkAgain')}
+            pendingLabel={t('checking')}
             onClick={() => {
               setFeedback(null);
               setResult({ paymentId, status: "checking" });
               setAttempt((value) => value + 1);
             }}
-            className="min-h-12 w-full rounded-xl bg-blanc px-5 py-3 text-sm font-medium text-noir transition-colors hover:bg-gris-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc disabled:bg-gris-900 disabled:text-gris-500"
-          >
-            {status === "checking" ? t('checking') : t('checkAgain')}
-          </Button>
+            className="dark w-full"
+          />
         )}
         {canResume &&
           ["checking", "pending", "unavailable"].includes(status) && (
-            <Button variant="bare"
+            <ActionButton
+              variant="secondary"
               ref={resumeButton}
-              type="button"
               disabled={resuming || status === "checking"}
-              aria-busy={resuming}
+              status={resuming ? "pending" : "idle"}
+              label={t('resumePayment')}
+              pendingLabel={t('openingPayment')}
               onClick={resume}
-              className="min-h-12 w-full rounded-xl border border-gris-600 px-5 py-3 text-sm font-medium text-blanc transition-colors hover:bg-gris-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc disabled:text-gris-500"
-            >
-              {resuming ? t('openingPayment') : t('resumePayment')}
-            </Button>
+              className="dark w-full"
+            />
           )}
         <Link
           href="/tickets"

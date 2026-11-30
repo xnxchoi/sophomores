@@ -12,6 +12,8 @@ export const teaser = {
   warpPassageLine1:
     "Sit across from someone who works and dreams differently, and your own work starts to look different.",
   warpPassageLine2: "But the further you go down your own path, the rarer those people become.",
+  // The caption over the warp approach (owner, 29 Nov). A featured event's own Warp caption replaces it.
+  warpCaption: "Come in.",
   introduction: "We're getting some people together soon.",
   notification: "Everyone does something different. Come talk.",
   headline: "Just because you walk your own path doesn't mean you have to walk alone.",
@@ -30,6 +32,7 @@ export const teaserKo = {
   warpPassageLine1:
     "다른 일을 하고 다른 꿈을 꾸는 사람과 마주 앉으면, 내 일도 다르게 보이기 시작한다.",
   warpPassageLine2: "그런데 자기 길을 깊이 갈수록, 그런 사람을 만날 일은 점점 줄어든다.",
+  warpCaption: "들어오세요.",
   introduction: "곧 사람들 좀 모아요.",
   notification: "다들 하는 일이 달라요. 와서 얘기나 해요.",
   headline: "자신만의 길이라고 외로이 걷고 싶은 것은 아니니까.",

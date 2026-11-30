@@ -5,6 +5,7 @@ import config from "@payload-config";
 import { getPayload } from "payload";
 import type { HomePageContent } from "@/components/teaser/content-provider";
 import { homePageDefaultsResponse } from "@/lib/teaser/home-page-defaults";
+import { teaser, teaserKo } from "@/lib/teaser/content";
 import { homePageDraftViewer, homePageLocale, resolveHomePageCopy } from "@/lib/teaser/home-page-copy";
 import { HomeView } from "../_home/home-view";
 import { DropEntryMarker } from "../_home/drop-entry-marker";
@@ -63,7 +64,10 @@ export default async function Home({ searchParams }: { searchParams: HomeSearch 
   // The built defaults fill what a stored document doesn't carry (notice 1's time), in this locale; the featured
   // event's Warp wording (events.warp, owner 29 Nov) replaces each line it fills.
   const preLaunchQuestions = await readPreLaunchQuestions(payload, locale);
-  const content: Record<string, unknown> = { ...homePageDefaultsResponse(locale), ...filled(copy), ...(event ? eventWarp(event) : {}),
+  // The Warp caption has no home-page field: its built default shows unless the featured event sets one (owner 30 Nov:
+  // the caption before the warp went missing when no event carries it).
+  const content: Record<string, unknown> = { ...homePageDefaultsResponse(locale),
+    warpCaption: (locale === "ko" ? teaserKo : teaser).warpCaption, ...filled(copy), ...(event ? eventWarp(event) : {}),
     eventSummary: event ? eventSummary(event, locale) : null, preLaunchQuestions, preLaunchPhone: await preLaunchPhoneAvailable() };
   return (
     <>

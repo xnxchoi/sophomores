@@ -135,7 +135,7 @@ export function useTeaserContent() {
       content?.warpPassageLine2,
       defaultTeaser.warpPassageLine2
     ),
-    warpCaption: pick(content?.warpCaption, ""),
+    warpCaption: pick(content?.warpCaption, defaultTeaser.warpCaption),
     skipLabel: pick(content?.skipLabel, ""),
     notice1Sender: pick(content?.notice1Sender, brandWordmark),
     notice1Body: pick(content?.notice1Body, defaultTeaser.introduction),

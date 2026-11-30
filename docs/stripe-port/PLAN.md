@@ -66,6 +66,7 @@ one is deleted.
   `hub.ts` and the two small modules are mechanical (webcrack-unminified, `@ts-nocheck`); typing and renaming come as each
   part is rewritten. Nothing reads them yet. Remaining in stage 1: scroll helpers (73900), seat helpers (2449), gesture
   router, book rects (50883), flat row (44870).
+- 1 Dec: stage 1 continued. Converted `scroll.ts` (73900), `seats.ts` (2449), `gestures.ts` (11743), `book-rects.ts` (50883), `flat-row.ts` (44870) and dependencies `responsive-sizing.ts` (94787), `velocity-tracker.ts` (44535), `gesture-idle.ts` (15124), `artifacts-tuning.ts` (45312), `stubs.ts` (stubs for unresolved stage 2/3 BookStack 76489, shaders 41585, and refused catalogue module 59915). All modules verified in Node smoke test and guarded typecheck. `stubs.ts` is not a port: it holds placeholder values (zeros, empty functions) for the stage 2/3 modules (BookStack 76489, shaders 41585, and others) and for catalogue data we refused to take (59915). Each stand-in is replaced when its module is ported. Nothing reads these files yet, so the stand-ins cannot reach the page; they must be gone before the host switches to `_shared/scene/`.
 
 ## How to port a module (tooling)
 

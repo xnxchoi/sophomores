@@ -15,7 +15,7 @@ import { TourOrchestrator } from "@/components/UX/Tour";
 import { CanvasBoundary } from "@/components/gl/canvas-boundary";
 import { SharedCanvas } from "@/components/gl/shared-canvas";
 import { InAppBrowserHelp } from "@/components/shell/in-app-browser-help";
-import { HeaderMemberContext, hidesHeader, SiteHeader } from "@/components/shell/site-header";
+import { HeaderMemberContext, hidesHeader, SiteHeader, slidesHeaderAway } from "@/components/shell/site-header";
 import { NotificationProvider } from "@/components/notifications/notification-inbox";
 import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
 import type { HeaderCartSnapshot } from "@/lib/commerce/header-cart-count.server";
@@ -75,7 +75,7 @@ function SitePage({ children }: { children: ReactNode }) {
   // the fade (SHELL), as in The Hideaway, where RPage sits inside each settings page under a persistent layout.
   // The shop shelf and its product pages are one page too, so the shop layout's book canvas stays mounted.
   return (
-    <RPage key={isSettingsPath(pathname) ? "/me/settings" : isShopShelfPath(pathname) ? "/shop" : pathname} type="pages" slug={slug.length > 0 ? slug : ["home"]} headerVisibility={!hidesHeader(pathname)}>
+    <RPage key={isSettingsPath(pathname) ? "/me/settings" : isShopShelfPath(pathname) ? "/shop" : pathname} type="pages" slug={slug.length > 0 ? slug : ["home"]} headerVisibility={!hidesHeader(pathname) && !slidesHeaderAway(pathname)}>
       {children}
     </RPage>
   );
@@ -88,9 +88,14 @@ export function ClientLayout({ children, headerMember, headerCart, contactEmail,
   // as The Hideaway does); home hides it, so set the same flag before the first paint too and home never
   // shows the header before hiding it (declared deviation: the masthead flash, Review-B v8a).
   const setHeaderVisibility = useRPStore((state) => state.setHeaderVisibility);
+  const setHeaderTransition = useRPStore((state) => state.setHeaderTransition);
   useLayoutEffect(() => {
-    setHeaderVisibility(!hidesHeader(pathname));
-  }, [pathname, setHeaderVisibility]);
+    // The slide is set before the header hides, so it leaves by sliding rather than fading.
+    // Every other page clears it here too, so a way out that skips the header's own reset (back, the menu) can't leave
+    // the slide set, which keeps the header hidden everywhere.
+    setHeaderTransition(slidesHeaderAway(pathname) ? "slide" : null);
+    setHeaderVisibility(!hidesHeader(pathname) && !slidesHeaderAway(pathname));
+  }, [pathname, setHeaderTransition, setHeaderVisibility]);
   // Touch phones: the fixed Controlbar (shell/controlbar) covers the screen's foot, so the page ends with
   // room for it, the strip's height: a 1px rule, its 64px row and 12px under it, plus the safe area.
   const { isMobile, isTouch } = useIsMobile();

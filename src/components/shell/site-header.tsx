@@ -630,6 +630,13 @@ export function hidesHeader(pathname: string) {
   return pathname === "/";
 }
 
+// Pages whose header leaves with The Hideaway's slide (its profile pages: page.client.tsx:41-42, setHeaderTransition
+// "slide" with RPage headerVisibility={false}): the sides slide out and the row rises away. It stays mounted; keyboard
+// focus or the open menu brings it back (#24). Owner, 30 Nov: on the team page "the header should disappear".
+export function slidesHeaderAway(pathname: string) {
+  return pathname === "/the-team";
+}
+
 // Commerce routes: the header keeps its full (unscrolled) state.
 export function holdsFullHeader(pathname: string) {
   return pathname === "/shop" || pathname.startsWith("/shop/");

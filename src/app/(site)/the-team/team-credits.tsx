@@ -153,8 +153,10 @@ export function TeamCredits({ people }: { people: ReadonlyArray<TeamPerson> }) {
     <main className="relative h-svh overflow-hidden bg-noir text-(--blanc) max-md:mb-[70px] max-md:h-auto max-md:min-h-svh max-md:overflow-visible max-md:px-0 max-md:pt-[110px]">
       <h1 className="sr-only">{t("title")}</h1>
 
-      {/* Blurred ground of the shown profile. */}
+      {/* Blurred ground of the shown profile, under The Hideaway's grain (__credits.scss:76-83: its noise tile at
+          134px, overlay blend, above the portrait). */}
       <div aria-hidden="true" className={cn("pointer-events-none fixed inset-0", mobileOpen && "z-1 scale-120")}>
+        <div className="absolute inset-0 z-1 bg-[url('/assets/noise.png')] bg-size-[134px_134px] mix-blend-overlay" />
         <AnimatePresence initial={false}>
           {active?.profilePic && <m.div
             key={active.id}

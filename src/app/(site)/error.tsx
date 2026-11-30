@@ -8,7 +8,7 @@ import { consumeRetryAttempt, leaveRetryAttempt, retryAttemptFor, startRetryAtte
 // Pages that only read published content: re-fetching them repeats no purchase, sign-in, session or
 // account work, so they offer Try again in place. Every other page keeps navigation-only recovery
 // (ADR-0021). Essays, setlists and music read the session; the shop mounts cart and checkout state.
-const retryablePaths = [/^\/$/, /^\/team$/, /^\/help(\/shipping)?$/, /^\/(privacy|refund|terms)$/];
+const retryablePaths = [/^\/$/, /^\/the-team$/, /^\/help(\/shipping)?$/, /^\/(privacy|refund|terms)$/];
 
 /** Descendant route errors only; the owning layout keeps its existing providers. */
 export default function SiteError({ error, reset }: { error: unknown; reset: () => void }) {

@@ -40,7 +40,7 @@ const allMenuLinks: MenuLink[] = [
     label: "account"
   },
   {
-    href: "/team",
+    href: "/the-team",
     label: "team"
   },
   {

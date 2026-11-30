@@ -143,7 +143,6 @@ const STATIC_PAGES = new Set([
   "terms",
   "refund",
   "help",
-  "team",
   "plans",
   "the-team",
   "lostinseoul",

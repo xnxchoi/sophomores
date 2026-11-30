@@ -167,6 +167,17 @@
   --shadow-raised: var(--shadow-floating);
   --radius-surface: var(--radius-xl);
   --info: currentColor;
+  /* Arc roles its modules read that nothing defined until now (owner, 30 Nov: point each at its nearest palette colour).
+     Warning is orange-600; the textarea's focus ring is gris-500, the neutral --ring; the badge tones take the palette
+     colour closest to their name. */
+  --warning: var(--orange-600);
+  --focus-ring: var(--gris-500);
+  --tone-teal: var(--bleu-600);
+  --tone-sky: var(--bleu-400);
+  --tone-orchid: var(--prune-700);
+  --tone-violet: var(--prune-800);
+  --tone-rose: var(--rouge-600);
+  --tone-amber: var(--orange-400);
   --control-height-sm: 2rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -253,7 +264,8 @@
   --secondary: var(--gris-200);
   --secondary-foreground: var(--noir);
   --muted: var(--gris-200);
-  --muted-foreground: var(--dark-grey-lighter-1);
+  /* gris-600 (owner, 30 Nov). It pointed at an undefined --dark-grey-lighter-1, so muted text rendered full black. */
+  --muted-foreground: var(--gris-600);
   --accent: var(--gris-200);
   --accent-foreground: var(--noir);
   --destructive: var(--rouge-600);

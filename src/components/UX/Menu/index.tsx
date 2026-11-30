@@ -560,9 +560,9 @@ export const RP_Menu = () => {
       if (!frame) return;
       Object.assign(frame.style, styles);
       frame.style.opacity = "1";
-      frame.style.outline = `${LOST_BAG_FRAME_OVERLAP} solid var(--n-s-bg)`;
+      frame.style.outline = `${LOST_BAG_FRAME_OVERLAP} solid var(--noir)`;
       frame.style.pointerEvents = "none";
-      frame.style.backgroundColor = "var(--n-s-bg)";
+      frame.style.backgroundColor = "var(--noir)";
       frame.style.willChange = "transform";
     };
     const onLostBagFrame = (event: Event) => {

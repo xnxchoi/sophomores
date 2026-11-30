@@ -1,19 +1,60 @@
 "use client";
 
 import { ReactLenis, useLenis, type LenisRef } from "lenis/react";
+import type Lenis from "lenis";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+
+/**
+ * Lenis's input target: the wheel only. Lenis registers touchstart/touchmove on its target as non-passive
+ * listeners even with `syncTouch: false`, where it does nothing with them but hold a stopped page still. On a
+ * phone, a non-passive root touch listener makes the start of every swipe wait for the main thread (the WebGL
+ * frame, Motion, React), so the page hitches before it moves. Touch scrolling stays the browser's, passive, as on
+ * stripe.press; `TouchHold` below keeps a stopped page still instead.
+ */
+const wheelOnly = {
+  addEventListener(...args: Parameters<Window["addEventListener"]>) {
+    if (args[0] === "wheel") window.addEventListener(...args);
+  },
+  removeEventListener(...args: Parameters<Window["removeEventListener"]>) {
+    if (args[0] === "wheel") window.removeEventListener(...args);
+  }
+} as unknown as Element;
+
+/** Touch never scrolls inside these while the page is held (Lenis's own opt-outs). */
+const touchScrollable =
+  "[data-lenis-prevent],[data-lenis-prevent-touch],[data-lenis-prevent-vertical]";
+
+function holdTouch(event: TouchEvent) {
+  if (!event.cancelable) return;
+  if (event.target instanceof Element && event.target.closest(touchScrollable)) return;
+  event.preventDefault();
+}
 
 function LenisClock({ lenisRef }: { lenisRef: RefObject<LenisRef | null> }) {
   useEffect(() => {
     let frame = 0;
+    // While Lenis is stopped (a menu, a sheet, a focused portrait), touch must not scroll the page. Lenis used to do
+    // this from its own touch listener; the hold listener exists only while the page is stopped, so free scrolling
+    // never waits on script.
+    let held: Lenis | null = null;
     const tick = (time: number) => {
+      const lenis = lenisRef.current?.lenis ?? null;
       // Lenis measures the gap between calls in milliseconds, the same unit
       // Tempus passes on Hideaway. A seconds clock stretches the lerp.
-      lenisRef.current?.lenis?.raf(time);
+      lenis?.raf(time);
+      const stopped = lenis?.isStopped ? lenis : null;
+      if (stopped !== held) {
+        if (held) window.removeEventListener("touchmove", holdTouch);
+        if (stopped) window.addEventListener("touchmove", holdTouch, { passive: false });
+        held = stopped;
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("touchmove", holdTouch);
+    };
   }, [lenisRef]);
 
   return null;
@@ -40,8 +81,9 @@ export function useScrollLock(active: boolean) {
 }
 
 /**
- * Hideaway root scroller. No duration is set, so the wheel uses lerp 0.1
- * rather than the one-second easing curve.
+ * Root scroller. The wheel is smoothed (lerp 0.1, no duration, so no one-second easing curve). Touch is the
+ * browser's own scroll, untouched and passive: Lenis never sees a touch event (`wheelOnly`), and every
+ * scroll-linked effect reads the native position Lenis mirrors from the scroll event.
  */
 export function SiteScroll({ children }: { children: ReactNode }) {
   const lenisRef = useRef<LenisRef>(null);
@@ -56,6 +98,7 @@ export function SiteScroll({ children }: { children: ReactNode }) {
         lerp: 0.1,
         smoothWheel: true,
         syncTouch: false,
+        eventsTarget: wheelOnly,
         wheelMultiplier: 1,
         touchMultiplier: 1
       }}

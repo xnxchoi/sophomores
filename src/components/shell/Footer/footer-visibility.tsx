@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useInView, useIsPresent } from "motion/react";
 import { create } from "zustand";
 import { useMenu, useRPStore } from "@/providers/RP_Pro";
-import { useShowsCommerce } from "@/components/shell/shop-host";
+import { useHostRole } from "@/components/shell/shop-host";
 
 /**
  * Where the site footer shows, ported from The Hideaway's footer visibility (its
@@ -43,9 +43,14 @@ export function pathFooterInFlow(pathname: string): boolean {
  * the footer"). */
 export const FOOTERLESS_EVERYWHERE: ReadonlyArray<RegExp> = [/^\/the-team(\/|$)/];
 
-/** Whether this page goes without the footer: the list above everywhere, the hidden list only on the shop's host. */
-export function footerHidden(pathname: string, commerce: boolean): boolean {
-  return FOOTERLESS_EVERYWHERE.some((pattern) => pattern.test(pathname)) || (commerce && pathHidesFooter(pathname));
+/**
+ * Whether this page goes without the footer. Owner, 30 Nov: "the main site does not need the footer now; we should display
+ * the footer everywhere on the shop subdomain". So: none on the main host; every page on the shop host; one host showing
+ * everything (SHOP_HOST unset) keeps the hidden list above. The team page has none on any host.
+ */
+export function footerHidden(pathname: string, host: "single" | "shop" | "main"): boolean {
+  if (host === "main" || FOOTERLESS_EVERYWHERE.some((pattern) => pattern.test(pathname))) return true;
+  return host === "single" && pathHidesFooter(pathname);
 }
 
 export function pathHidesFooter(pathname: string): boolean {
@@ -138,10 +143,8 @@ export function FXFrameOff() {
  */
 export function FooterGate({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
-  // Off the shop's host the footer shows on every page (owner, 30 Nov: "we need to show the footer for everything")
-  // except the team page; the hidden list above applies only where the shop's interface shows.
-  const commerce = useShowsCommerce();
-  if (footerHidden(pathname, commerce)) return null;
+  const host = useHostRole();
+  if (footerHidden(pathname, host)) return null;
   // In the flow (sign-in): on the page's near-black ground, which also fills the footer's mt-1.5 gap, so the screen
   // reads as one surface. data-footer marks it for the footer's compact phone form (footer-shell, commerce-info).
   if (pathFooterInFlow(pathname)) return <div data-footer="in-flow" className="bg-noir [--footer-ground:var(--noir)]">{children}</div>;
@@ -167,14 +170,14 @@ export function FooterGate({ children }: { children: ReactNode }) {
  */
 export function PageCover({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
-  const commerce = useShowsCommerce();
+  const host = useHostRole();
   // The page's inset (globals.css --page-inset) follows the frame: 0 while the frame is fullscreen.
   const fullscreen = useMenu((state) => state.fullscreen);
   useEffect(() => {
     document.documentElement.toggleAttribute("data-frame-fullscreen", fullscreen);
   }, [fullscreen]);
   // Matches FooterGate.
-  if (footerHidden(pathname, commerce)) return <FooterlessPage>{children}</FooterlessPage>;
+  if (footerHidden(pathname, host)) return <FooterlessPage>{children}</FooterlessPage>;
   if (pathFooterInFlow(pathname)) return <InFlowPage>{children}</InFlowPage>;
   return <CoveredPage>{children}</CoveredPage>;
 }

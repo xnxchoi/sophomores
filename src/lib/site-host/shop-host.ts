@@ -1,7 +1,8 @@
 /**
  * Which host shows the shop. Owner, 30 Nov: the e-commerce UI lives on its own host (SHOP_HOST, for example
  * shop.sophomores.co); the main host shows none of it ("when we're not in the subdomain, we should not be showing the
- * cart button") and keeps the footer on every page. One sign-in covers both hosts (owner: "Yeah, it would"), which is
+ * cart button") and no footer, while the shop host shows the footer on every page ("the main site does not need the
+ * footer now; we should display the footer everywhere on the shop subdomain"). One sign-in covers both hosts (owner: "Yeah, it would"), which is
  * the auth lane's cookie work, not this file's.
  *
  * SHOP_HOST unset (local, preview, today's production): one host shows everything, as before the split.

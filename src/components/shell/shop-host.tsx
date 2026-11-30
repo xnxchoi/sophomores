@@ -9,9 +9,18 @@ import { createContext, use, useCallback } from "react";
  */
 export const ShopHostContext = createContext<{ commerce: boolean; shopOrigin: string | null }>({ commerce: true, shopOrigin: null });
 
-/** Whether this host shows the cart button, the shop's footer rules and the rest of the shop's interface. */
+/** Whether this host shows the cart button and the rest of the shop's interface. */
 export function useShowsCommerce(): boolean {
   return use(ShopHostContext).commerce;
+}
+
+/**
+ * Which host this is: "single" while SHOP_HOST is unset (one host shows everything), else "shop" or "main". Owner, 30 Nov:
+ * "the main site does not need the footer now; we should display the footer everywhere on the shop subdomain".
+ */
+export function useHostRole(): "single" | "shop" | "main" {
+  const { commerce, shopOrigin } = use(ShopHostContext);
+  return shopOrigin === null ? "single" : commerce ? "shop" : "main";
 }
 
 /** A shop address for a link: relative on the shop's own host, absolute (the shop host) from the main one. */

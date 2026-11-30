@@ -20,7 +20,6 @@ import {
   AnimatePresence,
   animate,
   type AnimationPlaybackControls,
-  type MotionStyle,
   type MotionValue,
   motion,
   stagger,
@@ -34,6 +33,7 @@ import {
   useTransform
 } from "motion/react";
 import { Orbit } from "@/components/teaser/orbit";
+import { useChapterPosition } from "@/components/teaser/use-chapter-position";
 import { TeaserContinuation } from "@/components/teaser/continuation";
 import { ChapterNav } from "@/components/teaser/chapter-nav";
 import { Hero } from "@/components/teaser/hero";
@@ -112,10 +112,25 @@ function SequenceEditor({
   );
 }
 
+/** The dev controls' percent readout, kept out of Warp so a scroll frame never re-renders the teaser. */
+function WarpControlsBridge({
+  progress,
+  ...props
+}: { progress: MotionValue<number> } & Omit<
+  ComponentProps<typeof WarpControls>,
+  "progress"
+>) {
+  const [percent, setPercent] = useState(() => Math.round(progress.get() * 100));
+  useMotionValueEvent(progress, "change", (value) =>
+    setPercent(Math.round(value * 100))
+  );
+  return <WarpControls {...props} progress={percent} />;
+}
+
 export function useChapterScroll(id: PinnedChapter) {
   const ref = useRef<HTMLElement>(null);
   const timing = scrollChapters[id];
-  const timeline = createTimeline(timing);
+  const timeline = useMemo(() => createTimeline(timing), [timing]);
   const geometry = chapterGeometry(timeline.travelVh, chapterExitHoldVh[id]);
   const { scrollYProgress } = useScroll({
     target: ref,
@@ -126,86 +141,29 @@ export function useChapterScroll(id: PinnedChapter) {
     [0, geometry.motionEnd],
     [0, 1]
   );
-  // Scroll selects a destination; Motion owns the time needed to reach it.
+  // Holds are the timeline plateaus. Equal slices would spend the same
+  // distance on the short aurora as on the notification and statement.
+  const pose = useMemo(
+    () => transform(timeline.input, timeline.output),
+    [timeline]
+  );
   const rawPosition = useTransform(
     chapterProgress,
     [0, 1],
     [0, timing.steps - 1]
   );
-  const position = useMotionValue(0);
-  const displayed = useMotionValue(0);
-  const settled = useMotionValue(true);
-  const [step, setStep] = useState(0);
-  useMotionValueEvent(displayed, "change", setStep);
-
-  useEffect(() => {
-    let playback: AnimationPlaybackControls | null = null;
-    let target = Math.round(position.get());
-    let initialized = false;
-
-    const advance = (destination: number) => {
-      playback?.stop();
-      settled.set(false);
-      displayed.set(destination);
-      playback = animate(position, destination, {
-        ...stepMotionTokens[id],
-        onComplete: () => {
-          playback = null;
-          settled.set(true);
-        }
-      });
-      if (document.visibilityState === "hidden") playback.pause();
-    };
-
-    // Holds are the timeline plateaus. Equal slices would spend the same
-    // distance on the short aurora as on the notification and statement.
-    const pose = transform(timeline.input, timeline.output);
-    const seek = (progress: number) => {
-      const destination = Math.min(
-        timing.steps - 1,
-        Math.max(0, Math.floor(pose(progress) + 1e-6))
-      );
-      const changed = destination !== target;
-      target = destination;
-
-      if (!initialized) {
-        initialized = true;
-        playback?.stop();
-        playback = null;
-        position.jump(destination);
-        displayed.set(destination);
-        settled.set(true);
-      } else if (playback && changed) {
-        const next = destination;
-        advance(next);
-      } else if (changed) {
-        advance(destination);
-      }
-    };
-
-    const syncVisibility = () => {
-      if (document.visibilityState === "hidden") playback?.pause();
-      else playback?.play();
-    };
-
-    const unsubscribe = chapterProgress.on("change", seek);
-    document.addEventListener("visibilitychange", syncVisibility);
-    syncVisibility();
-    seek(chapterProgress.get());
-
-    return () => {
-      playback?.stop();
-      unsubscribe();
-      document.removeEventListener("visibilitychange", syncVisibility);
-    };
-  }, [id, timing.steps, position, displayed, settled, chapterProgress]);
+  // Wheel: scroll selects a destination and Motion owns the time to reach it. Touch follows the scroll.
+  const { position, step } = useChapterPosition(
+    chapterProgress,
+    pose,
+    timing.steps,
+    stepMotionTokens[id]
+  );
 
   return {
     ref,
     position,
     rawPosition,
-    displayed,
-    settled,
     step,
     timeline,
     geometry,
@@ -345,14 +303,17 @@ export const Warp = () => {
   const [editorReady, setEditorReady] = useState(false);
   const replayButton = useRef<HTMLButtonElement>(null);
   const [playing, setPlaying] = useState(false);
-  const [percent, setPercent] = useState(0);
-  const [phase, setPhase] = useState("Black");
+  // The phase is a data attribute only (styles and tests read it). It is written to the node, never React
+  // state, so a scroll frame never re-renders the teaser.
+  const mainRef = useRef<HTMLElement>(null);
+  const writePhase = useCallback((phase: string) => {
+    if (mainRef.current && mainRef.current.dataset.phase !== phase)
+      mainRef.current.setAttribute("data-phase", phase);
+  }, []);
   const [inspect, setInspect] = useState(false);
   const [current, setCurrent] = useState<ChapterId>("hero");
   // Nav-only flag: false on the server, so the nav is never in SSR HTML.
   const [afterWarp, setAfterWarp] = useState(false);
-  const atCorona = percent >= HANDOFF * 100;
-  const compactControls = atCorona && !inspect;
   const visible = useSyncExternalStore(
     subscribeVisibility,
     () => !document.hidden,
@@ -393,14 +354,15 @@ export const Warp = () => {
   const warpProgress = useTransform(studyFrame, (value) => value.warpProgress);
   const settlement = useTransform(studyFrame, (value) => value.settlement);
   // Motion updates the existing scene node, never React state or a second loop.
-  const sceneBlur = useTransform(
-    () =>
-      `${MathUtils.lerp(
-        tuning.blur,
-        0,
-        coronaRestoreBlend(settlement.get())
-      )}px`
-  );
+  // No blur is no filter at all: even blur(0px) keeps the WebGL scene behind a filter pass every frame.
+  const sceneFilter = useTransform(() => {
+    const blur = MathUtils.lerp(
+      tuning.blur,
+      0,
+      coronaRestoreBlend(settlement.get())
+    );
+    return blur > 0 ? `blur(${blur}px)` : "none";
+  });
   const coronaOpacity = useTransform(heroProgress, [0.7, 1], [1, 0]);
   const fieldOpening = useTransform(
     () => introFrame.get().fieldOpacity * ready.get()
@@ -581,15 +543,14 @@ export const Warp = () => {
     ) {
       replayButton.current?.focus({ preventScroll: true });
     }
-    setPercent(Math.round(value * 100));
-    setPhase(
+    writePhase(
       opening.get() >= 1
         ? sequenceMappers.get().frame(value).phase
         : sequenceMappers.get().opening(opening.get()).phase
     );
   });
   useMotionValueEvent(opening, "change", (value) => {
-    setPhase(
+    writePhase(
       value >= 1
         ? sequenceMappers.get().frame(overallProgress.get()).phase
         : sequenceMappers.get().opening(value).phase
@@ -849,7 +810,7 @@ export const Warp = () => {
     setSequenceDraft(draft);
     sequenceMappers.set(mappers);
     if (ready.get() && rebuildOpening) buildIntro(draft, seconds, false);
-    setPhase(
+    writePhase(
       opening.get() >= 1
         ? mappers.frame(overallProgress.get()).phase
         : mappers.opening(opening.get()).phase
@@ -909,12 +870,13 @@ export const Warp = () => {
 
   return (
     <main
+      ref={mainRef}
       className={
         "teaser relative isolate flex h-min w-full flex-col items-start overflow-visible bg-gris-900 p-0 text-blanc [body:has(&)_nextjs-portal]:hidden"
       }
       data-warp-study=""
       data-sequence-clips="openingField warpApproach ringSettlement"
-      data-phase={phase}
+      data-phase="Black"
     >
       <Link
         href="#orbit"
@@ -982,9 +944,11 @@ export const Warp = () => {
             "pointer-events-none fixed inset-0 -z-10 flex flex-none flex-col items-center gap-0 overflow-visible p-0"
           }
         >
+          {/* The field fills the large viewport (lvh), as stripe.press sizes its canvas: when a phone's toolbar
+              retracts mid-scroll the field already covers the uncovered strip, so it never resizes or shows a cut edge. */}
           <div
             className={
-              "relative flex h-svh w-full flex-none flex-col items-center gap-2.5 overflow-visible p-0"
+              "relative flex h-lvh w-full flex-none flex-col items-center gap-2.5 overflow-visible p-0"
             }
           >
             <div
@@ -994,14 +958,9 @@ export const Warp = () => {
             >
               <motion.div
                 className={
-                  "relative flex h-svh min-h-svh w-full min-w-full flex-none flex-row items-center gap-2.5 overflow-visible bg-gris-900 p-0 blur-(--warp-blur)"
+                  "relative flex h-lvh min-h-lvh w-full min-w-full flex-none flex-row items-center gap-2.5 overflow-visible bg-gris-900 p-0"
                 }
-                style={
-                  {
-                    opacity: sceneOpacity,
-                    "--warp-blur": sceneBlur
-                  } as MotionStyle
-                }
+                style={{ opacity: sceneOpacity, filter: sceneFilter }}
                 data-warp-scene={""}
               >
                 <motion.div
@@ -1088,10 +1047,10 @@ export const Warp = () => {
         )}
       </AnimatePresence>
       {process.env.NODE_ENV === "development" && inView && (
-        <WarpControls
+        <WarpControlsBridge
           tuning={tuning}
           onChange={setTuning}
-          progress={percent}
+          progress={overallProgress}
           playing={playing}
           onSeek={(value) => {
             stopJump();

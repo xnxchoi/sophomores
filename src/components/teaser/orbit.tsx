@@ -1,10 +1,8 @@
 "use client";
-import { useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import {
   AnimatePresence,
-  animate,
   motion,
-  useMotionValue,
   useMotionValueEvent,
   useScroll,
   useTransform
@@ -14,9 +12,14 @@ import {
   scrollChapters,
   type ChapterId
 } from "@/lib/teaser/choreography";
-import { chapterGeometry, stepMotionTokens } from "@/lib/teaser/step-motion";
+import {
+  chapterGeometry,
+  sectionHeightScale,
+  stepMotionTokens
+} from "@/lib/teaser/step-motion";
 import { cn } from "@/lib/utils";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
+import { equalStepPose, useChapterPosition } from "./use-chapter-position";
 
 /** One stage's marker and number, a third of the way round the ring from the one before. */
 function OrbitPoint({
@@ -77,16 +80,24 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     offset: ["start start", "end end"]
   });
 
-  const [step, setStep] = useState(0);
-  const position = useMotionValue(0);
-
-  useMotionValueEvent(scrollYProgress, "change", (progress) => {
-    const next = Math.min(steps - 1, Math.max(0, Math.floor(progress * steps)));
-    if (next !== step) {
-      setStep(next);
-      animate(position, next, stepMotionTokens.orbit);
-    }
-  });
+  // Equal shares of the run, one per step; on touch each move spans the chapter's transition distance.
+  const heightVh = chapterGeometry(
+    createTimeline({ ...scrollChapters.orbit, steps }).travelVh
+  ).heightVh;
+  const pose = useMemo(
+    () =>
+      equalStepPose(
+        steps,
+        (scrollChapters.orbit.transitionVh * sectionHeightScale) / (heightVh - 100)
+      ),
+    [steps, heightVh]
+  );
+  const { position, step } = useChapterPosition(
+    scrollYProgress,
+    pose,
+    steps,
+    stepMotionTokens.orbit
+  );
 
   // A third of a turn per step: after the last stage the ring completes the circle.
   const rotate = useTransform(
@@ -100,7 +111,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
       id="orbit"
       className="bg-gris-900"
       style={{
-        height: `${chapterGeometry(createTimeline({ ...scrollChapters.orbit, steps }).travelVh).heightVh}svh`
+        height: `${heightVh}svh`
       }}
       aria-label={chapterLabel}
     >

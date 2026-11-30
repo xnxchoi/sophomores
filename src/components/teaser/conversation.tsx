@@ -1,14 +1,12 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { SenderText } from "./sender-text";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useSyncExternalStore } from "react";
 import {
-  animate,
   motion,
   type MotionValue,
   stagger,
   useInView,
-  useMotionValue,
   useMotionValueEvent,
   useScroll,
   useTransform
@@ -20,7 +18,12 @@ import {
   scrollChapters,
   type ChapterId
 } from "@/lib/teaser/choreography";
-import { chapterGeometry, stepMotionTokens } from "@/lib/teaser/step-motion";
+import {
+  chapterGeometry,
+  sectionHeightScale,
+  stepMotionTokens
+} from "@/lib/teaser/step-motion";
+import { equalStepPose, useChapterPosition } from "./use-chapter-position";
 import { useMobile } from "./use-device-flags";
 import {
   subscribeVisibility,
@@ -178,17 +181,25 @@ export function Conversation({
   const t = useTranslations("PreLaunch");
   const chapterLabel = useTeaserChapters().find((chapter) => chapter.id === "texts")?.label;
   const texts = content.texts;
-  const [step, setStep] = useState(0);
-  const position = useMotionValue(0);
-
-  // Equal shares of the run, one per text.
-  useMotionValueEvent(scrollYProgress, "change", (progress) => {
-    const next = Math.min(texts.length - 1, Math.max(0, Math.floor(progress * texts.length)));
-    if (next !== step) {
-      setStep(next);
-      animate(position, next, stepMotionTokens.texts);
-    }
-  });
+  // Equal shares of the run, one per text; on touch each move spans the chapter's transition distance.
+  const steps = Math.max(1, texts.length);
+  const heightVh = chapterGeometry(
+    createTimeline({ ...scrollChapters.texts, steps }).travelVh
+  ).heightVh;
+  const pose = useMemo(
+    () =>
+      equalStepPose(
+        steps,
+        (scrollChapters.texts.transitionVh * sectionHeightScale) / (heightVh - 100)
+      ),
+    [steps, heightVh]
+  );
+  const { position, step } = useChapterPosition(
+    scrollYProgress,
+    pose,
+    steps,
+    stepMotionTokens.texts
+  );
 
   const typing = activeViewport && step < texts.length - 1;
   return (
@@ -197,7 +208,7 @@ export function Conversation({
       id="texts"
       className="bg-gris-900"
       style={{
-        height: `${chapterGeometry(createTimeline({ ...scrollChapters.texts, steps: Math.max(1, texts.length) }).travelVh).heightVh}svh`
+        height: `${heightVh}svh`
       }}
       aria-label={chapterLabel}
     >

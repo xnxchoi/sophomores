@@ -17,6 +17,7 @@ import {
 } from "motion/react";
 import * as m from "motion/react-m";
 import { keepsShelfScroll } from "@/components/UX/Transition/useTransitionSetter";
+import { firstCurtainClosed, markCurtainUp, pageStyled } from "@/components/UX/FirstCurtain/first-curtain";
 import { TransitionRouter } from "next-transition-router";
 import { usePathname } from "next/navigation";
 import {
@@ -157,7 +158,9 @@ const TransitionManager = ({ children }: { children: ReactNode }) => {
       promi();
     }
   }, []);
-  const animationProgress = useMotionValue(0);
+  // The first load starts with the frame closed (components/UX/FirstCurtain): this manager mounts after hydration,
+  // under the server's noir cover, and takes the cover over at the same noir before opening.
+  const animationProgress = useMotionValue(firstCurtainClosed() ? 1 : 0);
   const _svgScale = useTransform(animationProgress, [0, 1], [0, 1]);
   const _frameMoves = useTransform(animationProgress, [0, 1], [100, 0]);
   const _cornerX = useTransform(
@@ -542,6 +545,24 @@ const TransitionManager = ({ children }: { children: ReactNode }) => {
       ]
     ]);
   }, [animationProgress]);
+  // The first curtain lifts with the route curtain's entering motion, once the page is styled (stylesheets and fonts
+  // loaded, capped so a slow font never holds it). The server's cover steps away under the closed frame (same noir).
+  useEffect(() => {
+    if (!firstCurtainClosed()) {
+      if (animationProgress.get() !== 0) animationProgress.set(0);
+      return;
+    }
+    let cancelled = false;
+    pageStyled().then(() => {
+      if (cancelled) return;
+      // The inline failsafe may have marked it up meanwhile (a slow bundle): the frame still opens the same way.
+      if (document.documentElement.getAttribute("data-curtain") !== "up") document.documentElement.setAttribute("data-curtain", "lifting");
+      entry().then(markCurtainUp);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [animationProgress, entry]);
   const exit = useCallback(() => {
     return animate([
       [

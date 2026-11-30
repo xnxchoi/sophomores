@@ -76,6 +76,7 @@ import {
   DEFAULT_WARP_TUNING,
   type WarpTuning
 } from "./_shared/tuning";
+import { whenCurtainUp } from "@/components/UX/FirstCurtain/first-curtain";
 
 const WarpField = dynamic(() => import("./warp-field"), { ssr: false });
 const WarpControls = dynamic(() => import("./dev-controls"), { ssr: false });
@@ -645,8 +646,10 @@ export const Warp = () => {
     [animateIntro, headlineScope, opening]
   );
 
+  // The opening plays once the first-load curtain is up (components/UX/FirstCurtain), so it never runs behind it.
+  // Later visits resolve at once.
   const startIntro = useCallback(() => {
-    buildIntro(draftRef.current, 0, true);
+    void whenCurtainUp().then(() => buildIntro(draftRef.current, 0, true));
   }, [buildIntro]);
 
   // CMS copy can change the glyph count, but never overwrite an authored draft.

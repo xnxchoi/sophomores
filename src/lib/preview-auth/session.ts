@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { shopHostSetting } from '../auth/shop-host';
 export interface PreviewAuthConfig {
   readonly origin: 'https://preview.sophomores.co';
   readonly username: 'team';
@@ -19,6 +20,19 @@ function derive(password: string, salt: Buffer): Promise<Buffer> {
 export const SESSION_SECONDS = 12 * 60 * 60;
 export const REMEMBER_SECONDS = 30 * 24 * 60 * 60;
 export const COOKIE_NAME = '__Host-sophomores-preview';
+/** The gate cookie shared with the preview shop host: `__Host-` forbids a Domain, so it takes the `__Secure-` form. */
+export const SHARED_COOKIE_NAME = '__Secure-sophomores-preview';
+const PREVIEW_HOST = 'preview.sophomores.co';
+
+/**
+ * The gate cookie for this runtime. With SHOP_HOST under the preview host (shop.preview.sophomores.co), one cookie with
+ * Domain=preview.sophomores.co admits staff on both hosts; otherwise the host-only `__Host-` cookie, exactly as before.
+ */
+export function gateCookie(env: Readonly<Record<string, string | undefined>> = process.env): { name: string; attributes: string } {
+  return shopHostSetting(env)?.endsWith(`.${PREVIEW_HOST}`)
+    ? { name: SHARED_COOKIE_NAME, attributes: `; Domain=${PREVIEW_HOST}; Path=/; Secure; HttpOnly; SameSite=Lax` }
+    : { name: COOKIE_NAME, attributes: '; Path=/; Secure; HttpOnly; SameSite=Lax' };
+}
 const keys = ['origin', 'passwordHash', 'passwordSalt', 'signingSecret', 'username'];
 const hex = (value: unknown, length: number): value is string => typeof value === 'string' && new RegExp(`^[a-f0-9]{${length}}$`).test(value);
 
@@ -76,7 +90,7 @@ export function verifySession(config: PreviewAuthConfig, token: unknown, now: nu
   } catch { return false; }
 }
 
-export function cookieToken(header: unknown, name = COOKIE_NAME): string | null {
+export function cookieToken(header: unknown, name = gateCookie().name): string | null {
   if (typeof header !== 'string' || header.length > 4096) return null;
   const prefix = `${name}=`;
   const values = header.split(';').map(value => value.trim()).filter(value => value.startsWith(prefix));
@@ -87,7 +101,8 @@ export function cookieToken(header: unknown, name = COOKIE_NAME): string | null 
 
 export function sessionCookie(token: string, remember: boolean, now: number): string {
   const persistent = remember ? `; Max-Age=${REMEMBER_SECONDS}; Expires=${new Date((now + REMEMBER_SECONDS) * 1000).toUTCString()}` : '';
-  return `${COOKIE_NAME}=${token}; Path=/; Secure; HttpOnly; SameSite=Lax${persistent}`;
+  const { name, attributes } = gateCookie();
+  return `${name}=${token}${attributes}${persistent}`;
 }
 
 /**
@@ -103,5 +118,6 @@ export function renewedSessionCookie(config: PreviewAuthConfig, token: string | 
 }
 
 export function clearCookie(): string {
-  return `${COOKIE_NAME}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+  const { name, attributes } = gateCookie();
+  return `${name}=${attributes}; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
 }

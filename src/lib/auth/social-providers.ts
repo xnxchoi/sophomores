@@ -209,12 +209,16 @@ export async function readySocialProviders(providers = memberSocialProviders()):
   ];
 }
 
-/** Trust the Apple origin only on the cross-site Apple form POST and while Apple is ready. */
-export function memberTrustedOrigins(origin: string, providers = memberSocialProviders()) {
-  if (!providers.apple) return [origin];
+/**
+ * Trust the Apple origin only on the cross-site Apple form POST and while Apple is ready. `also` are the site's other
+ * own origins (the shop host, src/lib/auth/shop-host.ts), trusted on every request alongside the app origin.
+ */
+export function memberTrustedOrigins(origin: string, providers = memberSocialProviders(), also: readonly string[] = []) {
+  const own = [origin, ...also];
+  if (!providers.apple) return own;
   return async (request?: Request) =>
     request?.method === "POST" && new URL(request.url).pathname === APPLE_CALLBACK_PATH
       && (await readySocialProviders(providers)).includes("apple")
-      ? [origin, APPLE_FORM_POST_ORIGIN]
-      : [origin];
+      ? [...own, APPLE_FORM_POST_ORIGIN]
+      : [...own];
 }

@@ -3,7 +3,8 @@ import { normalizeIP } from "@better-auth/core/utils/ip";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import type { BetterAuthPlugin } from "better-auth";
 import { z } from "zod";
-import { hasConfiguredRequestAuthority, trustedProxyListener } from "../phone-verification/server/local-request";
+import { configuredRequestOrigin, trustedProxyListener } from "../phone-verification/server/local-request";
+import { authShopOrigin } from "../auth/shop-host";
 import { normalizeLoginEmail } from "../passwordless-login";
 import { memberJson, memberRequestFailure, readMemberBody } from "./http";
 import { memberSocialProviders } from "./contracts";
@@ -49,7 +50,11 @@ export function memberEmailEntry(origin: string) {
         body: z.object({ email: z.string().max(254) }).strict(),
       }, async (ctx) => {
         const email = normalizeLoginEmail(ctx.body.email);
-        if (!email || !ctx.request || ctx.request.headers.get("origin") !== origin
+        const from = ctx.request?.headers.get("origin");
+        // The shop host (SHOP_HOST) only when the request also addressed it.
+        const own = from === origin || (from != null && from === authShopOrigin(origin)
+          && configuredRequestOrigin(ctx.request!, origin) === from);
+        if (!email || !ctx.request || !own
           || new URL(ctx.request.url).search || ctx.request.headers.get("sec-fetch-site") === "cross-site") {
           throw new APIError("FORBIDDEN", { message: "This authentication request is unavailable." });
         }
@@ -78,11 +83,13 @@ export async function normalizeMemberEmailEntryRequest(request: Request, bodyTim
   if (path !== canonical) return memberJson(404, { success: false, error: { code: "UNAVAILABLE", message: "This authentication request is unavailable." } });
   const expected = new URL(origin);
   const actual = new URL(request.url);
-  const configuredAuthority = hasConfiguredRequestAuthority(request, origin, env);
+  // The configured origin, or the shop host's (SHOP_HOST); the Origin header must name the host the request addressed.
+  const own = configuredRequestOrigin(request, origin, env);
+  const configuredAuthority = own !== null;
   const authority = configuredAuthority
     || (actual.origin === origin && !actual.username && !actual.password
       && (request.headers.get("host") === null || request.headers.get("host") === expected.host));
-  if (expected.origin !== origin || !authority || request.method !== "POST" || request.headers.get("origin") !== origin
+  if (expected.origin !== origin || !authority || request.method !== "POST" || request.headers.get("origin") !== (own ?? origin)
     || new URL(request.url).search || request.headers.has("rsc") || request.headers.get("sec-fetch-site") === "cross-site") {
     return memberJson(403, { success: false, error: { code: "UNAVAILABLE", message: "This authentication request is unavailable." } });
   }

@@ -13,6 +13,7 @@ import { optionalRelationshipID, purchaseSnapshotSchema } from '../purchase-snap
 import { commerceSnapshotHash } from '../snapshot-hash'
 import { buildCommerceSnapshot } from '../catalogue'
 import { commerceServerField, withCommerceWrite } from '../access'
+import { configuredRequestOrigin } from '../../phone-verification/server/local-request'
 import { serverChosenIDContext } from '../../../payload/server-chosen-ids'
 import { lockReservationContext, reservePurchase } from '../reservations'
 import { counter, lockCommerce, relationshipID, requirePaymentTransaction } from '../_shared/transaction'
@@ -206,11 +207,21 @@ export function parsePortOneTransaction(document: unknown, paymentID: string): P
   return row
 }
 
-export function paymentRequest(config: PortOneConfig, row: PortOneTransaction, customer: { email?: string; name?: string | null }) {
+/**
+ * Where PortOne sends the browser back: the host this payment request reached, PORTONE_ORIGIN or the shop host
+ * (SHOP_HOST), else PORTONE_ORIGIN. The payment page refuses a redirect to any origin other than its own.
+ */
+export function paymentReturnOrigin(config: PortOneConfig, req: { url?: string; headers: Headers }): string {
+  return req.url ? configuredRequestOrigin(new Request(req.url, { headers: req.headers }), config.origin) ?? config.origin
+    : config.origin
+}
+
+export function paymentRequest(config: PortOneConfig, row: PortOneTransaction, customer: { email?: string; name?: string | null },
+  returnOrigin = config.origin) {
   const snapshot = row.portone.snapshot
   return { storeId: config.storeId, channelKey: config.channelKey, paymentId: row.portone.paymentID,
     orderName: snapshot.orderName, totalAmount: snapshot.totalAmount, currency: snapshot.currency,
-    redirectUrl: `${config.origin}/shop/payment`, customer: { customerId: snapshot.customerID,
+    redirectUrl: `${returnOrigin}/shop/payment`, customer: { customerId: snapshot.customerID,
       email: z.email().parse(customer.email), ...(customer.name ? { fullName: customer.name } : {}) } }
 }
 
@@ -329,7 +340,7 @@ export function createPortOneAdapter(deps: AdapterDependencies = {}): PaymentAda
           const row = await readPortOneTransaction(req, paymentID, transactionsSlug)
           if (direct) return placeAwaitingTransfer(req, row, bank)
           if (snapshot.version === 2 && !canStartNativePayment(deps, config)) throw new Error('Native checkout unavailable')
-          const request = paymentRequest(config, row, { email: req.user!.email, name: req.user!.name })
+          const request = paymentRequest(config, row, { email: req.user!.email, name: req.user!.name }, paymentReturnOrigin(config, req))
           return { message: 'Payment prepared', transactionID: id, paymentID, paymentRequest: request, outcome: 'prepared' }
         }).catch(() => {
           // The plugin logs the exception it catches; a persistence exception may contain address or bank bind values.

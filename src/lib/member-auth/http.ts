@@ -3,8 +3,9 @@ import { SESSION_COOKIE } from "../phone-verification/server/http";
 import { MemberError, type MemberCapabilities, type MemberPrincipal } from "./contracts";
 import type { MemberBindingService } from "./service";
 import { productionOrigin } from "../phone-verification/server/config";
-import { hasConfiguredRequestAuthority } from "../phone-verification/server/local-request";
+import { configuredRequestOrigin } from "../phone-verification/server/local-request";
 import { logAuthFailure } from "../auth/failure-log";
+import { authShopOrigin } from "../auth/shop-host";
 import { MEMBER_ACCOUNT_CONTINUATION_PATH, MEMBER_ACCOUNT_PATH, MEMBER_SIGN_IN_RETURNS, MEMBER_SIGN_IN_PATH, memberCleanCallbackQuery, memberProviderErrorCode } from "./paths";
 
 type Dependencies = {
@@ -42,7 +43,8 @@ export function memberSafeAuthRedirect(response: Response, origin: string): Resp
   if (!location || response.status < 300 || response.status > 399) return response;
   let url: URL;
   try { url = new URL(location, origin); } catch { return response; }
-  if (url.origin !== new URL(origin).origin) return response;
+  // The shop host (SHOP_HOST) is ours too: a sign-in started there returns there, and gets the same cleanup.
+  if (url.origin !== new URL(origin).origin && url.origin !== authShopOrigin(origin)) return response;
   // Apple's form_post: Better Auth turns the POST into a GET to our own callback, copying every field into the query.
   if (/^\/api\/auth\/callback\/[a-z0-9-]+$/.test(url.pathname)) return safeProviderCallback(response, location, url);
   const takesNext = callbackPages[url.pathname];
@@ -115,7 +117,8 @@ export function memberRequestFailure(error: unknown): Response {
 function accept(request: Request, origin: string, method: string): void {
   if (request.method !== method) throw new HttpError(405, "METHOD_NOT_ALLOWED");
   const url = new URL(request.url);
-  if (!hasConfiguredRequestAuthority(request, origin) || url.search || request.headers.has("rsc") || request.headers.get("sec-fetch-site") === "cross-site" || (method === "POST" && request.headers.get("origin") !== origin)) throw new HttpError(403, "INVALID_ORIGIN");
+  const own = configuredRequestOrigin(request, origin);
+  if (!own || url.search || request.headers.has("rsc") || request.headers.get("sec-fetch-site") === "cross-site" || (method === "POST" && request.headers.get("origin") !== own)) throw new HttpError(403, "INVALID_ORIGIN");
 }
 function verificationCookie(request: Request): string {
   const header = request.headers.get("cookie") ?? "";

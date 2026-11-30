@@ -163,8 +163,10 @@ export function commerceEditionOfferFrom(catalogue: CommerceEditionCatalogue, pr
 
 export type CommerceEditionOffer = NonNullable<ReturnType<typeof commerceEditionOfferFrom>>;
 
-/** Upper bound for the shop list; more published native products than this is a configuration error, never a silent cut. */
-const shopProductLimit = 10;
+/** Products whose catalogue reads run at once when the shop list is built (each costs 1 + 4 reads), so a long shelf never
+ * opens a burst of connections. There is no cap on how many books the shop lists (owner, 1 Dec: adding a book must never
+ * blank the shop). */
+const shopReadBatch = 10;
 
 export type CommerceEditionShop = Readonly<{
   status: "unavailable"; reason: "native-schema-unregistered" | "product-unpublished" | "invalid-configuration"; purchaseReady: false;
@@ -180,20 +182,25 @@ export type CommerceEditionShop = Readonly<{
  */
 export async function listCommerceEditionProducts(payload: Payload, req?: PayloadRequest): Promise<CommerceEditionShop> {
   if (!nativeSchemaRegistered(payload)) return { status: "unavailable", reason: "native-schema-unregistered", purchaseReady: false };
+  // Every published, approved product in one read with no page limit: an extra book never blanks the shop.
   const found = await payload.find({ collection: "products" as CollectionSlug,
-    draft: false, depth: 0, limit: shopProductLimit, sort: "id", overrideAccess: true, req,
+    draft: false, depth: 0, pagination: false, sort: "id", overrideAccess: true, req,
     where: { and: [{ commerceModel: { equals: "native-edition-v2" } },
       { _status: { equals: "published" } }, { publicationApproved: { equals: true } }] },
   });
-  if (found.hasNextPage) return { status: "unavailable", reason: "invalid-configuration", purchaseReady: false };
   const ids = z.array(z.object({ id: z.string().min(1) })).safeParse(found.docs);
   if (!ids.success) return { status: "unavailable", reason: "invalid-configuration", purchaseReady: false };
   if (!ids.data.length) return { status: "unavailable", reason: "product-unpublished", purchaseReady: false };
-  const entries = await Promise.all(ids.data.map(async ({ id }) => {
+  const readOne = async ({ id }: { id: string }) => {
     const catalogue = await loadPublishedCommerceEditions(payload, req, id);
     const offer = commerceEditionOfferFrom(catalogue, id);
     return catalogue.status === "displayable" && offer ? [{ product: catalogue.product, offer }] : [];
-  }));
+  };
+  // The catalogue reads go in batches, so a long shelf never opens a burst of connections.
+  const entries: Awaited<ReturnType<typeof readOne>>[] = [];
+  for (let from = 0; from < ids.data.length; from += shopReadBatch) {
+    entries.push(...await Promise.all(ids.data.slice(from, from + shopReadBatch).map(readOne)));
+  }
   const products = entries.flat();
   // Every listed product dropping out is a misconfigured shop, never an empty one (Auth review).
   if (!products.length) return { status: "unavailable", reason: "invalid-configuration", purchaseReady: false };

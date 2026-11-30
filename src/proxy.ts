@@ -3,6 +3,7 @@ import { authMode, getPreviewConfig, isPreviewHost } from "@/lib/preview-auth/ru
 import { cookieToken, renewedSessionCookie, verifySession } from "@/lib/preview-auth/session";
 import { GATE_PATH, safeNextPath } from "@/lib/preview-auth/gate-path";
 import { nfcProxy } from "@/lib/nfc/page-request";
+import { isCommercePath, requestHost, shopHost, shopOrigin } from "@/lib/site-host/shop-host";
 import { APPLE_CALLBACK_PATH } from "@/lib/auth/social-providers";
 import { isNoStorePagePath, privatePageCacheControl } from "@/lib/member-auth/private-pages";
 import {
@@ -135,12 +136,27 @@ function privatePageResponse(request: NextRequest, response: Response): Response
   return response;
 }
 
+/**
+ * The shop split (owner, 30 Nov): once SHOP_HOST is set, a page visit to a shop page on the main host moves to the
+ * shop's host, and the shop host's front door is the shop. Page visits only; the API, sign-in, the CMS and NFC answer
+ * on both hosts. The destination is always the configured origin, never the request's Host. Temporary (307) while the
+ * split settles.
+ */
+function shopHostRedirect(request: NextRequest): Response | null {
+  const host = shopHost();
+  const origin = shopOrigin();
+  if (!host || !origin || !isDocument(request)) return null;
+  const pathname = request.nextUrl.pathname;
+  if (requestHost(request.headers) === host) return pathname === "/" ? NextResponse.redirect(new URL("/shop", origin), 307) : null;
+  return isCommercePath(pathname) ? NextResponse.redirect(new URL(`${pathname}${request.nextUrl.search}`, origin), 307) : null;
+}
+
 // No matcher exclusion: configuration is validated before the narrow compiled
 // CSS exception. JS/fonts/images and arbitrary public files remain private.
 export async function proxy(request: NextRequest): Promise<Response> {
   try {
     if (authMode() === "public" && !isPreviewHost(request))
-      return privatePageResponse(request, nfcProxy(request) ?? NextResponse.next());
+      return privatePageResponse(request, nfcProxy(request) ?? shopHostRedirect(request) ?? NextResponse.next());
     const config = getPreviewConfig();
     if (isAuthEndpoint(request)) {
       return privateResponse(

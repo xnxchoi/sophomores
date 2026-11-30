@@ -3,7 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { Payload } from "payload";
 import { entryCodePattern } from "@/payload/globals/home-entry";
 import { hitWindow, windowTable } from "@/utils/server/fixed-window";
-import { defaultHomeHref, preLaunchPath, warpEntryCookie } from "./home";
+import { defaultHomeLocation, preLaunchPath, warpEntryCookie } from "./home";
 
 /** How long an entry link or an open window keeps the Warp home for a visitor. */
 export const warpVisitSeconds = 6 * 60 * 60;
@@ -153,7 +153,7 @@ export async function entryLinkResponse({ loadEntry, code, now, address }: {
 export function homeGateResponse({ entry, now, passCookie }: { entry: HomeEntryState; now: number; passCookie?: string }) {
   const pass = readWarpPass(passCookie, now);
   if (!warpHomeAllowed({ entry, pass, now, staff: false })) {
-    return new Response(null, { status: 307, headers: { ...noStore, Location: defaultHomeHref } });
+    return new Response(null, { status: 307, headers: { ...noStore, Location: defaultHomeLocation() } });
   }
   const headers = new Headers({ ...noStore, Location: preLaunchPath });
   if (!pass && warpWindowOpen(entry, now)) {

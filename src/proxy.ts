@@ -137,10 +137,9 @@ function privatePageResponse(request: NextRequest, response: Response): Response
 }
 
 /**
- * The shop split (owner, 30 Nov): once SHOP_HOST is set, a page visit to a shop page on the main host moves to the
- * shop's host, and the shop host's front door is the shop. Page visits only; the API, sign-in, the CMS and NFC answer
- * on both hosts. The destination is always the configured origin, never the request's Host. Temporary (307) while the
- * split settles.
+ * The shop split (owner, 30 Nov): once SHOP_HOST is set, a page visit to a shop page on the main host gets the site's
+ * not-found page, and the shop host's front door is the shop. Page visits only; the API, sign-in, the CMS and NFC answer
+ * on both hosts. The shop host's front-door redirect always goes to the configured origin, never the request's Host.
  */
 function shopHostRedirect(request: NextRequest): NextResponse | null {
   const host = shopHost();
@@ -148,7 +147,8 @@ function shopHostRedirect(request: NextRequest): NextResponse | null {
   if (!host || !origin || !isDocument(request)) return null;
   const pathname = request.nextUrl.pathname;
   if (requestHost(request.headers) === host) return pathname === "/" ? NextResponse.redirect(new URL("/shop", origin), 307) : null;
-  return isCommercePath(pathname) ? NextResponse.redirect(new URL(`${pathname}${request.nextUrl.search}`, origin), 307) : null;
+  // Owner, 30 Nov: the main host has no shop at all, so its shop addresses are the site's not-found page, not a hop.
+  return isCommercePath(pathname) ? NextResponse.rewrite(new URL("/not-found", request.url)) : null;
 }
 
 // No matcher exclusion: configuration is validated before the narrow compiled

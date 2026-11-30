@@ -11,7 +11,7 @@ import { HomeView } from "../_home/home-view";
 import { DropEntryMarker } from "../_home/drop-entry-marker";
 import { preLaunchPhoneAvailable } from "@/lib/pre-launch/phone-proof.server";
 import { readPreLaunchQuestions } from "@/lib/pre-launch/questions.server";
-import { defaultHomeHref, warpEntryCookie } from "@/lib/content/home";
+import { defaultHomeLocation, warpEntryCookie } from "@/lib/content/home";
 import { warpHomeForRequest } from "@/lib/content/home-entry.server";
 import { getFeaturedEvent, type EventView } from "@/lib/content/events.server";
 import { eventChapterSlots } from "@/lib/content/event-defaults";
@@ -46,7 +46,7 @@ export default async function Home({ searchParams }: { searchParams: HomeSearch 
   // The team preview (behind the passcode gate, owner 30 Nov) always shows the Teaser; the public site keeps the window.
   const teamPreview = (() => { try { return authMode() === "protected"; } catch { return false; } })();
   if (!payload || !(await warpHomeForRequest({ payload, passCookie: jar.get(warpEntryCookie)?.value, staff: staff !== null || teamPreview }))) {
-    redirect(defaultHomeHref);
+    redirect(defaultHomeLocation());
   }
   let copy: Record<string, unknown> | null = null;
   try {

@@ -28,12 +28,14 @@ import {
   useInView,
   useMotionValue,
   useMotionValueEvent,
-  useScroll,
   useSpring,
   useTransform
 } from "motion/react";
 import { Orbit } from "@/components/teaser/orbit";
-import { useChapterPosition } from "@/components/teaser/use-chapter-position";
+import {
+  useChapterPose,
+  useScrollProgress
+} from "@/components/teaser/use-scroll-progress";
 import { TeaserContinuation } from "@/components/teaser/continuation";
 import { ChapterNav } from "@/components/teaser/chapter-nav";
 import { Hero } from "@/components/teaser/hero";
@@ -51,7 +53,7 @@ import {
 import {
   analogueRunwayHeightVh,
   chapterGeometry,
-  stepMotionTokens
+  chapterScrub
 } from "@/lib/teaser/step-motion";
 import {
   serverSnapshot,
@@ -132,12 +134,16 @@ export function useChapterScroll(id: PinnedChapter) {
   const timing = scrollChapters[id];
   const timeline = useMemo(() => createTimeline(timing), [timing]);
   const geometry = chapterGeometry(timeline.travelVh, chapterExitHoldVh[id]);
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start start", "end end"]
-  });
+  // The exact scroll position drives the canvas (which damps it itself); the poses use ScrollTrigger's scrub.
+  const scrollYProgress = useScrollProgress(ref);
+  const scrubbedProgress = useScrollProgress(ref, { scrub: chapterScrub });
   const chapterProgress = useTransform(
     scrollYProgress,
+    [0, geometry.motionEnd],
+    [0, 1]
+  );
+  const scrubbedChapterProgress = useTransform(
+    scrubbedProgress,
     [0, geometry.motionEnd],
     [0, 1]
   );
@@ -152,12 +158,10 @@ export function useChapterScroll(id: PinnedChapter) {
     [0, 1],
     [0, timing.steps - 1]
   );
-  // Wheel: scroll selects a destination and Motion owns the time to reach it. Touch follows the scroll.
-  const { position, step } = useChapterPosition(
-    chapterProgress,
+  const { position, step } = useChapterPose(
+    scrubbedChapterProgress,
     pose,
-    timing.steps,
-    stepMotionTokens[id]
+    timing.steps
   );
 
   return {
@@ -323,10 +327,7 @@ export const Warp = () => {
   const coronaInView = useInView(hero.ref);
   const inView = preludeInView || coronaInView;
   // Physical scroll remains native: the slider maps prelude then original Hero.
-  const { scrollYProgress } = useScroll({
-    target: runway,
-    offset: ["start start", "end end"]
-  });
+  const scrollYProgress = useScrollProgress(runway);
   const heroProgress = useTransform(
     hero.rawPosition,
     [0, scrollChapters.hero.steps - 1],

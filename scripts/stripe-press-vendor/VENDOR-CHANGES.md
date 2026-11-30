@@ -44,6 +44,12 @@ our catalogue requests none of them (checked in the harness request log).
     (tests/commerce/ui/vendor-silence.test.ts).
 
 11. `3fe65qr7ey8j5.js` (model module 76246): expose one cached `GLTFLoader.loadAsync` result to the shop and the book components, including failures. The shop checks the result before mounting a canvas and uses the static shelf if it fails.
+12. `04ud9hjinltfg.js` (book component): card fit. Their camera (fov 18 at z 54) sizes each book from the window
+    height to suit their card, which starts 162 px down (140 on a phone). Ours starts lower (taller site header, the
+    refund line), so on short windows the book overflowed the card's top (owner, 30 Nov: "Well change the copied
+    code"). The shop sets `globalThis.__SPCARDFIT` to our card height over theirs (at most 1); each book's scale is
+    multiplied by it while in the card, easing back to 1 as the spine row takes over (`n9`), and the hero-card centring
+    measures the book at the same scale so it stays centred. Unset, the scene is unchanged.
 
 ## Inventory: the 21 files `stripe-scene.tsx` loads (`chunks.json` + the runtime)
 

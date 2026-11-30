@@ -27,6 +27,12 @@ export const siteLayer = {
   notices: 2,
   focus: 3,
   helpPill: 11,
+  /**
+   * The shop's corner (Open book / View details) sits in the frame's foot strip, as stripe.press's sits in the strip under
+   * its card. The closed menu paints that strip (menu body, 248), so the corner takes the same 248 later in the document
+   * (it renders at the end of the body) and hides while the menu is open.
+   */
+  shopCorner: 248,
   menuCanvas: 5,
   menu: 6,
   /**

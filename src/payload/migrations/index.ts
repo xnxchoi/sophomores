@@ -42,6 +42,7 @@ import * as migration_20261129_200001_tonight_fields from './20261129_200001_ton
 import * as migration_20261130_043642_teaser_story from './20261130_043642_teaser_story';
 import * as migration_20261130_050054_teaser_text_messages from './20261130_050054_teaser_text_messages';
 import * as migration_20261130_052826_shop_lineup from './20261130_052826_shop_lineup';
+import * as migration_20261130_120000_book_page_colours from './20261130_120000_book_page_colours';
 
 export const migrations = [
   {
@@ -263,5 +264,10 @@ export const migrations = [
     up: migration_20261130_052826_shop_lineup.up,
     down: migration_20261130_052826_shop_lineup.down,
     name: '20261130_052826_shop_lineup',
+  },
+  {
+    up: migration_20261130_120000_book_page_colours.up,
+    down: migration_20261130_120000_book_page_colours.down,
+    name: '20261130_120000_book_page_colours',
   },
 ];

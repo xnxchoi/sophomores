@@ -29,6 +29,13 @@ CHANGES = [
      'let bookModel;function loadBookModel(){return bookModel??=Promise.resolve().then(()=>{let e=new (eBookLoader.f);return ep(e),e.loadAsync(J)})}let eBookLoader=e.i(50453);'),
     ("3fe65qr7ey8j5.js", 'let tJ=(0,l.f)(J,!1,!0,ep),', 'let tJ=(0,A.use)(loadBookModel()),'),
     ("3fe65qr7ey8j5.js", 'e.s(["f",0,({lookInsideOpenProgressRef:e,', 'e.s(["loadBookModel",()=>loadBookModel,"f",0,({lookInsideOpenProgressRef:e,'),
+    # 12. Card fit (book component, 04ud): the page sets globalThis.__SPCARDFIT (our card height / theirs, <= 1) and each
+    #     book scales by it in the card, easing back to 1 as the spine row takes over (n9); the hero-card centring
+    #     measures the book at the same scale, so it stays centred in our (shorter) card.
+    ("04ud9hjinltfg.js", 'nd.current.scale.setScalar(e?u*s:1)}',
+     'nd.current.scale.setScalar((e?u*s:1)*(1+((globalThis.__SPCARDFIT??1)-1)*(1-n9)))}'),
+    ("04ud9hjinltfg.js", '(r,v.BROWSE_PLANE_Z,v.homeStackIsMobileLiveRef.current?v.MOBILE_BOOK_SCALE:1,+!!v.homeStackIsMobileLiveRef.current);nZ.current=iL;',
+     '(r,v.BROWSE_PLANE_Z,(v.homeStackIsMobileLiveRef.current?v.MOBILE_BOOK_SCALE:1)*(1+((globalThis.__SPCARDFIT??1)-1)*(1-n9)),+!!v.homeStackIsMobileLiveRef.current);nZ.current=iL;'),
 ]
 for f, old, new in CHANGES:
     p = os.path.join(OUT, f); s = open(p).read(); n = s.count(old)

@@ -163,7 +163,7 @@ function useScrollMorph(shown: boolean, measure?: { exit: () => number; canvasHe
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
       last = now;
       const exit = live.current?.exit() ?? 0;
-      if (window.innerWidth <= 900) {
+      if (window.innerWidth < 900) {
         eased = exit;
         if (!scrolled) base = window.scrollY;
         const fade = Math.max(0, 1 - Math.max(0, window.scrollY - base) / 300);

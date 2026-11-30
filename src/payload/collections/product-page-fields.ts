@@ -1,6 +1,7 @@
 import english from "../../../messages/en.json";
 import { InlineToolbarFeature, ItalicFeature, LinkFeature, ParagraphFeature, lexicalEditor } from "@payloadcms/richtext-lexical";
 import type { Field } from "payload";
+import { PALETTE, type PaletteName } from "../../utils/palette";
 
 // Product page content (owner, 23 Nov: stripe.press-style content fields, "1. yes"; spec by UI-Commerce,
 // product-content-fields-spec-20261123.md). Business-supplied content, edited in Payload (owner rule, 19 Nov).
@@ -17,6 +18,9 @@ const wholeNumber = (value: unknown) => value == null || (Number.isSafeInteger(v
 const hexColour = (value: unknown) => value == null || value === "" || (typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)) || "Use a colour like #f8f4ea";
 const oneDecimal = (value: unknown) =>
   value == null || (typeof value === "number" && value >= 0 && Math.abs(value * 10 - Math.round(value * 10)) < 1e-9) || "Use a number with at most one decimal, 0 or more";
+
+// The owner's palette as choices: its French name and hex, so an editor sees which colour it is.
+const paletteOptions = (Object.keys(PALETTE) as PaletteName[]).map((name) => ({ label: name + " " + PALETTE[name].hex, value: name }));
 
 // Grouped by where each field shows (owner, 29 Nov: "when editing, it needs to be very fucking clear where this thing
 // goes"). The collapsibles are presentational only: every field keeps its page.* path and column. Each description names
@@ -114,6 +118,13 @@ export const ProductPageFields: Field[] = [{
           { name: "text", type: "text", maxLength: 12, label: label.productBookStickerText, admin: where(label.productBookStickerTextHelp) },
           { name: "image", type: "upload", relationTo: "media", label: label.productBookStickerImage, admin: where(label.productBookStickerImageHelp) },
           { name: "off", type: "checkbox", label: label.productBookStickerOff, admin: where(label.productBookStickerOffHelp) },
+        ] },
+        // stripe.press gives each book its own page colours (their palette.backgroundColor and color), taken while its
+        // details are open (owner, 30 Nov: "They take on different colors per book. I'd like to keep that."). Chosen from
+        // the owner's palette, which the colour hold keeps; used only when both are set.
+        { name: "pageColours", type: "group", label: label.productBookPageColours, admin: where(label.productBookPageColoursHelp), fields: [
+          { name: "ground", type: "select", label: label.productBookPageGround, options: paletteOptions },
+          { name: "ink", type: "select", label: label.productBookPageInk, options: paletteOptions },
         ] },
         // The inside pages (owner, 29 Nov: the printed book's PDF, or a styled draft, chosen per book). Both are made into
         // page images in the staff member's browser (admin/book-pages) and written to `pages`, which Open book reads.

@@ -77,7 +77,7 @@ function StillOrb({ footer = false }: { footer?: boolean }) {
       style={{
         position: "absolute",
         inset: 0,
-        backgroundColor: PALETTE.carbonDeep.hex,
+        backgroundColor: PALETTE.noir.hex,
         backgroundImage: "url('/teaser/orb-blue.webp')",
         backgroundPosition: "center",
         backgroundSize: "cover",
@@ -85,7 +85,7 @@ function StillOrb({ footer = false }: { footer?: boolean }) {
         ...(footer
           ? {
               backgroundImage:
-                "linear-gradient(to bottom, var(--color-carbon-deep) 45%, transparent 85%), url('/teaser/orb-blue.webp')",
+                "linear-gradient(to bottom, var(--noir) 45%, transparent 85%), url('/teaser/orb-blue.webp')",
               backgroundPosition: "center, center bottom",
               backgroundSize: "100% 100%, 100% auto"
             }
@@ -265,7 +265,7 @@ export default function Scene(props: SceneProps) {
             fallback={<StillOrb footer={props.footer} />}
             style={{ pointerEvents: "none" }}
           >
-            <color attach="background" args={[PALETTE.carbonDeep.hex]} />
+            <color attach="background" args={[PALETTE.noir.hex]} />
             <Lens {...props} active={running} />
             <ContextGuard onLost={onLost} />
           </Canvas>

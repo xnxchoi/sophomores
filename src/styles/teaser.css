@@ -11,12 +11,12 @@
 
   /* The home page's black ground, kept to the home page (owner, 2026-11-16); other pages take the theme's. */
   html:has(.teaser) {
-    background: var(--color-carbon-deep);
+    background: var(--noir);
   }
 
   body:has(.teaser) {
-    background: var(--color-carbon-deep);
-    color: var(--color-titanium);
+    background: var(--noir);
+    color: var(--blanc);
   }
 
   .teaser *,

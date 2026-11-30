@@ -23,7 +23,8 @@ input.code-field:not([type="checkbox"]) {
   letter-spacing: 0.2em;
   text-align: center;
   background: transparent;
-  border: 1px solid var(--color-muted-foreground);  
+  /* Borderless as it rendered before 30 Nov (its colour token was undefined); owner 29 Nov: underlined fields are "ugly". */
+  border: 0;
   border-radius: 8px;
 }
 
@@ -37,12 +38,10 @@ input.code-field:not([type="checkbox"]) {
     width: 100%;
     font: inherit;
     background: transparent;
-    color: color-mix(in oklab, var(--color-muted-foreground) 76%, transparent);
     border: 0;
     border-radius: 0;
     padding: 12px;
     margin-top: 6px;
-    border-bottom: 1px solid color-mix(in oklab, var(--color-muted-foreground) 94%, transparent);
     letter-spacing: 0.25em;
     font-weight: 200;
   }
@@ -158,7 +157,7 @@ input.code-field:not([type="checkbox"]) {
 }
 
 .port-scrim {
-  background-color: oklch(from var(--carbon-deep) l c h / 0.72);
+  background-color: oklch(from var(--noir) l c h / 0.72);
 }
 
 .port-panel {
@@ -288,7 +287,7 @@ input.code-field:not([type="checkbox"]) {
         }
 
         .circleFilled {
-            fill: var(--n-s-fg);
+            fill: var(--n-s-menu-i);
             display: inline;
             transition: fill 0.2s;
         }
@@ -296,7 +295,7 @@ input.code-field:not([type="checkbox"]) {
 
     .rp__cursor.text__cursor,
     .rp__cursor[data-state="FOCUS"] {
-        --ring-color: var(--bg-highlight);
+        --ring-color: var(--gris-500);
     }
 
     .rp__cursor.show_cursor {
@@ -759,7 +758,6 @@ input.code-field:not([type="checkbox"]) {
   margin: 0;
   padding: 0 0 13.6px;
   border: 0;
-  border-bottom: 1px solid var(--color-muted-foreground);
   border-radius: 0;
   background: transparent;
   color: inherit;
@@ -1055,12 +1053,12 @@ body[data-browser="chrome"][data-device="mobile"] .menu__frame.frame-bottom {
 
 .menu__frame-corner {
   position: absolute;
-  color: var(--n-s-menu);
+  color: var(--noir);
   z-index: -1;
 }
 
 .menu__frame-corner svg {
-  fill: var(--n-s-menu);
+  fill: var(--noir);
 }
 
 .menu__frame-corner .menu__corner-svg {
@@ -1142,7 +1140,7 @@ body .pt_container {
 
 .pt_mask {
   position: absolute;
-  background-color: var(--n-s-menu);
+  background-color: var(--noir);
 }
 
 .pt_mask.pt_bottom,
@@ -1182,7 +1180,7 @@ body .pt_container {
 
 .pt_cornerstones {
   position: absolute;
-  color: var(--n-s-menu);
+  color: var(--noir);
   z-index: -1;
 }
 

@@ -22,7 +22,7 @@ export function VerificationStudy({
   const trigger = useRef<HTMLButtonElement>(null);
 
   return (
-    <div className="min-h-svh bg-carbon-deep p-6 text-white" lang={locale}>
+    <div className="min-h-svh bg-noir p-6 text-blanc" lang={locale}>
       <header className="h-11">
         <Link href="/" aria-label="Sophomores" className="inline-flex min-h-11 items-center text-[25px] focus-visible:outline-2 focus-visible:outline-offset-4">
           <BrandMark />

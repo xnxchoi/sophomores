@@ -907,7 +907,7 @@ export const Warp = () => {
   return (
     <main
       className={
-        "teaser relative isolate flex h-min w-full flex-col items-start overflow-visible bg-black p-0 text-white [body:has(&)_nextjs-portal]:hidden"
+        "teaser relative isolate flex h-min w-full flex-col items-start overflow-visible bg-gris-900 p-0 text-blanc [body:has(&)_nextjs-portal]:hidden"
       }
       data-warp-study=""
       data-sequence-clips="openingField warpApproach ringSettlement"
@@ -915,7 +915,7 @@ export const Warp = () => {
     >
       <Link
         href="#orbit"
-        className="fixed top-2 left-2 z-50 -translate-y-24 bg-white p-3 text-black focus:translate-y-0"
+        className="fixed top-2 left-2 z-50 -translate-y-24 bg-blanc p-3 text-gris-900 focus:translate-y-0"
       >
         {copy.skipLabel || t("skipToStory")}
       </Link>
@@ -991,7 +991,7 @@ export const Warp = () => {
             >
               <motion.div
                 className={
-                  "relative flex h-svh min-h-svh w-full min-w-full flex-none flex-row items-center gap-2.5 overflow-visible bg-black p-0 blur-(--warp-blur)"
+                  "relative flex h-svh min-h-svh w-full min-w-full flex-none flex-row items-center gap-2.5 overflow-visible bg-gris-900 p-0 blur-(--warp-blur)"
                 }
                 style={
                   {
@@ -1019,7 +1019,7 @@ export const Warp = () => {
           </div>
           <motion.p
             className={
-              "absolute inset-x-4 top-0 block p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-white [text-shadow:0_2px_12px_color-mix(in_oklab,var(--color-carbon-deep)_53%,transparent)] md:inset-x-[30vw]"
+              "absolute inset-x-4 top-0 block p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-blanc [text-shadow:0_2px_12px_color-mix(in_oklab,var(--noir)_53%,transparent)] md:inset-x-[30vw]"
             }
 
             ref={passageScope}
@@ -1042,7 +1042,7 @@ export const Warp = () => {
           </motion.p>
           {copy.warpCaption && (
             <p
-              className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-white [text-shadow:0_2px_12px_color-mix(in_oklab,var(--color-carbon-deep)_53%,transparent)] md:inset-x-[30vw]"
+              className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-blanc [text-shadow:0_2px_12px_color-mix(in_oklab,var(--noir)_53%,transparent)] md:inset-x-[30vw]"
               data-warp-caption=""
               data-sequence-clips="passageTravel warpApproach"
             >

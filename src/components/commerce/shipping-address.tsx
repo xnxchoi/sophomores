@@ -68,7 +68,7 @@ export function ShippingAddressForm({ value, onChange, disabled = false, promine
         <FocusShape className="outline-offset-4">{searchOpen ? t('closeSearch') : t('searchAddress')}</FocusShape>
       </Button>
     </div>
-    {searchOpen && <div id={id + "-search"} className="overflow-hidden rounded-xl border border-border bg-white md:col-span-2">
+    {searchOpen && <div id={id + "-search"} className="overflow-hidden rounded-xl border border-border bg-blanc md:col-span-2">
       <div ref={searchPanel} className="h-110 w-full" />
       <Script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"
         strategy="afterInteractive" onReady={showSearch} onError={() => setSearchError(true)} />

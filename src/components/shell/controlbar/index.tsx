@@ -113,7 +113,7 @@ export function Controlbar({
       {posts === undefined && !themeLocked && (
         <div
           inert={menuOpen}
-          className="fixed right-4 bottom-[calc(var(--frame-bottom)+0.5rem)] hidden rounded-full bg-(--n-s-menu) text-foreground [--foreground:var(--n-s-menu-i)] [@media(width<480px)_and_(hover:hover)_and_(pointer:fine)]:flex"
+          className="fixed right-4 bottom-[calc(var(--frame-bottom)+0.5rem)] hidden rounded-full bg-(--noir) text-foreground [--foreground:var(--n-s-menu-i)] [@media(width<480px)_and_(hover:hover)_and_(pointer:fine)]:flex"
           style={{ zIndex: siteLayer.controlbar }}
         >
           <ThemeButton className="[&>*]:translate-y-0" />
@@ -172,7 +172,7 @@ function Strip({
       transition={{ type: "spring", bounce: 0.1, duration: 0.35 }}
       // It is the frame's bottom side (owner, 22 Nov: "it should take over the frame ... it should either be fucking
       // black, as the frames are, or it should not be there at all. And it's too fucking fat"): no surface of its own,
-      // just the controls' row, drawn in the frame's own black (--n-s-menu) as its foot (RP_Pro sizes the foot to
+      // just the controls' row, drawn in the frame's own black (--noir) as its foot (RP_Pro sizes the foot to
       // this row plus the safe area; Menu keeps its rail below the viewport here), in the frame's ink (--n-s-menu-i).
       // The row is the frame's bottom side, --frame-bottom (36 px on touch phones; owner, 22 Nov: "Bottom frame should be
       // the bottom bar"; "Maybe make it like 4 pixels taller"). Its controls are plain (owner: "no outline ... It should not
@@ -181,7 +181,7 @@ function Strip({
       // exception) target standing on the band's foot, so it reaches up beyond the band (6 px), never into the safe area
       // or below the screen; its visible part is moved down to the band's middle by its own class.
       // Help's list, portalled into the row's Help place, sets its own surface and ink (the faded tokens, help-pill.tsx).
-      className="fixed inset-x-0 bottom-0 hidden bg-(--n-s-menu) pb-[env(safe-area-inset-bottom)] text-foreground [--foreground:var(--n-s-menu-i)] phone:block"
+      className="fixed inset-x-0 bottom-0 hidden bg-(--noir) pb-[env(safe-area-inset-bottom)] text-foreground [--foreground:var(--n-s-menu-i)] phone:block"
       style={{ zIndex: siteLayer.controlbar }}
     >
       <div

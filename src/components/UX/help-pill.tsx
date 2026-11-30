@@ -188,7 +188,7 @@ export function HelpPill({
                 className={cn(
                   "w-max origin-bottom-left pl-2",
                   // Above the bar the list lies over the page, so it takes the page's ink back from the bar's own.
-                  inRow && "absolute bottom-[calc(100%+12px)] left-0 [--foreground:var(--carbon-deep)] dark:[--foreground:var(--white)]"
+                  inRow && "absolute bottom-[calc(100%+12px)] left-0 [--foreground:var(--noir)] dark:[--foreground:var(--blanc)]"
                 )}
               >
                 <Suspense

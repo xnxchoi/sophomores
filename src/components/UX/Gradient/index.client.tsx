@@ -69,21 +69,21 @@ function GradientInner() {
   // stops, other than the stops themselves, so the open menu's dark links never sit on a dark patch (Cordy, 26 Nov).
   const colorSchemes = useMemo<ReadonlyArray<readonly [string, string, string]>>(
     () => [
-      ["--orange", "--gulf-cerulean-lighter", "--yellow"],
-      ["--orange", "--gulf-cerulean-lighter", "--yellow"],
-      ["--gulf-cerulean-lighter", "--yellow-lighter-1", "--olive"],
-      ["--yellow", "--yellow-lighter-1", "--olive"],
-      ["--yellow-lighter-1", "--gulf-cerulean-lighter", "--olive"],
-      ["--orange", "--yellow", "--orange-lighter"],
-      ["--orange", "--yellow-lighter-1", "--yellow"],
-      ["--yellow", "--yellow-lighter-1", "--olive"],
-      ["--gulf-cerulean", "--orange-lighter", "--orange"],
-      ["--yellow-lighter-1", "--gulf-cerulean-lighter", "--olive"],
-      ["--yellow-lighter-1", "--orange", "--yellow"],
-      ["--orange", "--yellow-lighter-1", "--yellow"],
-      ["--yellow", "--yellow-lighter-1", "--olive"],
-      ["--orange", "--yellow", "--orange-lighter"],
-      ["--orange", "--olive", "--yellow"]
+      ["--orange-600", "--bleu-400", "--orange-400"],
+      ["--orange-600", "--bleu-400", "--orange-400"],
+      ["--bleu-400", "--olive-300", "--olive-500"],
+      ["--orange-400", "--olive-300", "--olive-500"],
+      ["--olive-300", "--bleu-400", "--olive-500"],
+      ["--orange-600", "--orange-400", "--orange-500"],
+      ["--orange-600", "--olive-300", "--orange-400"],
+      ["--orange-400", "--olive-300", "--olive-500"],
+      ["--bleu-600", "--orange-500", "--orange-600"],
+      ["--olive-300", "--bleu-400", "--olive-500"],
+      ["--olive-300", "--orange-600", "--orange-400"],
+      ["--orange-600", "--olive-300", "--orange-400"],
+      ["--orange-400", "--olive-300", "--olive-500"],
+      ["--orange-600", "--orange-400", "--orange-500"],
+      ["--orange-600", "--olive-500", "--orange-400"]
     ],
     []
   );

@@ -8,7 +8,7 @@ export function HomeView({ content }: { content?: HomePageContent | null }) {
   return (
     <>
       <noscript>
-        <div className="bg-ultramarine p-6 font-sans text-base leading-relaxed text-white">
+        <div className="bg-bleu-800 p-6 font-sans text-base leading-relaxed text-blanc">
           {t("enableJavaScript")}
         </div>
       </noscript>

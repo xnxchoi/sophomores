@@ -42,17 +42,17 @@ export function FlameReference() {
   }, []);
 
   return (
-    <main className="relative min-h-svh bg-black text-white">
+    <main className="relative min-h-svh bg-gris-900 text-blanc">
       <canvas
         ref={canvas}
         aria-hidden="true"
         data-render-status="loading"
         className="fixed inset-0 block h-full w-full"
       />
-      <header className="fixed inset-x-0 top-0 z-10 flex flex-wrap items-center justify-between gap-3 p-5 text-xs text-white/70 sm:p-8">
+      <header className="fixed inset-x-0 top-0 z-10 flex flex-wrap items-center justify-between gap-3 p-5 text-xs text-blanc/70 sm:p-8">
         <div>
           <h1>Recovered flame references</h1>
-          <p className="mt-1 text-white/50">
+          <p className="mt-1 text-blanc/50">
             B is the selected baseline. Breathing is an optional variation, not
             a recovered snapshot.
           </p>
@@ -63,7 +63,7 @@ export function FlameReference() {
             <select
               aria-label="Historical snapshot"
               value={variant}
-              className="min-h-11 rounded border border-white/25 bg-black px-2 text-white focus-visible:outline-2 focus-visible:outline-offset-4"
+              className="min-h-11 rounded border border-blanc/25 bg-gris-900 px-2 text-blanc focus-visible:outline-2 focus-visible:outline-offset-4"
               onChange={(event) => {
                 const next = event.target.value as HistoricalVariant;
                 playbackOptions.current = {

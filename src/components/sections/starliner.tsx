@@ -53,7 +53,7 @@ const STAR_MOTION = [
 /**
  * Travelling lines over the repeating star field, on its own (owner, 24 Nov: off the reading pages, "make it their own,
  * like, actually usable components"). Tailwind only; its stars read --starliner-star, set here from the global
- * palette Titanium (--white), so it renders the same on any page.
+ * palette Titanium (--blanc), so it renders the same on any page.
  */
 export function Starliner({ className }: { className?: string }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -131,7 +131,7 @@ export function Starliner({ className }: { className?: string }) {
   }, [inView]);
 
   return (
-    <div ref={frame} className={cn("relative mx-auto h-72 w-full max-w-3xl overflow-hidden bg-[radial-gradient(at_left_top,color-mix(in_oklab,var(--color-deep-cinnabar)_75%,transparent)_4%,color-mix(in_oklab,var(--color-deep-cinnabar)_44%,transparent)_12%,color-mix(in_oklab,var(--color-deep-cinnabar)_30%,transparent)_20%,color-mix(in_oklab,var(--color-deep-cinnabar)_20%,transparent)_30%,color-mix(in_oklab,var(--color-carbon-deep)_96%,transparent)_75%)] [--starliner-star:var(--white)]", className)}>
+    <div ref={frame} className={cn("relative mx-auto h-72 w-full max-w-3xl overflow-hidden bg-[radial-gradient(at_left_top,color-mix(in_oklab,var(--rouge-600)_75%,transparent)_4%,color-mix(in_oklab,var(--rouge-600)_44%,transparent)_12%,color-mix(in_oklab,var(--rouge-600)_30%,transparent)_20%,color-mix(in_oklab,var(--rouge-600)_20%,transparent)_30%,color-mix(in_oklab,var(--noir)_96%,transparent)_75%)] [--starliner-star:var(--blanc)]", className)}>
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[url(/assets/starliner-backdrop.svg)] bg-[length:220px_auto] bg-center bg-repeat opacity-85"

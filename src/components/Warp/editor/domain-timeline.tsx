@@ -146,7 +146,7 @@ export default function DomainTimeline({
           ? t("startsWhenTheRendererIsReadyThisClockIs")
           : t("eachPropertyHasItsOwnLaneOverlappingClipsStay")}{" "}{t("dragClipsOrResizeTheirEdgesUseTheInspector")}</p>
       <div
-        className="overflow-hidden rounded border border-white/20 [&>div]:h-40! [&>div]:w-full!"
+        className="overflow-hidden rounded border border-blanc/20 [&>div]:h-40! [&>div]:w-full!"
         data-sequence-timeline={domain}
       >
         <Timeline
@@ -211,7 +211,7 @@ export default function DomainTimeline({
           getActionRender={(action) => {
             if (action.id === "originalCorona")
               return (
-                <div className="flex h-full items-center overflow-hidden border border-dashed border-white/40 bg-black/60 px-2 text-[11px] text-white/60">
+                <div className="flex h-full items-center overflow-hidden border border-dashed border-blanc/40 bg-gris-900/60 px-2 text-[11px] text-blanc/60">
                   <span className="truncate">{t("originalCorona70100ReadOnly")}</span>
                 </div>
               );
@@ -225,7 +225,7 @@ export default function DomainTimeline({
                 aria-label={t("clipEasing", { clip: sequenceText(clip.labelKey) })}
                 viewBox="0 -3 100 106"
                 preserveAspectRatio="none"
-                className="h-full w-full overflow-hidden bg-black/50 text-white/80"
+                className="h-full w-full overflow-hidden bg-gris-900/50 text-blanc/80"
               >
                 <path
                   d={`M 0 100 C ${ease[0] * 100} ${100 - ease[1] * 100}, ${ease[2] * 100} ${100 - ease[3] * 100}, 100 0`}
@@ -240,8 +240,8 @@ export default function DomainTimeline({
                 className={cn(
                   "flex h-full items-center overflow-hidden border px-2 text-[11px]",
                   selected === clip.id
-                    ? "border-white bg-white/20 text-white"
-                    : "border-white/15 bg-black/50 text-white/75"
+                    ? "border-blanc bg-blanc/20 text-blanc"
+                    : "border-blanc/15 bg-gris-900/50 text-blanc/75"
                 )}
               >
                 <span className="truncate">
@@ -253,13 +253,13 @@ export default function DomainTimeline({
         />
       </div>
       <div aria-label={t("selectPropertyLane")} className="flex flex-wrap gap-1.5">
-        <label className="flex items-center gap-1 text-[11px] text-white/70">{t("zoom")}<select
+        <label className="flex items-center gap-1 text-[11px] text-blanc/70">{t("zoom")}<select
             aria-label={t("timelineZoom")}
             value={scaleWidth}
             onChange={(event) =>
               setScaleWidth(Number(event.currentTarget.value))
             }
-            className="min-h-9 rounded border border-white/25 bg-black! px-2 text-white! focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="min-h-9 rounded border border-blanc/25 bg-gris-900! px-2 text-blanc! focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <option value={100}>1×</option>
             <option value={150}>1.5×</option>
@@ -277,8 +277,8 @@ export default function DomainTimeline({
             className={cn(
               "min-h-9 rounded border px-2 text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2",
               selected === clip.id
-                ? "border-white bg-white text-black"
-                : "border-white/25 text-white/70 hover:bg-white/10"
+                ? "border-blanc bg-blanc text-gris-900"
+                : "border-blanc/25 text-blanc/70 hover:bg-blanc/10"
             )}
           >
             {sequenceText(clip.labelKey)}
@@ -286,7 +286,7 @@ export default function DomainTimeline({
         ))}
       </div>
       {domain === "scroll" && (
-        <p className="rounded border border-dashed border-white/25 px-3 py-2 text-[11px] text-white/65">{t("originalCorona70100ReadOnlyReferenceSeekUsing")}</p>
+        <p className="rounded border border-dashed border-blanc/25 px-3 py-2 text-[11px] text-blanc/65">{t("originalCorona70100ReadOnlyReferenceSeekUsing")}</p>
       )}
     </section>
   );

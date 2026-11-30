@@ -34,7 +34,7 @@ const t = useTranslations("Customer.settingsControls");
           setPendingHref(backHref);
         }}
         className={cn(
-          "group group/focus inline-flex w-fit items-center text-xs text-pewter transition-colors hover:text-white",
+          "group group/focus inline-flex w-fit items-center text-xs text-gris-500 transition-colors hover:text-blanc",
           "rounded-sm xl:hidden"
         )}
       >
@@ -49,11 +49,11 @@ const t = useTranslations("Customer.settingsControls");
       </FocusShape>
       </Link>
       <div className="flex flex-col gap-1.5">
-        <h1 className="text-3xl font-light tracking-tight text-white xl:text-4xl">
+        <h1 className="text-3xl font-light tracking-tight text-blanc xl:text-4xl">
           {title}
         </h1>
         {blurb ? (
-          <p className="max-w-2xl text-sm text-pewter">
+          <p className="max-w-2xl text-sm text-gris-500">
             {blurb}
           </p>
         ) : null}

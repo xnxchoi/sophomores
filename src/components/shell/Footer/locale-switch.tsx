@@ -22,7 +22,7 @@ export function FooterLocaleSwitch() {
       {locales.map((locale, index) => (
         <span key={locale} className="flex items-center">
           {index > 0 && (
-            <span aria-hidden="true" className="text-[9px] text-footer-muted">
+            <span aria-hidden="true" className="text-[9px] text-gris-200">
               /
             </span>
           )}
@@ -56,7 +56,7 @@ function LocaleButton({ locale }: { locale: Locale }) {
         // 9 px label stays at full Singer Stone (10.4:1 on the flat gunmetal).
         active
           ? "text-foreground disabled:text-foreground"
-          : "text-footer-muted transition-colors hover:text-foreground disabled:text-footer-muted disabled:opacity-100"
+          : "text-gris-200 transition-colors hover:text-foreground disabled:text-gris-200 disabled:opacity-100"
       )}
     >
       {/* The underline sits on the label: Arc's label slots are inline-flex, so a decoration on the button stops there. */}

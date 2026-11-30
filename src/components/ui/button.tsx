@@ -68,7 +68,7 @@ const HA_buttonVariants = cva(
       variant: {
         default: "bg-background text-foreground shadow-xs hover:bg-primary/90",
         destructive:
-          "bg-destructive text-titanium shadow-xs hover:bg-destructive/90 hover:text-titanium",
+          "bg-destructive text-blanc shadow-xs hover:bg-destructive/90 hover:text-blanc",
         outline:
           "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground",
         secondary:

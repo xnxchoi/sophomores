@@ -32,7 +32,7 @@ export function ActionField({
       icon={icon}
       meta={meta}
       className={cn(
-        tone === "danger" && "border-deep-cinnabar/20 bg-arterial-red/20 text-bone",
+        tone === "danger" && "border-rouge-600/20 bg-rouge-700/20 text-os",
         className
       )}
     >
@@ -68,15 +68,15 @@ export function ActionButton({
       className={cn(
         "inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors",
         tone === "danger"
-          ? "bg-deep-cinnabar/20 text-bone hover:bg-deep-cinnabar/30 border border-deep-cinnabar/30"
-          : "bg-white/10 text-white hover:bg-white/20 border border-white/10",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+          ? "bg-rouge-600/20 text-os hover:bg-rouge-600/30 border border-rouge-600/30"
+          : "bg-blanc/10 text-blanc hover:bg-blanc/20 border border-blanc/10",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc",
         "disabled:opacity-40",
         className
       )}
     >
       {loading ? (
-        <motion.span className="size-3 rounded-full border border-white/40 border-t-white" animate={{ rotate: 360 }} transition={{ duration: 1, ease: "linear", repeat: Infinity }} />
+        <motion.span className="size-3 rounded-full border border-blanc/40 border-t-blanc" animate={{ rotate: 360 }} transition={{ duration: 1, ease: "linear", repeat: Infinity }} />
       ) : icon ? (
         icon
       ) : null}

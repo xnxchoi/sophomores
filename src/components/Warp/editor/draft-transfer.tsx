@@ -46,7 +46,7 @@ export default function DraftTransfer({
   };
   return (
     <>
-      <footer className="mt-4 flex flex-wrap gap-2 border-t border-white/15 pt-3">
+      <footer className="mt-4 flex flex-wrap gap-2 border-t border-blanc/15 pt-3">
         <EditorButton
           onClick={() => {
             onChange(structuredClone(defaults));
@@ -72,7 +72,7 @@ export default function DraftTransfer({
           value={json}
           onChange={(event) => setJson(event.currentTarget.value)}
           placeholder={t("pasteAVersion1SequenceDraft")}
-          className="mb-2 h-32 w-full rounded border border-white/25 bg-black p-2 font-sans text-[11px] text-white!"
+          className="mb-2 h-32 w-full rounded border border-blanc/25 bg-gris-900 p-2 font-sans text-[11px] text-blanc!"
         />
         <EditorButton
           onClick={() => {

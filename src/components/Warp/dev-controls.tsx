@@ -68,7 +68,7 @@ export default function WarpControls({
 
   return (
     <div
-      className="fixed right-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 font-sans text-xs text-white"
+      className="fixed right-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 font-sans text-xs text-blanc"
       data-warp-controls=""
     >
       <button
@@ -78,14 +78,14 @@ export default function WarpControls({
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(true)}
-        className="min-h-11 rounded-lg border border-white/25 bg-black/85 px-4 shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4"
+        className="min-h-11 rounded-lg border border-blanc/25 bg-gris-900/85 px-4 shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4"
       >{t("warpControls")}</button>
       {open && (
         <aside
           id={id}
           aria-label={t("warpControls")}
           data-lenis-prevent=""
-          className="max-h-[calc(100svh-24px-env(safe-area-inset-bottom))] w-[min(360px,calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-xl border border-white/25 bg-black/95 shadow-2xl"
+          className="max-h-[calc(100svh-24px-env(safe-area-inset-bottom))] w-[min(360px,calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-xl border border-blanc/25 bg-gris-900/95 shadow-2xl"
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.stopPropagation();
@@ -93,20 +93,20 @@ export default function WarpControls({
             }
           }}
         >
-          <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/15 bg-black px-4 py-2">
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-blanc/15 bg-gris-900 px-4 py-2">
             <h2 className="text-sm">{t("warpControls")}</h2>
             <button
               ref={closeButton}
               type="button"
               aria-label={t("closeWarpControls")}
               onClick={() => setOpen(false)}
-              className="min-h-11 min-w-11 rounded border border-white/20 px-3 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="min-h-11 min-w-11 rounded border border-blanc/20 px-3 hover:bg-blanc/10 focus-visible:outline-2 focus-visible:outline-offset-2"
             >{t("close")}</button>
           </div>
           <div className="flex flex-col gap-5 p-4">
-            <p className="text-[11px] leading-relaxed text-white/65">{t("liveSessionOnlyAdjustmentsResetOrReloadRestoresThe")}</p>
-            <fieldset className="min-w-0 border-b border-white/15 pb-4">
-              <legend className="mb-2 text-[11px] tracking-wider text-white/70 uppercase">{t("sequence")}</legend>
+            <p className="text-[11px] leading-relaxed text-blanc/65">{t("liveSessionOnlyAdjustmentsResetOrReloadRestoresThe")}</p>
+            <fieldset className="min-w-0 border-b border-blanc/15 pb-4">
+              <legend className="mb-2 text-[11px] tracking-wider text-blanc/70 uppercase">{t("sequence")}</legend>
               <label className="flex min-w-0 flex-col gap-1">
                 <span className="flex justify-between gap-3">{t("progress")}{" "}<output>{Math.round(progress)}%</output>
                 </span>
@@ -128,19 +128,19 @@ export default function WarpControls({
                   type="button"
                   onClick={onPlay}
                   aria-pressed={playing}
-                  className="min-h-11 flex-1 rounded border border-white/25 px-3 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="min-h-11 flex-1 rounded border border-blanc/25 px-3 hover:bg-blanc/10 focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   {playing ? t("stop") : t("playJump")}
                 </button>
                 <button
                   type="button"
                   onClick={onReplay}
-                  className="min-h-11 flex-1 rounded border border-white/25 px-3 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="min-h-11 flex-1 rounded border border-blanc/25 px-3 hover:bg-blanc/10 focus-visible:outline-2 focus-visible:outline-offset-2"
                 >{t("replay")}</button>
               </div>
             </fieldset>
-            <fieldset className="min-w-0 border-b border-white/15 pb-4">
-              <legend className="mb-2 text-[11px] tracking-wider text-white/70 uppercase">{t("layers")}</legend>
+            <fieldset className="min-w-0 border-b border-blanc/15 pb-4">
+              <legend className="mb-2 text-[11px] tracking-wider text-blanc/70 uppercase">{t("layers")}</legend>
               <div className="grid grid-cols-2 gap-x-4">
                 {(
                   [
@@ -160,7 +160,7 @@ export default function WarpControls({
                           [key]: event.currentTarget.checked
                         })
                       }
-                      className="size-4 accent-white focus-visible:outline-2 focus-visible:outline-offset-2"
+                      className="size-4 accent-blanc focus-visible:outline-2 focus-visible:outline-offset-2"
                     />
                     {label}
                   </label>
@@ -172,9 +172,9 @@ export default function WarpControls({
             ].map((group) => (
               <fieldset
                 key={group}
-                className="min-w-0 border-b border-white/15 pb-2"
+                className="min-w-0 border-b border-blanc/15 pb-2"
               >
-                <legend className="mb-2 text-[11px] tracking-wider text-white/70 uppercase">
+                <legend className="mb-2 text-[11px] tracking-wider text-blanc/70 uppercase">
                   {t(`groups.${group}`)}
                 </legend>
                 {group === "Interior" && (
@@ -187,7 +187,7 @@ export default function WarpControls({
                         if (/^#[\da-f]{6}$/i.test(color))
                           onChange({ ...tuning, interiorColor: color });
                       }}
-                      className="h-11 w-14 rounded border border-white/25 bg-transparent p-1 focus-visible:outline-2 focus-visible:outline-offset-2"
+                      className="h-11 w-14 rounded border border-blanc/25 bg-transparent p-1 focus-visible:outline-2 focus-visible:outline-offset-2"
                     />
                   </label>
                 )}
@@ -226,13 +226,13 @@ export default function WarpControls({
                   onChange({ ...DEFAULT_WARP_TUNING });
                   setStatus(t("resetToCurrentDefaults"));
                 }}
-                className="min-h-11 flex-1 rounded border border-white/25 px-3 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="min-h-11 flex-1 rounded border border-blanc/25 px-3 hover:bg-blanc/10 focus-visible:outline-2 focus-visible:outline-offset-2"
               >{t("resetLook")}</button>
               <button
                 type="button"
                 onClick={copySettings}
                 disabled={copying}
-                className="min-h-11 flex-1 rounded border border-white/25 px-3 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+                className="min-h-11 flex-1 rounded border border-blanc/25 px-3 hover:bg-blanc/10 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
               >
                 {copying ? t("copying") : t("copySettings")}
               </button>
@@ -240,7 +240,7 @@ export default function WarpControls({
             <p
               role="status"
               aria-label={t("settingsFeedback")}
-              className="min-h-8 text-[11px] leading-relaxed text-white/70"
+              className="min-h-8 text-[11px] leading-relaxed text-blanc/70"
             >
               {status}
             </p>
@@ -254,5 +254,5 @@ export default function WarpControls({
 /** A range whose keyboard focus rings the thumb, never the 44 px box around the track (owner, 23 Nov). A native
  * thumb takes no ring, so the track and thumb are drawn here: a 4 px track and a 16 px thumb in the panel's white. */
 function ThumbRange({ className, ...props }: ComponentProps<"input">) {
-  return <input {...props} type="range" className={cn("h-11 w-full appearance-none bg-transparent [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-white/35 [&::-webkit-slider-thumb]:-mt-1.5 [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-white/35 [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white focus-visible:[&::-webkit-slider-thumb]:shadow-[0_0_0_2px_var(--color-carbon-deep),0_0_0_4px_var(--color-titanium)] focus-visible:[&::-moz-range-thumb]:shadow-[0_0_0_2px_var(--color-carbon-deep),0_0_0_4px_var(--color-titanium)]", className)} />;
+  return <input {...props} type="range" className={cn("h-11 w-full appearance-none bg-transparent [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-blanc/35 [&::-webkit-slider-thumb]:-mt-1.5 [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blanc [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-blanc/35 [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-blanc focus-visible:[&::-webkit-slider-thumb]:shadow-[0_0_0_2px_var(--noir),0_0_0_4px_var(--blanc)] focus-visible:[&::-moz-range-thumb]:shadow-[0_0_0_2px_var(--noir),0_0_0_4px_var(--blanc)]", className)} />;
 }

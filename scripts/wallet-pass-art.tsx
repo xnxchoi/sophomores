@@ -12,7 +12,7 @@ import { WALLET_PASS_COLOURS } from "@/lib/commerce/keys/wallet-pass-colours";
  * The mark is the site header's own markup (site-header.tsx: BrandMark with the same classes and --header-logo), styled
  * by the built site CSS. The browser draws it at each scale, so nothing is redrawn by hand. Run it after `next build`:
  *   TSX_TSCONFIG_PATH=$PWD/tsconfig.json node --import tsx scripts/wallet-pass-art.tsx [outDir] [--palette-token]
- * Ink: owner, 26 Nov, via Cordy: "dark green bg + yellow-gold in our palette"; he picked Saffron Amber (--yellow) on
+ * Ink: owner, 26 Nov, via Cordy: "dark green bg + yellow-gold in our palette"; he picked Saffron Amber (--orange-400) on
  * Medici Cypress Darker -1 (wallet-pass-colours.ts). The ink is that token's value, read from
  * src/styles/sophomores-palette.css and nowhere else; another token can be passed to try a different ink.
  * The icon is the full wordmark at 29 pt, a placeholder: owner, 26 Nov, "leave it for now, we have a logo incoming".

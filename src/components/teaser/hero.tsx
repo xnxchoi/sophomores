@@ -34,7 +34,7 @@ function NotificationSurface({
   return (
     <motion.div
       data-notification=""
-      className="flex min-w-0 flex-col gap-6 rounded-teaser-card bg-ultramarine p-6 md:min-w-(--notification-width)"
+      className="flex min-w-0 flex-col gap-6 rounded-teaser-card bg-bleu-800 p-6 md:min-w-(--notification-width)"
       style={{
         opacity: opacity,
         scale: scale,
@@ -77,7 +77,7 @@ export function Hero({
         >
           <div className="absolute top-[calc(clamp(28px,8.2vw,48px)*0.85+36px)] right-3 left-3 flex w-auto flex-col gap-1 md:top-20 md:left-auto md:w-(--notification-width)">
             <NotificationSurface position={position} step={0}>
-              <div className="font-sans text-teaser-caption leading-[1.1] text-bone">
+              <div className="font-sans text-teaser-caption leading-[1.1] text-os">
                 <SenderText text={content.notice1Sender} />
               </div>
               <p className="font-message text-teaser-body uppercase">
@@ -85,7 +85,7 @@ export function Hero({
               </p>
             </NotificationSurface>
             <NotificationSurface position={position} step={1}>
-              <div className="font-sans text-teaser-caption leading-[1.1] text-bone">
+              <div className="font-sans text-teaser-caption leading-[1.1] text-os">
                 <SenderText text={content.notice2Sender} />
               </div>
               <p className="font-message text-teaser-body uppercase">

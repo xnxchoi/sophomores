@@ -392,7 +392,7 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
         { value: "bank-transfer", label: t("bankTransfer"), disabled: !bankOpen,
           disabledReason: t("bankTransferUnavailable"), description: t("bankTransferDetail") }]} />}
     {/* Always settles back to idle: a confirmed payment replaces this button with the order, so it never shows a success state. */}
-    {!recovery && !retained && !orderID && <ActionButton className="w-full justify-between sm:w-auto" idleIcon={<ArrowRight aria-hidden="true" size={17} />} label={t(checkingBankIntent ? "checkTransferOrder" : method === "bank-transfer" ? "placeTransferOrder" : inspection ? "continueTestCard" : "payByCard")} pendingLabel={t('preparing')} successLabel={t("payment")} resetAfterMs={0}
+    {!recovery && !retained && !orderID && <ActionButton className="w-full sm:w-auto" contentClassName="w-full justify-between" idleIcon={<ArrowRight aria-hidden="true" size={17} />} label={t(checkingBankIntent ? "checkTransferOrder" : method === "bank-transfer" ? "placeTransferOrder" : inspection ? "continueTestCard" : "payByCard")} pendingLabel={t('preparing')} successLabel={t("payment")} resetAfterMs={0}
       disabled={(unavailable && !busy) || disabled || !cartID || (method === "bank-transfer" && !bankOpen && !checkingBankIntent) || (nativeQuote !== undefined && nativeQuote.cartID !== String(cartID)) || discovery.state !== "ready" || discovery.attempts.length > 0}
       onAction={async () => { await run("start"); throw settled; }} onActionError={() => {}} />}
     {retained && !orderID && <div className="grid gap-3">

@@ -41,6 +41,32 @@ for f, old, new in CHANGES:
     p = os.path.join(OUT, f); s = open(p).read(); n = s.count(old)
     if n != 1: raise SystemExit(f"{f}: expected 1 match, found {n}: {old[:60]}")
     open(p, "w").write(s.replace(old, new))
+# 13. One three.js (owner, 30 Nov: "I keep getting the warning that 'multiple instances of three.js are being imported'"):
+#     their three (r185) is two modules, the core 32369 (1hkd) and the renderer half 78424 (18l0). Each body is replaced by
+#     a shim that exports the site's own three (globalThis.__SPTHREE, set by stripe-scene.tsx before their runtime loads)
+#     under the same minified export names. The names come from their own `three` re-export (module 55146 in 0_xw, real
+#     name, minified name pairs), so no name is guessed. The core's eight internal exports are dropped: only 78424 read them.
+def three_names(module):
+    s = open(os.path.join(OUT, "0_xwvg_h93t1m.js")).read()
+    i = s.find('55146,e=>{e.S([')
+    if i < 0 or s.count('55146,e=>{e.S([') != 1: raise SystemExit("0_xw: their three re-export (55146) not found once")
+    j = s.find('])', i); body = s[i + len('55146,e=>{e.S(['):j]
+    found = dict((mod, names) for mod, names in re.findall(r'(\d+),"([^"]*)"', body))
+    if module not in found: raise SystemExit(f"0_xw: no names for three module {module}")
+    names = found[module].split(",")
+    return dict(zip(names[1::2], names[0::2]))
+def shim_three(f, module, param):
+    p = os.path.join(OUT, f); s = open(p).read(); head = f",{module},{param}=>{{"
+    if s.count(head) != 1: raise SystemExit(f"{f}: module {module} not found once")
+    i = s.find(head) + len(head); j = s.rfind("}]);")
+    if j < i: raise SystemExit(f"{f}: module {module} end not found")
+    names = json.dumps(three_names(module), separators=(",", ":"))
+    body = ('"use strict";let T=globalThis.__SPTHREE;if(!T)throw Error("__SPTHREE unset: the site\'s three must load first");'
+            f'let m={names},a=[];for(let k in m)a.push(k,0,T[m[k]]);{param}.s(a)}}')
+    open(p, "w").write(s[:i] + body + s[j + 1:])
+import re
+shim_three("1hkd3mo7rce98.js", "32369", "t")
+shim_three("18l0ksfy0ov6e.js", "78424", "e")
 # 10. Sound (module 63913, 12s2): their sound module is replaced by the same eight exports, each forwarding its call to
 #     globalThis.__SPSOUND (our sounds, set by the shop: src/components/commerce/shop/use-book-sounds.tsx) and doing
 #     nothing without it. No listener, Howl, audio path or Web Audio node of theirs is created; Howler (43469,
@@ -72,4 +98,4 @@ import re
 for f in files:
     p = os.path.join(OUT, f); s = open(p).read()
     open(p, "w").write(re.sub(r"\bTURBOPACK", "SPTURBOPACK", s))
-print("patched", len(CHANGES) + 4, "changes into", len(files), "files")
+print("patched", len(CHANGES) + 5, "changes into", len(files), "files")

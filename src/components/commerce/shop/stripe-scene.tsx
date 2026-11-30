@@ -87,6 +87,10 @@ function load(books: SceneBook[], featured: number) {
     const global = window as unknown as Record<string, unknown>;
     global.SPTURBOPACK_CHUNK_BASE_PATH = BASE;
     global.__SPBOOKS = built; global.__SPFEATURED = featured;
+    // Their three is ours (vendored change 13): their two three modules are shims that export this namespace, so the
+    // page holds one three.js, the same module the frame and footer import (owner, 30 Nov: "multiple instances of
+    // three.js are being imported").
+    global.__SPTHREE = await import("three");
     await script(DIR + RUNTIME);
     await Promise.all(CHUNKS.map((file) => script(DIR + file)));
     return new Promise<Vendored>((resolve, reject) => {

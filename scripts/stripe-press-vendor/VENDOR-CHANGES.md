@@ -51,6 +51,17 @@ our catalogue requests none of them (checked in the harness request log).
     multiplied by it while in the card, easing back to 1 as the spine row takes over (`n9`), and the hero-card centring
     measures the book at the same scale so it stays centred. Unset, the scene is unchanged.
 
+13. `1hkd3mo7rce98.js` (module 32369, three core) and `18l0ksfy0ov6e.js` (module 78424, three's renderer half): one
+three.js (owner, 30 Nov: "I keep getting the warning that 'multiple instances of three.js are being imported'"). Their
+three r185 ran beside the site's three (0.187, the frame and footer), so the page held two and the second warned. Each
+module's body is now a shim that exports the site's own three, `globalThis.__SPTHREE`, which `stripe-scene.tsx` sets
+(`await import("three")`, the same module instance) before their runtime loads; unset, the shim throws and the page shows
+its list. The minified export names come from their own `three` re-export (module 55146 in `0_xwvg_h93t1m.js`, real
+name / minified name pairs), read by `patch.py`, so no name is guessed; the core's eight internal exports, read only by
+78424, are dropped. r185 to r187: of the 441 names they import, only `CubeUVReflectionMapping` is gone in 0.187, and no
+vendored module outside three uses it; every shader chunk they `#include` exists in 0.187, and their string patches
+target 0.187's chunk text or their own shader source. The two files shrink from 721 KB to 11 KB.
+
 ## Inventory: the 21 files `stripe-scene.tsx` loads (`chunks.json` + the runtime)
 
 Module counts from the teardown's module index (`.tmp/stripe-notes/modindex.txt`); roles are what our page uses or
@@ -75,14 +86,14 @@ why the scene's graph pulls the file in. All are their shipped code; the changes
 | 1gsquroxu5z89.js | 2 | react-dom (57647) |
 | 02r0qv9ged3vb.js | 10 | loaders and document helpers |
 | 0al_0m9d4_k3k.js | 5 | fetch/error utilities |
-| 18l0ksfy0ov6e.js | 1 | three.js blend constants |
-| 1hkd3mo7rce98.js | 1 | @react-three/fiber attach helpers |
+| 18l0ksfy0ov6e.js | 1 | three.js renderer half (78424), a shim onto the site's three since change 13 |
+| 1hkd3mo7rce98.js | 1 | three.js core (32369), a shim onto the site's three since change 13 |
 | 29c537hi0sbmc.js | 2 | site metadata the graph imports (not rendered) |
 | 0-gkbk5su9wr9.js | 4 | scene diagnostics, their book list constants |
 
 ## What else is inside them (named, not shipped as assets)
 
-- **Audio:** none of theirs after change 10; the scene's sound calls reach our module through `__SPSOUND`. three.js's own `Audio` classes stay in `1hkd3mo7rce98.js` (library code;
+- **Audio:** none of theirs after change 10; the scene's sound calls reach our module through `__SPSOUND`. three.js's own `Audio` classes are the site's three since change 13 (library code;
   nothing on our page constructs them).
 - **Font:** `1imu45qukg0dp.js` exports the path `/fonts/SuisseIntlMono-Regular.otf` (with a system mono stack) as a
   constant. We ship no font file; no request for it has been observed yet; the browser proof of the r3 build checks the request log for it.

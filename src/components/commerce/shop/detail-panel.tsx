@@ -52,7 +52,6 @@ export function DetailPanel({ product, offer, content, event, picker, after }: {
     { label: t("techniques"), items: content.techniques.map(({ item }) => item) }
   ].filter((section) => section.items.length > 0);
   const gallery = content.gallery.map(({ image, caption }) => ({ url: image.url, alt: caption ?? image.alt ?? "" }));
-  const hasProduction = colophon.length > 0 || gallery.length > 0;
   const about = content.about && (content.about.body || content.about.links.length > 0) ? content.about : null;
   // What the edition's rule includes (edition rule v1: a bundle adds membership and one Member Ticket), never typed by hand.
   const bundle = offer.editionEntitlements.membershipSignet, ticket = offer.editionEntitlements.freeLaunchTicket;
@@ -140,7 +139,7 @@ export function DetailPanel({ product, offer, content, event, picker, after }: {
 
     {/* Below 900 px the colophon band comes before praise (theirs places it by a matchMedia; here by order). */}
     <div className="flex flex-col">
-      {content.praise.length > 0 && <section aria-label={t("praise")} className="relative pt-40 pb-40 max-[900px]:pt-0 max-[900px]:pb-[60px] min-[900px]:in-[[data-detail-panel-index]]:ml-[calc(-60vw-24px)] min-[900px]:in-[[data-detail-panel-index]]:w-screen min-[900px]:in-[[data-detail-panel-index]]:px-4">
+      <section aria-label={t("praise")} className="relative pt-40 pb-40 max-[900px]:pt-0 max-[900px]:pb-[60px] min-[900px]:in-[[data-detail-panel-index]]:ml-[calc(-60vw-24px)] min-[900px]:in-[[data-detail-panel-index]]:w-screen min-[900px]:in-[[data-detail-panel-index]]:px-4">
         <div data-book-exit-anchor aria-hidden="true" />
         <Rule className="mt-[124px] mb-1.5 max-[900px]:mt-[46px]" />
         <Label>{t("praise")}</Label>
@@ -157,9 +156,9 @@ export function DetailPanel({ product, offer, content, event, picker, after }: {
             </figure>
           </li>)}
         </ul>
-      </section>}
+      </section>
 
-      {hasProduction && <Production colophon={colophon} gallery={gallery} anchor={content.praise.length === 0} labels={{ colophon: t("colophon"), expand: t("expand"), collapse: t("collapse") }} />}
+      <Production colophon={colophon} gallery={gallery} labels={{ colophon: t("colophon"), expand: t("expand"), collapse: t("collapse") }} />
     </div>
   </>;
 }
@@ -190,13 +189,12 @@ export function StandInPanel({ kind, title, line, when, href, external }: { kind
 }
 
 /** Their production band: rule, [ Colophon ] and the colophon lists on the left, the gallery on the right with its thumbs. */
-function Production({ colophon, gallery, anchor, labels }: { colophon: { label: string; items: string[] }[]; gallery: { url: string; alt: string }[];
-  anchor: boolean; labels: { colophon: string; expand: string; collapse: string } }) {
+function Production({ colophon, gallery, labels }: { colophon: { label: string; items: string[] }[]; gallery: { url: string; alt: string }[];
+  labels: { colophon: string; expand: string; collapse: string } }) {
   const [collapsed, setCollapsed] = useState(true), [index, setIndex] = useState(0);
   const step = (direction: 1 | -1) => setIndex((current) => Math.max(0, Math.min(gallery.length - 1, current + direction)));
   return <section aria-label={labels.colophon} className={cn("relative pt-[60px] pb-[120px] max-[900px]:-order-1 min-[900px]:in-[[data-detail-panel-index]]:ml-[calc(-60vw-24px)] min-[900px]:in-[[data-detail-panel-index]]:w-screen min-[900px]:in-[[data-detail-panel-index]]:px-4",
     collapsed ? "max-[900px]:pb-[19px]" : "max-[900px]:pb-[30px]")}>
-    {anchor && <div data-book-exit-anchor aria-hidden="true" />}
     <div className="grid grid-cols-1 min-[900px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] min-[900px]:grid-rows-[auto_1fr_auto] min-[900px]:gap-x-16">
       <div className="max-[900px]:order-1 min-[900px]:col-span-full min-[900px]:row-start-1"><Rule /></div>
       <div className="flex min-w-0 flex-col max-[900px]:contents min-[900px]:col-start-1 min-[900px]:row-start-2 min-[900px]:justify-between">

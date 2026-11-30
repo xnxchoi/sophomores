@@ -279,9 +279,9 @@
   --background-faded: var(--gris-200);
   --foreground-off: var(--gris-900);
   --foreground-faded: var(--gris-700);
-  /* The dark ground, one token (Cordy, 26 Nov). Owner, 26 Nov (via Cordy): Carbon, with the frame rails kept at Carbon
-     Darker -1 so the frame stays visible against the page. */
-  --dark-ground: var(--gris-900);
+  /* The dark ground, one token (Cordy, 26 Nov). Owner, 30 Nov: darker ("The dark mode bg still looks too not..dark"),
+     choosing "Page Carbon Deep, frame+footer black": noir, with the frame rails and footer on noir-pur. */
+  --dark-ground: var(--noir);
   /* The header pill buttons' glass: Singer Stone at a quarter, over the blur. */
   --button-background: color-mix(in oklab, var(--gris-200) 25%, transparent);
   /* The viewport frame's ink: blanc on the noir frame, and the open menu's ink while it is open (Menu swaps it), so it
@@ -336,10 +336,10 @@
   --radius-control: var(--radius-md);
   --surface-raised: var(--popover);
   --border-subtle: var(--border);
-  /* The page stands on Carbon, one step above the Carbon Deep frame and footer, so its side margins and rounded end show
-     and the page visibly lifts off the pinned footer (owner, 29 Nov: option 2, the footer stays Carbon Deep). Sign-in
-     keeps its own Carbon Deep ground (footer-visibility). */
-  --background: var(--gris-900);
+  /* The page stands on noir, one step above the noir-pur frame and footer, so its side margins and rounded end show and
+     the page visibly lifts off the pinned footer (owner, 29 Nov option 2, taken one step darker on 30 Nov: "Page Carbon
+     Deep, frame+footer black"). Sign-in keeps its own noir ground (footer-visibility). */
+  --background: var(--dark-ground);
   --foreground: var(--blanc);
   /* Cards and popovers are Carbon too (owner, 29 Nov: Gunmetal retired, "replace with a bit darker one"); on the Carbon
      ground they read flat, edged by the Carbon Lighter +2 border. */

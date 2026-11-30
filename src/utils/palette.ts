@@ -5,6 +5,7 @@
  * In CSS and classNames use the palette utilities (bg-noir, text-gris-500) or var(--noir) instead.
  */
 export const PALETTE = {
+  noirPur: { paletteVar: "--noir-pur", hex: "#000000" },
   noir: { paletteVar: "--noir", hex: "#050507" },
   gris900: { paletteVar: "--gris-900", hex: "#141518" },
   gris700: { paletteVar: "--gris-700", hex: "#3B3C3F" },

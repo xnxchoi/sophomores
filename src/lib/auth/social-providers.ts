@@ -220,5 +220,5 @@ export function memberTrustedOrigins(origin: string, providers = memberSocialPro
     request?.method === "POST" && new URL(request.url).pathname === APPLE_CALLBACK_PATH
       && (await readySocialProviders(providers)).includes("apple")
       ? [...own, APPLE_FORM_POST_ORIGIN]
-      : own;
+      : [...own];
 }

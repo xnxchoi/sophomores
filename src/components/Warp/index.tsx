@@ -944,11 +944,9 @@ export const Warp = () => {
             "pointer-events-none fixed inset-0 -z-10 flex flex-none flex-col items-center gap-0 overflow-visible p-0"
           }
         >
-          {/* The field fills the large viewport (lvh), as stripe.press sizes its canvas: when a phone's toolbar
-              retracts mid-scroll the field already covers the uncovered strip, so it never resizes or shows a cut edge. */}
           <div
             className={
-              "relative flex h-lvh w-full flex-none flex-col items-center gap-2.5 overflow-visible p-0"
+              "relative flex h-svh w-full flex-none flex-col items-center gap-2.5 overflow-visible p-0"
             }
           >
             <div
@@ -958,7 +956,7 @@ export const Warp = () => {
             >
               <motion.div
                 className={
-                  "relative flex h-lvh min-h-lvh w-full min-w-full flex-none flex-row items-center gap-2.5 overflow-visible bg-gris-900 p-0"
+                  "relative flex h-svh min-h-svh w-full min-w-full flex-none flex-row items-center gap-2.5 overflow-visible bg-gris-900 p-0"
                 }
                 style={{ opacity: sceneOpacity, filter: sceneFilter }}
                 data-warp-scene={""}

@@ -60,7 +60,17 @@ one is deleted.
 
 - 1 Dec: plan written; vendor change 14 (render clock via the ticker) tried and reverted (saved outside the repo); the five
   `stripe-port-*-20261129` branches are not in main (see `git branch --no-merged main`).
-- 1 Dec: stage 1 begun. `_shared/scene/hub-constants.ts` (178 plain constants) and `hub-tables.ts` (100 data tables in dependency
-  order) are ported from module 50016 with names and values unchanged: 278 of its 451 exports. 173 remain: the live refs and
-  the functions (spine stepping and drag, queues, seat maths), which go in `hub.ts` next. Nothing reads these files yet; the
-  host switches to them when the hub is complete.
+- 1 Dec: stage 1, hub done. `_shared/scene/hub.ts` is module 50016 whole (451 exports, 3,141 lines), loaded and read back in Node;
+  `scene-math.ts` (87736), `scene-flags.ts` (54990) and our `catalogue.ts` (their index maths over our books, none of their
+  data) and `sound-bridge.ts` (forwards to our sounds) are its four dependencies. Our change 9 (spine-row order) is in hub.ts.
+  `hub.ts` and the two small modules are mechanical (webcrack-unminified, `@ts-nocheck`); typing and renaming come as each
+  part is rewritten. Nothing reads them yet. Remaining in stage 1: scroll helpers (73900), seat helpers (2449), gesture
+  router, book rects (50883), flat row (44870).
+
+## How to port a module (tooling)
+
+Their original chunks are in the coordinator checkout (`scripts/stripe-press-vendor/patch.py` SRC). In a scratch folder:
+`npm i webcrack --ignore-scripts` (its native sandbox is not needed), then `scripts/stripe-press-port/unminify-chunks.js` writes
+readable copies of all chunks, and `scripts/stripe-press-port/convert-module.js <unminified chunk> <module id> <out.ts>
+'<id->path import map>' '<note>'` turns one module factory into an ES module (imports `e.i(id)` become imports, `e.s([...])`
+becomes exports). Their book data and copy are not taken: the catalogue is ours.

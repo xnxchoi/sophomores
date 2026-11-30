@@ -11,7 +11,6 @@ import {
 } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Mesh, ShaderMaterial, Vector2, Vector3, type Texture } from "three";
-import { TickerFrameloop } from "@/components/gl/ticker-frameloop";
 import { FLAME_APPEARANCE } from "./appearance";
 import { artworkLayout } from "./layout";
 import { emissionGainAt, referenceConfig } from "./field/material";
@@ -102,9 +101,7 @@ export function FieldCanvas({
     <FieldBoundary report={onFailure}>
       <Canvas
         className="pointer-events-none! h-full w-full"
-        // Drawn from the page clock while playing (TickerFrameloop); on demand otherwise.
-        frameloop={playing && available ? "never" : "demand"}
-        resize={{ scroll: false }}
+        frameloop={playing && available ? "always" : "demand"}
         dpr={[...FLAME_APPEARANCE.rendering.dpr]}
         flat={FLAME_APPEARANCE.rendering.flat}
         gl={{
@@ -114,7 +111,6 @@ export function FieldCanvas({
         }}
         fallback={<div data-render-status="error" />}
       >
-        <TickerFrameloop active={playing && available} />
         <FieldPlane
           maskSource={maskSource}
           playing={playing}

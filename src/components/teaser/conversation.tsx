@@ -7,6 +7,8 @@ import {
   type MotionValue,
   stagger,
   useInView,
+  useMotionValueEvent,
+  useScroll,
   useTransform
 } from "motion/react";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
@@ -18,11 +20,10 @@ import {
 } from "@/lib/teaser/choreography";
 import {
   chapterGeometry,
-  chapterScrub,
-  equalStepPose,
-  sectionHeightScale
+  sectionHeightScale,
+  stepMotionTokens
 } from "@/lib/teaser/step-motion";
-import { useChapterActivity, useChapterPose, useScrollProgress } from "./use-scroll-progress";
+import { equalStepPose, useChapterPosition } from "./use-chapter-position";
 import { useMobile } from "./use-device-flags";
 import {
   subscribeVisibility,
@@ -155,7 +156,13 @@ export function Conversation({
   onActive: (id: ChapterId) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
-  useChapterActivity(ref, "texts", onActive);
+  const { scrollYProgress: activityProgress } = useScroll({
+    target: ref,
+    offset: ["start 40%", "end 40%"]
+  });
+  useMotionValueEvent(activityProgress, "change", (value) => {
+    if (value > 0 && value < 1) onActive("texts");
+  });
   const mobile = useMobile();
   const inView = useInView(ref);
   const visible = useSyncExternalStore(
@@ -165,13 +172,16 @@ export function Conversation({
   );
   const activeViewport = inView && visible;
 
-  const scrollYProgress = useScrollProgress(ref, { scrub: chapterScrub });
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start start", "end end"]
+  });
 
   const content = useTeaserContent();
   const t = useTranslations("PreLaunch");
   const chapterLabel = useTeaserChapters().find((chapter) => chapter.id === "texts")?.label;
   const texts = content.texts;
-  // Equal shares of the run, one per text; each move spans the chapter's transition distance.
+  // Equal shares of the run, one per text; on touch each move spans the chapter's transition distance.
   const steps = Math.max(1, texts.length);
   const heightVh = chapterGeometry(
     createTimeline({ ...scrollChapters.texts, steps }).travelVh
@@ -184,7 +194,12 @@ export function Conversation({
       ),
     [steps, heightVh]
   );
-  const { position, step } = useChapterPose(scrollYProgress, pose, steps);
+  const { position, step } = useChapterPosition(
+    scrollYProgress,
+    pose,
+    steps,
+    stepMotionTokens.texts
+  );
 
   const typing = activeViewport && step < texts.length - 1;
   return (

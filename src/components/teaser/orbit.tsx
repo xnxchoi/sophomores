@@ -1,7 +1,12 @@
 "use client";
 import { useMemo, useRef } from "react";
-import { motion, type MotionValue, useTransform } from "motion/react";
-import type { ReactNode } from "react";
+import {
+  AnimatePresence,
+  motion,
+  useMotionValueEvent,
+  useScroll,
+  useTransform
+} from "motion/react";
 import {
   createTimeline,
   scrollChapters,
@@ -9,13 +14,12 @@ import {
 } from "@/lib/teaser/choreography";
 import {
   chapterGeometry,
-  chapterScrub,
-  equalStepPose,
-  sectionHeightScale
+  sectionHeightScale,
+  stepMotionTokens
 } from "@/lib/teaser/step-motion";
 import { cn } from "@/lib/utils";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
-import { useChapterActivity, useChapterPose, useScrollProgress } from "./use-scroll-progress";
+import { equalStepPose, useChapterPosition } from "./use-chapter-position";
 
 /** One stage's marker and number, a third of the way round the ring from the one before. */
 function OrbitPoint({
@@ -50,35 +54,6 @@ function OrbitPoint({
 }
 
 /**
- * One stage's line under the ring. Its pose follows the ring's position: it rises in from below as the ring turns its
- * stage to the top, holds there, and lifts away as the next one turns in. After the last stage the ring returns to
- * stage 1 with no line.
- */
-function OrbitLine({
-  index,
-  position,
-  current,
-  children
-}: {
-  index: number;
-  position: MotionValue<number>;
-  current: boolean;
-  children: ReactNode;
-}) {
-  const opacity = useTransform(position, [index - 0.6, index, index + 0.6], [0, 1, 0]);
-  const y = useTransform(position, [index - 1, index, index + 1], [40, 0, -60]);
-  return (
-    <motion.p
-      aria-hidden={!current}
-      className="text-center font-sans text-teaser-body [text-wrap:balance] [word-break:keep-all] uppercase [grid-area:1/1] short:max-md:text-base short:max-md:leading-[1.1]"
-      style={{ opacity, y }}
-    >
-      {children}
-    </motion.p>
-  );
-}
-
-/**
  * The orbit (owner storyline, 30 Nov): the three stages of a cycle on one ring, each shown as its number and its line
  * (no stage names, owner 30 Nov). Each step turns the ring a third, so the next stage comes to the top; the last step
  * turns it the rest of the way, and stage 1's number coming back to the top is the whole return: no caption. The
@@ -92,9 +67,20 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
   )?.label;
   const stages = content.orbitStages.slice(0, 3);
   const steps = stages.length + 1;
-  useChapterActivity(ref, "orbit", onActive);
-  const scrollYProgress = useScrollProgress(ref, { scrub: chapterScrub });
-  // Equal shares of the run, one per step; each move spans the chapter's transition distance.
+  const { scrollYProgress: activityProgress } = useScroll({
+    target: ref,
+    offset: ["start 40%", "end 40%"]
+  });
+  useMotionValueEvent(activityProgress, "change", (value) => {
+    if (value > 0 && value < 1) onActive("orbit");
+  });
+
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start start", "end end"]
+  });
+
+  // Equal shares of the run, one per step; on touch each move spans the chapter's transition distance.
   const heightVh = chapterGeometry(
     createTimeline({ ...scrollChapters.orbit, steps }).travelVh
   ).heightVh;
@@ -106,13 +92,19 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
       ),
     [steps, heightVh]
   );
-  const { position, step } = useChapterPose(scrollYProgress, pose, steps);
+  const { position, step } = useChapterPosition(
+    scrollYProgress,
+    pose,
+    steps,
+    stepMotionTokens.orbit
+  );
 
   // A third of a turn per step: after the last stage the ring completes the circle.
   const rotate = useTransform(
     position,
     (value) => (-360 * value) / Math.max(1, stages.length)
   );
+  const returning = step >= stages.length;
   return (
     <section
       ref={ref}
@@ -142,11 +134,24 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
           ))}
         </motion.div>
         <div className="absolute top-[calc(50%+120px)] left-[7.5vw] grid w-[85vw] md:left-[calc(50%-180px)] md:w-[360px] short:max-md:top-[calc(50%+80px)]">
-          {stages.map((stage, index) => (
-            <OrbitLine key={index} index={index} position={position} current={index === step}>
-              {stage.body}
-            </OrbitLine>
-          ))}
+          <AnimatePresence mode="wait" initial={false}>
+            {!returning && (
+              <motion.p
+                key={step}
+                className="text-center font-sans text-teaser-body [text-wrap:balance] [word-break:keep-all] uppercase [grid-area:1/1] short:max-md:text-base short:max-md:leading-[1.1]"
+                initial={{ opacity: 0, y: 40 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{
+                  opacity: 0,
+                  y: -60,
+                  transition: { duration: 0.6, delay: 0.2 }
+                }}
+                transition={{ duration: 1.2, ease: [0.5, 0, 0, 1] }}
+              >
+                {stages[step]?.body}
+              </motion.p>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </section>

@@ -1,14 +1,64 @@
 "use client";
 
 import { ReactLenis, useLenis, type LenisRef } from "lenis/react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useEffect, useRef, type ReactNode } from "react";
+import type Lenis from "lenis";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
-gsap.registerPlugin(ScrollTrigger);
-// The iOS toolbar showing or hiding changes the viewport height on every scroll; the teaser's sections are sized in
-// svh, so nothing needs re-measuring then (ScrollTrigger docs, ignoreMobileResize).
-ScrollTrigger.config({ ignoreMobileResize: true });
+/**
+ * Lenis's input target: the wheel only. Lenis registers touchstart/touchmove on its target as non-passive
+ * listeners even with `syncTouch: false`, where it does nothing with them but hold a stopped page still. On a
+ * phone, a non-passive root touch listener makes the start of every swipe wait for the main thread (the WebGL
+ * frame, Motion, React), so the page hitches before it moves. Touch scrolling stays the browser's, passive, as on
+ * stripe.press; `TouchHold` below keeps a stopped page still instead.
+ */
+const wheelOnly = {
+  addEventListener(...args: Parameters<Window["addEventListener"]>) {
+    if (args[0] === "wheel") window.addEventListener(...args);
+  },
+  removeEventListener(...args: Parameters<Window["removeEventListener"]>) {
+    if (args[0] === "wheel") window.removeEventListener(...args);
+  }
+} as unknown as Element;
+
+/** Touch never scrolls inside these while the page is held (Lenis's own opt-outs). */
+const touchScrollable =
+  "[data-lenis-prevent],[data-lenis-prevent-touch],[data-lenis-prevent-vertical]";
+
+function holdTouch(event: TouchEvent) {
+  if (!event.cancelable) return;
+  if (event.target instanceof Element && event.target.closest(touchScrollable)) return;
+  event.preventDefault();
+}
+
+function LenisClock({ lenisRef }: { lenisRef: RefObject<LenisRef | null> }) {
+  useEffect(() => {
+    let frame = 0;
+    // While Lenis is stopped (a menu, a sheet, a focused portrait), touch must not scroll the page. Lenis used to do
+    // this from its own touch listener; the hold listener exists only while the page is stopped, so free scrolling
+    // never waits on script.
+    let held: Lenis | null = null;
+    const tick = (time: number) => {
+      const lenis = lenisRef.current?.lenis ?? null;
+      // Lenis measures the gap between calls in milliseconds, the same unit
+      // Tempus passes on Hideaway. A seconds clock stretches the lerp.
+      lenis?.raf(time);
+      const stopped = lenis?.isStopped ? lenis : null;
+      if (stopped !== held) {
+        if (held) window.removeEventListener("touchmove", holdTouch);
+        if (stopped) window.addEventListener("touchmove", holdTouch, { passive: false });
+        held = stopped;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("touchmove", holdTouch);
+    };
+  }, [lenisRef]);
+
+  return null;
+}
 
 // Holders of the scroll lock. The root scroller is shared, so a surface that needs the page held still
 // (the menu, a focused portrait, a modal dialog) takes a hold instead of calling lenis.stop()/start()
@@ -30,32 +80,13 @@ export function useScrollLock(active: boolean) {
   }, [active, lenis]);
 }
 
-/** ScrollTrigger reads Lenis's scroll in the same tick (Lenis README, React + GSAP: `useLenis(ScrollTrigger.update)`). */
-function ScrollTriggerSync() {
-  useLenis(ScrollTrigger.update);
-  return null;
-}
-
 /**
- * Root scroller: Lenis on GSAP's ticker, the setup in Lenis's README ("GSAP ScrollTrigger"). gsap.ticker is the page's
- * one clock: each frame Lenis moves the scroll first (it is added at the front), ScrollTrigger updates from Lenis's
- * scroll event, then tweens render and canvases that use `TickerFrameloop` (components/gl) draw.
- *
- * Options are Lenis's standard ones: the wheel is smoothed (lerp 0.1, no duration), touch is the browser's own scroll
- * (`syncTouch: false`, the default, as on Mersi and stripe.press). While the page is stopped Lenis itself cancels touch
- * scrolling and honours `data-lenis-prevent`.
+ * Root scroller. The wheel is smoothed (lerp 0.1, no duration, so no one-second easing curve). Touch is the
+ * browser's own scroll, untouched and passive: Lenis never sees a touch event (`wheelOnly`), and every
+ * scroll-linked effect reads the native position Lenis mirrors from the scroll event.
  */
 export function SiteScroll({ children }: { children: ReactNode }) {
   const lenisRef = useRef<LenisRef>(null);
-
-  useEffect(() => {
-    // Lenis measures in milliseconds; the ticker gives seconds. Added at the front so the scroll moves before any
-    // tween or canvas reads it in the same tick.
-    const update = (time: number) => lenisRef.current?.lenis?.raf(time * 1000);
-    gsap.ticker.add(update, false, true);
-    gsap.ticker.lagSmoothing(0);
-    return () => gsap.ticker.remove(update);
-  }, []);
 
   return (
     <ReactLenis
@@ -67,11 +98,12 @@ export function SiteScroll({ children }: { children: ReactNode }) {
         lerp: 0.1,
         smoothWheel: true,
         syncTouch: false,
+        eventsTarget: wheelOnly,
         wheelMultiplier: 1,
         touchMultiplier: 1
       }}
     >
-      <ScrollTriggerSync />
+      <LenisClock lenisRef={lenisRef} />
       {children}
     </ReactLenis>
   );

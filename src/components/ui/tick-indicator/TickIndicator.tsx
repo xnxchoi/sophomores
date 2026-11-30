@@ -271,7 +271,7 @@ function TickBar({
     accentWeight,
     (v) => `${Math.round(v * accentIntensity * 1000) / 10}%`
   );
-  const background = useMotionTemplate`color-mix(in oklch, ${accent ?? "transparent"} ${accentPctString}, var(--foreground))`;
+  const background = useMotionTemplate`color-mix(in oklch, ${accent ?? "transparent"} ${accentPctString}, var(--n-s-menu-i))`;
 
   return (
     <m.span

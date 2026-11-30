@@ -10,7 +10,7 @@ export default function EditorButton({
       type="button"
       {...props}
       className={cn(
-        "min-h-9 rounded border border-white/25 px-3 text-xs hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40",
+        "min-h-9 rounded border border-blanc/25 px-3 text-xs hover:bg-blanc/10 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40",
         className
       )}
     />

@@ -22,7 +22,7 @@ export const DEFAULT_WARP_TUNING = Object.freeze({
   pointBrightness: .51,
   pointSoftness: 1,
   interiorBrightness: .30,
-  interiorColor: PALETTE.titanium.hex,
+  interiorColor: PALETTE.blanc.hex,
   interiorBloom: .10,
   interiorBlur: 1,
   edgeBlur: .5,

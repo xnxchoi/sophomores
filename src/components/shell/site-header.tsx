@@ -183,11 +183,11 @@ function HeaderFX({ progressRate, fxVisibility }: { progressRate: MotionValue<nu
     >
       <m.div
         data-themed="background-color"
-        className="absolute top-[10px] bottom-auto z-[19] h-[80px] bg-titanium/1 mask-linear-from-black mask-linear-to-[transparent] opacity-50 backdrop-blur-[5px] backdrop-contrast-500 backdrop-saturate-[1500%]"
+        className="absolute top-[10px] bottom-auto z-[19] h-[80px] bg-blanc/1 mask-linear-from-black mask-linear-to-[transparent] opacity-50 backdrop-blur-[5px] backdrop-contrast-500 backdrop-saturate-[1500%]"
       />
       <m.div
         data-themed="background-color"
-        className="absolute top-[10px] bottom-auto z-[19] h-[60px] bg-titanium/1 mask-linear-from-black mask-linear-to-[transparent] opacity-75 blur-[5px] contrast-[500%] hue-rotate-0 saturate-[1500%]"
+        className="absolute top-[10px] bottom-auto z-[19] h-[60px] bg-blanc/1 mask-linear-from-black mask-linear-to-[transparent] opacity-75 blur-[5px] contrast-[500%] hue-rotate-0 saturate-[1500%]"
         style={{ filter: fx2Filter }}
       />
     </m.div>
@@ -283,7 +283,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   });
   // The scrub can run past both palette endpoints; color-mix requires a percentage between 0 and 100.
   const btStonePct = useTransform(() => clamp(0, 100, ((themeOK.get() - 57.3) / (86.6 - 57.3)) * 100));
-  const btBackground = useMotionTemplate`oklch(from color-mix(in oklab, var(--stone) ${btStonePct}%, var(--light-grey)) l c h / ${btbgop})`;
+  const btBackground = useMotionTemplate`oklch(from color-mix(in oklab, var(--gris-200) ${btStonePct}%, var(--gris-500)) l c h / ${btbgop})`;
   const btBlurPx = useTransform(() => {
     const progress = scrubPosition.get();
     return navState.get() ? 0 : 4 + progress * 10;
@@ -358,7 +358,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     const shown = ringShown.get();
     return 0.7 * scrub * shown;
   });
-  const mainBS = useMotionTemplate`0 0 ${bsSpread}px ${bsBlur}px oklch(from var(--black-lighter-2) l c h / ${bsOKOp})`;
+  const mainBS = useMotionTemplate`0 0 ${bsSpread}px ${bsBlur}px oklch(from var(--gris-700) l c h / ${bsOKOp})`;
   const boxShadow = useTransform(() => {
     const progress = scrubPosition.get();
     const dark = themeValue.get() === "dark";
@@ -560,7 +560,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
       {/* The pill's tint and blur follow the scrub (HeaderClient.tsx:555-570). They fade with the hidden header, so
           Home shows no header (owner, 19 Nov). */}
       <div className="pointer-events-none absolute inset-0 transition-opacity duration-300 group-data-[visible=false]/header:opacity-0 group-data-[menu=open]/header:opacity-0" aria-hidden="true">
-        <m.div className="absolute top-0 left-0 z-1 h-full w-full bg-(--stone)/35 dark:bg-singer-stone/35" style={{ opacity: scrubPosition }} />
+        <m.div className="absolute top-0 left-0 z-1 h-full w-full bg-(--gris-200)/35 dark:bg-gris-200/35" style={{ opacity: scrubPosition }} />
         <m.div className="absolute top-0 left-0 z-2 h-full w-full backdrop-blur-[20px]" style={{ opacity: scrubPosition }} />
       </div>
       <HeaderFX progressRate={ssss} fxVisibility={visible && !open} />

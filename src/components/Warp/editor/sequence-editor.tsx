@@ -272,7 +272,7 @@ export default function SequenceEditor({
   return (
     <div
       data-warp-controls=""
-      className="pointer-events-none fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-[60] font-sans text-white"
+      className="pointer-events-none fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-[60] font-sans text-blanc"
     >
       <button
         ref={launcher}
@@ -281,14 +281,14 @@ export default function SequenceEditor({
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen(true)}
-        className="pointer-events-auto min-h-11 rounded-lg border border-white/25 bg-black/85 px-4 text-xs shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4"
+        className="pointer-events-auto min-h-11 rounded-lg border border-blanc/25 bg-gris-900/85 px-4 text-xs shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4"
       >{t("sequenceEditor")}</button>
       {open && (
         <aside
           id={panelId}
           aria-label={t("sequenceEditor")}
           data-lenis-prevent=""
-          className="pointer-events-auto flex max-h-[45svh] flex-col overflow-hidden rounded-xl border border-white/25 bg-carbon-deep shadow-2xl"
+          className="pointer-events-auto flex max-h-[45svh] flex-col overflow-hidden rounded-xl border border-blanc/25 bg-noir shadow-2xl"
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.stopPropagation();
@@ -317,7 +317,7 @@ export default function SequenceEditor({
             else seekTransport(event.key === "Home" ? 0 : playbackEnd);
           }}
         >
-          <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/15 px-3 py-1">
+          <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-blanc/15 px-3 py-1">
             <h2 className="mr-auto text-sm">{t("sequenceEditor")}</h2>
             <button
               ref={close}
@@ -327,10 +327,10 @@ export default function SequenceEditor({
                 setPicking(false);
                 setOpen(false);
               }}
-              className="min-h-9 rounded border border-white/25 px-3 text-xs hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="min-h-9 rounded border border-blanc/25 px-3 text-xs hover:bg-blanc/10 focus-visible:outline-2 focus-visible:outline-offset-2"
             >{t("close")}</button>
           </header>
-          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-white/15 px-3 py-1.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-blanc/15 px-3 py-1.5">
             <div
               role="group"
               aria-label={t("playbackTransport")}
@@ -364,7 +364,7 @@ export default function SequenceEditor({
                 }
                 disabled={!ready || referenceOnly}
                 onClick={togglePlayback}
-                className="grid h-9 w-12 place-items-center border-white bg-white px-0 text-black hover:bg-white/85"
+                className="grid h-9 w-12 place-items-center border-blanc bg-blanc px-0 text-gris-900 hover:bg-blanc/85"
               >
                 {playing === domain ? (
                   <Pause aria-hidden="true" size={17} fill="currentColor" />
@@ -392,7 +392,7 @@ export default function SequenceEditor({
               </EditorButton>
             </div>
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
-              <span className="text-white/65">
+              <span className="text-blanc/65">
                 {domain === "opening"
                   ? t("pageReveal")
                   : referenceOnly
@@ -408,7 +408,7 @@ export default function SequenceEditor({
                 {(referenceOnly ? maximum : playbackEnd).toFixed(2)}{" "}
                 {domain === "opening" ? "s" : "%"}
               </output>
-              <span className="text-[10px] text-white/45">
+              <span className="text-[10px] text-blanc/45">
                 {domain === "opening"
                   ? t("spacePlayPause")
                   : referenceOnly
@@ -466,8 +466,8 @@ export default function SequenceEditor({
                     className={cn(
                       "min-h-9 rounded border px-3 text-xs focus-visible:outline-2 focus-visible:outline-offset-2",
                       domain === item
-                        ? "border-white bg-white text-black"
-                        : "border-white/25 text-white/65 hover:bg-white/10"
+                        ? "border-blanc bg-blanc text-gris-900"
+                        : "border-blanc/25 text-blanc/65 hover:bg-blanc/10"
                     )}
                   >
                     {item === "opening"
@@ -481,7 +481,7 @@ export default function SequenceEditor({
                   type="checkbox"
                   checked={autoSeek}
                   onChange={(event) => setAutoSeek(event.currentTarget.checked)}
-                  className="size-4 accent-white focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="size-4 accent-blanc focus-visible:outline-2 focus-visible:outline-offset-2"
                 />{t("autoSeekOnSelection")}</label>
               <label className="flex items-center gap-2 text-xs">{t("seekSelectionTo")}<select
                   aria-label={t("seekSelectionTo")}
@@ -491,7 +491,7 @@ export default function SequenceEditor({
                       event.currentTarget.value as typeof seekTarget
                     )
                   }
-                  className="min-h-9 rounded border border-white/25 bg-black! px-2 text-white! focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="min-h-9 rounded border border-blanc/25 bg-gris-900! px-2 text-blanc! focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   <option value="start">{t("start")}</option>
                   <option value="end">{t("end")}</option>
@@ -505,7 +505,7 @@ export default function SequenceEditor({
                   onChange={(event) =>
                     setShowEasing(event.currentTarget.checked)
                   }
-                  className="size-4 accent-white focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="size-4 accent-blanc focus-visible:outline-2 focus-visible:outline-offset-2"
                 />{t("easingSubtracks")}</label>
               <EditorButton
                 aria-pressed={picking}
@@ -553,7 +553,7 @@ export default function SequenceEditor({
                     if (Number.isFinite(value))
                       onSeek(domain, Math.min(maximum, Math.max(0, value)));
                   }}
-                  className="min-h-9 w-24 rounded border border-white/25 bg-black! px-2 text-white! disabled:opacity-40"
+                  className="min-h-9 w-24 rounded border border-blanc/25 bg-gris-900! px-2 text-blanc! disabled:opacity-40"
                 />
               </label>
               <input
@@ -569,7 +569,7 @@ export default function SequenceEditor({
                 onChange={(event) =>
                   onSeek(domain, event.currentTarget.valueAsNumber)
                 }
-                className="h-9 min-w-28 flex-1 accent-white focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
+                className="h-9 min-w-28 flex-1 accent-blanc focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
               />
               {domain === "opening" && (
                 <label className="flex items-center gap-2 text-xs">{t("masterDurationS")}<NumericField
@@ -611,8 +611,8 @@ export default function SequenceEditor({
               />
             </div>
             <details className="mt-1 text-[11px]">
-              <summary className="py-1 text-white/65 focus-visible:outline-2">{t("sessionOnlyDraftResetJSONHelp")}</summary>
-              <p className="text-white/65">{t("livePreviewOnlyNotSavedInProductionRevealSeconds")}{" "}
+              <summary className="py-1 text-blanc/65 focus-visible:outline-2">{t("sessionOnlyDraftResetJSONHelp")}</summary>
+              <p className="text-blanc/65">{t("livePreviewOnlyNotSavedInProductionRevealSeconds")}{" "}
                 {!ready && t("waitingForRendererTransportDisabled")}
               </p>
               <DraftTransfer
@@ -625,7 +625,7 @@ export default function SequenceEditor({
             <p
               role="status"
               aria-label={t("sequenceFeedback")}
-              className="text-[11px] text-white/70"
+              className="text-[11px] text-blanc/70"
             >
               {status}
             </p>

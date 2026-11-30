@@ -12,12 +12,12 @@ export type ConfettiPiece = {
 };
 
 const COLORS = [
-  [PALETTE.deepCinnabar.hex, PALETTE.arterialRed.hex],
-  [PALETTE.mutedOlive.hex, PALETTE.ultramarine.hex],
-  [PALETTE.gulfCerulean.hex, PALETTE.ultramarine.hex],
-  [PALETTE.saffronAmberLighter1.hex, PALETTE.signalOrange.hex],
-  [PALETTE.signalOrange.hex, PALETTE.arterialRed.hex],
-  [PALETTE.gulfCerulean.hex, PALETTE.imperialPlum.hex]
+  [PALETTE.rouge600.hex, PALETTE.rouge700.hex],
+  [PALETTE.olive500.hex, PALETTE.bleu800.hex],
+  [PALETTE.bleu600.hex, PALETTE.bleu800.hex],
+  [PALETTE.olive300.hex, PALETTE.orange600.hex],
+  [PALETTE.orange600.hex, PALETTE.rouge700.hex],
+  [PALETTE.bleu600.hex, PALETTE.prune700.hex]
 ] as const;
 
 function between(min: number, max: number) {

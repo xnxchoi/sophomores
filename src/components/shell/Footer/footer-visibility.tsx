@@ -131,7 +131,7 @@ export function FooterGate({ children }: { children: ReactNode }) {
   if (pathHidesFooter(pathname)) return null;
   // In the flow (sign-in): on the page's near-black ground, which also fills the footer's mt-1.5 gap, so the screen
   // reads as one surface. data-footer marks it for the footer's compact phone form (footer-shell, commerce-info).
-  if (pathFooterInFlow(pathname)) return <div data-footer="in-flow" className="bg-carbon-deep [--footer-ground:var(--color-carbon-deep)]">{children}</div>;
+  if (pathFooterInFlow(pathname)) return <div data-footer="in-flow" className="bg-noir [--footer-ground:var(--noir)]">{children}</div>;
   // Pinned under the page at every width (owner, 29 Nov: "the footer to look on mobile as it does on pc: it should look
   // like the page is sliding and revealing the footer"). It tucks the page's corner radius (--page-radius) under the
   // page's end, so the footer itself shows behind the page's rounded bottom corners and no other colour shows in them.
@@ -209,7 +209,7 @@ function InFlowPage({ children }: { children: ReactNode }) {
       ref={page}
       data-footer="in-flow"
       data-themed="background-color"
-      className="relative z-1 mx-page-inset flex flex-col bg-carbon-deep"
+      className="relative z-1 mx-page-inset flex flex-col bg-noir"
       style={{ minHeight: `calc(100svh - ${rest}px)` }}
     >
       {children}

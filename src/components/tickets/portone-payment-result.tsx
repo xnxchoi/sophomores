@@ -268,13 +268,13 @@ function PaymentResult({
     <main className="mx-auto flex min-h-[60svh] w-full max-w-[960px] items-center px-6 py-20 min-[800px]:px-8">
       <section
         aria-labelledby="payment-heading"
-        className="w-full max-w-lg space-y-5 rounded-2xl border border-carbon bg-carbon/50 p-6 min-[800px]:p-8"
+        className="w-full max-w-lg space-y-5 rounded-2xl border border-gris-900 bg-gris-900/50 p-6 min-[800px]:p-8"
       >
-        <p className="text-xs tracking-[0.16em] text-pewter uppercase">
+        <p className="text-xs tracking-[0.16em] text-gris-500 uppercase">
           {t('ticketsPayment')}</p>
         <h1
           id="payment-heading"
-          className="text-2xl font-medium tracking-tight text-titanium"
+          className="text-2xl font-medium tracking-tight text-blanc"
         >
           {!valid
             ? t('paymentReferenceNeeded')
@@ -295,7 +295,7 @@ function PaymentResult({
         <div
           role="status"
           aria-live="polite"
-          className="min-h-12 text-sm leading-6 text-singer-stone"
+          className="min-h-12 text-sm leading-6 text-gris-200"
         >
           {feedback ??
             (!valid
@@ -315,7 +315,7 @@ function PaymentResult({
                           : t('checkingPaymentStatus'))}
         </div>
         {valid && (
-          <p className="text-xs leading-5 break-all text-pewter">
+          <p className="text-xs leading-5 break-all text-gris-500">
             {t('paymentReference')}{paymentId}
           </p>
         )}
@@ -329,7 +329,7 @@ function PaymentResult({
               setResult({ paymentId, status: "checking" });
               setAttempt((value) => value + 1);
             }}
-            className="min-h-12 w-full rounded-xl bg-titanium px-5 py-3 text-sm font-medium text-carbon-deep transition-colors hover:bg-singer-stone focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium disabled:bg-carbon disabled:text-pewter"
+            className="min-h-12 w-full rounded-xl bg-blanc px-5 py-3 text-sm font-medium text-noir transition-colors hover:bg-gris-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc disabled:bg-gris-900 disabled:text-gris-500"
           >
             {status === "checking" ? t('checking') : t('checkAgain')}
           </Button>
@@ -342,16 +342,16 @@ function PaymentResult({
               disabled={resuming || status === "checking"}
               aria-busy={resuming}
               onClick={resume}
-              className="min-h-12 w-full rounded-xl border border-gunmetal-lighter-2 px-5 py-3 text-sm font-medium text-titanium transition-colors hover:bg-carbon focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium disabled:text-pewter"
+              className="min-h-12 w-full rounded-xl border border-gris-600 px-5 py-3 text-sm font-medium text-blanc transition-colors hover:bg-gris-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc disabled:text-gris-500"
             >
               {resuming ? t('openingPayment') : t('resumePayment')}
             </Button>
           )}
         <Link
           href="/tickets"
-          className="group/focus inline-flex min-h-12 items-center text-sm text-singer-stone underline decoration-gunmetal-lighter-2 underline-offset-4 transition-colors hover:text-white"
+          className="group/focus inline-flex min-h-12 items-center text-sm text-gris-200 underline decoration-gris-600 underline-offset-4 transition-colors hover:text-blanc"
         >
-          <FocusShape className="outline-offset-4 group-focus-visible/focus:outline-titanium">{t('backToTickets')}</FocusShape></Link>
+          <FocusShape className="outline-offset-4 group-focus-visible/focus:outline-blanc">{t('backToTickets')}</FocusShape></Link>
       </section>
     </main>
   );

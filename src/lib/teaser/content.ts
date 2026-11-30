@@ -134,27 +134,27 @@ export const principles = [
   {
     title: "Breaking away",
     body: "You step out of the expected and decide to live on your own terms.",
-    color: PALETTE.signalOrange.hex
+    color: PALETTE.orange600.hex
   },
   {
     title: "Burning bright",
     body: "Everything feels right. You're sure, and nothing seems out of reach.",
-    color: PALETTE.saffronAmber.hex
+    color: PALETTE.orange400.hex
   },
   {
     title: "The low",
     body: "“Why did I ever think this would work?” “Why did I think I could, when others can't?”",
-    color: PALETTE.ultramarine.hex
+    color: PALETTE.bleu800.hex
   }
 ] as const;
 
 export const principlesKo = [
-  { title: "벗어나기", body: "틀에서 한 발 나와, 내 방식대로 살아 보기로 한다.", color: PALETTE.signalOrange.hex },
-  { title: "타오르기", body: "모든 게 맞는 것 같다. 확신이 서고, 뭐든 해낼 수 있을 것 같다.", color: PALETTE.saffronAmber.hex },
+  { title: "벗어나기", body: "틀에서 한 발 나와, 내 방식대로 살아 보기로 한다.", color: PALETTE.orange600.hex },
+  { title: "타오르기", body: "모든 게 맞는 것 같다. 확신이 서고, 뭐든 해낼 수 있을 것 같다.", color: PALETTE.orange400.hex },
   {
     title: "가라앉기",
     body: "‘내가 왜 될 거라고 생각했지?’ ‘남들도 못 한 걸, 왜 나는 될 거라 믿었을까?’",
-    color: PALETTE.ultramarine.hex
+    color: PALETTE.bleu800.hex
   }
 ] as const;
 

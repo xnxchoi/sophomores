@@ -42,7 +42,7 @@ function OrbitPoint({
           style={{ background: color }}
           aria-hidden="true"
         />
-        <p className="absolute bottom-[136px] left-1/2 w-[85vw] -translate-x-1/2 text-center font-sans text-teaser-caption text-singer-stone tabular-nums md:w-[360px] short:max-md:bottom-[100px]">
+        <p className="absolute bottom-[136px] left-1/2 w-[85vw] -translate-x-1/2 text-center font-sans text-teaser-caption text-gris-200 tabular-nums md:w-[360px] short:max-md:bottom-[100px]">
           {number}
         </p>
       </div>
@@ -98,7 +98,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     <section
       ref={ref}
       id="orbit"
-      className="bg-black"
+      className="bg-gris-900"
       style={{
         height: `${chapterGeometry(createTimeline({ ...scrollChapters.orbit, steps }).travelVh).heightVh}svh`
       }}
@@ -106,11 +106,11 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     >
       <div className="sticky top-0 h-svh overflow-hidden">
         <div
-          className="absolute top-[calc(50%-64px)] left-1/2 h-32 border-l border-dashed border-l-singer-stone"
+          className="absolute top-[calc(50%-64px)] left-1/2 h-32 border-l border-dashed border-l-gris-200"
           aria-hidden="true"
         />
         <motion.div
-          className="absolute top-1/2 -left-[32vw] size-[164vw] rounded-full border border-white"
+          className="absolute top-1/2 -left-[32vw] size-[164vw] rounded-full border border-blanc"
           style={{ rotate }}
         >
           {stages.map((stage, index) => (

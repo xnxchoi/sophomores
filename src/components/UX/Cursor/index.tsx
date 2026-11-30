@@ -69,9 +69,9 @@ export default function RP_Cursor() {
   const colors = useMemo(
     () => ({
       // The owner's palette (Palette r3): Deep Cinnabar for focus and drag, Carbon Darker -1 and Titanium per theme.
-      rouge: "var(--red)",
-      light: "var(--carbon-deep)",
-      dark: "var(--white)"
+      rouge: "var(--rouge-600)",
+      light: "var(--noir)",
+      dark: "var(--blanc)"
     }),
     []
   );
@@ -348,8 +348,8 @@ export default function RP_Cursor() {
                   className={cn(
                     "pointer-events-none relative inline-block w-full origin-[50%_50%_0] text-center font-dots text-sm leading-none font-bold tracking-[0.05rem] whitespace-nowrap mix-blend-difference",
                     cursorTheme === "dark"
-                      ? "[text-shadow:0_0_2px_var(--color-carbon-deep),0_0_4px_color-mix(in_oklab,var(--color-carbon-deep)_60%,transparent)]"
-                      : "[text-shadow:0_0_2px_var(--color-titanium),0_0_4px_color-mix(in_oklab,var(--color-titanium)_60%,transparent)]"
+                      ? "[text-shadow:0_0_2px_var(--noir),0_0_4px_color-mix(in_oklab,var(--noir)_60%,transparent)]"
+                      : "[text-shadow:0_0_2px_var(--blanc),0_0_4px_color-mix(in_oklab,var(--blanc)_60%,transparent)]"
                   )}
                   key={cursorState}
                   style={{
@@ -393,13 +393,13 @@ export default function RP_Cursor() {
                 className={cn(
                   "absolute top-0 left-0 z-[999] h-full w-full",
                   cursorTheme === "dark"
-                    ? "[filter:drop-shadow(0_0_1.5px_var(--color-carbon-deep))_drop-shadow(0_0_1.5px_var(--color-carbon-deep))]"
-                    : "[filter:drop-shadow(0_0_1.5px_var(--color-titanium))_drop-shadow(0_0_1.5px_var(--color-titanium))]"
+                    ? "[filter:drop-shadow(0_0_1.5px_var(--noir))_drop-shadow(0_0_1.5px_var(--noir))]"
+                    : "[filter:drop-shadow(0_0_1.5px_var(--blanc))_drop-shadow(0_0_1.5px_var(--blanc))]"
                 )}
               >
                 <m.circle
                   ref={oCircle}
-                  className={"inline bg-transparent fill-transparent transition-[stroke] duration-150 ease-out-power3 data-[focus=true]:stroke-deep-cinnabar"}
+                  className={"inline bg-transparent fill-transparent transition-[stroke] duration-150 ease-out-power3 data-[focus=true]:stroke-rouge-600"}
                   cx={50}
                   cy={50}
                   r={outerRadius}

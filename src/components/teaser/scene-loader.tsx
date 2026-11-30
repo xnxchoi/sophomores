@@ -23,7 +23,7 @@ export default function SceneLoader(props: SceneProps) {
         position: "absolute",
         inset: 0,
         pointerEvents: "none",
-        backgroundColor: "var(--color-carbon-deep)"
+        backgroundColor: "var(--noir)"
       }}
     >
       <Scene {...props} />

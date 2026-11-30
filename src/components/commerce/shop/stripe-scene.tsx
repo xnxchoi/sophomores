@@ -161,14 +161,14 @@ export function sceneFolios(pages: string[] | undefined, pageCount?: number, rom
 function stripeBook({ id, title, stageArt, pages, pageCount, romanCount, cover = {} }: SceneBook) {
   const blank = TEX + "shared/blank.png", pageImages = scenePages(pages, pageCount);
   return {
-    id, title, author: "", type: "book", shaderType: "sophomores", backgroundColor: PALETTE.singerStone.hex, chordSku: "",
+    id, title, author: "", type: "book", shaderType: "sophomores", backgroundColor: PALETTE.gris200.hex, chordSku: "",
     pageCount: pageImages.length, pageImages, folios: sceneFolios(pages, pageCount, romanCount),
-    startPage: 1, stackThicknessPct: 0.8, pageColor: PALETTE.titanium.hex, images: { background: stageArt ?? blank },
+    startPage: 1, stackThicknessPct: 0.8, pageColor: PALETTE.blanc.hex, images: { background: stageArt ?? blank },
     material: {
       id, title, author: "", slug: id,
-      palette: { backgroundColor: PALETTE.singerStone.hex, color: PALETTE.carbon.hex, coverColor: PALETTE.titanium.hex, gradientSwatch: TEX + "shared/diffuse_none.png" },
+      palette: { backgroundColor: PALETTE.gris200.hex, color: PALETTE.gris900.hex, coverColor: PALETTE.blanc.hex, gradientSwatch: TEX + "shared/diffuse_none.png" },
       material: {
-        shininess: 8, reflectiveness: 0.2, thickness: 3, diffuseMapCustom: cover.diffuse ?? TEX + "cover-placeholder.png", diffuseBaseColor: paletteRGB("titanium"),
+        shininess: 8, reflectiveness: 0.2, thickness: 3, diffuseMapCustom: cover.diffuse ?? TEX + "cover-placeholder.png", diffuseBaseColor: paletteRGB("blanc"),
         bumpMapBase: cover.bumpBase ?? TEX + "shared/bump_paper.png", bumpScaleBase: cover.bumpBase ? 0.055 : 0.03,
         bumpMapCustom: cover.bumpCustom ?? TEX + "shared/bump_none.png", bumpScaleCustom: cover.bumpCustom ? 0.05 : 0,
         foilMap: cover.foil ?? TEX + "shared/foil_none.png", foilSpecular: 0, foilDetail: 1, foilOpacity: cover.foil ? 1.01 : 0, foilOffset: 0, foilSilver: 0,

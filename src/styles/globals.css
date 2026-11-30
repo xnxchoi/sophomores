@@ -44,8 +44,6 @@
   --radius-page: var(--page-radius);
   --color-ring: var(--ring);
   --color-input: var(--input);
-  /* A form control's resting rule: Pewter, 3.5:1 or more on every page ground in both themes. Dividers keep --border. */
-  --color-control-rule: var(--light-grey);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-destructive-ink: var(--destructive-ink);
@@ -64,33 +62,6 @@
   --radius-sm: 4px;
   --radius-lg: 8px;
   --radius-xl: 12px;
-}
-/* The palette by its DESIGN.md names (Colors). Static, so stylesheets and modules can read var(--color-*) too. The palette
-   file's own names stay (bg-white is Titanium, bg-black is Carbon); these say which colour a class means. */
-@theme static {
-  --color-titanium: var(--white);
-  --color-carbon-deep: var(--carbon-deep);
-  --color-carbon-lighter-2: var(--black-lighter-2);
-  --color-carbon: var(--black);
-  --color-gunmetal-lighter-2: var(--dark-grey-lighter-2);
-  --color-pewter: var(--light-grey);
-  --color-singer-stone: var(--stone);
-  --color-bone: var(--bone);
-  --color-medici-cypress: var(--medici-cypress);
-  --color-medici-cypress-tuned: var(--deep-green);
-  --color-medici-cypress-darker-1: var(--deep-green-darker-1);
-  --color-imperial-plum: var(--purple);
-  --color-imperial-plum-darker-1: var(--purple-darker-1);
-  --color-imperial-plum-darker-2: var(--purple-darker-2);
-  --color-saffron-amber: var(--yellow);
-  --color-saffron-amber-lighter-1: var(--yellow-lighter-1);
-  --color-muted-olive: var(--olive);
-  --color-signal-orange: var(--orange);
-  --color-signal-orange-lighter: var(--orange-lighter);
-  --color-deep-cinnabar: var(--red);
-  --color-arterial-red: var(--dark-red);
-  --color-gulf-cerulean-lighter: var(--gulf-cerulean-lighter);
-  --color-ultramarine: var(--blue);
 }
 
 /* Sophomores Sans: the installed Helvetica Neue, named face by face (U1, UI-Content live batch). Asked for by
@@ -164,13 +135,8 @@
   --texture-grain: url("/assets/textures/texture-grain.webp");
   --texture-travertine: url("/assets/textures/texture-travertine.webp");
 }
-/* The footer's ink on its Carbon ground (Carbon Deep in dark mode; owner, 29 Nov: Gunmetal retired) (footer-shell): Titanium, with Singer Stone for its small
-   labels. The same in both themes: it is the layer under the page, not a theme surface. Not inline, so the footer can
-   hand the ink to its children as --foreground. */
-@theme {
-  --color-footer-ink: var(--white);
-  --color-footer-muted: var(--stone);
-}
+/* The footer's ink on its gris-900 ground (noir in dark mode; owner, 29 Nov: Gunmetal retired) (footer-shell): blanc,
+   with gris-200 for its small labels, the same in both themes: it is the layer under the page, not a theme surface. */
 
 @theme static {
   --radius-md: 6px;
@@ -276,41 +242,41 @@
 
 
   /* Roles, light (DESIGN.md Colors). Neutral grounds and inks only (owner); primary is not green. */
-  --background: var(--white);
-  --foreground: var(--carbon-deep);
-  --card: var(--white);
-  --card-foreground: var(--carbon-deep);
-  --popover: var(--white);
-  --popover-foreground: var(--carbon-deep);
-  --primary: var(--carbon-deep);
-  --primary-foreground: var(--white);
-  --secondary: var(--stone);
-  --secondary-foreground: var(--carbon-deep);
-  --muted: var(--stone);
+  --background: var(--blanc);
+  --foreground: var(--noir);
+  --card: var(--blanc);
+  --card-foreground: var(--noir);
+  --popover: var(--blanc);
+  --popover-foreground: var(--noir);
+  --primary: var(--noir);
+  --primary-foreground: var(--blanc);
+  --secondary: var(--gris-200);
+  --secondary-foreground: var(--noir);
+  --muted: var(--gris-200);
   --muted-foreground: var(--dark-grey-lighter-1);
-  --accent: var(--stone);
-  --accent-foreground: var(--carbon-deep);
-  --destructive: var(--red);
+  --accent: var(--gris-200);
+  --accent-foreground: var(--noir);
+  --destructive: var(--rouge-600);
   /* Destructive TEXT. Light: Deep Cinnabar (5.06:1 on Titanium). */
-  --destructive-ink: var(--red);
-  --border: var(--stone);
-  --input: var(--stone);
-  --ring: var(--light-grey);
+  --destructive-ink: var(--rouge-600);
+  --border: var(--gris-200);
+  --input: var(--gris-200);
+  --ring: var(--gris-500);
   /* The palette file's other role names, held to neutrals so none of its Celadon, Mauve-Bone or Cypress leaks. */
-  --background-off: var(--white);
-  --background-faded: var(--stone);
-  --foreground-off: var(--black);
-  --foreground-faded: var(--black-lighter-2);
+  --background-off: var(--blanc);
+  --background-faded: var(--gris-200);
+  --foreground-off: var(--gris-900);
+  --foreground-faded: var(--gris-700);
   /* The dark ground, one token (Cordy, 26 Nov). Owner, 26 Nov (via Cordy): Carbon, with the frame rails kept at Carbon
      Darker -1 so the frame stays visible against the page. */
-  --dark-ground: var(--black);
+  --dark-ground: var(--gris-900);
   /* The header pill buttons' glass: Singer Stone at a quarter, over the blur. */
-  --button-background: color-mix(in oklab, var(--stone) 25%, transparent);
-  /* Closed viewport frame, plus the inverse surface/ink pair for the open menu. */
-  --n-s-menu: var(--carbon-deep);
-  --n-s-menu-i: var(--white);
-  --menu-open-surface: var(--black);
-  --menu-open-ink: var(--white);
+  --button-background: color-mix(in oklab, var(--gris-200) 25%, transparent);
+  /* The viewport frame's ink: blanc on the noir frame, and the open menu's ink while it is open (Menu swaps it), so it
+     stays a role rather than a palette name. Then the inverse surface/ink pair for the open menu. */
+  --n-s-menu-i: var(--blanc);
+  --menu-open-surface: var(--gris-900);
+  --menu-open-ink: var(--blanc);
   --n-s-btn: var(--foreground);
 }
 
@@ -361,35 +327,35 @@
   /* The page stands on Carbon, one step above the Carbon Deep frame and footer, so its side margins and rounded end show
      and the page visibly lifts off the pinned footer (owner, 29 Nov: option 2, the footer stays Carbon Deep). Sign-in
      keeps its own Carbon Deep ground (footer-visibility). */
-  --background: var(--black);
-  --foreground: var(--white);
+  --background: var(--gris-900);
+  --foreground: var(--blanc);
   /* Cards and popovers are Carbon too (owner, 29 Nov: Gunmetal retired, "replace with a bit darker one"); on the Carbon
      ground they read flat, edged by the Carbon Lighter +2 border. */
-  --card: var(--black);
-  --card-foreground: var(--white);
-  --popover: var(--black);
-  --popover-foreground: var(--white);
-  --primary: var(--white);
-  --primary-foreground: var(--carbon-deep);
-  --secondary: var(--black);
-  --secondary-foreground: var(--white);
-  --muted: var(--black);
-  --muted-foreground: var(--stone);
-  --accent: var(--black-lighter-2);
-  --accent-foreground: var(--white);
-  --destructive: var(--red);
+  --card: var(--gris-900);
+  --card-foreground: var(--blanc);
+  --popover: var(--gris-900);
+  --popover-foreground: var(--blanc);
+  --primary: var(--blanc);
+  --primary-foreground: var(--noir);
+  --secondary: var(--gris-900);
+  --secondary-foreground: var(--blanc);
+  --muted: var(--gris-900);
+  --muted-foreground: var(--gris-200);
+  --accent: var(--gris-700);
+  --accent-foreground: var(--blanc);
+  --destructive: var(--rouge-600);
   /* No palette red reaches 4.5:1 on the dark ground (Deep Cinnabar 2.89:1 on Carbon), so destructive text takes the
      Titanium ink and a Deep Cinnabar mark (icon, rule or ring) carries the colour (Cordy, 26 Nov). */
-  --destructive-ink: var(--white);
-  --border: var(--black-lighter-2);
-  --input: var(--black-lighter-2);
-  --ring: var(--light-grey);
-  --background-off: var(--black);
-  --background-faded: var(--black-lighter-2);
-  --foreground-off: var(--white);
-  --foreground-faded: var(--stone);
-  --menu-open-surface: var(--white);
-  --menu-open-ink: var(--carbon-deep);
+  --destructive-ink: var(--blanc);
+  --border: var(--gris-700);
+  --input: var(--gris-700);
+  --ring: var(--gris-500);
+  --background-off: var(--gris-900);
+  --background-faded: var(--gris-700);
+  --foreground-off: var(--blanc);
+  --foreground-faded: var(--gris-200);
+  --menu-open-surface: var(--blanc);
+  --menu-open-ink: var(--noir);
   --n-s-btn: var(--foreground);
 }
 

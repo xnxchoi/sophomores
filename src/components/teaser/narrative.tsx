@@ -29,7 +29,7 @@ export function Commentary({ onActive }: { onActive: (id: ChapterId) => void }) 
   const content = useTeaserContent();
   useChapterActivity(ref, "texts", onActive);
   return (
-    <section ref={ref} className="flex flex-col bg-black px-3 md:px-6">
+    <section ref={ref} className="flex flex-col bg-gris-900 px-3 md:px-6">
       {content.commentary.map((line, index) => (
         <div key={index} className="flex min-h-svh items-center py-16">
           <p className="max-w-300 font-teaser-serif text-teaser-heading md:tall:text-teaser-display">
@@ -49,7 +49,7 @@ export function Closing({ onActive }: { onActive: (id: ChapterId) => void }) {
   return (
     <section
       ref={ref}
-      className="flex min-h-svh items-center bg-black px-3 py-16 md:p-6"
+      className="flex min-h-svh items-center bg-gris-900 px-3 py-16 md:p-6"
       aria-labelledby="closing-heading"
     >
       <h2
@@ -116,7 +116,7 @@ export function Invitation({
     <motion.section
       ref={ref}
       id="contacts"
-      className="relative isolate flex min-h-svh flex-col bg-black/15 px-3 pt-3 pb-16 md:p-6"
+      className="relative isolate flex min-h-svh flex-col bg-gris-900/15 px-3 pt-3 pb-16 md:p-6"
       aria-labelledby="invitation-heading"
       style={{ minHeight: `${sectionHeightVh(0)}svh` }}
     >
@@ -124,7 +124,7 @@ export function Invitation({
         <div data-footer-viewport className="fixed inset-0">
           {/* Mounted early so the field is ready; it stays dark until the line has typed out. */}
           {footerPlayback.visited && renderBackdrop?.(footerPlayback.active && lit)}
-          <div className="absolute inset-0 bg-black/15" />
+          <div className="absolute inset-0 bg-gris-900/15" />
         </div>
       </div>
       <div className="mx-auto my-auto flex w-full max-w-160 flex-col items-center gap-10 py-20 text-center md:gap-12 md:py-25">
@@ -148,26 +148,26 @@ export function Invitation({
         </h2>
         <motion.div className="flex flex-col items-center gap-6" {...reveal(SUMMARY_DELAY)}>
           {eventLine && (
-            <p className="font-sans text-teaser-caption leading-[1.4] text-bone uppercase">{eventLine}</p>
+            <p className="font-sans text-teaser-caption leading-[1.4] text-os uppercase">{eventLine}</p>
           )}
-          <p className="font-sans text-teaser-body leading-[1.5] text-white/75 [text-wrap:pretty]">{content.eventPitch}</p>
+          <p className="font-sans text-teaser-body leading-[1.5] text-blanc/75 [text-wrap:pretty]">{content.eventPitch}</p>
           {ticketsLine && (
-            <p className="font-sans text-teaser-caption leading-[1.4] text-bone uppercase tabular-nums">{ticketsLine}</p>
+            <p className="font-sans text-teaser-caption leading-[1.4] text-os uppercase tabular-nums">{ticketsLine}</p>
           )}
         </motion.div>
         <motion.div className="flex flex-col items-center gap-4" {...reveal(SUMMARY_DELAY + ACTION_DELAY)}>
-          <p className="font-sans text-teaser-label leading-[1.5] text-white/60">{content.perksLine}</p>
+          <p className="font-sans text-teaser-label leading-[1.5] text-blanc/60">{content.perksLine}</p>
           <Button
             variant="bare"
             disabled={!lit}
             onClick={onOpen}
-            className="min-h-12 rounded-full bg-white px-10 font-sans text-[18px] leading-none text-black shadow-[0_0_48px_rgb(255_190_120/0.45),0_0_12px_rgb(255_255_255/0.35)] transition-[box-shadow,transform] duration-300 hover:shadow-[0_0_72px_rgb(255_190_120/0.6),0_0_16px_rgb(255_255_255/0.45)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            className="min-h-12 rounded-full bg-blanc px-10 font-sans text-[18px] leading-none text-gris-900 shadow-[0_0_48px_rgb(255_190_120/0.45),0_0_12px_rgb(255_255_255/0.35)] transition-[box-shadow,transform] duration-300 hover:shadow-[0_0_72px_rgb(255_190_120/0.6),0_0_16px_rgb(255_255_255/0.45)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc"
           >
             {content.preRegisterLabel}
           </Button>
         </motion.div>
       </div>
-      <footer className="flex flex-wrap justify-between gap-5 font-sans text-teaser-fine text-singer-stone uppercase md:flex-nowrap md:text-teaser-caption">
+      <footer className="flex flex-wrap justify-between gap-5 font-sans text-teaser-fine text-gris-200 uppercase md:flex-nowrap md:text-teaser-caption">
         <span>{content.footerCopyright}</span>
         <Link
           className="order-3 basis-full md:order-none md:basis-auto"

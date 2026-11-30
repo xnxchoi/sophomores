@@ -148,7 +148,7 @@ export function ProductExtras({ content }: { content: ProductPageContent }) {
             {content.gallery.map(({ image, caption }) => <li key={image.url}>
               <a href={image.url} target="_blank" rel="noreferrer" className="block aspect-[3/4] overflow-hidden rounded-sm bg-muted outline-offset-2 focus-visible:outline-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={image.url} alt={caption ?? image.alt ?? ""} loading="lazy" className="size-full object-cover outline outline-1 -outline-offset-1 outline-black/10 transition-opacity hover:opacity-85 dark:outline-white/10" />
+                <img src={image.url} alt={caption ?? image.alt ?? ""} loading="lazy" className="size-full object-cover outline outline-1 -outline-offset-1 outline-gris-900/10 transition-opacity hover:opacity-85 dark:outline-blanc/10" />
               </a>
             </li>)}
           </ul>

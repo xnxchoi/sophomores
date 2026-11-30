@@ -38,7 +38,7 @@ export function SignInProgress({
             className={cn(
               "grid size-6 shrink-0 place-items-center rounded-full border text-[11px] font-medium tabular-nums transition-[background-color,border-color,color] duration-200 ease-out",
               index < current && "border-foreground/40 text-foreground",
-              index === current && "border-foreground bg-foreground text-carbon-deep",
+              index === current && "border-foreground bg-foreground text-noir",
               index > current && "border-foreground/20"
             )}
           >

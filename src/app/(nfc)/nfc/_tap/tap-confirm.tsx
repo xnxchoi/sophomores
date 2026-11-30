@@ -208,7 +208,7 @@ function Light({ lit, confirming }: { lit: boolean; confirming: boolean }) {
       className="relative my-14 flex h-10 w-full items-center justify-center xl:my-20"
     >
       <m.div
-        className="absolute h-24 w-[min(70vw,60rem)] rounded-full bg-white opacity-0 blur-3xl"
+        className="absolute h-24 w-[min(70vw,60rem)] rounded-full bg-blanc opacity-0 blur-3xl"
         initial={{ opacity: 0, scaleY: 1 }}
         animate={
           confirming
@@ -251,10 +251,10 @@ function Light({ lit, confirming }: { lit: boolean; confirming: boolean }) {
         <m.div
           className={
             confirming
-              ? "relative h-[3px] overflow-hidden rounded-full transition-[background-color,box-shadow] duration-700 bg-white/70 shadow-[0_0_24px_6px_color-mix(in_oklab,var(--color-titanium)_45%,transparent),0_0_90px_30px_color-mix(in_oklab,var(--color-titanium)_14%,transparent)]"
+              ? "relative h-[3px] overflow-hidden rounded-full transition-[background-color,box-shadow] duration-700 bg-blanc/70 shadow-[0_0_24px_6px_color-mix(in_oklab,var(--blanc)_45%,transparent),0_0_90px_30px_color-mix(in_oklab,var(--blanc)_14%,transparent)]"
               : lit
-                ? "relative h-[3px] overflow-hidden rounded-full transition-[background-color,box-shadow] duration-700 bg-white shadow-[0_0_24px_6px_color-mix(in_oklab,var(--color-titanium)_55%,transparent),0_0_90px_30px_color-mix(in_oklab,var(--color-titanium)_12%,transparent)]"
-                : "relative h-[3px] overflow-hidden rounded-full bg-white transition-[background-color,box-shadow] duration-700"
+                ? "relative h-[3px] overflow-hidden rounded-full transition-[background-color,box-shadow] duration-700 bg-blanc shadow-[0_0_24px_6px_color-mix(in_oklab,var(--blanc)_55%,transparent),0_0_90px_30px_color-mix(in_oklab,var(--blanc)_12%,transparent)]"
+                : "relative h-[3px] overflow-hidden rounded-full bg-blanc transition-[background-color,box-shadow] duration-700"
           }
           animate={
             lit && !confirming ? { opacity: [1, 0.8, 1] } : { opacity: 1 }
@@ -272,7 +272,7 @@ function Light({ lit, confirming }: { lit: boolean; confirming: boolean }) {
         >
           {confirming ? (
             <m.div
-              className="absolute inset-y-0 w-1/4 bg-[linear-gradient(90deg,transparent,var(--color-titanium),transparent)]"
+              className="absolute inset-y-0 w-1/4 bg-[linear-gradient(90deg,transparent,var(--blanc),transparent)]"
               initial={{ x: "-100%" }}
               animate={{ x: "400%" }}
               transition={{

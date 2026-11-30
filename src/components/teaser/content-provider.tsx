@@ -144,7 +144,7 @@ export function useTeaserContent() {
     centerHeadline: pick(content?.centerHeadline, defaultTeaser.headline),
     orbitStages: stages.map((stage, index) => ({
       body: pick(stage.body, defaultPrinciples[index]?.body ?? ""),
-      color: pick(stage.color, defaultPrinciples[index]?.color ?? PALETTE.signalOrange.hex)
+      color: pick(stage.color, defaultPrinciples[index]?.color ?? PALETTE.orange600.hex)
     })),
     texts: texts.map((row) => pick(row.text, "")).filter(Boolean),
     commentary: [

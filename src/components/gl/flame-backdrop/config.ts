@@ -87,7 +87,7 @@ export const DEFAULT_FLAME_CONFIG: FlameConfig = Object.freeze({
     breathingAmount: 1,
     inwardLeakAmount: 1,
     overlapWhitening: 1,
-    backgroundColor: PALETTE.carbonDeep.hex
+    backgroundColor: PALETTE.noir.hex
   }),
   pointer: Object.freeze({
     enabled: true,
@@ -130,13 +130,13 @@ export const DEFAULT_FLAME_CONFIG: FlameConfig = Object.freeze({
     warmth: 0.7,
     curlAmount: 0.7,
     rimStrength: 1,
-    baseColor: PALETTE.gulfCerulean.hex,
-    tipColor: PALETTE.gulfCeruleanLighter.hex,
+    baseColor: PALETTE.bleu600.hex,
+    tipColor: PALETTE.bleu400.hex,
     frontSoftness: FLAME_APPEARANCE.front.softness,
     bodyOpacity: FLAME_APPEARANCE.legacy.rawBodyOpacity,
     stemStrength: 0.05,
-    alternateBaseColor: PALETTE.gulfCerulean.hex,
-    alternateTipColor: PALETTE.gulfCeruleanLighter.hex,
+    alternateBaseColor: PALETTE.bleu600.hex,
+    alternateTipColor: PALETTE.bleu400.hex,
     colorCycleSeconds: 0
   }),
   ignition: Object.freeze({

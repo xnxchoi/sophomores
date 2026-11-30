@@ -29,7 +29,7 @@ const paletteHex = (name) => {
   if (!match) throw new Error("palette.ts has no " + name);
   return match[1];
 };
-const COVER_HEX = paletteHex("titanium"), PAGE_HEX = paletteHex("titanium");
+const COVER_HEX = paletteHex("blanc"), PAGE_HEX = paletteHex("blanc");
 // Their sizes (24750, Built to Grow): turn frames 580×711, hero 793×1005, spine 109×980, cover 685×1020.
 const TURN = { width: 580, height: 711 }, HERO_SCALE = 1005 / 660, STRAIGHT_HEIGHT = 1020, FRAMES = 36;
 // The hero pose: the front cover towards the camera, turned so the spine edge shows, seen a little from above.

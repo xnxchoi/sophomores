@@ -64,7 +64,7 @@ export default function ClipInspector({ draft, selected, onChange }: Props) {
   return (
     <section
       aria-label={t("clipInspector")}
-      className="min-w-0 border-t border-white/20 pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3"
+      className="min-w-0 border-t border-blanc/20 pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3"
     >
       <h3 className="text-sm">{sequenceText(metadata.labelKey)}</h3>
       <p className="sr-only">{sequenceText(metadata.descriptionKey)}</p>
@@ -72,7 +72,7 @@ export default function ClipInspector({ draft, selected, onChange }: Props) {
         {(startOnly ? (["start"] as const) : (["start", "end"] as const)).map((edge) => (
           <label
             key={edge}
-            className="flex min-w-0 flex-col gap-1 text-[11px] text-white/70"
+            className="flex min-w-0 flex-col gap-1 text-[11px] text-blanc/70"
           >
             {edge === "start" ? t("start") : t("end")} (
             {metadata.domain === "opening" ? t("seconds") : "%"})
@@ -103,10 +103,10 @@ export default function ClipInspector({ draft, selected, onChange }: Props) {
         ))}
       </div>
       {startOnly ? (
-        <p className="mt-2 text-[11px] text-white/65">{t("wordRevealStartOnly")}</p>
+        <p className="mt-2 text-[11px] text-blanc/65">{t("wordRevealStartOnly")}</p>
       ) : (
         <>
-      <label className="mt-2 flex flex-col gap-1 text-[11px] text-white/70">{t("easingPreset")}<select
+      <label className="mt-2 flex flex-col gap-1 text-[11px] text-blanc/70">{t("easingPreset")}<select
           aria-label={t("easingPreset")}
           value={preset?.label ?? "Custom"}
           onChange={(event) => {
@@ -115,7 +115,7 @@ export default function ClipInspector({ draft, selected, onChange }: Props) {
             );
             if (next) updateEase([...next.value]);
           }}
-          className="min-h-9 rounded border border-white/25 bg-black! px-2 text-white! focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="min-h-9 rounded border border-blanc/25 bg-gris-900! px-2 text-blanc! focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <option value="Custom">{t("custom")}</option>
           {PRESETS.map((item) => (
@@ -127,7 +127,7 @@ export default function ClipInspector({ draft, selected, onChange }: Props) {
         <div
           ref={curve}
           aria-label={t("pointerEasingEditor")}
-          className="shrink-0 overflow-hidden rounded border border-white/20"
+          className="shrink-0 overflow-hidden rounded border border-blanc/20"
         >
           <BezierCurveEditor
             value={[...clip.ease]}
@@ -135,20 +135,20 @@ export default function ClipInspector({ draft, selected, onChange }: Props) {
             size={105}
             outerAreaSize={12}
             enablePreview={false}
-            innerAreaColor={PALETTE.carbon.hex}
-            outerAreaColor={PALETTE.carbon.hex}
-            rowColor={PALETTE.carbon.hex}
-            curveLineColor={PALETTE.titanium.hex}
-            startHandleColor={PALETTE.singerStone.hex}
-            endHandleColor={PALETTE.pewter.hex}
+            innerAreaColor={PALETTE.gris900.hex}
+            outerAreaColor={PALETTE.gris900.hex}
+            rowColor={PALETTE.gris900.hex}
+            curveLineColor={PALETTE.blanc.hex}
+            startHandleColor={PALETTE.gris200.hex}
+            endHandleColor={PALETTE.gris500.hex}
           />
         </div>
         <fieldset className="grid min-w-24 flex-1 grid-cols-2 gap-2">
-          <legend className="mb-2 text-[11px] text-white/65">{t("controlPointsKeyboardEditable")}</legend>
+          <legend className="mb-2 text-[11px] text-blanc/65">{t("controlPointsKeyboardEditable")}</legend>
           {(["x1", "y1", "x2", "y2"] as const).map((label, index) => (
             <label
               key={label}
-              className="flex min-w-0 flex-col gap-1 text-[11px] text-white/70"
+              className="flex min-w-0 flex-col gap-1 text-[11px] text-blanc/70"
             >
               {label}
               <NumericField

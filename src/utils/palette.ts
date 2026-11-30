@@ -1,36 +1,33 @@
 /*
  * The owner's palette (src/styles/sophomores-palette.css) as sRGB hex, for code that can't read a CSS variable: WebGL
- * uniforms, canvas fills, three.js colours and vendored scene props. Each entry names its palette variable; a test
- * checks every hex against the one the palette file records on that variable's line. Names follow DESIGN.md (Colors).
- * In CSS and classNames use the palette utilities or var(--color-*) instead.
+ * uniforms, canvas fills, three.js colours and vendored scene props. Each entry names its palette variable and carries
+ * the hex the palette file records on that variable's line. Names are the palette's own French names (owner, 30 Nov).
+ * In CSS and classNames use the palette utilities (bg-noir, text-gris-500) or var(--noir) instead.
  */
 export const PALETTE = {
-  titanium: { paletteVar: "--white", hex: "#E4E6EA" },
-  carbonDeep: { paletteVar: "--carbon-deep", hex: "#050507" },
-  carbon: { paletteVar: "--black", hex: "#141518" },
-  carbonLighter2: { paletteVar: "--black-lighter-2", hex: "#3B3C3F" },
-  gunmetal: { paletteVar: "--dark-grey", hex: "#20242B" },
-  gunmetalLighter2: { paletteVar: "--dark-grey-lighter-2", hex: "#494D55" },
-  pewter: { paletteVar: "--light-grey", hex: "#747882" },
-  singerStone: { paletteVar: "--stone", hex: "#CED4D8" },
-  celadon: { paletteVar: "--celadon", hex: "#DCE3DE" },
-  mauveBone: { paletteVar: "--bone", hex: "#E8DCE0" },
-  mediciCypress: { paletteVar: "--medici-cypress", hex: "#1A362B" },
-  mediciCypressTuned: { paletteVar: "--deep-green", hex: "#17362E" },
-  mediciCypressDarker1: { paletteVar: "--deep-green-darker-1", hex: "#02221B" },
-  imperialPlum: { paletteVar: "--purple", hex: "#86094E" },
-  imperialPlumDarker1: { paletteVar: "--purple-darker-1", hex: "#650038" },
-  imperialPlumDarker2: { paletteVar: "--purple-darker-2", hex: "#430024" },
-  saffronAmber: { paletteVar: "--yellow", hex: "#FB9342" },
-  saffronAmberLighter1: { paletteVar: "--yellow-lighter-1", hex: "#C8D752" },
-  mutedOlive: { paletteVar: "--olive", hex: "#A9B600" },
-  signalOrange: { paletteVar: "--orange", hex: "#D76F00" },
-  signalOrangeLighter: { paletteVar: "--orange-lighter", hex: "#FF850A" },
-  deepCinnabar: { paletteVar: "--red", hex: "#BA2027" },
-  arterialRed: { paletteVar: "--dark-red", hex: "#9E131C" },
-  gulfCerulean: { paletteVar: "--gulf-cerulean", hex: "#2E7DA6" },
-  gulfCeruleanLighter: { paletteVar: "--gulf-cerulean-lighter", hex: "#11B8FF" },
-  ultramarine: { paletteVar: "--blue", hex: "#005477" },
+  noir: { paletteVar: "--noir", hex: "#050507" },
+  gris900: { paletteVar: "--gris-900", hex: "#141518" },
+  gris700: { paletteVar: "--gris-700", hex: "#3B3C3F" },
+  gris600: { paletteVar: "--gris-600", hex: "#494D55" },
+  gris500: { paletteVar: "--gris-500", hex: "#747882" },
+  gris200: { paletteVar: "--gris-200", hex: "#CED4D8" },
+  blanc: { paletteVar: "--blanc", hex: "#E4E6EA" },
+  os: { paletteVar: "--os", hex: "#E8DCE0" },
+  vert900: { paletteVar: "--vert-900", hex: "#02221B" },
+  vert800: { paletteVar: "--vert-800", hex: "#17362E" },
+  prune900: { paletteVar: "--prune-900", hex: "#430024" },
+  prune800: { paletteVar: "--prune-800", hex: "#650038" },
+  prune700: { paletteVar: "--prune-700", hex: "#86094E" },
+  rouge700: { paletteVar: "--rouge-700", hex: "#9E131C" },
+  rouge600: { paletteVar: "--rouge-600", hex: "#BA2027" },
+  orange600: { paletteVar: "--orange-600", hex: "#D76F00" },
+  orange500: { paletteVar: "--orange-500", hex: "#FF850A" },
+  orange400: { paletteVar: "--orange-400", hex: "#FB9342" },
+  olive500: { paletteVar: "--olive-500", hex: "#A9B600" },
+  olive300: { paletteVar: "--olive-300", hex: "#C8D752" },
+  bleu800: { paletteVar: "--bleu-800", hex: "#005477" },
+  bleu600: { paletteVar: "--bleu-600", hex: "#2E7DA6" },
+  bleu400: { paletteVar: "--bleu-400", hex: "#11B8FF" },
 } as const;
 
 export type PaletteName = keyof typeof PALETTE;

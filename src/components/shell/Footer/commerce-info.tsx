@@ -58,14 +58,14 @@ function rowsAbovePhone(facts: FooterSellerFacts): number {
 }
 
 /**
- * A tiny label beside its value (uppercase, 0.06em), in --color-footer-muted (10.4:1 on the flat gunmetal; see footer-shell for the grain); one row of the block's
+ * A tiny label beside its value (uppercase, 0.06em), in --gris-200 (10.4:1 on the flat gunmetal; see footer-shell for the grain); one row of the block's
  * shared columns (subgrid). Owner, 28 Nov: the footer at about a third of its size; 11 and 13 px would be 4 px, so both
  * sit on the 9 px floor.
  */
 function InfoItem({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="col-span-2 grid grid-cols-subgrid items-baseline max-sm:in-data-[footer=in-flow]:flex max-sm:in-data-[footer=in-flow]:gap-1">
-      <dt className="text-[9px] leading-4 tracking-[0.06em] text-footer-muted uppercase">{label}</dt>
+      <dt className="text-[9px] leading-4 tracking-[0.06em] text-gris-200 uppercase">{label}</dt>
       <dd className="min-w-0 text-[9px] leading-4 break-words text-foreground">{children}</dd>
     </div>
   );

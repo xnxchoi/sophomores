@@ -201,10 +201,10 @@ export function PortOneCheckoutButton({ quantity, disabled = true, recoveryDisab
   return <div className="space-y-3">
     <Button variant="bare" ref={button} type="button" disabled={busy || (preparedOrder ? recoveryDisabled : (intent ? recoveryDisabled : disabled) || !storageReady || storageBlocked || (!intent && (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 6)))}
       aria-busy={busy} onClick={checkout}
-      className="min-h-12 w-full rounded-xl bg-titanium px-5 py-3 text-sm font-medium text-carbon-deep transition-colors hover:bg-singer-stone focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium disabled:bg-carbon disabled:text-pewter">
+      className="min-h-12 w-full rounded-xl bg-blanc px-5 py-3 text-sm font-medium text-noir transition-colors hover:bg-gris-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc disabled:bg-gris-900 disabled:text-gris-500">
       {busy ? phase === "recovering" ? t('recoveringCheckout') : t('openingPayment') : preparedOrder ? t('checkPaymentStatus') : storageBlocked || (!intent && disabled) ? t('checkoutUnavailable') : intent ? t('recoverCheckout') : t('payByCard')}
     </Button>
-    {preparedOrder && <p className="text-sm leading-6 tabular-nums text-singer-stone">{preparedOrder.quantity} {preparedOrder.quantity === 1 ? t('ticket') : t('tickets')} · {new Intl.NumberFormat("en-US", { style: "currency", currency: preparedOrder.currency }).format(preparedOrder.currency === "KRW" ? preparedOrder.totalAmount : preparedOrder.totalAmount / 100)}</p>}
-    {feedback && <p role="alert" className="text-sm leading-6 text-singer-stone">{feedback}</p>}
+    {preparedOrder && <p className="text-sm leading-6 tabular-nums text-gris-200">{preparedOrder.quantity} {preparedOrder.quantity === 1 ? t('ticket') : t('tickets')} · {new Intl.NumberFormat("en-US", { style: "currency", currency: preparedOrder.currency }).format(preparedOrder.currency === "KRW" ? preparedOrder.totalAmount : preparedOrder.totalAmount / 100)}</p>}
+    {feedback && <p role="alert" className="text-sm leading-6 text-gris-200">{feedback}</p>}
   </div>;
 }

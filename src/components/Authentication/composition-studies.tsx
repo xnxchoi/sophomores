@@ -69,16 +69,16 @@ const copy = {
 
 export function AuthenticationCompositionStudies() {
   return (
-    <main className="min-h-svh bg-carbon-deep px-4 py-8 font-message text-titanium sm:px-8 sm:py-12">
+    <main className="min-h-svh bg-noir px-4 py-8 font-message text-blanc sm:px-8 sm:py-12">
       <div className="mx-auto max-w-[640px]">
         <header className="mb-10 flex max-w-xl flex-col gap-3">
-          <p className="text-[11px] tracking-[0.12em] text-pewter uppercase">
+          <p className="text-[11px] tracking-[0.12em] text-gris-500 uppercase">
             Account entry study
           </p>
           <h1 className="text-[28px] leading-tight font-medium tracking-[-0.035em]">
             Account entry
           </h1>
-          <p className="text-sm leading-relaxed text-pewter">
+          <p className="text-sm leading-relaxed text-gris-500">
             Vertical composition at actual CSS size. Try either action, then
             Back or Cancel. This is an isolated study—not the working
             authentication flow.
@@ -146,17 +146,17 @@ export function CompositionPreview({
   return (
     <article
       data-composition-preview={composition}
-      className="min-w-0 border-t border-white/10 pt-5"
+      className="min-w-0 border-t border-blanc/10 pt-5"
       lang={locale}
     >
       <header className="flex items-center justify-between gap-5 px-1">
         <div>
-          <h2 className="text-sm font-medium text-titanium">
+          <h2 className="text-sm font-medium text-blanc">
             {composition === "stacked"
               ? "Vertical · Selected direction"
               : "B · Compact pairing"}
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-pewter">
+          <p className="mt-1 text-xs leading-relaxed text-gris-500">
             {composition === "stacked"
               ? "One filled action. One quiet alternative."
               : "One decision, on a single line."}
@@ -167,7 +167,7 @@ export function CompositionPreview({
       <div
         ref={frame}
         data-composition-frame=""
-        className="relative isolate mt-4 h-[440px] overflow-hidden bg-carbon-deep sm:h-[500px]"
+        className="relative isolate mt-4 h-[440px] overflow-hidden bg-noir sm:h-[500px]"
         onKeyDown={(event) => {
           if (event.key === "Escape" && open) {
             event.stopPropagation();
@@ -179,7 +179,7 @@ export function CompositionPreview({
           <div className="absolute inset-0 flex items-center justify-center">
             <StudyTextAction
               ref={reopen}
-              className="border border-white/15 px-5 text-sm"
+              className="border border-blanc/15 px-5 text-sm"
               onClick={() => {
                 interacted.current = true;
                 lastChoice.current = "signup";
@@ -202,7 +202,7 @@ export function CompositionPreview({
               role="group"
               aria-labelledby={focused ? `${headingId}-${phase}` : headingId}
               className={cn(
-                "absolute inset-x-0 mx-auto w-[calc(100%-1.5rem)] max-w-[440px] overflow-hidden rounded-[28px] bg-carbon text-titanium shadow-[0_24px_64px_-28px_color-mix(in_oklab,var(--color-carbon-deep)_70%,transparent),inset_0_1px_0_color-mix(in_oklab,var(--color-titanium)_2%,transparent)] ring-1 ring-white/8 outline-none",
+                "absolute inset-x-0 mx-auto w-[calc(100%-1.5rem)] max-w-[440px] overflow-hidden rounded-[28px] bg-gris-900 text-blanc shadow-[0_24px_64px_-28px_color-mix(in_oklab,var(--noir)_70%,transparent),inset_0_1px_0_color-mix(in_oklab,var(--blanc)_2%,transparent)] ring-1 ring-blanc/8 outline-none",
                 focused ? "font-[system-ui]" : "font-message"
               )}
               initial={{ opacity: 0, y: motionTokens.distance.md }}
@@ -252,7 +252,7 @@ export function CompositionPreview({
                         <span
                           data-composition-handle=""
                           aria-hidden="true"
-                          className="absolute top-7 left-1/2 h-1 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/15"
+                          className="absolute top-7 left-1/2 h-1 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blanc/15"
                         />
                         <StudyIconAction
                           data-composition-close=""
@@ -331,19 +331,19 @@ export function CompositionPreview({
           )}
         </AnimatePresence>
       </div>
-      <p className="mt-3 px-1 text-[11px] leading-relaxed text-pewter">
+      <p className="mt-3 px-1 text-[11px] leading-relaxed text-gris-500">
         {t.boundary}
       </p>
       {focused && open && (
-        <div className="mt-3 px-1 text-[11px] leading-5 text-pewter">
+        <div className="mt-3 px-1 text-[11px] leading-5 text-gris-500">
           <p>
             {locale === "ko"
               ? "모의 흐름 · 이메일 코드 "
               : "Simulated flow · Email code "}
-            <code className="font-sans tabular-nums text-singer-stone">{demoEmailCode}</code>
+            <code className="font-sans tabular-nums text-gris-200">{demoEmailCode}</code>
           </p>
           <details className="mt-2">
-            <summary className="w-fit rounded-md py-2 text-pewter outline-none focus-visible:outline-2 focus-visible:outline-white">
+            <summary className="w-fit rounded-md py-2 text-gris-500 outline-none focus-visible:outline-2 focus-visible:outline-blanc">
               {locale === "ko" ? "다른 상태 미리보기" : "Preview another state"}
             </summary>
             <label className="mt-2 flex flex-wrap items-center gap-3">
@@ -357,7 +357,7 @@ export function CompositionPreview({
                     phaseNavigation.current?.preview(next as AccountPhase);
                   }
                 }}
-                className="min-h-11 rounded-lg border border-white/15 bg-carbon px-3 text-xs text-titanium [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-white"
+                className="min-h-11 rounded-lg border border-blanc/15 bg-gris-900 px-3 text-xs text-blanc [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-blanc"
               >
                 {(Object.keys(phaseLabels[locale]) as AccountPhase[]).map(
                   (option) => (
@@ -368,7 +368,7 @@ export function CompositionPreview({
                 )}
               </select>
             </label>
-            <label className="mt-3 block max-w-full text-pewter">
+            <label className="mt-3 block max-w-full text-gris-500">
               {locale === "ko" ? "실패 상태" : "Failure state"}
               <select
                 aria-label={locale === "ko" ? "실패 상태" : "Failure state"}
@@ -381,7 +381,7 @@ export function CompositionPreview({
                       next as MemberAuthFailureKind
                     );
                 }}
-                className="mt-2 min-h-11 w-full min-w-0 rounded-lg border border-white/15 bg-carbon px-3 text-xs text-titanium [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-white"
+                className="mt-2 min-h-11 w-full min-w-0 rounded-lg border border-blanc/15 bg-gris-900 px-3 text-xs text-blanc [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-blanc"
               >
                 <option value="">{locale === "ko" ? "없음" : "None"}</option>
                 {(
@@ -398,7 +398,7 @@ export function CompositionPreview({
             </label>
           </details>
           {previewNotice && (
-            <p role="status" className="mt-2 text-singer-stone">
+            <p role="status" className="mt-2 text-gris-200">
               {previewNotice}
             </p>
           )}

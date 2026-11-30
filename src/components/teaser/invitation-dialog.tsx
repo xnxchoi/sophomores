@@ -100,7 +100,7 @@ export function InvitationDialog({
 
   return (
     <dialog
-      className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border-0 bg-ultramarine p-0 text-white backdrop:bg-black/80 backdrop:backdrop-blur-md"
+      className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border-0 bg-bleu-800 p-0 text-blanc backdrop:bg-gris-900/80 backdrop:backdrop-blur-md"
       aria-labelledby="invitation-dialog-heading"
       data-lenis-prevent
       ref={dialogRef}
@@ -112,8 +112,8 @@ export function InvitationDialog({
       {/* Arc's fields and buttons on the Teaser's ultramarine: its semantic tokens mapped to white, the way the sign-in
           sheet maps them to its monochrome (account-phase-views.tsx). data-arc-control keeps the legacy global input rule
           off Arc's inputs. */}
-      <div data-arc-control="" className="flex flex-col gap-6 p-7 [--accent-strong:white] [--accent-subtle:transparent] [--accent:white] [--background:var(--color-ultramarine)] [--border-strong:white] [--border:rgb(255_255_255/0.4)] [--foreground:white] [--leading-body:1.25rem] [--muted-foreground:var(--color-titanium)] [--muted:rgb(255_255_255/0.08)] [--surface-muted:rgb(255_255_255/0.08)] [--surface:transparent] [--text-muted:var(--color-titanium)] [--text-secondary:var(--color-titanium)]">
-        <div className="flex items-center gap-1 font-sans text-teaser-caption leading-[1.1] text-titanium uppercase">
+      <div data-arc-control="" className="flex flex-col gap-6 p-7 [--accent-strong:white] [--accent-subtle:transparent] [--accent:white] [--background:var(--bleu-800)] [--border-strong:white] [--border:rgb(255_255_255/0.4)] [--foreground:white] [--leading-body:1.25rem] [--muted-foreground:var(--blanc)] [--muted:rgb(255_255_255/0.08)] [--surface-muted:rgb(255_255_255/0.08)] [--surface:transparent] [--text-muted:var(--blanc)] [--text-secondary:var(--blanc)]">
+        <div className="flex items-center gap-1 font-sans text-teaser-caption leading-[1.1] text-blanc uppercase">
           <TextButton onClick={close} autoFocus label={t("close")}>×</TextButton>
           {back && step.kind !== "done" && <TextButton onClick={back} label={t("back")}>←</TextButton>}
           <span className="ml-auto">
@@ -123,7 +123,7 @@ export function InvitationDialog({
         </div>
 
         {step.kind === "question" && (
-          <p className="font-sans text-teaser-label text-titanium tabular-nums" aria-live="polite">
+          <p className="font-sans text-teaser-label text-blanc tabular-nums" aria-live="polite">
             {t("questionStep", { current: step.index + 1, total: questions.length })}
           </p>
         )}
@@ -135,7 +135,7 @@ export function InvitationDialog({
             <Input label={t("emailLabel")} type="email" name="email" autoComplete="email" inputMode="email" required maxLength={254}
               value={email} onChange={(event) => setEmail(event.target.value)} />
             <Checkbox label={t("privacyConsent")} checked={consent} onCheckedChange={(next) => setConsent(next === true)} />
-            <p className="font-sans text-teaser-label leading-[1.5] text-titanium">
+            <p className="font-sans text-teaser-label leading-[1.5] text-blanc">
               {t("privacyDetails")}{" "}
               <a href="/privacy" target="_blank" rel="noopener" className="underline underline-offset-4">{t("privacy")}</a>
             </p>
@@ -162,7 +162,7 @@ export function InvitationDialog({
             <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{t("messagesTitle")}</h2>
             <Checkbox label={t("messagesConsent", { channel })} checked={messageConsent}
               onCheckedChange={(next) => setMessageConsent(next === true)} />
-            <p className="font-sans text-teaser-label leading-[1.5] text-titanium">{t("messagesDetails")}</p>
+            <p className="font-sans text-teaser-label leading-[1.5] text-blanc">{t("messagesDetails")}</p>
             <Feedback message={error} />
             <PrimaryButton type="submit" loading={busy} disabled={busy}>{t("register")}</PrimaryButton>
           </form>
@@ -204,7 +204,7 @@ function QuestionStep({ question, value, onChange, onNext }: {
 
 function Feedback({ message }: { message: string | null }) {
   return (
-    <p role="status" className="min-h-6 border-l-2 border-white/70 pl-3 font-sans text-teaser-label leading-6 empty:border-transparent">
+    <p role="status" className="min-h-6 border-l-2 border-blanc/70 pl-3 font-sans text-teaser-label leading-6 empty:border-transparent">
       {message ?? ""}
     </p>
   );
@@ -345,7 +345,7 @@ function ChallengeProgress({ state, challenge }: { state: PhoneState; challenge:
         <p className="font-sans text-teaser-body leading-[1.3]">{t("textOnly", { phone: state.input.trim() })}</p>
         <ChallengeCard recipient={challenge.recipient} body={challenge.body} />
         {composer && <PrimaryLink href={composer} className="mt-0 justify-center">{verification("openMessages")}</PrimaryLink>}
-        <div className="flex items-center justify-between gap-3 font-sans text-teaser-label leading-[1.5] text-titanium">
+        <div className="flex items-center justify-between gap-3 font-sans text-teaser-label leading-[1.5] text-blanc">
           <span aria-live="polite">{checkFailed ? t("checkFailed") : t("waiting")}</span>
           <VerificationCountdown compact visible expiresAt={Date.parse(challenge.expiresAt)} onExpire={state.expire}
             labelKey="verificationCountdownLabel" />

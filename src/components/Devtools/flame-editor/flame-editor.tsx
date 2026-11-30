@@ -141,7 +141,7 @@ export function FlameEditor() {
   }
 
   return (
-    <main className="relative min-h-svh bg-black text-white">
+    <main className="relative min-h-svh bg-gris-900 text-blanc">
       <div
         ref={surface}
         className="pointer-events-none fixed inset-0"
@@ -166,7 +166,7 @@ export function FlameEditor() {
           data-envelope-mask
           data-mask-source={maskUrl}
           hidden={view !== "mask"}
-          className="absolute inset-0 h-full w-full bg-white"
+          className="absolute inset-0 h-full w-full bg-blanc"
           style={{
             maskImage: `url("${maskUrl}")`,
             WebkitMaskImage: `url("${maskUrl}")`,
@@ -178,7 +178,7 @@ export function FlameEditor() {
           }}
         />
       </div>
-      <header className="relative z-10 flex flex-wrap items-start justify-between gap-x-8 gap-y-3 px-5 py-4 text-xs text-white sm:px-8 sm:py-6">
+      <header className="relative z-10 flex flex-wrap items-start justify-between gap-x-8 gap-y-3 px-5 py-4 text-xs text-blanc sm:px-8 sm:py-6">
         <div>
           <h1 className="text-sm">Flame field — shader editor</h1>
           <span className="mt-2 inline-block">
@@ -198,7 +198,7 @@ export function FlameEditor() {
                 setSource(event.currentTarget.value as typeof source);
                 setShowBefore(false);
               }}
-              className="min-h-11 min-w-0 rounded border border-white/40 bg-black/60 px-2 focus-visible:outline-2 focus-visible:outline-offset-4"
+              className="min-h-11 min-w-0 rounded border border-blanc/40 bg-gris-900/60 px-2 focus-visible:outline-2 focus-visible:outline-offset-4"
             >
               <option value="saved">Saved mask image</option>
               <option value="procedural">Procedural editor</option>
@@ -225,7 +225,7 @@ export function FlameEditor() {
               aria-label="Choose mask file"
               aria-describedby={`${id}-filename`}
               onClick={() => fileInput.current?.click()}
-              className="min-h-11 rounded border border-white/40 bg-white/10 px-3 text-xs tracking-normal text-white hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-4"
+              className="min-h-11 rounded border border-blanc/40 bg-blanc/10 px-3 text-xs tracking-normal text-blanc hover:bg-blanc/20 focus-visible:outline-2 focus-visible:outline-offset-4"
             >
               Choose file
             </button>
@@ -233,12 +233,12 @@ export function FlameEditor() {
               id={`${id}-filename`}
               data-mask-filename
               aria-live="polite"
-              className="min-w-0 text-xs tracking-normal break-all text-white/75"
+              className="min-w-0 text-xs tracking-normal break-all text-blanc/75"
             >
               {localFile?.name ?? "No file selected"}
             </span>
           </div>
-          <p className="col-span-2 text-white/65">
+          <p className="col-span-2 text-blanc/65">
             PNG/SVG transparency is the mask. Local files stay on this device.
           </p>
           <label
@@ -261,7 +261,7 @@ export function FlameEditor() {
               onChange={(event) =>
                 setFeather(event.currentTarget.valueAsNumber)
               }
-              className="min-h-9 w-full accent-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-40"
+              className="min-h-9 w-full accent-blanc focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-40"
             />
           </label>
           <label
@@ -284,7 +284,7 @@ export function FlameEditor() {
               onChange={(event) =>
                 setFalloff(event.currentTarget.valueAsNumber)
               }
-              className="min-h-9 w-full accent-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-40"
+              className="min-h-9 w-full accent-blanc focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-40"
             />
           </label>
           <label
@@ -306,7 +306,7 @@ export function FlameEditor() {
               onChange={(event) =>
                 setCenterLift(event.currentTarget.valueAsNumber)
               }
-              className="min-h-9 w-full accent-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-40"
+              className="min-h-9 w-full accent-blanc focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-40"
             />
           </label>
           <div className="col-span-2 grid grid-cols-4 items-center gap-2">
@@ -318,7 +318,7 @@ export function FlameEditor() {
                   event.currentTarget.value === "mask" ? "mask" : "render"
                 )
               }
-              className="min-h-11 min-w-0 rounded border border-white/40 bg-black/60 px-2 text-white focus-visible:outline-2 focus-visible:outline-offset-4"
+              className="min-h-11 min-w-0 rounded border border-blanc/40 bg-gris-900/60 px-2 text-blanc focus-visible:outline-2 focus-visible:outline-offset-4"
             >
               <option value="render">Render</option>
               <option value="mask">Mask</option>
@@ -327,7 +327,7 @@ export function FlameEditor() {
               type="button"
               aria-pressed={paused}
               onClick={() => setPaused((value) => !value)}
-              className="min-h-11 rounded border border-white/40 bg-black/40 px-2 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4"
+              className="min-h-11 rounded border border-blanc/40 bg-gris-900/40 px-2 hover:bg-blanc/10 focus-visible:outline-2 focus-visible:outline-offset-4"
             >
               Pause motion
             </button>
@@ -336,7 +336,7 @@ export function FlameEditor() {
               aria-pressed={showBefore}
               disabled={!editing}
               onClick={() => setShowBefore((value) => !value)}
-              className="min-h-11 rounded border border-white/40 bg-black/40 px-2 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-40"
+              className="min-h-11 rounded border border-blanc/40 bg-gris-900/40 px-2 hover:bg-blanc/10 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-40"
             >
               Show before
             </button>
@@ -344,7 +344,7 @@ export function FlameEditor() {
               type="button"
               aria-pressed={showText}
               onClick={() => setShowText((value) => !value)}
-              className="min-h-11 rounded border border-white/40 bg-black/40 px-2 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4"
+              className="min-h-11 rounded border border-blanc/40 bg-gris-900/40 px-2 hover:bg-blanc/10 focus-visible:outline-2 focus-visible:outline-offset-4"
             >
               Show text
             </button>
@@ -374,7 +374,7 @@ export function FlameEditor() {
       {(errors.fatal || fileFailure || errors.mask) && (
         <p
           role="alert"
-          className="fixed inset-x-5 bottom-5 z-20 rounded bg-black/80 p-3 text-center text-sm"
+          className="fixed inset-x-5 bottom-5 z-20 rounded bg-gris-900/80 p-3 text-center text-sm"
         >
           {errors.fatal || fileFailure || errors.mask}
         </p>

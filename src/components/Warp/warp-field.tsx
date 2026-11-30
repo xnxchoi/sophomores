@@ -150,7 +150,7 @@ function Filaments({
       uBloomSpread: { value: 1 },
       uShowPoint: { value: 1 },
       uShowBloom: { value: 1 },
-      uColor: { value: new Vector3(...paletteRGB("ultramarine")) },
+      uColor: { value: new Vector3(...paletteRGB("bleu800")) },
       uHoverPointer: { value: new Vector2(0, 0) },
       uHover: { value: 0 },
       uHeartbeat: { value: 1 }
@@ -266,7 +266,7 @@ function Ring({
     () => {
       const config = resolveFlameConfig({
         pointer: { enabled: false },
-        visual: { backgroundColor: PALETTE.carbonDeep.hex }
+        visual: { backgroundColor: PALETTE.noir.hex }
       });
       return `
 #define main warpRingMain
@@ -468,7 +468,7 @@ function FieldMessage() {
   return (
     <p
       role="status"
-      className="absolute inset-x-6 bottom-28 text-center text-xs text-white/60"
+      className="absolute inset-x-6 bottom-28 text-center text-xs text-blanc/60"
     >
       {t("webglUnavailable")}
     </p>

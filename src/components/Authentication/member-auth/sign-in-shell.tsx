@@ -36,7 +36,7 @@ export function SignInShell({
       // At least the window's height on its own, so the block is centred under the header even where the page frame
       // isn't a flex column; inside UI-Shell's in-flow footer frame (data-footer=in-flow) flex-1 fills exactly the
       // space above the footer instead, so page and footer share one screen.
-      className="flex min-h-svh flex-1 flex-col justify-center bg-carbon-deep px-4 pt-20 pb-8 text-foreground [--background:var(--carbon-deep)] in-data-[footer=in-flow]:min-h-0 sm:px-8 sm:pt-24 lg:px-12"
+      className="flex min-h-svh flex-1 flex-col justify-center bg-noir px-4 pt-20 pb-8 text-foreground [--background:var(--noir)] in-data-[footer=in-flow]:min-h-0 sm:px-8 sm:pt-24 lg:px-12"
     >
       <div className="mx-auto grid w-full max-w-[68rem] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-center lg:gap-20">
         <header className="flex min-w-0 flex-col gap-4 lg:gap-8">

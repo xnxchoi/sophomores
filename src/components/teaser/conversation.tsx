@@ -28,15 +28,15 @@ import {
 } from "@/utils/browser/visibility";
 
 export const messageVariants = {
-  inactive: { backgroundColor: "var(--color-carbon)", color: "var(--color-titanium)" },
-  first: { backgroundColor: "var(--color-carbon)", color: "var(--color-titanium)" },
-  active: { backgroundColor: "var(--color-signal-orange)", color: "var(--color-carbon-deep)" }
+  inactive: { backgroundColor: "var(--gris-900)", color: "var(--blanc)" },
+  first: { backgroundColor: "var(--gris-900)", color: "var(--blanc)" },
+  active: { backgroundColor: "var(--orange-600)", color: "var(--noir)" }
 };
 
 export const metaVariants = {
-  inactive: { color: "var(--color-singer-stone)" },
-  first: { color: "var(--color-singer-stone)" },
-  active: { color: "var(--color-imperial-plum-darker-1)" }
+  inactive: { color: "var(--gris-200)" },
+  first: { color: "var(--gris-200)" },
+  active: { color: "var(--prune-800)" }
 };
 
 export function TypingDots() {
@@ -91,14 +91,14 @@ function Message({
   const reveal = active && activeViewport;
   return (
     <motion.article
-      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-6 rounded-teaser-card bg-carbon p-6 md:w-[396px] short:max-md:gap-4 short:max-md:p-4.5"
+      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-6 rounded-teaser-card bg-gris-900 p-6 md:w-[396px] short:max-md:gap-4 short:max-md:p-4.5"
       initial={false}
       animate={messageVariants[variant]}
       transition={{ duration: 0.45 }}
       style={{ x, y, scale, opacity }}
     >
       <motion.div
-        className="font-sans text-sm leading-[1.1] text-singer-stone max-lg:text-xs"
+        className="font-sans text-sm leading-[1.1] text-gris-200 max-lg:text-xs"
         initial={false}
         animate={metaVariants[variant]}
         transition={{ duration: 0.35 }}
@@ -133,7 +133,7 @@ function Message({
         <p
           role="img"
           aria-label={typingLabel}
-          className="text-teaser-caption absolute top-[calc(100%+32px)] left-0 font-sans leading-[1.1] text-pewter"
+          className="text-teaser-caption absolute top-[calc(100%+32px)] left-0 font-sans leading-[1.1] text-gris-500"
         >
           <TypingDots />
         </p>
@@ -195,7 +195,7 @@ export function Conversation({
     <section
       ref={ref}
       id="texts"
-      className="bg-black"
+      className="bg-gris-900"
       style={{
         height: `${chapterGeometry(createTimeline({ ...scrollChapters.texts, steps: Math.max(1, texts.length) }).travelVh).heightVh}svh`
       }}

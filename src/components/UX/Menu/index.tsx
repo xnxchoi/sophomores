@@ -648,7 +648,7 @@ export const RP_Menu = () => {
         ref={menuWrap}
         data-site-menu
         data-open={navIsOpen}
-        className={cn("menu__body [--menu-frame-paint:var(--n-s-menu)] transition-[--menu-frame-paint] duration-300 ease-out data-[open=true]:[--menu-frame-paint:var(--menu-open-surface)] data-[open=true]:[--n-s-menu-i:var(--menu-open-ink)]", { menu__open: navIsOpen })}
+        className={cn("menu__body [--menu-frame-paint:var(--noir)] transition-[--menu-frame-paint] duration-300 ease-out data-[open=true]:[--menu-frame-paint:var(--menu-open-surface)] data-[open=true]:[--n-s-menu-i:var(--menu-open-ink)]", { menu__open: navIsOpen })}
       >
         <div
           className="menu__window-pos"

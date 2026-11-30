@@ -158,7 +158,7 @@ input.code-field:not([type="checkbox"]) {
 }
 
 .port-scrim {
-  background-color: oklch(from var(--carbon-deep) l c h / 0.72);
+  background-color: oklch(from var(--noir) l c h / 0.72);
 }
 
 .port-panel {
@@ -1055,12 +1055,12 @@ body[data-browser="chrome"][data-device="mobile"] .menu__frame.frame-bottom {
 
 .menu__frame-corner {
   position: absolute;
-  color: var(--n-s-menu);
+  color: var(--noir);
   z-index: -1;
 }
 
 .menu__frame-corner svg {
-  fill: var(--n-s-menu);
+  fill: var(--noir);
 }
 
 .menu__frame-corner .menu__corner-svg {
@@ -1142,7 +1142,7 @@ body .pt_container {
 
 .pt_mask {
   position: absolute;
-  background-color: var(--n-s-menu);
+  background-color: var(--noir);
 }
 
 .pt_mask.pt_bottom,
@@ -1182,7 +1182,7 @@ body .pt_container {
 
 .pt_cornerstones {
   position: absolute;
-  color: var(--n-s-menu);
+  color: var(--noir);
   z-index: -1;
 }
 

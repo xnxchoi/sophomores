@@ -12,8 +12,8 @@ const menuFragmentShader = "uniform float u_progress;\nuniform float u_time;\nun
 
 // The palette's brighter colours (owner, 26 Nov: "use the brighter colors within the palettwe"), ramped as The
 // Hideaway's were: dark runs deep to light, light runs light to deep.
-const DARK = [PALETTE.signalOrange.hex, PALETTE.signalOrangeLighter.hex, PALETTE.saffronAmber.hex, PALETTE.saffronAmberLighter1.hex] as const;
-const LIGHT = [PALETTE.saffronAmberLighter1.hex, PALETTE.saffronAmber.hex, PALETTE.signalOrangeLighter.hex, PALETTE.signalOrange.hex] as const;
+const DARK = [PALETTE.orange600.hex, PALETTE.orange500.hex, PALETTE.orange400.hex, PALETTE.olive300.hex] as const;
+const LIGHT = [PALETTE.olive300.hex, PALETTE.orange400.hex, PALETTE.orange500.hex, PALETTE.orange600.hex] as const;
 
 const MenuGradientMaterial = shaderMaterial(
   {

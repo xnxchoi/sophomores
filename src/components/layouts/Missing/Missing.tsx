@@ -93,7 +93,7 @@ export function Missing() {
       y = Math.min(_, v);
     (ctx.setTransform(y, 0, 0, y, 0, 0),
       ctx.translate((canvass.width - m * y) / 2, (canvass.height - g * y) / 2),
-      (ctx.fillStyle = PALETTE.arterialRed.hex),
+      (ctx.fillStyle = PALETTE.rouge700.hex),
       ctx.fill(path));
     const txttr = new CanvasTexture(canvass);
 

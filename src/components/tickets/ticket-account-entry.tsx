@@ -121,14 +121,14 @@ function TicketReturnAction({
       <Link
         href={href}
         onClick={onReturn}
-        className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-titanium px-4 [font-family:system-ui] text-sm font-medium text-carbon-deep transition-colors duration-200 hover:bg-singer-stone focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-titanium"
+        className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-blanc px-4 [font-family:system-ui] text-sm font-medium text-noir transition-colors duration-200 hover:bg-gris-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc"
       >
         {href === "/shop" ? t("returnToShop") : auth("continue")}
       </Link>
       {storageIssue && (
         <p
           role="status"
-          className="mt-2 text-[13px] leading-5 text-pewter"
+          className="mt-2 text-[13px] leading-5 text-gris-500"
         >
           {t("selectionUpdateUnavailable")}
         </p>

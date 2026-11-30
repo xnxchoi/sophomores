@@ -1,301 +1,58 @@
+/* The Sophomores palette: 23 colours, one definition each, named in plain French (owner, 30 Nov). This file is the only
+   colour source; every role (globals.css), stylesheet and component reads these names. Each value is the browser's
+   oklch() for the sRGB hex beside it. Greys run from noir (darkest) to blanc; os (bone) and orange-400 stay their own
+   colours (owner: keep them separate from blanc and orange-500). src/utils/palette.ts holds the same colours as hex for
+   code that can't read a CSS variable. */
 :root {
-  --gulf-cerulean: oklch(56% 0.099 235); /* #2E7DA6 - Gulf Cerulean */
-  --medici-cypress: oklch(30.7% 0.04 166); /* #1A362B - Medici Cypress */
-  --dark-grey-lighter-2: oklch(
-    42% 0.014 264
-  ); /* #494D55 - Gunmetal Lighter +2 */
-  --gulf-cerulean-lighter: oklch(
-    74% 0.156 236
-  ); /* #11B8FF - Gulf Cerulean Lighter +2 (Tuned) */
-  --orange-lighter: oklch(74% 0.182 55); /* #FF850A - Signal Orange (Tuned) */
-  --dark-red: oklch(44.8% 0.171 25); /* #9E131C - Arterial Red (Tuned) */
-  --blue: oklch(42.1% 0.09 235); /* #005477 - Ultramarine (Tuned) */
-  --purple: oklch(40.9% 0.162 355); /* #86094E - Imperial Plum (Tuned) */
-  --purple-darker-2: oklch(
-    25% 0.103 355
-  ); /* #430024 - Imperial Plum Darker -2 */
-  --purple-darker-1: oklch(
-    33.1% 0.135 356
-  ); /* #650038 - Imperial Plum Darker -1 */
-  --yellow: oklch(76% 0.156 55); /* #FB9342 - Saffron Amber (Tuned) */
-  --yellow-lighter-1: oklch(
-    84.3% 0.156 115
-  ); /* #C8D752 - Saffron Amber Lighter +1 (Tuned) */
-  --light-grey: oklch(57.3% 0.016 268); /* #747882 - Pewter */
-  --olive: oklch(74.1% 0.168 115); /* #A9B600 - Muted Olive (TH) (Tuned) */
-  --orange: oklch(65% 0.161 55); /* #D76F00 - Signal Orange (Tuned) */
-  --dark-grey: oklch(25.9% 0.014 262); /* #20242B - Gunmetal */
-  --deep-green: oklch(30.6% 0.04 175); /* #17362E - Medici Cypress (Tuned) */
-  --deep-green-darker-1: oklch(
-    22.6% 0.04 175
-  ); /* #02221B - Medici Cypress Darker -1 */
-  --red: oklch(51.1% 0.188 25); /* #BA2027 - Deep Cinnabar (Tuned) */
-  --bone: oklch(90.5% 0.014 355); /* #E8DCE0 - Mauve-Bone */
-  --white: oklch(92.5% 0.006 265); /* #E4E6EA - Titanium */
-  --black: oklch(19.6% 0.006 271); /* #141518 - Carbon */
-  --carbon-deep: oklch(11.6% 0.006 285); /* #050507 - Carbon Darker -1 */
-  --black-lighter-2: oklch(35.6% 0.005 271); /* #3B3C3F - Carbon Lighter +2 */
-  --celadon: oklch(90.9% 0.01 155); /* #DCE3DE - Celadon */
-  --stone: oklch(86.6% 0.009 237); /* #CED4D8 - Singer Stone (Tuned) */
+  --noir: oklch(11.6% 0.006 285); /* #050507 */
+  --gris-900: oklch(19.6% 0.006 271); /* #141518 */
+  --gris-700: oklch(35.6% 0.005 271); /* #3B3C3F */
+  --gris-600: oklch(42% 0.014 264); /* #494D55 */
+  --gris-500: oklch(57.3% 0.016 268); /* #747882 */
+  --gris-200: oklch(86.6% 0.009 237); /* #CED4D8 */
+  --blanc: oklch(92.5% 0.006 265); /* #E4E6EA */
+  --os: oklch(90.5% 0.014 355); /* #E8DCE0 */
+  --vert-900: oklch(22.6% 0.04 175); /* #02221B */
+  --vert-800: oklch(30.6% 0.04 175); /* #17362E */
+  --prune-900: oklch(25% 0.103 355); /* #430024 */
+  --prune-800: oklch(33.1% 0.135 356); /* #650038 */
+  --prune-700: oklch(40.9% 0.162 355); /* #86094E */
+  --rouge-700: oklch(44.8% 0.171 25); /* #9E131C */
+  --rouge-600: oklch(51.1% 0.188 25); /* #BA2027 */
+  --orange-600: oklch(65% 0.161 55); /* #D76F00 */
+  --orange-500: oklch(74% 0.182 55); /* #FF850A */
+  --orange-400: oklch(76% 0.156 55); /* #FB9342 */
+  --olive-500: oklch(74.1% 0.168 115); /* #A9B600 */
+  --olive-300: oklch(84.3% 0.156 115); /* #C8D752 */
+  --bleu-800: oklch(42.1% 0.09 235); /* #005477 */
+  --bleu-600: oklch(56% 0.099 235); /* #2E7DA6 */
+  --bleu-400: oklch(74% 0.156 236); /* #11B8FF */
 }
+
+/* The Tailwind colour utilities (bg-noir, text-gris-500, border-blanc/25 ...). Inline, so a utility reads the colour
+   above directly; stylesheets, modules and inline styles read var(--noir) and so on, never var(--color-*). */
 @theme inline {
-  --color-gulf-cerulean: var(--gulf-cerulean);
-  --color-medici-cypres: var(--medici-cypress);
-  --color-dark-grey-lighter: var(--dark-grey-lighter-2);
-  --color-dark-red: var(--dark-red);
-  --color-blue: var(--blue);
-  --color-purple: var(--purple);
-  --color-purple-darker-2: var(--purple-darker-2);
-  --color-purple-darker-1: var(--purple-darker-1);
-  --color-yellow: var(--yellow);
-  --color-yellow-lighter-1: var(--yellow-lighter-1);
-  --color-light-grey: var(--light-grey);
-  --color-olive: var(--olive);
-  --color-orange: var(--orange);
-  --color-dark-grey: var(--dark-grey);
-  --color-deep-green: var(--deep-green);
-  --color-deep-green-darker-1: var(--deep-green-darker-1);
-  --color-red: var(--red);
-  --color-bone: var(--bone);
-  --color-white: var(--white);
-  --color-black: var(--black);
-  --color-black-lighter-2: var(--black-lighter-2);
-  --color-celadon: var(--celadon);
-  --color-stone: var(--stone);
-}
-
-:root {
-  --background: var(--white); /* #E4E6EA - Titanium */
-  --muted: oklch(90.5% 0.014 355); /* #E8DCE0 - Mauve-Bone */
-  --background-faded: oklch(
-    86.6% 0.009 237
-  ); /* #CED4D8 - Singer Stone (Tuned) */
-  --foreground: oklch(11.6% 0.006 285); /* #050507 - Carbon Darker -1 */
-  --foreground-off: oklch(19.6% 0.006 271); /* #141518 - Carbon */
-  --muted-foreground: oklch(25.9% 0.014 262); /* #20242B - Gunmetal */
-  --foreground-faded: oklch(35.6% 0.005 271); /* #3B3C3F - Carbon Lighter +2 */
-  --primary: oklch(22.6% 0.04 175); /* #02221B - Medici Cypress Darker -1 */
-  --secondary: oklch(90.9% 0.01 155); /* #DCE3DE - Celadon */
-  --accent: oklch(30.6% 0.04 175); /* #17362E - Medici Cypress (Tuned) */
-  --destructive: oklch(51.1% 0.188 25); /* #BA2027 - Deep Cinnabar (Tuned) */
-}
-
-.dark {
-  --background: oklch(11.6% 0.006 285); /* #050507 - Carbon Darker -1 */
-  --background-off: oklch(19.6% 0.006 271); /* #141518 - Carbon */
-  --muted: oklch(25.9% 0.014 262); /* #20242B - Gunmetal */
-  --background-faded: oklch(35.6% 0.005 271); /* #3B3C3F - Carbon Lighter +2 */
-  --foreground: oklch(92.5% 0.006 265); /* #E4E6EA - Titanium */
-  --foreground-off: oklch(90.9% 0.01 155); /* #DCE3DE - Celadon */
-  --muted-foreground: oklch(90.5% 0.014 355); /* #E8DCE0 - Mauve-Bone */
-  --foreground-faded: oklch(
-    86.6% 0.009 237
-  ); /* #CED4D8 - Singer Stone (Tuned) */
-  --primary: oklch(22.6% 0.04 175); /* #02221B - Medici Cypress Darker -1 */
-  --secondary: oklch(19.6% 0.006 271); /* #141518 - Carbon */
-  --accent: oklch(30.6% 0.04 175); /* #17362E - Medici Cypress (Tuned) */
-  --destructive: oklch(51.1% 0.188 25); /* #BA2027 - Deep Cinnabar (Tuned) */
-}
-
-/* Titanium + Gunmetal + Gulf / Cinnabar — Accent Gradients (OKLCH) */
-@theme inline {
-  --gradient-gulf-cerulean: linear-gradient(
-    180deg in oklch,
-    oklch(56% 0.099 235) 0%,
-    oklch(56% 0.099 235 / 0.45) 45%,
-    oklch(56% 0.099 235 / 0) 100%
-  );
-  --gradient-deep-cinnabar: linear-gradient(
-    180deg in oklch,
-    oklch(51.1% 0.188 29) 0%,
-    oklch(51.1% 0.188 29 / 0.45) 45%,
-    oklch(51.1% 0.188 29 / 0) 100%
-  );
-  --gradient-deep-cinnabar-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(51.1% 0.188 25) 0%,
-    oklch(51.1% 0.188 25 / 0.45) 45%,
-    oklch(51.1% 0.188 25 / 0) 100%
-  );
-  --gradient-signal-orange: linear-gradient(
-    180deg in oklch,
-    oklch(65.1% 0.175 48) 0%,
-    oklch(65.1% 0.175 48 / 0.45) 45%,
-    oklch(65.1% 0.175 48 / 0) 100%
-  );
-  --gradient-arterial-red: linear-gradient(
-    180deg in oklch,
-    oklch(44.9% 0.171 21) 0%,
-    oklch(44.9% 0.171 21 / 0.45) 45%,
-    oklch(44.9% 0.171 21 / 0) 100%
-  );
-  --gradient-ultramarine: linear-gradient(
-    180deg in oklch,
-    oklch(42.1% 0.166 266) 0%,
-    oklch(42.1% 0.166 266 / 0.45) 45%,
-    oklch(42.1% 0.166 266 / 0) 100%
-  );
-  --gradient-imperial-plum: linear-gradient(
-    180deg in oklch,
-    oklch(40.9% 0.162 339) 0%,
-    oklch(40.9% 0.162 339 / 0.45) 45%,
-    oklch(40.9% 0.162 339 / 0) 100%
-  );
-  --gradient-saffron-amber: linear-gradient(
-    180deg in oklch,
-    oklch(76% 0.16 75) 0%,
-    oklch(76% 0.16 75 / 0.45) 45%,
-    oklch(76% 0.16 75 / 0) 100%
-  );
-  --gradient-signal-orange-tuned-15: linear-gradient(
-    180deg in oklch,
-    oklch(65% 0.161 55) 0%,
-    oklch(65% 0.161 55 / 0.45) 45%,
-    oklch(65% 0.161 55 / 0) 100%
-  );
-  --gradient-imperial-plum-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(40.9% 0.162 355) 0%,
-    oklch(40.9% 0.162 355 / 0.45) 45%,
-    oklch(40.9% 0.162 355 / 0) 100%
-  );
-  --gradient-ultramarine-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(42.1% 0.09 235) 0%,
-    oklch(42.1% 0.09 235 / 0.45) 45%,
-    oklch(42.1% 0.09 235 / 0) 100%
-  );
-  --gradient-arterial-red-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(44.8% 0.171 25) 0%,
-    oklch(44.8% 0.171 25 / 0.45) 45%,
-    oklch(44.8% 0.171 25 / 0) 100%
-  );
-  --gradient-saffron-amber-tuned-warm: linear-gradient(
-    180deg in oklch,
-    oklch(76.1% 0.156 85) 0%,
-    oklch(76.1% 0.156 85 / 0.45) 45%,
-    oklch(76.1% 0.156 85 / 0) 100%
-  );
-  --gradient-muted-olive-th: linear-gradient(
-    180deg in oklch,
-    oklch(59.8% 0.09 132) 0%,
-    oklch(59.8% 0.09 132 / 0.45) 45%,
-    oklch(59.8% 0.09 132 / 0) 100%
-  );
-  --gradient-muted-olive-th-tuned-darker: linear-gradient(
-    180deg in oklch,
-    oklch(59.8% 0.09 115) 0%,
-    oklch(59.8% 0.09 115 / 0.45) 45%,
-    oklch(59.8% 0.09 115 / 0) 100%
-  );
-  --gradient-medici-cypress: linear-gradient(
-    180deg in oklch,
-    oklch(30.7% 0.04 166) 0%,
-    oklch(30.7% 0.04 166 / 0.45) 45%,
-    oklch(30.7% 0.04 166 / 0) 100%
-  );
-  --gradient-medici-cypress-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(30.6% 0.04 175) 0%,
-    oklch(30.6% 0.04 175 / 0.45) 45%,
-    oklch(30.6% 0.04 175 / 0) 100%
-  );
-  --gradient-saffron-amber-lighter-1: linear-gradient(
-    180deg in oklch,
-    oklch(84.2% 0.156 85) 0%,
-    oklch(84.2% 0.156 85 / 0.45) 45%,
-    oklch(84.2% 0.156 85 / 0) 100%
-  );
-  --gradient-medici-cypress-darker-1: linear-gradient(
-    180deg in oklch,
-    oklch(22.6% 0.04 175) 0%,
-    oklch(22.6% 0.04 175 / 0.45) 45%,
-    oklch(22.6% 0.04 175 / 0) 100%
-  );
-  --gradient-gulf-cerulean-lighter-2: linear-gradient(
-    180deg in oklch,
-    oklch(71.9% 0.099 236) 0%,
-    oklch(71.9% 0.099 236 / 0.45) 45%,
-    oklch(71.9% 0.099 236 / 0) 100%
-  );
-  --gradient-gulf-cerulean-lighter-2-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(74% 0.156 236) 0%,
-    oklch(74% 0.156 236 / 0.45) 45%,
-    oklch(74% 0.156 236 / 0) 100%
-  );
-  --gradient-singer-stone-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(82% 0.203 155) 0%,
-    oklch(82% 0.203 155 / 0.45) 45%,
-    oklch(82% 0.203 155 / 0) 100%
-  );
-  --gradient-singer-stone-tuned-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(82% 0.154 175) 0%,
-    oklch(82% 0.154 175 / 0.45) 45%,
-    oklch(82% 0.154 175 / 0) 100%
-  );
-  --gradient-celadon-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(82.1% 0.202 155) 0%,
-    oklch(82.1% 0.202 155 / 0.45) 45%,
-    oklch(82.1% 0.202 155 / 0) 100%
-  );
-  --gradient-ultramarine-tuned-lighter: linear-gradient(
-    180deg in oklch,
-    oklch(73.9% 0.157 235) 0%,
-    oklch(73.9% 0.157 235 / 0.45) 45%,
-    oklch(73.9% 0.157 235 / 0) 100%
-  );
-  --gradient-muted-olive-th-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(74.1% 0.168 115) 0%,
-    oklch(74.1% 0.168 115 / 0.45) 45%,
-    oklch(74.1% 0.168 115 / 0) 100%
-  );
-  --gradient-signal-orange-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(74% 0.182 55) 0%,
-    oklch(74% 0.182 55 / 0.45) 45%,
-    oklch(74% 0.182 55 / 0) 100%
-  );
-
-  --gradient-saffron-amber-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(76% 0.156 55) 0%,
-    oklch(76% 0.156 55 / 0.45) 45%,
-    oklch(76% 0.156 55 / 0) 100%
-  );
-  --gradient-saffron-amber-lighter-1-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(84.3% 0.156 115) 0%,
-    oklch(84.3% 0.156 115 / 0.45) 45%,
-    oklch(84.3% 0.156 115 / 0) 100%
-  );
-  --gradient-medici-cypress-darker-1-tuned: linear-gradient(
-    180deg in oklch,
-    oklch(74.1% 0.14 175) 0%,
-    oklch(74.1% 0.14 175 / 0.45) 45%,
-    oklch(74.1% 0.14 175 / 0) 100%
-  );
-  --gradient-saffron-amber-tuned-sat: linear-gradient(
-    180deg in oklch,
-    oklch(76% 0.16 55) 0%,
-    oklch(76% 0.16 55 / 0.45) 45%,
-    oklch(76% 0.16 55 / 0) 100%
-  );
-  --gradient-imperial-plum-darker-1: linear-gradient(
-    180deg in oklch,
-    oklch(33.1% 0.135 356) 0%,
-    oklch(33.1% 0.135 356 / 0.45) 45%,
-    oklch(33.1% 0.135 356 / 0) 100%
-  );
-  --gradient-imperial-plum-darker-2: linear-gradient(
-    180deg in oklch,
-    oklch(25% 0.103 355) 0%,
-    oklch(25% 0.103 355 / 0.45) 45%,
-    oklch(25% 0.103 355 / 0) 100%
-  );
+  --color-noir: var(--noir);
+  --color-gris-900: var(--gris-900);
+  --color-gris-700: var(--gris-700);
+  --color-gris-600: var(--gris-600);
+  --color-gris-500: var(--gris-500);
+  --color-gris-200: var(--gris-200);
+  --color-blanc: var(--blanc);
+  --color-os: var(--os);
+  --color-vert-900: var(--vert-900);
+  --color-vert-800: var(--vert-800);
+  --color-prune-900: var(--prune-900);
+  --color-prune-800: var(--prune-800);
+  --color-prune-700: var(--prune-700);
+  --color-rouge-700: var(--rouge-700);
+  --color-rouge-600: var(--rouge-600);
+  --color-orange-600: var(--orange-600);
+  --color-orange-500: var(--orange-500);
+  --color-orange-400: var(--orange-400);
+  --color-olive-500: var(--olive-500);
+  --color-olive-300: var(--olive-300);
+  --color-bleu-800: var(--bleu-800);
+  --color-bleu-600: var(--bleu-600);
+  --color-bleu-400: var(--bleu-400);
 }

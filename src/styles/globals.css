@@ -418,4 +418,11 @@
     transition-property: background-color, color, fill, border-color, opacity;
     transition-duration: var(--theme-transition-duration);
   }
+
+  /* A mode switch where View Transitions exist (src/providers/Theme): the old page cross-fades into the new one, whole,
+     over the same fade. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--theme-transition-duration);
+  }
 }

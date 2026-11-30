@@ -145,6 +145,15 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const show = (theme: Theme, animate: boolean) => {
       if (root.getAttribute("data-theme") === theme) return;
+      // A switch cross-fades the whole page at once where the browser can (View Transitions): every surface, the 3D
+      // canvas and fixed layers included, changes together over the same 0.2 s (::view-transition rules in globals.css).
+      // The per-element fade below covered only the [data-themed] surfaces, so the rest snapped while they faded and the
+      // switch read as rough (owner, 30 Nov: "our switching between darkmode and lightmode feels much less smooth than
+      // The Hideaway's"). Elsewhere the per-element fade stays, as The Hideaway's.
+      if (animate && typeof document.startViewTransition === "function") {
+        document.startViewTransition(() => applyDocumentTheme(root, theme, { armTransitions: false }));
+        return;
+      }
       applyDocumentTheme(root, theme, { armTransitions: animate });
       if (!animate) return;
       clearTimeout(timer);

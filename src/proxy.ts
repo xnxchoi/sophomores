@@ -142,7 +142,7 @@ function privatePageResponse(request: NextRequest, response: Response): Response
  * on both hosts. The destination is always the configured origin, never the request's Host. Temporary (307) while the
  * split settles.
  */
-function shopHostRedirect(request: NextRequest): Response | null {
+function shopHostRedirect(request: NextRequest): NextResponse | null {
   const host = shopHost();
   const origin = shopOrigin();
   if (!host || !origin || !isDocument(request)) return null;
@@ -185,7 +185,8 @@ export async function proxy(request: NextRequest): Promise<Response> {
       return response;
     }
     if (admitted) {
-      const response = nfcProxy(request) ?? privateResponse(NextResponse.next());
+      // The shop split holds behind the preview gate too: the main host never serves the shop's pages.
+      const response = nfcProxy(request) ?? privateResponse(shopHostRedirect(request) ?? NextResponse.next());
       const renewed = isDocument(request) ? renewedSessionCookie(config, token, now) : null;
       // A response with immutable headers (Response.redirect) keeps the current cookie; the next navigation renews it.
       if (renewed) try { response.headers.append("Set-Cookie", renewed); } catch {}

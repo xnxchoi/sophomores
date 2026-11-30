@@ -741,6 +741,65 @@ export interface Product {
         off?: boolean | null;
       };
       /**
+       * While this book's details are open, the page takes these colours, in light and dark mode alike. Pick both. Empty: the site's own colours.
+       */
+      pageColours?: {
+        ground?:
+          | (
+              | 'noir'
+              | 'gris900'
+              | 'gris700'
+              | 'gris600'
+              | 'gris500'
+              | 'gris200'
+              | 'blanc'
+              | 'os'
+              | 'vert900'
+              | 'vert800'
+              | 'prune900'
+              | 'prune800'
+              | 'prune700'
+              | 'rouge700'
+              | 'rouge600'
+              | 'orange600'
+              | 'orange500'
+              | 'orange400'
+              | 'olive500'
+              | 'olive300'
+              | 'bleu800'
+              | 'bleu600'
+              | 'bleu400'
+            )
+          | null;
+        ink?:
+          | (
+              | 'noir'
+              | 'gris900'
+              | 'gris700'
+              | 'gris600'
+              | 'gris500'
+              | 'gris200'
+              | 'blanc'
+              | 'os'
+              | 'vert900'
+              | 'vert800'
+              | 'prune900'
+              | 'prune800'
+              | 'prune700'
+              | 'rouge700'
+              | 'rouge600'
+              | 'orange600'
+              | 'orange500'
+              | 'orange400'
+              | 'olive500'
+              | 'olive300'
+              | 'bleu800'
+              | 'bleu600'
+              | 'bleu400'
+            )
+          | null;
+      };
+      /**
        * Images: upload each page in the list below. PDF: turn the printed book's PDF into pages. Draft: lay out pages from text you write here. For PDF or Draft, press Make pages.
        */
       insideSource?: ('images' | 'pdf' | 'draft') | null;
@@ -3472,6 +3531,12 @@ export interface ProductsSelect<T extends boolean = true> {
                     text?: T;
                     image?: T;
                     off?: T;
+                  };
+              pageColours?:
+                | T
+                | {
+                    ground?: T;
+                    ink?: T;
                   };
               insideSource?: T;
               draft?:

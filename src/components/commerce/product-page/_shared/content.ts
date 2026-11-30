@@ -1,5 +1,6 @@
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 import { z } from "zod";
+import { PALETTE, type PaletteName } from "@/utils/palette";
 
 /**
  * The product page's content fields (spec: .tmp/packets-20261121/product-content-fields-spec-20261123.md; owner approved
@@ -14,6 +15,8 @@ const richText = z.custom<SerializedEditorState>((value) => typeof value === "ob
 const optional = <T extends z.ZodType>(schema: T) => schema.nullish().catch(null);
 const list = <T extends z.ZodType>(schema: T, max: number) =>
   z.array(z.unknown()).catch([]).transform((items) => items.flatMap((item) => { const parsed = schema.safeParse(item); return parsed.success ? [parsed.data as z.infer<T>] : []; }).slice(0, max));
+
+const paletteNames = Object.keys(PALETTE) as [PaletteName, ...PaletteName[]];
 
 const contentSchema = z.object({
   shelfTitle: optional(z.string().max(60)),
@@ -47,6 +50,8 @@ const contentSchema = z.object({
     // An Edition I edition's own finish and sticker (owner, 30 Nov); empty takes the edition's default.
     finish: optional(z.enum(["paper", "cloth", "gloss"])),
     sticker: optional(z.object({ text: optional(z.string().trim().min(1).max(12)), image: optional(media), off: optional(z.boolean()) })),
+    // Its page colours while its details are open (owner, 30 Nov), palette names; used only as a pair.
+    pageColours: optional(z.object({ ground: optional(z.enum(paletteNames)), ink: optional(z.enum(paletteNames)) })),
     pages: list(z.object({ image: optional(media) }), 1000)
   }))
 });
@@ -61,4 +66,10 @@ export function readProductPageContent(document: unknown): ProductPageContent {
     ? (document as { dispatchSchedule: unknown }).dispatchSchedule : undefined;
   const parsed = contentSchema.safeParse({ ...(typeof page === "object" && page !== null ? page : {}), dispatchSchedule });
   return parsed.success ? parsed.data : contentSchema.parse({});
+}
+
+/** The book's page colours as hex (ground, ink), when both are set; otherwise null and the page keeps the site's own. */
+export function pageColours(content: ProductPageContent): { ground: string; ink: string } | null {
+  const chosen = content.book?.pageColours;
+  return chosen?.ground && chosen.ink ? { ground: PALETTE[chosen.ground].hex, ink: PALETTE[chosen.ink].hex } : null;
 }

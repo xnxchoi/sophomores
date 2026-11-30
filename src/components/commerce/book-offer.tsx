@@ -13,7 +13,7 @@ import { ShopHome, type ShopEvent } from "./shop/shop-home";
 import { coverTextures, pageTextures, stagePhoto } from "./product-page/product-page";
 import { DetailPanel, StandInPanel } from "./shop/detail-panel";
 import { EditionPanel } from "./shop/edition-panel";
-import { readProductPageContent, type ProductPageContent } from "./product-page/_shared/content";
+import { pageColours, readProductPageContent, type ProductPageContent } from "./product-page/_shared/content";
 import { EDITION_I_ORDER, editionFinishFor } from "./shop/_shared/edition-finish";
 import { shelfOrder } from "./shop/_shared/shelf-order";
 
@@ -79,6 +79,7 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
   const editionBook = shared && initialEdition ? {
     id: shared.product.productID, title: shared.content.shelfTitle ?? t("editionI"), price: shared.price, href: shared.href,
     stageArt: stagePhoto(shared.product, shared.content.stageArt), pages: pageTextures(shared.content), cover: baseCover,
+    colours: pageColours(shared.content),
     pageCount: shared.content.details?.pages ?? undefined, romanCount: shared.content.details?.romanCount ?? undefined,
     details: <EditionPanel bookID={shared.product.productID} initial={initialEdition} event={shownEvent}
       editions={lineUp.map(({ product, offer, content, href }) => ({ product, offer, content, href }))}
@@ -109,6 +110,7 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
       copySpreadLink: t("copySpreadLink"), spreadLinkCopied: t("spreadLinkCopied"),
       eventLink: t("eventLink"), pagesToCome: t("pagesToCome") }} items={shelfOrder<ShopItem>([...standInItems, ...entries.map(({ product, offer, content, title, price, href }) => ({
       id: product.productID, title, price, href, stageArt: stagePhoto(product, content.stageArt), pages: pageTextures(content), cover: coverTextures(content), pageCount: content.details?.pages ?? undefined,
+      colours: pageColours(content),
       romanCount: content.details?.romanCount ?? undefined,
       // The details for this book, opened in the scene: stripe.press's detail panel on our fields (slice G).
       details: <DetailPanel product={product} offer={offer} content={content} event={shownEvent} />,

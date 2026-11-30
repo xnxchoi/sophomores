@@ -216,6 +216,62 @@ export const enum_products_page_book_finish = pgEnum(
   "enum_products_page_book_finish",
   ["paper", "cloth", "gloss"]
 );
+export const enum_products_page_book_page_colours_ground = pgEnum(
+  "enum_products_page_book_page_colours_ground",
+  [
+    "noir",
+    "gris900",
+    "gris700",
+    "gris600",
+    "gris500",
+    "gris200",
+    "blanc",
+    "os",
+    "vert900",
+    "vert800",
+    "prune900",
+    "prune800",
+    "prune700",
+    "rouge700",
+    "rouge600",
+    "orange600",
+    "orange500",
+    "orange400",
+    "olive500",
+    "olive300",
+    "bleu800",
+    "bleu600",
+    "bleu400"
+  ]
+);
+export const enum_products_page_book_page_colours_ink = pgEnum(
+  "enum_products_page_book_page_colours_ink",
+  [
+    "noir",
+    "gris900",
+    "gris700",
+    "gris600",
+    "gris500",
+    "gris200",
+    "blanc",
+    "os",
+    "vert900",
+    "vert800",
+    "prune900",
+    "prune800",
+    "prune700",
+    "rouge700",
+    "rouge600",
+    "orange600",
+    "orange500",
+    "orange400",
+    "olive500",
+    "olive300",
+    "bleu800",
+    "bleu600",
+    "bleu400"
+  ]
+);
 export const enum_products_page_book_inside_source = pgEnum(
   "enum_products_page_book_inside_source",
   ["images", "pdf", "draft"]
@@ -248,6 +304,62 @@ export const enum__products_v_version_commerce_model = pgEnum(
 export const enum__products_v_version_page_book_finish = pgEnum(
   "enum__products_v_version_page_book_finish",
   ["paper", "cloth", "gloss"]
+);
+export const enum__products_v_version_page_book_page_colours_ground = pgEnum(
+  "enum__products_v_version_page_book_page_colours_ground",
+  [
+    "noir",
+    "gris900",
+    "gris700",
+    "gris600",
+    "gris500",
+    "gris200",
+    "blanc",
+    "os",
+    "vert900",
+    "vert800",
+    "prune900",
+    "prune800",
+    "prune700",
+    "rouge700",
+    "rouge600",
+    "orange600",
+    "orange500",
+    "orange400",
+    "olive500",
+    "olive300",
+    "bleu800",
+    "bleu600",
+    "bleu400"
+  ]
+);
+export const enum__products_v_version_page_book_page_colours_ink = pgEnum(
+  "enum__products_v_version_page_book_page_colours_ink",
+  [
+    "noir",
+    "gris900",
+    "gris700",
+    "gris600",
+    "gris500",
+    "gris200",
+    "blanc",
+    "os",
+    "vert900",
+    "vert800",
+    "prune900",
+    "prune800",
+    "prune700",
+    "rouge700",
+    "rouge600",
+    "orange600",
+    "orange500",
+    "orange400",
+    "olive500",
+    "olive300",
+    "bleu800",
+    "bleu600",
+    "bleu400"
+  ]
 );
 export const enum__products_v_version_page_book_inside_source = pgEnum(
   "enum__products_v_version_page_book_inside_source",
@@ -3479,6 +3591,12 @@ export const products = pgTable(
       }
     ),
     page_book_sticker_off: boolean("page_book_sticker_off"),
+    page_book_pageColours_ground: enum_products_page_book_page_colours_ground(
+      "page_book_page_colours_ground"
+    ),
+    page_book_pageColours_ink: enum_products_page_book_page_colours_ink(
+      "page_book_page_colours_ink"
+    ),
     page_book_insideSource: enum_products_page_book_inside_source(
       "page_book_inside_source"
     ).default("images"),
@@ -4144,6 +4262,14 @@ export const _products_v = pgTable(
       onDelete: "set null"
     }),
     version_page_book_sticker_off: boolean("version_page_book_sticker_off"),
+    version_page_book_pageColours_ground:
+      enum__products_v_version_page_book_page_colours_ground(
+        "version_page_book_page_colours_ground"
+      ),
+    version_page_book_pageColours_ink:
+      enum__products_v_version_page_book_page_colours_ink(
+        "version_page_book_page_colours_ink"
+      ),
     version_page_book_insideSource:
       enum__products_v_version_page_book_inside_source(
         "version_page_book_inside_source"
@@ -8842,12 +8968,16 @@ type DatabaseSchema = {
   enum_products_page_book_draft_pages_kind: typeof enum_products_page_book_draft_pages_kind;
   enum_products_commerce_model: typeof enum_products_commerce_model;
   enum_products_page_book_finish: typeof enum_products_page_book_finish;
+  enum_products_page_book_page_colours_ground: typeof enum_products_page_book_page_colours_ground;
+  enum_products_page_book_page_colours_ink: typeof enum_products_page_book_page_colours_ink;
   enum_products_page_book_inside_source: typeof enum_products_page_book_inside_source;
   enum_products_status: typeof enum_products_status;
   enum__products_v_version_page_formats_effect: typeof enum__products_v_version_page_formats_effect;
   enum__products_v_version_page_book_draft_pages_kind: typeof enum__products_v_version_page_book_draft_pages_kind;
   enum__products_v_version_commerce_model: typeof enum__products_v_version_commerce_model;
   enum__products_v_version_page_book_finish: typeof enum__products_v_version_page_book_finish;
+  enum__products_v_version_page_book_page_colours_ground: typeof enum__products_v_version_page_book_page_colours_ground;
+  enum__products_v_version_page_book_page_colours_ink: typeof enum__products_v_version_page_book_page_colours_ink;
   enum__products_v_version_page_book_inside_source: typeof enum__products_v_version_page_book_inside_source;
   enum__products_v_version_status: typeof enum__products_v_version_status;
   enum__products_v_published_locale: typeof enum__products_v_published_locale;

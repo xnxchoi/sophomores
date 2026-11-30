@@ -42,6 +42,7 @@ import type { EditionFinish } from "./_shared/edition-finish";
 import { FEATURED_MAX } from "./_shared/shelf-order";
 import { useEditionChoice } from "./use-edition-choice";
 import { useEditionFinish } from "./use-edition-finish";
+import { useBookColours } from "./use-book-colours";
 
 /** A foil book's sheen, as FoilSheen takes it. */
 type Sheen = { id: string; swatch: string; normal: { current: { x: number; y: number } } };
@@ -71,6 +72,8 @@ type Item = { id: string; title: string; price: string; href: string; stageArt: 
   romanCount?: number;
   /** The cover's maps from Payload (SceneCover); missing ones keep the scene's neutral defaults. */
   cover?: SceneCover;
+  /** Its page colours while its details are open (stripe.press's per-book palette, from Payload as hex), or none. */
+  colours?: { ground: string; ink: string } | null;
   /** Its refund rule (RefundTerms), a line under its title wherever the shop lists it. */
   refund?: ReactNode;
   /** Where the hidden book list links instead of `href` (a stand-in's event page or outside link). */
@@ -437,6 +440,8 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
       returning.current = { y: card ? bookY(index) : from && from.index === index ? from.y : null, index, spine: card ? undefined : from?.spine ?? null };
     } }; });
   const detail = useBookDetail(hub, catalogue, router, tokens, detailSource);
+  // The open book's own page colours (stripe.press's per-book palette), faded in and out with it.
+  useBookColours(detail.open != null && !detail.leaving ? items[detail.open]?.colours ?? null : null);
   const openIndex = useRef<number | null>(null);
   useEffect(() => { openIndex.current = detail.open; }, [detail.open]);
   const origin = useRef<{ y: number; index: number; fromShelf: boolean; spine: SpineView } | null>(null);
@@ -1013,7 +1018,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     </div>
     {/* On a phone the return link takes the label's place while a book is open (their Nav__FeaturedSlot: the label slides
         −10 px and fades, the link comes in from +10 px 100 ms later, 300 ms each). */}
-    <div style={{ opacity: "var(--cart-page-opacity, 1)" }} className="fixed top-[calc(53px+var(--shop-shift,0px))] left-4 z-20 grid text-[11px] uppercase leading-4 tracking-[0.06em] text-muted-foreground">
+    <div data-themed="color" style={{ opacity: "var(--cart-page-opacity, 1)" }} className="fixed top-[calc(53px+var(--shop-shift,0px))] left-4 z-20 grid text-[11px] uppercase leading-4 tracking-[0.06em] text-muted-foreground">
       <p className={cn("pointer-events-none col-start-1 row-start-1 transition-[opacity,translate] duration-300 ease-[ease]", phoneDetail ? "-translate-x-2.5 opacity-0" : "delay-100")}>
         {/* Theirs reads the label from the first section at the nav (header.sampler, 06w9:11821-11922); with details open
             no section is there, so it shows the default (traced 26 Nov). */}
@@ -1242,7 +1247,7 @@ function TitleRail({ railRef, label, titles, refunds, active, fade, shelf, detai
       {/* Three copies, the middle one active, so the active title always has neighbours on both sides (theirs: 21ix). */}
       {[...titles, ...titles, ...titles].map((title, slot) => { const index = slot % titles.length, middle = slot >= titles.length && slot < 2 * titles.length;
         return <li key={slot} aria-hidden={middle ? undefined : true}>
-        <Button variant="bare" ref={(item) => { items.current[slot] = item; }} type="button" tabIndex={middle ? undefined : -1} onClick={() => onPick(index)}
+        <Button variant="bare" data-themed="color" ref={(item) => { items.current[slot] = item; }} type="button" tabIndex={middle ? undefined : -1} onClick={() => onPick(index)}
           data-shelf-return={middle && index === active ? "" : undefined}
           className="pointer-events-auto relative font-display text-[length:calc(40px+16*(100vw-375px)/1353)] leading-[1.12] font-medium tracking-[-0.1rem] whitespace-nowrap text-foreground outline-offset-4 focus-visible:outline-2 max-[900px]:text-[length:calc(44px+17.6*(100vw-375px)/1353)]">
           {/* Theirs (FeaturedTitle): both faces skew from 0 78 %, over 448 ms into the active title and 400 ms out of it. The
@@ -1257,7 +1262,7 @@ function TitleRail({ railRef, label, titles, refunds, active, fade, shelf, detai
     </ul>
     {/* Their TitleBandAbyss pair (21ix:230-280), desktop only: page-coloured plates over the strip, opaque on the outer 8 %
         of each side, so the clipped titles fade out at the edges; the right one stops at the details column while it's open. */}
-    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 bottom-2 z-1 bg-background [mask-image:linear-gradient(270deg,transparent_0%,transparent_92%,#000_100%)] max-[900px]:hidden" />
+    <div aria-hidden="true" data-themed="background-color" className="pointer-events-none absolute inset-x-0 top-0 bottom-2 z-1 bg-background [mask-image:linear-gradient(270deg,transparent_0%,transparent_92%,#000_100%)] max-[900px]:hidden" />
     <div aria-hidden="true" className={cn("pointer-events-none absolute top-0 bottom-2 left-0 z-1 bg-background [mask-image:linear-gradient(90deg,transparent_0%,transparent_92%,#000_100%)] transition-[right] max-[900px]:hidden",
       detail ? "right-[calc(40%-1px)] duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)]" : "-right-px duration-[400ms] ease-[cubic-bezier(0.32,0,0.67,0)]")} />
   </nav>;
@@ -1356,7 +1361,7 @@ function DetailStack({ shown, height, toShelf, onClose, sheen, children }: { sho
         sheen && "text-foreground [--foreground:var(--noir)] [--muted-foreground:var(--gris-600)]")}>
         {/* Their DetailSlotTopAbyss shape: opaque to the link's foot, then a long fade (56 px), so text passes under it
             softly instead of being sliced at a hard edge. */}
-        <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-[calc(133px+var(--shop-shift,0px))] [mask-image:linear-gradient(#000_calc(100%-56px),transparent)] transition-opacity duration-300 ease-[ease]",
+        <div aria-hidden="true" data-themed="background-color" className={cn("absolute inset-x-0 top-0 h-[calc(133px+var(--shop-shift,0px))] [mask-image:linear-gradient(#000_calc(100%-56px),transparent)] transition-opacity duration-300 ease-[ease]",
           sheen ? "overflow-hidden" : "bg-background", scrolled ? "opacity-100" : "opacity-0")}>
           {sheen && <FoilSheen {...sheen} band className="absolute inset-0" />}
         </div>

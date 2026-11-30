@@ -53,6 +53,7 @@ const iconEnter = { ...motionTokens.spring.snappy, opacity: { duration: motionTo
 /** Sophomores: the icon slot opens and folds on the same spring as the label's width, so both move as one. */
 const slotOpen: TargetAndTransition = { width: 17, marginInlineStart: 0 };
 const slotFolded: TargetAndTransition = { width: 0, marginInlineStart: "calc(var(--space-2) * -1)" };
+const atRest: TargetAndTransition = { opacity: 1 };
 
 /** Springs the wrapper to the natural width of its content when the text changes, so new text never snaps the layout.
  *  Other resizes (a late web font, a parent reflow) jump straight to the new width, so nothing wobbles on first paint. */
@@ -155,7 +156,10 @@ export function ActionButton({ label, successLabel = "Saved", pendingLabel = "Sa
   }
 
   // Pending stays focusable (aria-disabled instead of disabled), so a keyboard user keeps focus through the whole save.
-  return <MotionButton {...props} ref={setRefs} tabIndex={props.tabIndex ?? 0} type={props.type ?? "button"} className={[styles.button, className].filter(Boolean).join(" ")} disabled={disabled} aria-disabled={pending ? true : props["aria-disabled"]} aria-busy={pending} data-state={state} onClick={press} custom={buttonRef} variants={pressVariants} whileTap={disabled || pending ? undefined : "pressed"} transition={motionTokens.spring.snappy}>
+  // Sophomores: at rest from the first byte. MotionButton fades in on mount unless given initial/animate, which
+  // server-rendered it at opacity 0 (hidden until hydration, after the first-load curtain lifts) and replayed the fade
+  // on every remount; the only motion is the state change.
+  return <MotionButton {...props} initial={atRest} animate={atRest} ref={setRefs} tabIndex={props.tabIndex ?? 0} type={props.type ?? "button"} className={[styles.button, className].filter(Boolean).join(" ")} disabled={disabled} aria-disabled={pending ? true : props["aria-disabled"]} aria-busy={pending} data-state={state} onClick={press} custom={buttonRef} variants={pressVariants} whileTap={disabled || pending ? undefined : "pressed"} transition={motionTokens.spring.snappy}>
     <span className={[styles.content, contentClassName].filter(Boolean).join(" ")} aria-hidden="true">
       <SwapText text={text} />
       {/* Sophomores: the slot folds away when the state has no icon, so a label-only button stays centred. */}

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Link } from "@/components/core/Link/Link";
 import { useTranslations } from "next-intl";
 import { useCart, useEcommerce } from "@payloadcms/plugin-ecommerce/client/react";
-import { Button } from "@/components/ui/button";
+import { ActionButton } from "@/components/core/Button";
 import { CART_EXPECTED_MEMBER_HEADER } from "@/lib/commerce/cart-refusal";
 import { shippingAddressSchema, type ShippingAddress } from "@/lib/commerce/contracts";
 import { CommerceIdentityBoundary, CommerceProvider } from "./checkout";
@@ -90,7 +90,8 @@ function PurchaseForm({ customerID, productID, title, priceKRW, available, limit
             {Array.from({ length: available }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
           </select>
         </label>
-        <Button type="button" disabled={disabled || quantity > available || quantity === savedQuantity && (typedLine || savedQuantity === 1)} onClick={() => void save()}>{t("saveSelection")}</Button>
+        <ActionButton status={saving ? "pending" : "idle"} label={t("saveSelection")} pendingLabel={t("savingSelection")}
+          disabled={disabled || quantity > available || quantity === savedQuantity && (typedLine || savedQuantity === 1)} onClick={() => void save()} />
       </div>
     )}
     <p role="status">{!payReady ? t("paymentsClosed") : notice ? t(notice) : available === 0 ? t("unavailable") : null}</p>

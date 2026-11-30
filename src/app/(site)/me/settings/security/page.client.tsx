@@ -7,8 +7,8 @@ import { useRouter } from "next/navigation";
 import type { User } from "@/payload-types";
 import { authClient } from "@/lib/auth/client";
 import { SubRouteHeader } from "@/components/settings/SubRouteHeader";
-import { ActionField, ActionButton } from "@/components/settings/ActionField";
-import { Button } from "@/components/core/Button";
+import { ActionField } from "@/components/settings/ActionField";
+import { ActionButton, Button } from "@/components/core/Button";
 
 interface SessionItem {
   id: string;
@@ -158,10 +158,8 @@ export default function SecuritySectionClient({
         {passkeyNotice ? <p className="mt-4 text-sm leading-relaxed wrap-anywhere">{passkeyNotice}</p> : null}
         <ActionField label={t("registerNewPasskey")} description={t("promptYourDeviceToGenerateANewCryptographicPasskey")}
           className="mt-6 flex-col items-stretch rounded-none border-x-0 border-b-0 border-border bg-transparent p-0 pt-6 before:hidden sm:flex-row sm:items-center">
-          <ActionButton onClick={handleAddPasskey} loading={addingPasskey}
-            className="min-h-12 w-full rounded-full border-border bg-background px-6 text-sm text-foreground hover:bg-muted focus-visible:outline-foreground sm:w-auto">
-            {t("addPasskey")}
-          </ActionButton>
+          <ActionButton variant="secondary" onClick={handleAddPasskey} status={addingPasskey ? "pending" : "idle"}
+            label={t("addPasskey")} pendingLabel={t("addingPasskey")} className="w-full sm:w-auto" />
         </ActionField>
       </section>
 
@@ -193,10 +191,8 @@ export default function SecuritySectionClient({
         {sessionNotice ? <p className="mt-4 text-sm leading-relaxed wrap-anywhere">{sessionNotice}</p> : null}
         <ActionField label={t("signOutElsewhere")} description={t("requestOtherSessionSignOut")}
           className="mt-6 flex-col items-stretch rounded-none border-x-0 border-b-0 border-border bg-transparent p-0 pt-6 before:hidden sm:flex-row sm:items-center">
-          <ActionButton onClick={handleRevokeOthers} loading={revokingOthers}
-            className="min-h-12 w-full rounded-full border-border bg-background px-6 text-sm text-foreground hover:bg-muted focus-visible:outline-foreground sm:w-auto">
-            {t("signOutOtherDevices")}
-          </ActionButton>
+          <ActionButton variant="secondary" onClick={handleRevokeOthers} status={revokingOthers ? "pending" : "idle"}
+            label={t("signOutOtherDevices")} pendingLabel={t("signingOutOtherDevices")} className="w-full sm:w-auto" />
         </ActionField>
       </section>
 

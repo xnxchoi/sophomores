@@ -19,7 +19,7 @@ import { AccountPhaseViews } from "@/components/Authentication/account-phase-vie
 import { normalizeLoginEmail } from "@/lib/passwordless-login";
 import { motionTokens } from "@/lib/motion-tokens";
 import { DrawnField } from "@/components/ui/input";
-import { Button } from "@/components/core/Button";
+import { ActionButton, Button } from "@/components/core/Button";
 
 import {
   AccountButton,
@@ -395,6 +395,7 @@ const fadeMotion: Transition = { type: "spring", visualDuration: 0.4, bounce: 0 
 
 function TicketEmailEntry(props: MemberAccountViewProps & { locked: boolean; visibleError: string | null; visibleFailure: MemberSnapshot["failure"]; feedbackAction?: ReactNode }) {
   const t = useTranslations("MemberAuth");
+  const phaseT = useTranslations("AuthPhase");
   const { snapshot, locked } = props;
   const emailInput = useRef<HTMLInputElement | null>(null);
   const capabilities = snapshot.status?.capabilities ?? props.initialCapabilities;
@@ -497,26 +498,25 @@ function TicketEmailEntry(props: MemberAccountViewProps & { locked: boolean; vis
           {action}
         </div>
         {/* An email with no account cannot receive a sign-in code. */}
-        {!noAccount && <Button ref={submitButton} type="submit" variant="primary" size="lg" className="w-full" loading={pending || (snapshot.busy && snapshot.pendingAction === "send-code")} disabled={locked || !capabilities?.emailOtp || lookupFailed || (classified && (props.resendRemaining ?? 0) > 0)}>
-          {props.emailEntry?.state === "existing" ? t("sendSignInCode") : t("continue")}
-        </Button>}
+        {/* The lookup's "Checking email…" is already announced in the feedback slot above, so only sending announces here. */}
+        {!noAccount && <ActionButton ref={submitButton} type="submit" className="w-full"
+          status={pending || (snapshot.busy && snapshot.pendingAction === "send-code") ? "pending" : "idle"}
+          label={props.emailEntry?.state === "existing" ? t("sendSignInCode") : t("continue")}
+          pendingLabel={pending ? t("checkingEmail") : phaseT("sending")} announce={!pending}
+          disabled={locked || !capabilities?.emailOtp || lookupFailed || (classified && (props.resendRemaining ?? 0) > 0)} />}
       </form>
     </div>
   );
 }
 
 /** Retry in place: a plain refresh, no box (owner, 22 Nov: error and retry are inline text plus a plain refresh action). */
-function RetryAction({ pending = false, pendingLabel, children, className, ...props }: ComponentProps<"button"> & { pending?: boolean; pendingLabel?: string }) {
+function RetryAction({ pending = false, pendingLabel, children, className, ...props }: Omit<ComponentProps<"button">, "children"> & { pending?: boolean; pendingLabel?: string; children: string }) {
+  // The status button's text shell: the refresh mark turns into the spinner in the same slot, and the pending text is
+  // announced only when the caller names one (as before).
   return (
-    <>
-      <Button variant="bare" type="button" aria-busy={pending || undefined} className={cn("group/focus inline-flex min-h-11 shrink-0 items-center text-sm text-foreground transition-opacity duration-200 hover:opacity-70 disabled:opacity-40", className)} {...props}>
-        <FocusShape className="inline-flex items-center gap-1.5 group-focus-visible/focus:outline-current">
-          {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" strokeWidth={1.5} /> : <RefreshCw aria-hidden="true" className="size-4" strokeWidth={1.5} />}
-          {children}
-        </FocusShape>
-      </Button>
-      {pendingLabel && <span role="status" className="sr-only">{pending ? pendingLabel : null}</span>}
-    </>
+    <ActionButton variant="text" className={cn("shrink-0 text-sm text-foreground", className)} {...props}
+      status={pending ? "pending" : "idle"} label={children} pendingLabel={pendingLabel ?? children} announce={Boolean(pendingLabel)}
+      idleIcon={<RefreshCw aria-hidden="true" className="size-4" strokeWidth={1.5} />} />
   );
 }
 
@@ -822,18 +822,15 @@ function IdentityStep(props: MemberAccountViewProps & { locked: boolean; reserve
         />
       )}
       {snapshot.codeRequested && capabilities?.magicLink && (
-        <AccountTextButton
-          className={cn("mx-auto mt-[var(--account-action-gap)] flex min-h-11 gap-2 px-3 aria-busy:opacity-80", props.presentation === "ticket-checkout" && "mt-1 font-medium no-underline")}
-          type="button"
+        <ActionButton
+          variant="text"
+          className={cn("mx-auto mt-[var(--account-action-gap)] flex px-3", props.presentation === "ticket-checkout" && "mt-1 font-medium")}
           disabled={locked || !props.email.trim() || (props.resendRemaining ?? 0) > 0}
-          aria-busy={snapshot.busy && snapshot.pendingAction === "magic-link"}
+          status={snapshot.busy && snapshot.pendingAction === "magic-link" ? "pending" : "idle"}
+          label={t("emailASignInLinkInstead")}
+          pendingLabel={t("sendingSignInLink")}
           onClick={props.onLink}
-        >
-          {snapshot.busy && snapshot.pendingAction === "magic-link" && (
-            <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
-          )}
-          {t("emailASignInLinkInstead")}
-        </AccountTextButton>
+        />
       )}
       {!props.reauthenticating && (props.presentation === "ticket-checkout" || props.flow !== "signup") && props.onRecover && (
         <AccountTextButton

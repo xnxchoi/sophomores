@@ -192,15 +192,50 @@ export function CopyButton({
   );
 }
 
+/**
+ * The site's status button (owner, 30 Nov: every button with states, "sending.." and so on, is Arc's status button,
+ * adopted to our style). Arc's Action button is the skeleton: the label crossfades in place while the width follows
+ * on a spring, and one icon slot carries the state (a spinner while pending, a drawn tick on success, a drawn cross on
+ * failure). The look is ours: the control radius, a 48 px target, no idle arrow unless asked, no hover shadow, and
+ * the states read through the label and mark only, in the text colour (no green or red), so the auth and
+ * verification surfaces stay monochrome.
+ *
+ * - `status` lets the caller's own state drive it (a submit, a state machine's busy flag); `onAction` is Arc's
+ *   promise mode. While pending the button keeps focus and cancels presses and submits, so it never sends twice.
+ * - Disabled (and not pending) it turns muted up front, so an unavailable action reads as off before anyone presses it.
+ * - `primary` is filled, `secondary` outlined, `text` a quiet label whose focus ring sits on the text, not the hit box.
+ */
 export function ActionButton({
+  variant = "primary",
+  size = "md",
   className,
+  contentClassName,
+  idleIcon = null,
+  disabled,
+  status,
   ...props
-}: ComponentProps<typeof ArcActionButton>) {
+}: ComponentProps<typeof ArcActionButton> & {
+  variant?: "primary" | "secondary" | "text";
+  size?: "sm" | "md";
+}) {
   return (
     <ArcActionButton
       {...props}
+      status={status}
+      idleIcon={idleIcon}
+      // Pending keeps focus (aria-disabled, presses cancelled) instead of dropping it with the native disabled.
+      disabled={status === "pending" ? false : disabled}
+      contentClassName={cn(
+        variant === "text" && "rounded-sm outline-offset-4 group-focus-visible/focus:outline-2 group-focus-visible/focus:outline-current",
+        contentClassName
+      )}
       className={cn(
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
+        "rounded-md tracking-[-0.01em] hover:shadow-none disabled:opacity-100",
+        size === "sm" ? "min-h-9 px-3.5 text-xs pointer-coarse:min-h-11" : "min-h-12 px-5 text-sm",
+        variant === "primary" && "border-foreground bg-foreground text-background enabled:hover:bg-foreground/90 disabled:border-transparent disabled:bg-muted disabled:text-muted-foreground",
+        variant === "secondary" && "border-border bg-transparent text-foreground enabled:hover:bg-muted disabled:bg-transparent disabled:text-muted-foreground",
+        variant === "text" ? "group/focus min-h-11 overflow-visible border-transparent bg-transparent px-0 text-[13px] text-muted-foreground outline-none enabled:hover:text-foreground disabled:opacity-40"
+          : "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
         className
       )}
     />

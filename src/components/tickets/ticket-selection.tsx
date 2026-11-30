@@ -1,5 +1,5 @@
 "use client";
-import { Button } from "@/components/core/Button";
+import { ActionButton, Button } from "@/components/core/Button";
 import { useTranslations } from "next-intl";
 
 
@@ -17,7 +17,6 @@ import { motion } from "motion/react";
 import {
   Check,
   ChevronLeft,
-  LoaderCircle,
   LockKeyhole,
   Minus,
   Plus,
@@ -905,19 +904,20 @@ export function TicketSelection({
               <div className="mt-6 space-y-3">
                 {eligible &&
                   (testCatalogue && quoteAdapter ? (
-                    <TicketAction
+                    // The page's own live region below announces the quote update (announce off).
+                    <ActionButton
+                      className="w-full"
                       disabled={!validSelection || quoting || !purchaseConfirmed}
-                      busy={quoting}
+                      status={quoting ? "pending" : "idle"}
+                      label={quoteFailed
+                        ? t('retryTestQuote')
+                        : readyQuote || expired
+                          ? t('refreshTestQuote')
+                          : t('getTestQuote')}
+                      pendingLabel={t('updatingQuote')}
+                      announce={false}
                       onClick={() => void requestQuote()}
-                    >
-                      {quoting
-                        ? t('updatingQuote')
-                        : quoteFailed
-                          ? t('retryTestQuote')
-                          : readyQuote || expired
-                            ? t('refreshTestQuote')
-                            : t('getTestQuote')}
-                    </TicketAction>
+                    />
                   ) : (
                     <p className="m-0 flex items-center gap-2 text-[13px] leading-5 text-gris-200">
                       <Check aria-hidden="true" className="size-4" /> {t('accountVerified')}</p>
@@ -999,25 +999,3 @@ export function TicketSelection({
   );
 }
 
-function TicketAction({
-  children,
-  busy = false,
-  ...props
-}: React.ComponentProps<"button"> & { busy?: boolean }) {
-  return (
-    <Button variant="bare"
-      {...props}
-      type="button"
-      aria-busy={busy}
-      className="relative flex min-h-[48px] w-full items-center justify-center rounded-xl border-0 bg-blanc px-8 py-3 text-[14px] font-medium text-noir transition-colors hover:bg-blanc focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc disabled:opacity-40 disabled:aria-busy:opacity-100"
-    >
-      {children}
-      {busy && (
-        <LoaderCircle
-          aria-hidden="true"
-          className="absolute right-4 size-4 animate-spin"
-        />
-      )}
-    </Button>
-  );
-}

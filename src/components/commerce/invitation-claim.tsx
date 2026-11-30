@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { LoaderCircle } from "lucide-react";
 import { z } from "zod";
-import { Button } from "@/components/ui/button";
+import { ActionButton } from "@/components/core/Button";
 import type { MemberCapabilities } from "@/lib/member-auth/contracts";
 import { motionTokens } from "@/lib/motion-tokens";
 import { CommerceAccountGate } from "./checkout";
@@ -65,6 +65,6 @@ export function ClaimInvitation({ token, onClaimed }: { token: string; onClaimed
     } catch { if (active.current) setMessage(t('theInvitationCouldNotBeClaimedItMayBe')); }
     finally { pending.current = false; if (active.current) setBusy(false); }
   }
-  return <section className="min-w-0 rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6"><Button type="button" disabled={busy} aria-busy={busy} onClick={() => void claim()} className="relative h-auto min-h-12 w-full rounded-xl bg-foreground px-10 py-3 text-sm whitespace-normal text-background hover:bg-foreground/90 focus-visible:border-foreground focus-visible:ring-foreground/30">{busy && <LoaderCircle aria-hidden="true" className="absolute left-4 size-4 animate-spin" />}<span>{busy ? t('claiming') : t('claimMyGuestPackage')}</span></Button>
+  return <section className="min-w-0 rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6"><ActionButton className="w-full" disabled={busy} status={busy ? "pending" : "idle"} label={t('claimMyGuestPackage')} pendingLabel={t('claiming')} onClick={() => void claim()} />
     <p role="status" aria-atomic="true" className="mt-3 min-h-10 text-sm leading-5 text-muted-foreground">{message}</p></section>;
 }

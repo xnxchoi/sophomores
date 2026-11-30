@@ -1,5 +1,5 @@
 "use client";
-import { Button } from "@/components/core/Button";
+import { ActionButton, Button } from "@/components/core/Button";
 
 import { useState } from "react";
 import { Link } from "@/components/core/Link/Link";
@@ -353,14 +353,15 @@ export function SlotManager({
                         >
                           {t("slots.cancel")}
                         </Button>
-                        <Button variant="bare"
-                          type="button"
-                          disabled={isSavingNote}
+                        {/* `dark`: the curator panel draws its own dark palette, so the status button reads the dark tokens. */}
+                        <ActionButton
+                          size="sm"
+                          className="dark"
+                          status={isSavingNote ? "pending" : "idle"}
+                          label={t("slots.saveNote")}
+                          pendingLabel={t("slots.saving")}
                           onClick={() => handleSaveNote(slot.position)}
-                          className="inline-flex h-7 items-center justify-center rounded bg-blanc px-3 text-xs font-medium text-gris-900 hover:bg-gris-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
-                        >
-                          {isSavingNote ? t("slots.saving") : t("slots.saveNote")}
-                        </Button>
+                        />
                       </div>
                     </div>
                   ) : (

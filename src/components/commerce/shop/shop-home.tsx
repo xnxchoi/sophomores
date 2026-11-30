@@ -1353,7 +1353,7 @@ function DetailStack({ shown, height, toShelf, onClose, sheen, children }: { sho
           it, their DetailSlotTopAbyss (46831:34): the page's ground, opaque to the link's foot and fading over 56 px; the
           details scroll under the link and the header instead of through them. */}
       <div ref={bar} className={cn("pointer-events-none sticky top-0 z-10 -mt-[72px] px-6 pt-[calc(45px+var(--shop-shift,0px))] max-[900px]:hidden",
-        sheen && "text-foreground [--foreground:var(--carbon-deep)] [--muted-foreground:var(--dark-grey-lighter-1)]")}>
+        sheen && "text-foreground [--foreground:var(--noir)] [--muted-foreground:var(--gris-600)]")}>
         {/* Their DetailSlotTopAbyss shape: opaque to the link's foot, then a long fade (56 px), so text passes under it
             softly instead of being sliced at a hard edge. */}
         <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-[calc(133px+var(--shop-shift,0px))] [mask-image:linear-gradient(#000_calc(100%-56px),transparent)] transition-opacity duration-300 ease-[ease]",
@@ -1398,7 +1398,7 @@ function DetailSlot({ index, top, active, onMeasured, anchors, sheen, children }
   // The phone slot paints only from the end of the book window. Inert slots stay measured without painting over it.
   return <div data-detail-slot="" inert={!active} aria-hidden={!active || undefined} className={cn(
     // On a foil sheen the slot keeps the light ground's dark text, in either theme (theirs: the book's own ink).
-    sheen && "text-foreground [--foreground:var(--carbon-deep)] [--muted-foreground:var(--dark-grey-lighter-1)]",
+    sheen && "text-foreground [--foreground:var(--noir)] [--muted-foreground:var(--gris-600)]",
     "absolute inset-x-0 top-0 px-6 pt-[calc(var(--detail-top)+var(--shop-drop,0px))] pb-[260px] max-[900px]:px-4 max-[900px]:pt-(--detail-top) max-[900px]:[--book-window:max(0px,calc(94vh-185px))]",
     active ? "max-[900px]:bg-[linear-gradient(to_bottom,transparent_calc(var(--detail-top)+var(--book-window)),var(--color-background)_calc(var(--detail-top)+var(--book-window)))]" : "invisible"
   )} style={{ transform: "translateY(" + top + "px)" }}>

@@ -1324,13 +1324,14 @@ function DetailStack({ shown, height, toShelf, onClose, sheen, children }: { sho
   // hard-edged band). Measured per panel, not from the stack's top, because a later product parks at its own section
   // offset with the stack's top far above the screen (Review-B HOLD, 29 Nov). Re-read on scroll, on resize, and when the
   // stack's held height changes (a product opens or the next one takes over).
-  const stack = useRef<HTMLElement>(null), [scrolled, setScrolled] = useState(false);
+  const stack = useRef<HTMLElement>(null), bar = useRef<HTMLDivElement>(null), [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const element = stack.current;
     if (!element) return;
-    // The link's band: under the site header (72 px) down to the link's foot (120 px), where the scrim is opaque.
-    const read = () => setScrolled([...element.querySelectorAll<HTMLElement>("[data-detail-panel-index]")].some((panel) => {
-      const box = panel.getBoundingClientRect(); return box.top < 120 && box.bottom > 72; }));
+    // The link's band: from the window's top down to the link's foot (its bar's bottom), where the scrim is opaque.
+    const read = () => { const foot = bar.current?.getBoundingClientRect().bottom ?? 0;
+      setScrolled([...element.querySelectorAll<HTMLElement>("[data-detail-panel-index]")].some((panel) => {
+        const box = panel.getBoundingClientRect(); return box.top < foot && box.bottom > 0; })); };
     read();
     window.addEventListener("scroll", read, { passive: true });
     window.addEventListener("resize", read);
@@ -1343,16 +1344,19 @@ function DetailStack({ shown, height, toShelf, onClose, sheen, children }: { sho
       // On phones, details sit above both the card and the book (z-10). The clear book window still passes input through.
       "max-[900px]:pointer-events-none max-[900px]:z-[11] max-[900px]:bg-transparent max-[900px]:w-full max-[900px]:rounded-none max-[900px]:translate-x-0 max-[900px]:transition-opacity max-[900px]:duration-300",
       shown ? "translate-x-0 transition-transform duration-600 ease-[cubic-bezier(0.16,1,0.3,1)]" : "translate-x-full transition-transform duration-300 ease-[cubic-bezier(0.32,0,0.67,0)] max-[900px]:opacity-0")}>
-    <div className={cn("relative h-full transition-transform duration-[810ms] ease-[ease-out] max-[900px]:translate-x-0", shown ? "translate-x-0" : "translate-x-[5vw]")}>
-      {/* Under the site header (which overlays the top 72 px), where their 46 px under their own nav would be covered. On a
-          phone the link sits in the label's slot instead. Behind it, their DetailSlotTopAbyss (46831:34): the page's ground,
-          opaque to 11 px past the nav and fading over 70 px; ours is opaque to the link's foot (120 px, the column starts 72 px
-          down, so the link rests where it did); the details scroll under the link and the header instead of through them. */}
-      <div className={cn("pointer-events-none sticky top-0 z-10 -mt-[72px] px-6 pt-[88px] max-[900px]:hidden",
+    {/* flow-root: the link bar's negative top margin stays inside this box. Without it the margin collapsed through it
+        and lifted every product's details 72 px above the card's top edge (owner, 30 Nov: "the product detail layout
+        STILL looks wrong"); the slots are placed from this box's top. */}
+    <div className={cn("relative flow-root h-full transition-transform duration-[810ms] ease-[ease-out] max-[900px]:translate-x-0", shown ? "translate-x-0" : "translate-x-[5vw]")}>
+      {/* In the label row, as theirs ("← [ESC] To home" beside "[ New & featured releases ]", ReturnToShelfWrap): centred on
+          the label's line (top calc(53px + shift), 16 px tall). On a phone the link sits in the label's slot instead. Behind
+          it, their DetailSlotTopAbyss (46831:34): the page's ground, opaque to the link's foot and fading over 56 px; the
+          details scroll under the link and the header instead of through them. */}
+      <div ref={bar} className={cn("pointer-events-none sticky top-0 z-10 -mt-[72px] px-6 pt-[calc(45px+var(--shop-shift,0px))] max-[900px]:hidden",
         sheen && "text-foreground [--foreground:var(--carbon-deep)] [--muted-foreground:var(--dark-grey-lighter-1)]")}>
-        {/* Their DetailSlotTopAbyss shape: opaque to the link's foot (120 px), then a long fade (56 px), so text passes
-            under it softly instead of being sliced at a hard edge. */}
-        <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-[176px] [mask-image:linear-gradient(#000_120px,transparent)] transition-opacity duration-300 ease-[ease]",
+        {/* Their DetailSlotTopAbyss shape: opaque to the link's foot, then a long fade (56 px), so text passes under it
+            softly instead of being sliced at a hard edge. */}
+        <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-[calc(133px+var(--shop-shift,0px))] [mask-image:linear-gradient(#000_calc(100%-56px),transparent)] transition-opacity duration-300 ease-[ease]",
           sheen ? "overflow-hidden" : "bg-background", scrolled ? "opacity-100" : "opacity-0")}>
           {sheen && <FoilSheen {...sheen} band className="absolute inset-0" />}
         </div>

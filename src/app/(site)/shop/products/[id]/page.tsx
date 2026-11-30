@@ -7,7 +7,8 @@ import { connection } from "next/server";
 import { getPayload } from "payload";
 import config from "@payload-config";
 import { listCommerceEditionProducts, loadCommerceEditionOffer, loadPublishedCommerceEditions, type CommerceEditionOffer } from "@/lib/commerce/editions";
-import { BookUnavailable, CommerceShopView } from "@/components/commerce/book-offer";
+import { CommerceShopView } from "@/components/commerce/book-offer";
+import { notFound } from "next/navigation";
 import type { CommerceEditionShop } from "@/lib/commerce/editions";
 import { ProductPage, type ShelfEntry } from "@/components/commerce/product-page/product-page";
 import { readProductPageContent, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
@@ -76,10 +77,12 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
   } catch {
     console.error("Published product information is unavailable.");
   }
+  // No apology page (owner, 1 Dec: "book records cannot be shown, should not be shown"): a product that isn't published,
+  // or can't be read, is the site's not-found, decided before anything renders.
+  if (!(product && offer)) notFound();
   return <div className="min-h-dvh bg-background text-foreground">
     {staff && <RefreshOnSave />}
-    {!(product && offer) ? <><FXFrameOff /><BookUnavailable /></>
-      : shop ? <CommerceShopView shop={shop} contents={contents} event={event} standIns={standIns} initialOpen={id} initialFolio={folio} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />
+    {shop?.status === "displayable" ? <CommerceShopView shop={shop} contents={contents} event={event} standIns={standIns} initialOpen={id} initialFolio={folio} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />
       : <><FXFrameOff /><ProductPage product={product} offer={offer} content={content} shelf={shelf} ticketName={event?.ticketName} /></>}
   </div>;
 }

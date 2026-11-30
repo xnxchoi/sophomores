@@ -4,8 +4,8 @@ import { connection } from "next/server";
 import { getPayload } from "payload";
 import config from "@payload-config";
 import { listCommerceEditionProducts, type CommerceEditionShop } from "@/lib/commerce/editions";
-import { BookUnavailable, CommerceShopView } from "@/components/commerce/book-offer";
-import { CommerceLoadRetry } from "@/components/commerce/load-retry";
+import { CommerceShopView } from "@/components/commerce/book-offer";
+import { notFound } from "next/navigation";
 import { readProductPageContent, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
 import { loadProductPageDocuments } from "./products/[id]/page-documents";
 import { PrivateRoute } from "@/components/auth/private-route";
@@ -55,12 +55,16 @@ export default async function ShopPage() {
     console.error("Published book information is unavailable.");
   }
 
+  // No apology page (owner, 1 Dec: "book records cannot be shown, should not be shown"): a shop that can't be read, or
+  // has no published book, is the site's not-found, decided here before anything renders (notFound() throws, so it
+  // stays out of the try above).
+  if (failed || !editions || editions.status !== "displayable" || editions.products.length === 0) notFound();
+
   return (
     <div className="min-h-dvh bg-background text-foreground">
       {staff && <RefreshOnSave />}
-      {failed ? <BookUnavailable retry={<CommerceLoadRetry className="mt-4" />} />
-        // The cart opens in place here (/shop is session-varying, private no-store); its lines sit behind the private guard.
-        : <CommerceShopView shop={editions} contents={contents} event={event} standIns={standIns} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />}
+      {/* The cart opens in place here (/shop is session-varying, private no-store); its lines sit behind the private guard. */}
+      <CommerceShopView shop={editions} contents={contents} event={event} standIns={standIns} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />
     </div>
   );
 }

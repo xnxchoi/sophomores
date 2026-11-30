@@ -4,11 +4,8 @@ import { editionRefundTerms } from "@/lib/commerce/refund-policy";
 import { editionPerks } from "@/lib/commerce/edition-rules";
 import { RefundTerms } from "./refund-terms";
 import type { CommerceEditionOffer, CommerceEditionShop } from "@/lib/commerce/editions";
-import { Link } from "@/components/core/Link/Link";
-import { PageInset } from "@/components/core/PageInset/PageInset";
 import { Badge } from "@/components/arc/badge/badge";
 import { ArcRoles } from "./arc-roles";
-import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { ShopHome, type ShopEvent } from "./shop/shop-home";
 import { coverTextures, pageTextures, stagePhoto } from "./product-page/product-page";
 import { DetailPanel, StandInPanel } from "./shop/detail-panel";
@@ -41,7 +38,7 @@ export type ShelfStandIn = {
  * `contents`: each product's page fields by product ID (art, book textures, shelf title); a product without them shows
  * its first image and a plain book. Every shop route passes the same list (the scene keeps its first catalogue).
  */
-export function CommerceShopView({ shop, contents = {}, event, standIns = [], initialOpen, initialFolio, cartPanel, cartOpen }: { shop: CommerceEditionShop | null; contents?: Record<string, ProductPageContent>;
+export function CommerceShopView({ shop, contents = {}, event, standIns = [], initialOpen, initialFolio, cartPanel, cartOpen }: { shop: Extract<CommerceEditionShop, { status: "displayable" }>; contents?: Record<string, ProductPageContent>;
   /** The event the bundle editions admit to, from Payload, for the section after the shelf. */
   event?: ShopEvent | null;
   /** The shelf's stand-ins before Edition I (app/(site)/shop/shop-shelf.ts). */
@@ -54,7 +51,6 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
   cartPanel?: ReactNode; cartOpen?: boolean }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
   const locale = useLocale();
-  if (!shop || shop.status === "unavailable" || shop.products.length === 0) return <BookUnavailable />;
   const empty = readProductPageContent(null), money = new Intl.NumberFormat(locale, { style: "currency", currency: "KRW", maximumFractionDigits: 0 });
   const listed = shop.products
     .map((entry, index) => ({ entry, index, content: contents[entry.product.productID] ?? empty }))
@@ -160,22 +156,6 @@ export function PurchaseNotOpen({ priceKRW }: { priceKRW: number }) {
     <p id="book-purchase-heading">{t("purchaseNotOpen")}</p>
     <p className="tabular-nums">{new Intl.NumberFormat(locale, { style: "currency", currency: "KRW", maximumFractionDigits: 0 }).format(priceKRW)}</p>
   </div>;
-}
-
-/** No published product to show (also the product page's fail-closed state). */
-/** `retry`: a failed read (not a closed or missing product) passes its in-place retry (CommerceLoadRetry). */
-export function BookUnavailable({ retry }: { retry?: ReactNode }) {
-  const t = useTranslations("Customer.components_commerce_book_offer");
-  return <PageInset as="main" className="min-h-[70svh] pt-36 pb-24 text-foreground sm:pt-44">
-    <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">{t("book")}</p>
-    <h1 className="mt-5 max-w-3xl font-display text-[2.5rem] font-normal leading-[1.05] tracking-[-0.02em]">{t("unavailableTitle")}</h1>
-    <p className="mt-4 max-w-lg text-base leading-6 text-muted-foreground">{t("unavailableDetail")}</p>
-    {retry}
-    <nav aria-label={t("information")} className="mt-8 flex flex-wrap gap-x-6 gap-y-1">
-      <Link href="/help" className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t("help")}</FocusShape></Link>
-      <Link href="/me/orders" className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t("orders")}</FocusShape></Link>
-    </nav>
-  </PageInset>;
 }
 
 /** The event's start, written out in the visitor's language at the venue's time (Seoul), in one locale format. */

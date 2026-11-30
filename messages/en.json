@@ -1184,8 +1184,6 @@
       "inCart": "In your cart",
       "removeFromCart": "Remove {title} from your cart",
       "book": "The book",
-      "unavailableTitle": "Book information is unavailable",
-      "unavailableDetail": "Book details could not be shown. You can open Help or your order history.",
       "purchaseNotOpen": "Release pending",
       "information": "More information",
       "shippingAndReturns": "Shipping and returns",

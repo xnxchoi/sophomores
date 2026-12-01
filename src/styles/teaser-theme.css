@@ -1,11 +1,13 @@
 
 
 
-/* Inline, as originally: these reference next/font variables of the same name,
-   so a plain @theme would emit a self-referencing (invalid) :root variable. */
+/* Inline: these reference next/font variables (fonts.ts), which live on <html>.
+   The teaser serif is the site's own serif, Narcissian Nectare (the serif and display roles in globals.css), in place
+   of Blink's Nib Pro (owner, 2 Dec: "With the nib and everything. We take that out, we port over to ours"). Neither
+   face has Hangul, so Korean falls through to the platform serif as before. */
 @theme inline {
     --font-message: var(--font-manrope), var(--font-sans);
-    --font-teaser-serif: var(--font-teaser-serif), Georgia, serif;
+    --font-teaser-serif: var(--font-narcissianNectare), serif;
 }
 
 @theme {

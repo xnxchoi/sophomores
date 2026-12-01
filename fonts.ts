@@ -10,11 +10,6 @@ export const message = localFont({
   weight: "400",
   display: "swap"
 });
-export const serif = localFont({
-  src: "./public/fonts/nib-reference.woff2",
-  variable: "--font-teaser-serif",
-  display: "swap"
-});
 export const Hyd = localFont({
   src: [
     {

@@ -3,8 +3,7 @@ import { useTranslations } from "next-intl";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Component, useEffect, useMemo, useRef, type ReactNode } from "react";
-import { type MotionValue, useMotionValue } from "motion/react";
-import { TickerFrameloop } from "@/components/gl/ticker-frameloop";
+import type { MotionValue } from "motion/react";
 import { Color, MathUtils, ShaderMaterial, Vector2, Vector3 } from "three";
 import { resolveFlameConfig } from "@/components/gl/flame-backdrop/config";
 import { createFragmentShader } from "@/components/gl/flame-backdrop/shaders";
@@ -28,6 +27,11 @@ type Props = {
   progress: MotionValue<number>;
   opening: MotionValue<number>;
   settlement: MotionValue<number>;
+  pointIntensity?: MotionValue<number>;
+  raysMask?: MotionValue<number>;
+  auroraMotion?: MotionValue<number>;
+  ringBrightnessScale?: MotionValue<number>;
+  ringSaturationScale?: MotionValue<number>;
   coronaProgress?: MotionValue<number>;
   active: boolean;
   onReady: () => void;
@@ -124,9 +128,11 @@ function Filaments({
   progress,
   opening,
   settlement,
+  pointIntensity,
+  raysMask,
   onReady,
   tuning = DEFAULT_WARP_TUNING
-}: Omit<Props, "active" | "coronaProgress">) {
+}: Omit<Props, "active" | "coronaProgress" | "auroraMotion" | "ringBrightnessScale" | "ringSaturationScale">) {
   const material = useRef<ShaderMaterial>(null);
   const elapsed = useRef(2.4);
   const renderedFrames = useRef(0);
@@ -171,8 +177,10 @@ function Filaments({
     current.uTravel.value = frame.travel;
     current.uRays.value =
       MathUtils.lerp(1, 0.45, MathUtils.smoothstep(progress.get(), 0, 0.74)) *
-      (1 - MathUtils.smoothstep(settlement.get(), 0, 1)) * Number(tuning.showRays);
-    current.uPoint.value = frame.pointOpacity;
+      (1 - MathUtils.smoothstep(settlement.get(), 0, 1)) *
+      (raysMask?.get() ?? 1) *
+      Number(tuning.showRays);
+    current.uPoint.value = frame.pointOpacity * (pointIntensity?.get() ?? 1);
     current.uRadius.value = frame.ringScale * 0.35;
     current.uOpening.value = opening.get();
     current.uDensity.value = tuning.rayDensity;
@@ -256,8 +264,11 @@ function Ring({
   progress,
   coronaProgress,
   settlement,
+  auroraMotion,
+  ringBrightnessScale,
+  ringSaturationScale,
   tuning = DEFAULT_WARP_TUNING
-}: Pick<Props, "progress" | "coronaProgress" | "settlement" | "tuning">) {
+}: Pick<Props, "progress" | "coronaProgress" | "settlement" | "auroraMotion" | "ringBrightnessScale" | "ringSaturationScale" | "tuning">) {
   const material = useRef<ShaderMaterial>(null);
   const elapsed = useRef(0);
   const motionSpeed = useRef(0);
@@ -411,9 +422,10 @@ void main() {
         ? MathUtils.smoothstep(settlement.get(), CORONA_RESTORE_END, 1)
         : 0;
     // Reverse freezes immediately; release ramps speed without resetting phase.
+    const activeMotion = auroraMotion?.get() ?? 1;
     motionSpeed.current =
       colorSettlement >= 1
-        ? MathUtils.damp(motionSpeed.current, 1, 3, step)
+        ? MathUtils.damp(motionSpeed.current, activeMotion, 3, step)
         : 0;
     elapsed.current += step * motionSpeed.current * MathUtils.lerp(tuning.motionSpeed, 1, coronaBlend);
     const corona = coronaProgress?.get() ?? 0;
@@ -444,9 +456,9 @@ void main() {
     current.uInteriorBlur.value = tuning.interiorBlur;
     current.uEdgeBlur.value = tuning.edgeBlur;
     current.uRingBrightness.value = tuning.showRing
-      ? MathUtils.lerp(tuning.ringBrightness, 1, coronaBlend)
+      ? MathUtils.lerp(tuning.ringBrightness, ringBrightnessScale?.get() ?? 1, coronaBlend)
       : 0;
-    current.uRingSaturation.value = MathUtils.lerp(tuning.ringSaturation, 1, coronaBlend);
+    current.uRingSaturation.value = MathUtils.lerp(tuning.ringSaturation, ringSaturationScale?.get() ?? 1, coronaBlend);
   });
   return (
     <mesh frustumCulled={false} renderOrder={0}>
@@ -501,77 +513,46 @@ class FieldBoundary extends Component<
   }
 }
 
-/** stripe.press's rate: the 3D eases toward the scroll by 1 − e^(−8·dt) each frame. */
-const SCROLL_DAMPING = 8;
-
-type DampedPair = readonly [source: MotionValue<number>, damped: MotionValue<number>];
-
-/**
- * The canvas's scroll inputs, damped toward the page's values once per drawn frame (three `MathUtils.damp`, the
- * stripe.press approach), so the 3D follows the scroll smoothly and never shakes when scroll samples arrive unevenly.
- * Mounted first in the Canvas, so Ring and Filaments read the same damped values in the same frame. It snaps to the
- * page whenever the canvas starts drawing again.
- */
-function ScrollDamping({ pairs, active }: { pairs: readonly DampedPair[]; active: boolean }) {
-  const seeded = useRef(false);
-  useEffect(() => {
-    if (active) seeded.current = false;
-  }, [active]);
-  useFrame((_, delta) => {
-    const step = Math.min(Math.max(delta, 0), 0.1);
-    for (const [source, damped] of pairs)
-      damped.set(seeded.current ? MathUtils.damp(damped.get(), source.get(), SCROLL_DAMPING, step) : source.get());
-    seeded.current = true;
-  });
-  return null;
-}
-
 export default function WarpField({
   progress,
   opening,
   coronaProgress,
   settlement,
+  pointIntensity,
+  raysMask,
+  auroraMotion,
+  ringBrightnessScale,
+  ringSaturationScale,
   active,
   onReady,
   tuning = DEFAULT_WARP_TUNING
 }: Props) {
-  const dampedProgress = useMotionValue(progress.get());
-  const dampedSettlement = useMotionValue(settlement.get());
-  const dampedCorona = useMotionValue(coronaProgress?.get() ?? 0);
-  const pairs = useMemo<DampedPair[]>(
-    () => [
-      [progress, dampedProgress],
-      [settlement, dampedSettlement],
-      ...(coronaProgress ? [[coronaProgress, dampedCorona] as const] : [])
-    ],
-    [progress, settlement, coronaProgress, dampedProgress, dampedSettlement, dampedCorona]
-  );
   return (
     <FieldBoundary onReady={onReady}>
       <Canvas
         className={"pointer-events-none relative h-full w-full overflow-hidden"}
         dpr={[1, 1.5]}
-        // Drawn from the page clock while active (TickerFrameloop); on demand otherwise.
-        frameloop={active ? "never" : "demand"}
-        // The canvas is fixed: scrolling never moves it, so R3F need not re-measure on scroll.
-        resize={{ scroll: false }}
+        frameloop={active ? "always" : "demand"}
         gl={{ alpha: true, antialias: false }}
         // Native canvas fallback children mount even when WebGL is supported.
         // Only actual rendered frames (or the error boundary) may mark ready.
         fallback={<FieldMessage />}
       >
-        <TickerFrameloop active={active} />
-        <ScrollDamping pairs={pairs} active={active} />
         <Ring
-          progress={dampedProgress}
-          coronaProgress={coronaProgress ? dampedCorona : undefined}
-          settlement={dampedSettlement}
+          progress={progress}
+          coronaProgress={coronaProgress}
+          settlement={settlement}
+          auroraMotion={auroraMotion}
+          ringBrightnessScale={ringBrightnessScale}
+          ringSaturationScale={ringSaturationScale}
           tuning={tuning}
         />
         <Filaments
-          progress={dampedProgress}
+          progress={progress}
           opening={opening}
-          settlement={dampedSettlement}
+          settlement={settlement}
+          pointIntensity={pointIntensity}
+          raysMask={raysMask}
           onReady={onReady}
           tuning={tuning}
         />

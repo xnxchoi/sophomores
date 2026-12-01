@@ -1,29 +1,32 @@
 "use client";
+
 import { useTranslations } from "next-intl";
 import { SenderText } from "./sender-text";
-import { useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
+  animate,
   motion,
   type MotionValue,
   stagger,
   useInView,
+  useMotionValue,
+  useMotionValueEvent,
+  useScroll,
   useTransform
 } from "motion/react";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
 import {
   conversationPose,
-  createTimeline,
-  scrollChapters,
   type ChapterId
 } from "@/lib/teaser/choreography";
 import {
-  chapterGeometry,
-  chapterScrub,
-  equalStepPose,
-  sectionHeightScale
-} from "@/lib/teaser/step-motion";
-import { useChapterActivity, useChapterPose, useScrollProgress } from "./use-scroll-progress";
+  beatLocks,
+  chapterStepTokens,
+  sectionLengths
+} from "@/lib/motion-tokens";
+import { lockBeat } from "@/components/shell/site-scroll";
 import { useMobile } from "./use-device-flags";
+import { useSectionSteps, useDisplayedStep } from "./section-steps";
 import {
   subscribeVisibility,
   serverSnapshot,
@@ -128,9 +131,6 @@ function Message({
           </motion.span>
         ))}
       </p>
-      {/* The typing dots hang just under this card, so they follow the card's pose instead of a fixed spot on the
-          screen, where the taller desktop card ran over them (owner, 21 Nov). Dots only, no words (owner, 30 Nov);
-          screen readers get the catalogue label. */}
       {typingLabel && (
         <p
           role="img"
@@ -145,9 +145,11 @@ function Message({
 }
 
 /**
- * The texts (owner storyline, 30 Nov): sophomores sends the visitor one text at a time as the page scrolls, each
- * arriving in the centre and lifting away as the next one comes; typing dots wait under the latest until the last.
- * Each card shows the sender name only, no time (owner, 30 Nov).
+ * The texts (Blink SectionStrategy mechanics):
+ * Section height is 300vh with a sticky 100dvh stage.
+ * Equal slices across 4 messages.
+ * Messages advance one by one on Blink's clock (1200 ms).
+ * Last message holds the page with Blink's 3s beat lock.
  */
 export function Conversation({
   onActive
@@ -155,7 +157,13 @@ export function Conversation({
   onActive: (id: ChapterId) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
-  useChapterActivity(ref, "texts", onActive);
+  const { scrollYProgress: activityProgress } = useScroll({
+    target: ref,
+    offset: ["start 40%", "end 40%"]
+  });
+  useMotionValueEvent(activityProgress, "change", (value) => {
+    if (value > 0 && value < 1) onActive("texts");
+  });
   const mobile = useMobile();
   const inView = useInView(ref);
   const visible = useSyncExternalStore(
@@ -165,46 +173,50 @@ export function Conversation({
   );
   const activeViewport = inView && visible;
 
-  const scrollYProgress = useScrollProgress(ref, { scrub: chapterScrub });
-
   const content = useTeaserContent();
   const t = useTranslations("PreLaunch");
   const chapterLabel = useTeaserChapters().find((chapter) => chapter.id === "texts")?.label;
   const texts = content.texts;
-  // Equal shares of the run, one per text; each move spans the chapter's transition distance.
   const steps = Math.max(1, texts.length);
-  const heightVh = chapterGeometry(
-    createTimeline({ ...scrollChapters.texts, steps }).travelVh
-  ).heightVh;
-  const pose = useMemo(
-    () =>
-      equalStepPose(
-        steps,
-        (scrollChapters.texts.transitionVh * sectionHeightScale) / (heightVh - 100)
-      ),
-    [steps, heightVh]
-  );
-  const { position, step } = useChapterPose(scrollYProgress, pose, steps);
 
-  const typing = activeViewport && step < texts.length - 1;
+  const { step: scrollStep, active } = useSectionSteps(ref, steps);
+
+  const displayedStep = useDisplayedStep(
+    scrollStep,
+    active,
+    { duration: chapterStepTokens.texts, steps },
+    () => lockBeat(beatLocks.texts.last)
+  );
+
+  const position = useMotionValue(displayedStep);
+  useEffect(() => {
+    const controls = animate(position, displayedStep, {
+      duration: 0.45,
+      ease: [0.25, 1, 0.5, 1]
+    });
+    return () => controls.stop();
+  }, [displayedStep, position]);
+
+  const typing = activeViewport && displayedStep < texts.length - 1;
+
   return (
     <section
       ref={ref}
       id="texts"
       className="bg-gris-900"
       style={{
-        height: `${heightVh}svh`
+        minHeight: `${sectionLengths.textsVh}vh`
       }}
       aria-label={chapterLabel}
     >
-      <div className="sticky top-0 h-svh overflow-hidden">
+      <div className="sticky top-0 h-dvh overflow-hidden relative">
         {texts.map((text, index) => (
           <Message
             key={index}
-            {...{ text, index, position, step, mobile, activeViewport }}
+            {...{ text, index, position, step: displayedStep, mobile, activeViewport }}
             count={texts.length}
             sender={content.notice1Sender}
-            typingLabel={typing && index === step ? t("typing") : undefined}
+            typingLabel={typing && index === displayedStep ? t("typing") : undefined}
           />
         ))}
       </div>

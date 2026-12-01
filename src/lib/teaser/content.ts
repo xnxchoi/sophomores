@@ -7,6 +7,12 @@ export const teaser = {
   domain: "sophomores.co",
   launchAt: null as string | null,
   launchHint: "In ~10 days",
+  openingLine: "Living on your own terms means sometimes wondering if you're the idiot.",
+  problemCaptionA: "Better a fool by your own choices than clever by someone else's. Just hard to do alone.",
+  problemCaptionB:
+    "To people solving for set answers, this is overthinking. And the older you get, the more of them you're left with.",
+  orbShrinkLine: "It's all one problem, really: no one to tell.",
+  warpReverseLine: "What if everyone you could talk to were in one room?",
   preludeTitleLeft: "The best questions",
   preludeTitleRight: "come from people you haven't met yet.",
   warpPassageLine1:
@@ -27,8 +33,14 @@ export const teaserKo = {
   domain: "sophomores.co",
   launchAt: null as string | null,
   launchHint: "약 10일 후 오픈",
-  preludeTitleLeft: "좋은 질문은",
-  preludeTitleRight: "아직 만나지 않은 사람에게서 온다.",
+  openingLine: "가끔은 '나'로 산다는 것이 어리석은 일이 되곤 한다.",
+  problemCaptionA: "남이 정한 대로 영리하게 사느니, 내 선택으로 바보가 되는 편이 낫다. 다만, 이 길은 혼자 가기엔 멀다.",
+  problemCaptionB:
+    "정답이 정해진 문제만 푸는 사람들에게 이런 얘기는 쓸데없는 고민이다. 나이가 들수록, 곁에 남는 건 그런 사람들뿐이다.",
+  orbShrinkLine: "결국 하나의 문제다. 길동무가 없다는 것.",
+  warpReverseLine: "말이 통하는 사람들이 한자리에 모인다면?",
+  preludeTitleLeft: "내 길은 다른 길에서 더 잘 보인다.",
+  preludeTitleRight: "그래서 좋은 질문은, 아직 만나지 않은 사람에게서 온다.",
   warpPassageLine1:
     "다른 일을 하고 다른 꿈을 꾸는 사람과 마주 앉으면, 내 일도 다르게 보이기 시작한다.",
   warpPassageLine2: "그런데 자기 길을 깊이 갈수록, 그런 사람을 만날 일은 점점 줄어든다.",
@@ -77,10 +89,10 @@ export const storyKo = {
   preRegisterLabel: "사전 등록하기"
 } as const;
 
-// The teaser's chapters, in page order (owner storyline, 30 Nov). Home covers the warp, the notices and the centre line.
+// The teaser's chapters, in page order (Option 2 reversed teaser, 1 Dec).
 export const chapters = [
-  { id: "hero", label: "Home" },
   { id: "orbit", label: "The loop" },
+  { id: "hero", label: "Home" },
   { id: "texts", label: "The talk" },
   { id: "contacts", label: "Take a light" }
 ] as const;

@@ -9,8 +9,8 @@ export function useHomeNavigation() {
   return (event: MouseEvent<HTMLAnchorElement>) =>
     navigateHome(event, {
       updateHash: () => {
-        if (window.location.hash !== "#hero")
-          window.history.pushState(window.history.state, "", "#hero");
+        if (window.location.hash !== "#problem")
+          window.history.pushState(window.history.state, "", "#problem");
       },
       scrollTo: (target) => {
         if (lenis) lenis.scrollTo(target);

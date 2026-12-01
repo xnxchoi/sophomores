@@ -186,9 +186,9 @@ export function ChapterNav({
             >
               {menuOpen
                 ? t("chapterClose")
-                : current === "hero"
+                : current === chapters[0]?.id
                   ? t("chapterMenu")
-                  : chapters[currentIndex].label}
+                  : chapters[Math.max(0, currentIndex)]?.label}
               <span aria-hidden="true">{menuOpen ? "−" : "="}</span>
             </Button>
           </MobileChapterControl>

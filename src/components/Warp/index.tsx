@@ -14,7 +14,8 @@ import {
   type MouseEvent
 } from "react";
 import { useLenis } from "lenis/react";
-import { clamp, cubicBezier } from "motion";
+import type { LenisOptions } from "lenis";
+import { clamp } from "motion";
 import { MathUtils } from "three";
 import {
   AnimatePresence,
@@ -28,44 +29,38 @@ import {
   useInView,
   useMotionValue,
   useMotionValueEvent,
+  useScroll,
   useSpring,
   useTransform
 } from "motion/react";
 import { Orbit } from "@/components/teaser/orbit";
-import {
-  useChapterPose,
-  useScrollProgress
-} from "@/components/teaser/use-scroll-progress";
+import { useSectionSteps } from "@/components/teaser/section-steps";
 import { TeaserContinuation } from "@/components/teaser/continuation";
 import { ChapterNav } from "@/components/teaser/chapter-nav";
 import { Hero } from "@/components/teaser/hero";
 import { useTeaserContent } from "@/components/teaser/content-provider";
+import { BlurText } from "@/components/blur-text";
 import { navigateHome } from "@/lib/teaser/home-navigation";
-import { scrollSmoothing } from "@/lib/motion-tokens";
 import {
-  chapterExitHoldVh,
-  createTimeline,
-  heroAuroraZoomVh,
-  type ChapterId,
-  type PinnedChapter,
-  scrollChapters
-} from "@/lib/teaser/choreography";
+  auroraProblemLook,
+  beatLocks,
+  sectionLengths,
+  siteScroll,
+  warpReversedTiming,
+  warpScroll
+} from "@/lib/motion-tokens";
+import { lockBeat } from "@/components/shell/site-scroll";
+import { type ChapterId } from "@/lib/teaser/choreography";
 import {
   analogueRunwayHeightVh,
-  chapterGeometry,
-  chapterScrub
+  reversedWarpRunwayHeightVh,
+  reversedWarpTravelVh
 } from "@/lib/teaser/step-motion";
 import {
   serverSnapshot,
   subscribeVisibility
 } from "@/utils/browser/visibility";
-import {
-  createSequenceMappers,
-  HANDOFF,
-  OPENING_TIMING,
-  TOR,
-  getWarpCaptionFade
-} from "./sequence";
+import { createSequenceMappers, HANDOFF, TOR } from "./sequence";
 import {
   createDefaultSequence,
   validateSequenceDraft,
@@ -87,6 +82,15 @@ const SequenceEditorPanel = dynamic(() => import("./editor/sequence-editor"), {
 });
 const tourProgress = transform([...TOR.seconds], [...TOR.progress]);
 const tourTime = transform([...TOR.progress], [...TOR.seconds]);
+
+const TOTAL_WARP_TRAVEL = reversedWarpTravelVh();
+const REVERSE_END = warpReversedTiming.reverseTravelVh / TOTAL_WARP_TRAVEL;
+const REVEAL_END =
+  (warpReversedTiming.reverseTravelVh + warpReversedTiming.revealTravelVh) /
+  TOTAL_WARP_TRAVEL;
+
+const windowProgress = (value: number, [lo, hi]: readonly [number, number]) =>
+  clamp(0, 1, (value - lo) / Math.max(0.0001, hi - lo));
 
 // Precise editor clock samples must not recommit the projected Warp scene:
 // Motion's projection update can synchronously flush animation samples again.
@@ -129,52 +133,6 @@ function WarpControlsBridge({
   return <WarpControls {...props} progress={percent} />;
 }
 
-export function useChapterScroll(id: PinnedChapter) {
-  const ref = useRef<HTMLElement>(null);
-  const timing = scrollChapters[id];
-  const timeline = useMemo(() => createTimeline(timing), [timing]);
-  const geometry = chapterGeometry(timeline.travelVh, chapterExitHoldVh[id]);
-  // The exact scroll position drives the canvas (which damps it itself); the poses use ScrollTrigger's scrub.
-  const scrollYProgress = useScrollProgress(ref);
-  const scrubbedProgress = useScrollProgress(ref, { scrub: chapterScrub });
-  const chapterProgress = useTransform(
-    scrollYProgress,
-    [0, geometry.motionEnd],
-    [0, 1]
-  );
-  const scrubbedChapterProgress = useTransform(
-    scrubbedProgress,
-    [0, geometry.motionEnd],
-    [0, 1]
-  );
-  // Holds are the timeline plateaus. Equal slices would spend the same
-  // distance on the short aurora as on the notification and statement.
-  const pose = useMemo(
-    () => transform(timeline.input, timeline.output),
-    [timeline]
-  );
-  const rawPosition = useTransform(
-    chapterProgress,
-    [0, 1],
-    [0, timing.steps - 1]
-  );
-  const { position, step } = useChapterPose(
-    scrubbedChapterProgress,
-    pose,
-    timing.steps
-  );
-
-  return {
-    ref,
-    position,
-    rawPosition,
-    step,
-    timeline,
-    geometry,
-    sectionStyle: { height: `${geometry.heightVh}svh` }
-  };
-}
-
 /** Analogue's scroll-follow spring for the headline split and shrink. */
 const headlineSpring = { damping: 60, stiffness: 500, mass: 1 } as const;
 
@@ -184,9 +142,6 @@ const passageWordTransition = {
   ease: [0.44, 0, 0, 1],
   delay: stagger(0.035)
 } as const;
-
-/** Warp's wheel gain, formerly its own Lenis root's `wheelMultiplier`. */
-const WARP_WHEEL_GAIN = 0.45;
 
 /** One passage line as words that appear one after another (Analogue). */
 function PassageWords({ text, line }: { text: string; line: 1 | 2 }) {
@@ -213,55 +168,29 @@ function PassageWords({ text, line }: { text: string; line: 1 | 2 }) {
   );
 }
 
-/** The passage's word appear (faint and 90% size, then full), for the warp caption's scroll-driven fade. */
-const wordAppearEase = cubicBezier(0.44, 0, 0, 1);
-/** Each caption word starts this share of one word's fade after the word before it. */
-const CAPTION_WORD_STAGGER = 0.35;
-
-/**
- * The warp caption's words: the passage's word appear, driven by the scroll rather than a tween, so the fade spans a
- * stretch of the warp (owner, 21 Nov: "a little slower in its fading in"). `fade.in` runs 0 → 1 as it comes in and
- * `fade.out` 0 → 1 as it leaves; each word follows a little after the one before it.
- */
-function CaptionWords({ text, fade }: { text: string; fade: MotionValue<{ in: number; out: number }> }) {
-  const words = text.split(/\s+/).filter(Boolean);
-  // Screen readers get the sentence once; the animated words are visual only.
-  return (
-    <>
-      <span className="sr-only">{text}</span>
-      <span aria-hidden="true">
-        {words.map((word, index) => (
-          <Fragment key={index}>
-            {index > 0 && " "}
-            <CaptionWord word={word} index={index} count={words.length} fade={fade} />
-          </Fragment>
-        ))}
-      </span>
-    </>
-  );
-}
-
-function CaptionWord({
-  word,
+/** Single character of Text 1 that wipes in left-to-right from scroll during Part 4. */
+function WipeChar({
+  character,
   index,
   count,
-  fade
+  reveal
 }: {
-  word: string;
+  character: string;
   index: number;
   count: number;
-  fade: MotionValue<{ in: number; out: number }>;
+  reveal: MotionValue<number>;
 }) {
-  const shown = useTransform(fade, (value) => {
-    const local = (progress: number) =>
-      clamp(0, 1, progress * (1 + (count - 1) * CAPTION_WORD_STAGGER) - index * CAPTION_WORD_STAGGER);
-    return wordAppearEase(local(value.in)) * (1 - wordAppearEase(local(value.out)));
-  });
-  const opacity = useTransform(shown, (value) => 0.001 + 0.999 * value);
-  const scale = useTransform(shown, (value) => 0.9 + 0.1 * value);
+  const span = Math.max(1, count);
+  const start = (index / span) * 0.65;
+  const end = start + 0.35;
+  const opacity = useTransform(reveal, [start, end], [0, 1]);
   return (
-    <motion.span className="inline-block" style={{ opacity, scale }} data-warp-caption-word="">
-      {word}
+    <motion.span
+      className="inline-block whitespace-pre"
+      style={{ opacity }}
+      data-warp-char=""
+    >
+      {character}
     </motion.span>
   );
 }
@@ -270,9 +199,11 @@ export const Warp = () => {
   const t = useTranslations("System");
   const lenis = useLenis();
   const copy = useTeaserContent();
-  const left = copy.preludeTitleLeft ?? "The best conversations";
-  const right = copy.preludeTitleRight ?? "happen outside your circle.";
-  const characterCount = Array.from(left + right).length;
+  const left = copy.preludeTitleLeft ?? "The best questions";
+  const right = copy.preludeTitleRight ?? "come from people you haven't met yet.";
+  const leftChars = useMemo(() => Array.from(left), [left]);
+  const rightChars = useMemo(() => Array.from(right), [right]);
+  const characterCount = leftChars.length + rightChars.length;
   const sequenceDefaults = useMemo(
     () => createDefaultSequence(characterCount),
     [characterCount]
@@ -286,76 +217,178 @@ export const Warp = () => {
   const draftRef = useRef(sequenceDraft);
   const sequenceEdited = useRef(false);
   const [tuning, setTuning] = useState<WarpTuning>(DEFAULT_WARP_TUNING);
+
+  const problemRef = useRef<HTMLDivElement>(null);
+  const orbToWarpRef = useRef<HTMLElement>(null);
   const runway = useRef<HTMLElement>(null);
-  const hero = useChapterScroll("hero");
-  const heroGeometry = chapterGeometry(
-    hero.timeline.travelVh,
-    chapterExitHoldVh.hero
+  const heroRef = useRef<HTMLElement>(null);
+  const { progressMotion: heroProgress, step: heroStep } = useSectionSteps(
+    heroRef,
+    3
   );
-  // Renderer-ready load clock; it must progress even when the page never scrolls.
+
+  const previousHeroStep = useRef(heroStep);
+  useEffect(() => {
+    const prev = previousHeroStep.current;
+    previousHeroStep.current = heroStep;
+    if (heroStep > prev) {
+      if (heroStep === 2) {
+        lockBeat(beatLocks.hero.last);
+      } else if (heroStep === 1) {
+        lockBeat(beatLocks.hero.advance);
+      }
+    }
+  }, [heroStep]);
+
+  const [openingActive, setOpeningActive] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    void whenCurtainUp().then(() => {
+      if (mounted) setOpeningActive(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const ready = useMotionValue(0);
-  const opening = useMotionValue(0);
-  const [headlineScope, animateIntro] = useAnimate<HTMLDivElement>();
-  const introControl = useRef<AnimationPlaybackControls | null>(null);
+  const headlineScope = useRef<HTMLDivElement>(null);
   const jumpControl = useRef<AnimationPlaybackControls | null>(null);
-  const introGeneration = useRef(0);
   const jumpGeneration = useRef(0);
-  const playbackIntent = useRef({ opening: false, scroll: false });
+  const playbackIntent = useRef({ scroll: false });
   const [editorPlaying, setEditorPlaying] = useState<SequenceDomain | null>(
     null
   );
   const [editorReady, setEditorReady] = useState(false);
-  const replayButton = useRef<HTMLButtonElement>(null);
   const [playing, setPlaying] = useState(false);
-  // The phase is a data attribute only (styles and tests read it). It is written to the node, never React
-  // state, so a scroll frame never re-renders the teaser.
   const mainRef = useRef<HTMLElement>(null);
   const writePhase = useCallback((phase: string) => {
     if (mainRef.current && mainRef.current.dataset.phase !== phase)
       mainRef.current.setAttribute("data-phase", phase);
   }, []);
-  const [inspect, setInspect] = useState(false);
-  const [current, setCurrent] = useState<ChapterId>("hero");
-  // Nav-only flag: false on the server, so the nav is never in SSR HTML.
-  const [afterWarp, setAfterWarp] = useState(false);
+
+  const [current, setCurrent] = useState<ChapterId>("orbit");
+  const [inWarp, setInWarp] = useState(false);
   const visible = useSyncExternalStore(
     subscribeVisibility,
     () => !document.hidden,
     serverSnapshot
   );
+
+  const problemInView = useInView(problemRef);
+  const orbToWarpInView = useInView(orbToWarpRef);
   const preludeInView = useInView(runway);
-  const coronaInView = useInView(hero.ref);
-  const inView = preludeInView || coronaInView;
-  // Physical scroll remains native: the slider maps prelude then original Hero.
-  const scrollYProgress = useScrollProgress(runway);
-  const heroProgress = useTransform(
-    hero.rawPosition,
-    [0, scrollChapters.hero.steps - 1],
-    [0, 1]
-  );
-  const heroMotionVh =
-    hero.geometry.heightVh - (chapterExitHoldVh.hero ?? 0) - 100;
-  const coronaProgress = useTransform(
-    hero.rawPosition,
-    [0, ((scrollChapters.hero.steps - 1) * heroAuroraZoomVh) / heroMotionVh],
-    [0, 1]
-  );
-  const overallProgress = useTransform(() => {
-    const prelude = scrollYProgress.get();
-    const corona = heroProgress.get();
-    return prelude < 1 ? prelude * HANDOFF : HANDOFF + corona * 0.3;
+  const coronaInView = useInView(heroRef);
+  const inView =
+    problemInView || orbToWarpInView || preludeInView || coronaInView;
+
+  const { scrollYProgress: orbToWarpProgress } = useScroll({
+    target: orbToWarpRef,
+    offset: ["start start", "end end"]
   });
-  const introFrame = useTransform(() =>
-    sequenceMappers.get().opening(opening.get())
-  );
+  const { scrollYProgress: runwayProgress } = useScroll({
+    target: runway,
+    offset: ["start start", "end end"]
+  });
+  const coronaProgress = useTransform(heroProgress, [0, 1], [0, 1]);
+
+  // Overall forward study progress (0..0.7 in Part 5, 0.7..1.0 in Part 6 Hero).
+  const overallProgress = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r < REVEAL_END) return 0;
+    if (r < 1) return ((r - REVEAL_END) / (1 - REVEAL_END)) * HANDOFF;
+    return HANDOFF + heroProgress.get() * 0.3;
+  });
+
   const studyFrame = useTransform(() =>
     sequenceMappers.get().frame(overallProgress.get())
   );
-  // The renderer consumes legacy warp coordinates, not the slider's global value.
-  const warpProgress = useTransform(studyFrame, (value) => value.warpProgress);
-  const settlement = useTransform(studyFrame, (value) => value.settlement);
+
+  // Reversed -> reveal -> forward warp progress (0..0.76).
+  const warpProgress = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r <= 0) {
+      const handoff = orbToWarpProgress.get();
+      return 0.76 - 0.02 * handoff;
+    }
+    if (r < REVERSE_END) {
+      return 0.74 * (1 - r / REVERSE_END);
+    }
+    if (r < REVEAL_END) {
+      return 0;
+    }
+    return studyFrame.get().warpProgress;
+  });
+
+  // Aurora ring settlement: 1 in Part 1, 1 -> 0 in Part 2, 0 in Parts 3-4, 0 -> 1 in Part 5-6.
+  const settlement = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r <= 0) {
+      return 1 - orbToWarpProgress.get();
+    }
+    if (r < REVEAL_END) {
+      return 0;
+    }
+    return studyFrame.get().settlement;
+  });
+
+  // Scroll-driven opening lights (uOpening in warp-shaders): 1 before Part 4, 0 -> 1 in Part 4, 1 in Part 5+.
+  const opening = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r < REVERSE_END) return 1;
+    if (r < REVEAL_END) {
+      const local = (r - REVERSE_END) / (REVEAL_END - REVERSE_END);
+      return windowProgress(local, warpReversedTiming.revealLightsWindow);
+    }
+    return 1;
+  });
+
+  // Fades rays down into a single point at the end of Part 3.
+  const raysMask = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r > 0 && r < REVERSE_END) {
+      const local = r / REVERSE_END;
+      const [lo, hi] = warpReversedTiming.reverseRaysFadeWindow;
+      return 1 - MathUtils.smoothstep(local, lo, hi);
+    }
+    return 1;
+  });
+
+  // Quiet single point at the end of Part 3, then lights up in Part 4.
+  const pointIntensity = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r > 0 && r < REVERSE_END) {
+      const local = r / REVERSE_END;
+      return MathUtils.lerp(
+        1,
+        warpReversedTiming.reversePointIntensity,
+        MathUtils.smoothstep(local, 0.55, 1)
+      );
+    }
+    if (r >= REVERSE_END && r < REVEAL_END) {
+      const local = (r - REVERSE_END) / (REVEAL_END - REVERSE_END);
+      const [lo, hi] = warpReversedTiming.revealPointWindow;
+      return MathUtils.lerp(
+        warpReversedTiming.reversePointIntensity,
+        1,
+        MathUtils.smoothstep(local, lo, hi)
+      );
+    }
+    return 1;
+  });
+
+  // Static & subdued aurora in Part 1–2; live & bright at the turn into Part 6.
+  const auroraMotion = useTransform((): number =>
+    runwayProgress.get() < REVEAL_END ? auroraProblemLook.motionSpeed : 1
+  );
+  const ringBrightnessScale = useTransform((): number =>
+    runwayProgress.get() < REVEAL_END ? auroraProblemLook.brightness : 1
+  );
+  const ringSaturationScale = useTransform((): number =>
+    runwayProgress.get() < REVEAL_END ? auroraProblemLook.saturation : 1
+  );
+
   // Motion updates the existing scene node, never React state or a second loop.
-  // No blur is no filter at all: even blur(0px) keeps the WebGL scene behind a filter pass every frame.
   const sceneFilter = useTransform(() => {
     const blur = MathUtils.lerp(
       tuning.blur,
@@ -365,16 +398,36 @@ export const Warp = () => {
     return blur > 0 ? `blur(${blur}px)` : "none";
   });
   const coronaOpacity = useTransform(heroProgress, [0.7, 1], [1, 0]);
-  const fieldOpening = useTransform(
-    () => introFrame.get().fieldOpacity * ready.get()
-  );
   const sceneOpacity = useTransform(
-    () => fieldOpening.get() * coronaOpacity.get()
+    () => ready.get() * coronaOpacity.get()
   );
-  // Below md the split gap is narrower than the full-width passage, so the
-  // headline steps aside before the passage reaches its row. From md up the
-  // passage is capped inside the gap and rolls through it with the split words
-  // still in place (the Analogue credits roll).
+
+  const orbShrinkOpacity = useTransform(() => {
+    const v = orbToWarpProgress.get();
+    return MathUtils.smoothstep(v, 0.02, 0.16) * (1 - MathUtils.smoothstep(v, 0.8, 0.94));
+  });
+
+  const reverseLineOpacity = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r <= 0 || r >= REVERSE_END) return 0;
+    const local = r / REVERSE_END;
+    return (
+      MathUtils.smoothstep(local, 0.05, 0.22) *
+      (1 - MathUtils.smoothstep(local, 0.78, 0.95))
+    );
+  });
+
+  // Scroll-driven character wipe for Beat 7 (Text 1) during Part 4.
+  const text1Reveal = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r < REVERSE_END) return 0;
+    if (r < REVEAL_END) {
+      const local = (r - REVERSE_END) / (REVEAL_END - REVERSE_END);
+      return windowProgress(local, warpReversedTiming.revealTextWindow);
+    }
+    return 1;
+  });
+
   const compact = useSyncExternalStore(
     (listener) => {
       const query = window.matchMedia("(max-width: 767.98px)");
@@ -388,15 +441,17 @@ export const Warp = () => {
     studyFrame,
     (value) => 1 - MathUtils.smoothstep(value.passageLift, 0.2, 0.34)
   );
-  const headlineOpacity = useTransform(
-    () =>
+  const headlineOpacity = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r < REVERSE_END) return 0;
+    if (r < REVEAL_END) return ready.get();
+    return (
       studyFrame.get().headlineOpacity *
       ready.get() *
       (compact ? compactHeadlineFade.get() : 1)
-  );
-  // Analogue's split and shrink follow the scroll through a damped spring
-  // (damping 60, stiffness 500, mass 1), so they trail the page softly
-  // instead of tracking every wheel tick.
+    );
+  });
+
   const headlineSplitSpring = useSpring(
     useTransform(studyFrame, (value) => value.headlineSplit),
     headlineSpring
@@ -405,22 +460,17 @@ export const Warp = () => {
     useTransform(studyFrame, (value) => value.headlineScale),
     headlineSpring
   );
-  // Two stages, as in Analogue: the word containers spread out with the
-  // shrink (done before the passage reaches the row), then the long linear
-  // split keeps them easing apart while the passage rolls through the gap.
   const headlineSpreadVw = useTransform(
     () => 15 * (1 - headlineScale.get()) * 2 + 7 * headlineSplitSpring.get()
   );
   const leftX = useTransform(headlineSpreadVw, (value) => `${-value}vw`);
   const rightX = useTransform(headlineSpreadVw, (value) => `${value}vw`);
-  const passageOpacity = useTransform(
-    () => studyFrame.get().passageOpacity * ready.get()
-  );
-  // The passage rolls 1:1 with the page, like credits: over its linear
-  // window it travels exactly the scroll distance that window covers. Past
-  // the window's end it keeps rolling at the same rate until it has left the
-  // top (Review-B: stopping at the end left a clipped line at the top until
-  // the fade).
+
+  const passageOpacity = useTransform(() => {
+    if (runwayProgress.get() < REVEAL_END) return 0;
+    return studyFrame.get().passageOpacity * ready.get();
+  });
+
   const passageLift = useTransform(() => {
     const travel = draftRef.current.clips.passageTravel;
     const windowVh =
@@ -432,16 +482,9 @@ export const Warp = () => {
     );
     return `calc(${100 - (studyFrame.get().passageLift + past) * windowVh}svh)`;
   });
-  // Words appear once the passage has entered (each line at its clip's
-  // start) and stay; they reset only while the passage is back below the
-  // viewport, so scrolling down again replays them out of sight of the user.
+
   const [passageScope, animatePassage] = useAnimate<HTMLParagraphElement>();
   const passageShown = useRef({ 1: false, 2: false });
-  // One live run per line. A quick reverse stops the
-  // line's unfinished run and drops it from its scope before the next starts:
-  // Motion 14.6 never settles a stopped run's `finished`, so useAnimate would
-  // otherwise keep every interrupted run in its scope (Review-B). useAnimate
-  // stops whatever is left when Warp unmounts.
   const wordRuns = useRef<
     Partial<Record<1 | 2, AnimationPlaybackControls>>
   >({});
@@ -487,161 +530,82 @@ export const Warp = () => {
       );
     }
   });
-  // The warp caption (owner, 21 Nov: "alongside the warp, I want another caption. It'll fade a bit faster than the
-  // warp ending so that we can transition cleanly into the aurora"). One centred line in the passage's word appear,
-  // on the same scroll clock. It comes in a little after the passage has rolled clear (owner: "start a little
-  // later"; 15% into the warp's run past passageTravel's end) and fades in over a fifth of that run (owner: "a little
-  // slower in its fading in"). It fades out over a tenth of the run centred where it used to leave (a tenth before
-  // warpApproach ends), so it is gone before the aurora ring. All points come from the clips, so the timing editor
-  // moves them with the warp.
-  const captionFade = useTransform(() =>
-    getWarpCaptionFade(draftRef.current.clips, overallProgress.get())
-  );
-  const controlsOpacity = useTransform(
-    () => introFrame.get().controlsOpacity * ready.get()
-  );
-  const hintOpacity = useTransform(
-    () => controlsOpacity.get() * headlineOpacity.get()
-  );
-  const controlsVisibility = useTransform(controlsOpacity, (value) =>
-    value <= 0 ? "hidden" : "visible"
-  );
-  // The chapter nav belongs to the page after Warp: it reads the existing
-  // progress and changes no timing.
-  useMotionValueEvent(overallProgress, "change", (value) =>
-    setAfterWarp(value >= HANDOFF)
-  );
-  useEffect(() => {
-    // A restored scroll position may already be past the handoff.
-    setAfterWarp(overallProgress.get() >= HANDOFF);
-  }, [overallProgress]);
-  // One scroller per page. Warp borrows the site-wide Lenis (SiteScroll) instead
-  // of mounting a second root, which fought it and snapped the page forward.
-  // Warp's slower feel applies only to the warp intro, before the handoff; the
-  // Hero and the chapters after it scroll at the site's normal speed.
-  useEffect(() => {
-    if (!lenis || afterWarp) return;
-    const { lerp, virtualScroll } = lenis.options;
-    lenis.options.lerp = scrollSmoothing.lerp ?? lerp;
-    lenis.options.virtualScroll = (data) => {
-      if (data.event.type.includes("wheel")) {
-        data.deltaX *= WARP_WHEEL_GAIN;
-        data.deltaY *= WARP_WHEEL_GAIN;
-      }
-      return virtualScroll ? virtualScroll(data) : true;
-    };
-    return () => {
-      lenis.options.lerp = lerp;
-      lenis.options.virtualScroll = virtualScroll;
-    };
-  }, [lenis, afterWarp]);
 
-  useMotionValueEvent(overallProgress, "change", (value) => {
-    if (
-      value >= HANDOFF &&
-      !inspect &&
-      document.activeElement?.hasAttribute("data-warp-transport")
-    ) {
-      replayButton.current?.focus({ preventScroll: true });
+  // Track warp section boundary for Lenis options and ChapterNav visibility.
+  useMotionValueEvent(runwayProgress, "change", (value) => {
+    setInWarp(value > 0 && value < 1);
+    if (value < 0.5) {
+      setCurrent((prev) => (prev === "hero" ? "orbit" : prev));
     }
-    writePhase(
-      opening.get() >= 1
-        ? sequenceMappers.get().frame(value).phase
-        : sequenceMappers.get().opening(opening.get()).phase
-    );
   });
-  useMotionValueEvent(opening, "change", (value) => {
-    writePhase(
-      value >= 1
-        ? sequenceMappers.get().frame(overallProgress.get()).phase
-        : sequenceMappers.get().opening(value).phase
-    );
-  });
-  const buildIntro = useCallback(
-    (draft: SequenceDraft, seconds: number, play: boolean) => {
-      const generation = ++introGeneration.current;
-      introControl.current?.stop();
-      const text = draft.clips.openingText;
-      const count =
-        headlineScope.current?.querySelectorAll("[data-warp-char]").length || 1;
-      const originalSpan =
-        OPENING_TIMING.characterDuration +
-        OPENING_TIMING.characterStagger * Math.max(0, count - 1);
-      const stretch = (text.end - text.start) / originalSpan;
-      const time = MathUtils.clamp(seconds, 0, draft.openingDuration);
-      playbackIntent.current.opening = play;
-      const control = animateIntro(
-        [
-          [
-            opening,
-            [0, 1],
-            { at: 0, duration: draft.openingDuration, ease: "linear" }
-          ],
-          [
-            "[data-warp-char]",
-            { opacity: [0, 1] },
-            {
-              at: text.start,
-              duration: OPENING_TIMING.characterDuration * stretch,
-              delay: stagger(OPENING_TIMING.characterStagger * stretch),
-              ease: text.ease
-            }
-          ]
-        ],
-        {
-          defaultTransition: { autoplay: false },
-          onComplete: () => {
-            if (generation !== introGeneration.current) return;
-            playbackIntent.current.opening = false;
-            setEditorPlaying(playbackIntent.current.scroll ? "scroll" : null);
+  useEffect(() => {
+    const value = runwayProgress.get();
+    setInWarp(value > 0 && value < 1);
+  }, [runwayProgress]);
+
+  // Switch Lenis options at the warp runway boundaries using Lenis's own options object.
+  useEffect(() => {
+    if (!lenis) return;
+    const apply = (options: LenisOptions) => {
+      Object.assign(lenis.options, options);
+    };
+    apply(
+      inWarp
+        ? warpScroll
+        : {
+            duration: siteScroll.duration,
+            easing: siteScroll.easing,
+            syncTouch: siteScroll.syncTouch,
+            wheelMultiplier: siteScroll.wheelMultiplier
           }
-        }
-      );
-      introControl.current = control;
-      control.time = time;
-      opening.set(time / draft.openingDuration);
-      if (play && !document.hidden) control.play();
-      setEditorPlaying(
-        playbackIntent.current.scroll ? "scroll" : play ? "opening" : null
-      );
-    },
-    [animateIntro, headlineScope, opening]
-  );
+    );
+    return () => {
+      apply({
+        duration: siteScroll.duration,
+        easing: siteScroll.easing,
+        syncTouch: siteScroll.syncTouch,
+        wheelMultiplier: siteScroll.wheelMultiplier
+      });
+    };
+  }, [lenis, inWarp]);
 
-  // The opening plays once the first-load curtain is up (components/UX/FirstCurtain), so it never runs behind it.
-  // Later visits resolve at once.
-  const startIntro = useCallback(() => {
-    void whenCurtainUp().then(() => buildIntro(draftRef.current, 0, true));
-  }, [buildIntro]);
+  const updatePhase = useCallback(() => {
+    const r = runwayProgress.get();
+    if (r <= 0) {
+      writePhase(orbToWarpProgress.get() > 0 ? "Orb to warp" : "Problem");
+      return;
+    }
+    if (r < REVERSE_END) {
+      writePhase(r / REVERSE_END > 0.85 ? "Point" : "Warp reversed");
+      return;
+    }
+    if (r < REVEAL_END) {
+      writePhase("Opening reveal");
+      return;
+    }
+    writePhase(sequenceMappers.get().frame(overallProgress.get()).phase);
+  }, [orbToWarpProgress, overallProgress, runwayProgress, sequenceMappers, writePhase]);
 
-  // CMS copy can change the glyph count, but never overwrite an authored draft.
+  useMotionValueEvent(orbToWarpProgress, "change", updatePhase);
+  useMotionValueEvent(runwayProgress, "change", updatePhase);
+  useMotionValueEvent(overallProgress, "change", updatePhase);
+
   useEffect(() => {
     if (sequenceEdited.current || draftRef.current === sequenceDefaults) return;
-    const seconds = opening.get() * draftRef.current.openingDuration;
     draftRef.current = sequenceDefaults;
     setSequenceDraft(sequenceDefaults);
     sequenceMappers.set(initialMappers);
-    // Rebuild the external Motion clock when CMS glyphs change, preserving its current time.
-    if (ready.get())
-      buildIntro(sequenceDefaults, seconds, playbackIntent.current.opening);
-  }, [
-    sequenceDefaults,
-    initialMappers,
-    sequenceMappers,
-    opening,
-    ready,
-    buildIntro
-  ]);
+  }, [sequenceDefaults, initialMappers, sequenceMappers]);
+
   const markReady = useCallback(() => {
     if (ready.get()) return;
     ready.set(1);
     setEditorReady(true);
-    startIntro();
-  }, [ready, startIntro]);
+    updatePhase();
+  }, [ready, updatePhase]);
 
   useEffect(
     () => () => {
-      introControl.current?.stop();
       jumpControl.current?.stop();
       ready.set(0);
     },
@@ -649,19 +613,15 @@ export const Warp = () => {
   );
 
   useEffect(() => {
-    for (const [domain, control] of [
-      ["opening", introControl.current],
-      ["scroll", jumpControl.current]
-    ] as const) {
-      if (!control) continue;
-      if (!visible && control.state === "running") control.pause();
-      else if (
-        visible &&
-        control.state === "paused" &&
-        playbackIntent.current[domain]
-      )
-        control.play();
-    }
+    const control = jumpControl.current;
+    if (!control) return;
+    if (!visible && control.state === "running") control.pause();
+    else if (
+      visible &&
+      control.state === "paused" &&
+      playbackIntent.current.scroll
+    )
+      control.play();
   }, [visible]);
 
   const stopJump = () => {
@@ -670,34 +630,43 @@ export const Warp = () => {
     jumpControl.current?.stop();
     jumpControl.current = null;
     setPlaying(false);
-    setEditorPlaying(playbackIntent.current.opening ? "opening" : null);
+    setEditorPlaying(null);
   };
 
-  // Inverse of overallProgress; use Hero's actual geometry, including its exit hold.
+  // Seek within the forward study (0..HANDOFF -> Part 5 in runway, HANDOFF..1 -> Hero).
   const seek = (value: number) => {
-    if (!runway.current || !hero.ref.current) return;
+    if (!runway.current || !heroRef.current) return;
     const top = runway.current.getBoundingClientRect().top + window.scrollY;
     const travel = Math.max(
       0,
       runway.current.offsetHeight - window.innerHeight
     );
     const heroTop =
-      hero.ref.current.getBoundingClientRect().top + window.scrollY;
+      heroRef.current.getBoundingClientRect().top + window.scrollY;
     const heroTravel = Math.max(
       0,
-      hero.ref.current.offsetHeight - window.innerHeight
+      heroRef.current.offsetHeight - window.innerHeight
     );
     const target =
       value <= HANDOFF
-        ? top + travel * (value / HANDOFF)
-        : heroTop +
-          heroTravel * heroGeometry.motionEnd * ((value - HANDOFF) / 0.3);
+        ? top + travel * (REVEAL_END + (1 - REVEAL_END) * (value / HANDOFF))
+        : heroTop + heroTravel * ((value - HANDOFF) / 0.3);
     if (lenis) lenis.scrollTo(target, { immediate: true, force: true });
     else window.scrollTo({ top: target, behavior: "instant" });
   };
 
-  // The chapter nav's HOME: the Hero's top, which is the handoff point
-  // (seek(HANDOFF) lands there), never 0, which would replay Warp.
+  const scrollToRunwayFraction = (fraction: number) => {
+    if (!runway.current) return;
+    const top = runway.current.getBoundingClientRect().top + window.scrollY;
+    const travel = Math.max(
+      0,
+      runway.current.offsetHeight - window.innerHeight
+    );
+    const target = top + travel * clamp(0, 1, fraction);
+    if (lenis) lenis.scrollTo(target, { immediate: true, force: true });
+    else window.scrollTo({ top: target, behavior: "instant" });
+  };
+
   const onChapterHome = (event: MouseEvent<HTMLAnchorElement>) =>
     navigateHome(event, {
       updateHash: () => {
@@ -705,7 +674,7 @@ export const Warp = () => {
           window.history.pushState(window.history.state, "", "#hero");
       },
       scrollTo: () => {
-        const element = hero.ref.current;
+        const element = heroRef.current;
         if (!element) return;
         const top = element.getBoundingClientRect().top + window.scrollY;
         if (lenis) lenis.scrollTo(top);
@@ -715,25 +684,18 @@ export const Warp = () => {
 
   const replay = () => {
     stopJump();
-    setInspect(false);
-    seek(0);
-    startIntro();
+    if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
+    else window.scrollTo({ top: 0, behavior: "instant" });
   };
 
-  const playJump = (skipOpening = false) => {
-    if (playing && !skipOpening) {
+  const playJump = () => {
+    if (playing) {
       stopJump();
       return;
     }
     if (!ready.get()) return;
     const start = overallProgress.get() >= HANDOFF ? 0 : overallProgress.get();
-    if (skipOpening) {
-      buildIntro(draftRef.current, draftRef.current.openingDuration, false);
-      seek(start);
-    } else if (start === 0) {
-      seek(0);
-      startIntro();
-    }
+    if (start === 0) seek(0);
     setPlaying(true);
     playbackIntent.current.scroll = true;
     setEditorPlaying("scroll");
@@ -747,14 +709,12 @@ export const Warp = () => {
         if (generation !== jumpGeneration.current) return;
         playbackIntent.current.scroll = false;
         setPlaying(false);
-        setEditorPlaying(playbackIntent.current.opening ? "opening" : null);
+        setEditorPlaying(null);
       }
     });
   };
 
   const pauseSequence = () => {
-    playbackIntent.current.opening = false;
-    introControl.current?.pause();
     stopJump();
     setEditorPlaying(null);
   };
@@ -764,17 +724,11 @@ export const Warp = () => {
     pauseSequence();
     const draft = draftRef.current;
     if (domain === "opening") {
-      seek(0);
-      const time = MathUtils.clamp(value, 0, draft.openingDuration);
-      if (!introControl.current) buildIntro(draft, time, false);
-      else {
-        introControl.current.time = time;
-        opening.set(time / draft.openingDuration);
-      }
+      const fraction = clamp(0, 1, value / draft.openingDuration);
+      scrollToRunwayFraction(
+        REVERSE_END + fraction * (REVEAL_END - REVERSE_END)
+      );
     } else {
-      if (opening.get() < 1 || !introControl.current) {
-        buildIntro(draft, draft.openingDuration, false);
-      }
       seek(MathUtils.clamp(value / 100, 0, 1));
     }
   };
@@ -782,12 +736,9 @@ export const Warp = () => {
   const playSequence = (domain: SequenceDomain) => {
     if (!ready.get()) return;
     pauseSequence();
-    if (domain === "scroll") playJump(true);
+    if (domain === "scroll") playJump();
     else {
-      const draft = draftRef.current;
-      const time = opening.get() * draft.openingDuration;
-      seek(0);
-      buildIntro(draft, time >= draft.openingDuration ? 0 : time, true);
+      scrollToRunwayFraction(REVERSE_END);
     }
   };
 
@@ -795,27 +746,13 @@ export const Warp = () => {
     const parsed = validateSequenceDraft(next);
     if (!parsed.success) return;
     pauseSequence();
-    const previous = draftRef.current;
-    const seconds = opening.get() * previous.openingDuration;
     const draft = parsed.data;
     const mappers = createSequenceMappers(draft);
-    const previousText = previous.clips.openingText;
-    const nextText = draft.clips.openingText;
-    const rebuildOpening =
-      previous.openingDuration !== draft.openingDuration ||
-      previousText.start !== nextText.start ||
-      previousText.end !== nextText.end ||
-      previousText.ease.some((value, index) => value !== nextText.ease[index]);
     sequenceEdited.current = true;
     draftRef.current = draft;
     setSequenceDraft(draft);
     sequenceMappers.set(mappers);
-    if (ready.get() && rebuildOpening) buildIntro(draft, seconds, false);
-    writePhase(
-      opening.get() >= 1
-        ? mappers.frame(overallProgress.get()).phase
-        : mappers.opening(opening.get()).phase
-    );
+    updatePhase();
   };
 
   useEffect(() => {
@@ -830,7 +767,7 @@ export const Warp = () => {
       jumpControl.current?.stop();
       jumpControl.current = null;
       setPlaying(false);
-      setEditorPlaying(playbackIntent.current.opening ? "opening" : null);
+      setEditorPlaying(null);
     };
     const touchInterrupt = (event: TouchEvent) => {
       if (
@@ -877,7 +814,7 @@ export const Warp = () => {
       }
       data-warp-study=""
       data-sequence-clips="openingField warpApproach ringSettlement"
-      data-phase="Black"
+      data-phase="Problem"
     >
       <Link
         href="#orbit"
@@ -886,34 +823,146 @@ export const Warp = () => {
         {copy.skipLabel || t("skipToStory")}
       </Link>
 
+      {/* Fixed WebGL backdrop across Parts 1–6 (subdued static aurora -> shrink -> reversed warp -> opening lights -> living aurora). */}
+      <div className="pointer-events-none fixed inset-0 -z-10 flex flex-none flex-col items-center gap-0 overflow-visible p-0">
+        <div className="relative flex h-svh w-full flex-none flex-col items-center gap-2.5 overflow-visible p-0">
+          <div className="relative flex h-full w-full flex-none flex-col items-center gap-0 overflow-hidden p-0">
+            <motion.div
+              className="relative flex h-svh min-h-svh w-full min-w-full flex-none flex-row items-center gap-2.5 overflow-visible bg-gris-900 p-0"
+              style={{ opacity: sceneOpacity, filter: sceneFilter }}
+              data-warp-scene=""
+            >
+              <motion.div className="relative flex h-full w-full shrink-0 grow">
+                <WarpField
+                  tuning={tuning}
+                  progress={warpProgress}
+                  settlement={settlement}
+                  opening={opening}
+                  pointIntensity={pointIntensity}
+                  raysMask={raysMask}
+                  auroraMotion={auroraMotion}
+                  ringBrightnessScale={ringBrightnessScale}
+                  ringSaturationScale={ringSaturationScale}
+                  coronaProgress={coronaProgress}
+                  active={visible && inView}
+                  onReady={markReady}
+                />
+              </motion.div>
+            </motion.div>
+          </div>
+        </div>
+        <motion.p
+          className="absolute inset-x-4 top-0 block p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-blanc [text-shadow:0_2px_12px_color-mix(in_oklab,var(--noir)_53%,transparent)] md:inset-x-[30vw]"
+          ref={passageScope}
+          style={{ opacity: passageOpacity, y: passageLift }}
+          data-warp-passage=""
+          data-sequence-clips="passageTravel passageFadeIn passageFadeOut"
+        >
+          <span
+            data-warp-passage-line=""
+            data-sequence-clips="passageLine1 passageTravel passageFadeIn passageFadeOut"
+          >
+            <PassageWords text={copy.warpPassageLine1} line={1} />
+          </span>{" "}
+          <span
+            data-warp-passage-line=""
+            data-sequence-clips="passageLine2 passageTravel passageFadeIn passageFadeOut"
+          >
+            <PassageWords text={copy.commentary[0]} line={2} />
+          </span>
+        </motion.p>
+      </div>
+
+      {/* Part 1: Orb (the problem) — static, subdued aurora behind Beats 1, 2, 3 (orbit), 4. */}
+      <div ref={problemRef} className="w-full" data-problem-orb="">
+        <section
+          id="problem"
+          className="flex w-full items-center justify-center px-3 py-16 md:px-6"
+          style={{ minHeight: `${sectionLengths.problemOpeningVh}svh` }}
+          aria-labelledby="problem-opening-heading"
+        >
+          <h1
+            id="problem-opening-heading"
+            className="max-w-300 text-center font-teaser-serif text-teaser-heading md:tall:text-teaser-display teaser-wide:tall:text-[80px]"
+          >
+            <BlurText text={copy.openingLine} active={openingActive} />
+          </h1>
+        </section>
+
+        <section
+          className="flex w-full items-center justify-center px-3 py-16 md:px-6"
+          style={{ minHeight: `${sectionLengths.problemCaptionAVh}svh` }}
+        >
+          <p className="max-w-300 text-center font-teaser-serif text-teaser-heading md:tall:text-teaser-display">
+            <BlurText text={copy.problemCaptionA} />
+          </p>
+        </section>
+
+        <Orbit onActive={setCurrent} />
+
+        <section
+          className="flex w-full items-center justify-center px-3 py-16 md:px-6"
+          style={{ minHeight: `${sectionLengths.problemCaptionBVh}svh` }}
+        >
+          <p className="max-w-300 text-center font-teaser-serif text-teaser-heading md:tall:text-teaser-display">
+            <BlurText text={copy.problemCaptionB} />
+          </p>
+        </section>
+      </div>
+
+      {/* Part 2: Orb → warp — Beat 5 while the orb shrinks and hands into the warp. */}
+      <section
+        ref={orbToWarpRef}
+        className="relative w-full"
+        style={{ height: `${sectionLengths.orbToWarpVh}svh` }}
+        data-orb-to-warp=""
+      >
+        <div className="sticky top-0 flex h-svh w-full items-center justify-center px-3 md:px-6">
+          <motion.p
+            className="max-w-300 text-center font-teaser-serif text-teaser-heading md:tall:text-teaser-display"
+            style={{ opacity: orbShrinkOpacity }}
+          >
+            {copy.orbShrinkLine}
+          </motion.p>
+        </div>
+      </section>
+
+      {/* Parts 3, 4, 5: Reversed warp -> scroll-driven opening lights + Text 1 wipe -> Text 1 split + Text 2 roll-up. */}
       <section
         ref={runway}
-        className="relative flex w-full flex-none flex-col items-center gap-0 overflow-visible p-0"
-        style={{ height: `${analogueRunwayHeightVh()}svh` }}
+        className="relative -mt-[100svh] flex w-full flex-none flex-col items-center gap-0 overflow-visible p-0"
+        style={{ height: `${reversedWarpRunwayHeightVh()}svh` }}
         aria-label={t("entrySequence")}
       >
         <div
-          className="sticky top-0 z-10 flex h-svh w-full flex-none flex-row items-center justify-center gap-[.28em] overflow-hidden px-4 font-sans text-[clamp(18px,3.5vw,38px)] font-normal tracking-[-.035em]"
+          className="sticky top-0 z-10 flex h-svh w-full flex-none flex-row items-center justify-center gap-[.28em] overflow-hidden px-4 font-sans text-[clamp(11px,2.45vw,34px)] font-normal tracking-[-.035em]"
           aria-label={[left, right].filter(Boolean).join(" ")}
           ref={headlineScope}
         >
+          <motion.p
+            className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 text-center font-teaser-serif text-teaser-heading md:tall:text-teaser-display"
+            style={{ opacity: reverseLineOpacity }}
+            data-warp-reverse-line=""
+          >
+            {copy.warpReverseLine}
+          </motion.p>
           <motion.div
             className="relative z-1 flex h-full w-min flex-none flex-row items-center gap-2.5 overflow-visible p-0"
             style={{ x: leftX, scale: headlineScale }}
           >
-            <div className={"relative h-auto w-auto flex-none whitespace-pre"}>
+            <div className="relative h-auto w-auto flex-none whitespace-pre">
               <motion.h2
                 style={{ opacity: headlineOpacity }}
                 data-sequence-clips="openingText headlineSplit headlineScale headlineFade"
               >
-                {Array.from(left).map((character, index) => (
-                  <span
+                {leftChars.map((character, index) => (
+                  <WipeChar
                     key={index}
-                    className="inline-block whitespace-pre opacity-0"
-                    data-warp-char=""
-                  >
-                    {character}
-                  </span>
+                    character={character}
+                    index={index}
+                    count={characterCount}
+                    reveal={text1Reveal}
+                  />
                 ))}
               </motion.h2>
             </div>
@@ -922,122 +971,39 @@ export const Warp = () => {
             className="relative z-1 flex h-full w-min flex-none flex-row items-center gap-2.5 overflow-visible p-0"
             style={{ x: rightX, scale: headlineScale }}
           >
-            <div className={"relative h-auto w-auto flex-none whitespace-pre"}>
+            <div className="relative h-auto w-auto flex-none whitespace-pre">
               <motion.h2
                 style={{ opacity: headlineOpacity }}
                 data-sequence-clips="openingText headlineSplit headlineScale headlineFade"
               >
-                {Array.from(right).map((character, index) => (
-                  <span
+                {rightChars.map((character, index) => (
+                  <WipeChar
                     key={index}
-                    className="inline-block whitespace-pre opacity-0"
-                    data-warp-char=""
-                  >
-                    {character}
-                  </span>
+                    character={character}
+                    index={leftChars.length + index}
+                    count={characterCount}
+                    reveal={text1Reveal}
+                  />
                 ))}
               </motion.h2>
             </div>
           </motion.div>
         </div>
-        <div
-          className={
-            "pointer-events-none fixed inset-0 -z-10 flex flex-none flex-col items-center gap-0 overflow-visible p-0"
-          }
-        >
-          <div
-            className={
-              "relative flex h-svh w-full flex-none flex-col items-center gap-2.5 overflow-visible p-0"
-            }
-          >
-            <div
-              className={
-                "relative flex h-full w-full flex-none flex-col items-center gap-0 overflow-hidden p-0"
-              }
-            >
-              <motion.div
-                className={
-                  "relative flex h-svh min-h-svh w-full min-w-full flex-none flex-row items-center gap-2.5 overflow-visible bg-gris-900 p-0"
-                }
-                style={{ opacity: sceneOpacity, filter: sceneFilter }}
-                data-warp-scene={""}
-              >
-                <motion.div
-                  className={"relative flex h-full w-full shrink-0 grow"}
-                >
-                  <WarpField
-                    tuning={tuning}
-                    progress={warpProgress}
-                    settlement={settlement}
-                    opening={fieldOpening}
-                    coronaProgress={coronaProgress}
-                    active={visible && inView}
-                    onReady={markReady}
-                  />
-                </motion.div>
-              </motion.div>
-            </div>
-          </div>
-          <motion.p
-            className={
-              "absolute inset-x-4 top-0 block p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-blanc [text-shadow:0_2px_12px_color-mix(in_oklab,var(--noir)_53%,transparent)] md:inset-x-[30vw]"
-            }
-
-            ref={passageScope}
-            style={{ opacity: passageOpacity, y: passageLift }}
-            data-warp-passage=""
-            data-sequence-clips="passageTravel passageFadeIn passageFadeOut"
-          >
-            <span
-              data-warp-passage-line=""
-              data-sequence-clips="passageLine1 passageTravel passageFadeIn passageFadeOut"
-            >
-              <PassageWords text={copy.warpPassageLine1} line={1} />
-            </span>{" "}
-            <span
-              data-warp-passage-line=""
-              data-sequence-clips="passageLine2 passageTravel passageFadeIn passageFadeOut"
-            >
-              <PassageWords text={copy.warpPassageLine2} line={2} />
-            </span>
-          </motion.p>
-          {copy.warpCaption && (
-            <p
-              className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-blanc [text-shadow:0_2px_12px_color-mix(in_oklab,var(--noir)_53%,transparent)] md:inset-x-[30vw]"
-              data-warp-caption=""
-              data-sequence-clips="passageTravel warpApproach"
-            >
-              <CaptionWords text={copy.warpCaption} fade={captionFade} />
-            </p>
-          )}
-        </div>
-        <div
-          className={
-            "pointer-events-none absolute inset-0 flex w-full flex-none flex-col items-start gap-2.5 overflow-hidden p-0"
-          }
-        />
-        <div
-          className={
-            "pointer-events-none absolute inset-0 flex w-full flex-none flex-col items-start gap-2.5 overflow-hidden p-0"
-          }
-        />
       </section>
-      <div
-        // className="-mt-[100svh]"
-        data-warp-handoff=""
-        className="-mt-[100svh] w-full"
-      >
+
+      {/* Part 6: The rest of the orb (purple messages, centre line, four texts, closing, flame, event summary, button). */}
+      <div data-warp-handoff="" className="-mt-[100svh] w-full">
         <Hero
-          sectionRef={hero.ref}
-          sectionStyle={hero.sectionStyle}
-          position={hero.position}
+          sectionRef={heroRef}
+          sectionStyle={{ minHeight: `${sectionLengths.heroVh}vh` }}
+          step={heroStep}
           onActive={setCurrent}
         />
-        <Orbit onActive={setCurrent} />
       </div>
       <TeaserContinuation onActive={setCurrent} />
+
       <AnimatePresence>
-        {afterWarp && current !== "contacts" && (
+        {!inWarp && current !== "contacts" && (
           <ChapterNav
             key="chapter-nav"
             current={current}
@@ -1045,6 +1011,7 @@ export const Warp = () => {
           />
         )}
       </AnimatePresence>
+
       {process.env.NODE_ENV === "development" && inView && (
         <WarpControlsBridge
           tuning={tuning}

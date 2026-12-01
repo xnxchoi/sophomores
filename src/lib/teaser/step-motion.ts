@@ -1,4 +1,4 @@
-import { transform } from "motion";
+import { warpReversedTiming } from "../motion-tokens";
 import {
   chapterExitHoldVh,
   createTimeline,
@@ -34,28 +34,18 @@ export function analogueRunwayHeightVh() {
   return analogueScrollTravelVh + 100;
 }
 
-/**
- * ScrollTrigger `scrub` for the pinned chapters: a pose follows the scroll and catches up within this many seconds, so
- * a flick reads as one smooth move and a slow drag stays under the finger. Scroll position alone sets the pose.
- */
-export const chapterScrub = 0.5;
+/** Total scroll travel (svh) for the reversed warp runway (Parts 3–5). */
+export function reversedWarpTravelVh() {
+  return (
+    warpReversedTiming.reverseTravelVh +
+    warpReversedTiming.revealTravelVh +
+    warpReversedTiming.forwardTravelVh
+  );
+}
 
-/**
- * A pose curve for a chapter cut into equal shares, one per step: each move runs over `share` of the chapter
- * just before its step's boundary, so the move ends where the next step's hold starts.
- */
-export function equalStepPose(steps: number, share: number) {
-  const slice = 1 / Math.max(1, steps);
-  const width = Math.min(Math.max(0, share), slice / 2);
-  const input = [0];
-  const output = [0];
-  for (let step = 1; step < steps; step++) {
-    input.push(step * slice - width, step * slice);
-    output.push(step - 1, step);
-  }
-  input.push(1);
-  output.push(steps - 1);
-  return transform(input, output);
+/** Pinned runway height (svh) for the reversed warp runway (Parts 3–5). */
+export function reversedWarpRunwayHeightVh() {
+  return reversedWarpTravelVh() + 100;
 }
 
 export const sectionHeightScale = 1.3;

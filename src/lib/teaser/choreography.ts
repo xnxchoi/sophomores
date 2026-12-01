@@ -9,18 +9,9 @@ export type ChapterTiming = {
 // give every pose about one viewport of scrolling before the next one begins.
 // Transition distance stays independent: longer holds never make transitions sluggish.
 export const scrollChapters = {
-  // Step 0 is the post-warp aurora zoom, 40% shorter than the 160svh pose.
-  // Steps 1–2 are the notifications. Step 3 is the centre line.
-  hero: {
-    steps: 4,
-    holdVh: 160,
-    transitionVh: 20,
-    stepHoldsVh: [96, 320, 320, 360]
-  },
-  // The orbit's three stages, then the loop back to the first.
-  orbit: { steps: 4, holdVh: 120, transitionVh: 35 },
-  // The four texts, one at a time.
-  texts: { steps: 4, holdVh: 80, transitionVh: 35 }
+  hero: { steps: 3, holdVh: 33.3, transitionVh: 0 },
+  orbit: { steps: 4, holdVh: 50, transitionVh: 0 },
+  texts: { steps: 4, holdVh: 50, transitionVh: 0 }
 } as const satisfies Record<string, ChapterTiming>;
 
 export type PinnedChapter = keyof typeof scrollChapters;

@@ -14,6 +14,11 @@ import { PALETTE } from "@/utils/palette";
 
 export type HomePageContent = Record<string, unknown> & {
   brandWordmark?: string;
+  openingLine?: string;
+  problemCaptionA?: string;
+  problemCaptionB?: string;
+  orbShrinkLine?: string;
+  warpReverseLine?: string;
   preludeTitleLeft?: string;
   preludeTitleRight?: string;
   warpPassageLine1?: string;
@@ -119,6 +124,11 @@ export function useTeaserContent() {
 
   return {
     brandWordmark,
+    openingLine: pick(content?.openingLine, defaultTeaser.openingLine),
+    problemCaptionA: pick(content?.problemCaptionA, defaultTeaser.problemCaptionA),
+    problemCaptionB: pick(content?.problemCaptionB, defaultTeaser.problemCaptionB),
+    orbShrinkLine: pick(content?.orbShrinkLine, defaultTeaser.orbShrinkLine),
+    warpReverseLine: pick(content?.warpReverseLine, defaultTeaser.warpReverseLine),
     preludeTitleLeft: pick(
       content?.preludeTitleLeft,
       defaultTeaser.preludeTitleLeft

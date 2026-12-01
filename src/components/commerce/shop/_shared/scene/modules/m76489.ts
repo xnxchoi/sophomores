@@ -3,6 +3,7 @@
 // Plan and status: docs/stripe-port/PLAN.md.
 import { __ns } from "./ns";
 // lazy-exports: done
+import Tempus from "tempus";
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
 import * as m68489 from "next/dynamic";
@@ -1124,8 +1125,11 @@ let tr = ({
     window.addEventListener("keydown", a, {
       passive: true
     });
+    // Our change: their own requestAnimationFrame loop runs on Tempus, the page clock (components/shell/site-scroll), at
+    // order 1: after Lenis moves the scroll (order -10) and after the other loops Tempus folds in (order 0), so the book
+    // draws from the scroll of this frame. The timestamp stays in requestAnimationFrame's domain (performance.now(),
+    // ms); the idle skip below is theirs.
     let o = a => {
-      r = requestAnimationFrame(o);
       (0, f.i)();
       (0, m.x)();
       let i = a < p.canvasShiftAnimatingUntilRef.current;
@@ -1138,9 +1142,9 @@ let tr = ({
       n(a / 1000, true);
       s();
     };
-    r = requestAnimationFrame(o);
+    let offTempus = Tempus.add(() => o(performance.now()), { order: 1, label: "stripe-books" });
     return () => {
-      cancelAnimationFrame(r);
+      offTempus();
       window.removeEventListener("scroll", a);
       window.removeEventListener("touchstart", a);
       window.removeEventListener("pointermove", l);

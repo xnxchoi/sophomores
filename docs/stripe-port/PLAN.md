@@ -107,6 +107,10 @@ one is deleted.
   revert 4784dd26c, then the Blink/Analogue port 6a593b3ac), so the book loop stays on its own, as theirs. A Tempus page
   clock (owner agreed, 2 Dec) is proposed to the teaser/shell lane that owns site-scroll. Next: measure whether the
   book trails the scroll by a frame before any clock change.
+- 2 Dec: on Tempus. main's page clock is Tempus (3bb8283c2: Lenis at order -10, every other loop folded in at 0), and
+  BookStack's loop runs on it at order 1, so the book draws after the scroll has moved in that frame. The shop also reads
+  the scroll on Lenis's own scroll event (6ceeac4f6): the window's scroll event for a Lenis move fires a frame late,
+  which put the book one frame behind the page on every Lenis-driven scroll, on both scenes.
 ## Stage 2 map: what BookStack (76489) pulls in
 
 BookStack reaches 144 module ids in 81 factories. Each factory was classed as theirs or a library by fingerprint (its long

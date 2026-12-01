@@ -92,8 +92,11 @@ const REVEAL_END =
 // The reversed run starts where the orb hands over (warp progress 0.74) and ends at the point (0). Its ease is applied
 // to the field's streaming travel, which is what reads as motion, then mapped back to progress through the travel
 // curve's inverse (monotonic, so a sampled lookup through Motion's transform).
-const REVERSE_FIELD_START = 0.74;
-const reverseFieldSamples = Array.from({ length: 149 }, (_, i) => (REVERSE_FIELD_START * i) / 148);
+const REVERSE_FIELD_START = warpReversedTiming.reverseFieldStart;
+const reverseFieldSamples = Array.from(
+  { length: warpReversedTiming.reverseInverseSamples },
+  (_, i) => REVERSE_FIELD_START * (i / (warpReversedTiming.reverseInverseSamples - 1)) ** 2
+);
 const reverseFieldAtTravel = mapValues(
   reverseFieldSamples.map((field) => getWarpFrame(field).travel),
   reverseFieldSamples
@@ -315,7 +318,7 @@ export const Warp = () => {
     const r = runwayProgress.get();
     if (r <= 0) {
       const handoff = orbToWarpProgress.get();
-      return 0.76 - 0.02 * handoff;
+      return REVERSE_FIELD_START + warpReversedTiming.orbHandoffFieldSpan * (1 - handoff);
     }
     if (r < REVERSE_END) {
       return reverseFieldAtTravel(reverseStartTravel * (1 - reverseEase(r / REVERSE_END)));
@@ -361,6 +364,16 @@ export const Warp = () => {
   });
 
   // Quiet single point at the end of Part 3, then lights up in Part 4.
+  // How far the streaks reach while the run narrows (fraction of the corner distance); unlimited elsewhere.
+  const raysReach = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r > 0 && r < REVERSE_END) {
+      const [from, to] = warpReversedTiming.reverseRaysReach;
+      return MathUtils.lerp(from, to, reverseEase(r / REVERSE_END));
+    }
+    return 100;
+  });
+
   const pointIntensity = useTransform(() => {
     const r = runwayProgress.get();
     if (r > 0 && r < REVERSE_END) {
@@ -846,6 +859,7 @@ export const Warp = () => {
                   opening={opening}
                   pointIntensity={pointIntensity}
                   raysMask={raysMask}
+                  raysReach={raysReach}
                   auroraMotion={auroraMotion}
                   ringBrightnessScale={ringBrightnessScale}
                   ringSaturationScale={ringSaturationScale}
@@ -889,7 +903,7 @@ export const Warp = () => {
         >
           <h1
             id="problem-opening-heading"
-            className="max-w-300 text-center font-teaser-serif text-teaser-heading [text-wrap:balance] md:tall:text-teaser-display teaser-wide:tall:text-[80px]"
+            className="max-w-300 text-center font-teaser-serif text-teaser-heading text-balance md:tall:text-teaser-display teaser-wide:tall:text-[80px]"
           >
             <BlurText text={copy.openingLine} active={openingActive} />
           </h1>

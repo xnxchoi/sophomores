@@ -8,6 +8,7 @@ import { Color, MathUtils, ShaderMaterial, Vector2, Vector3 } from "three";
 import { resolveFlameConfig } from "@/components/gl/flame-backdrop/config";
 import { createFragmentShader } from "@/components/gl/flame-backdrop/shaders";
 import { backdropTokens } from "@/lib/teaser/backdrop-tokens";
+import { warpReversedTiming } from "@/lib/motion-tokens";
 import { getWarpFrame } from "./sequence";
 import { CORONA_RESTORE_END, coronaRestoreBlend, DEFAULT_WARP_TUNING, WORMHOLE_HOLE_START, type WarpTuning } from "./_shared/tuning";
 import {
@@ -29,6 +30,8 @@ type Props = {
   settlement: MotionValue<number>;
   pointIntensity?: MotionValue<number>;
   raysMask?: MotionValue<number>;
+  /** Streak reach as a fraction of the corner distance (shader uReach); unlimited when absent. */
+  raysReach?: MotionValue<number>;
   auroraMotion?: MotionValue<number>;
   ringBrightnessScale?: MotionValue<number>;
   ringSaturationScale?: MotionValue<number>;
@@ -130,6 +133,7 @@ function Filaments({
   settlement,
   pointIntensity,
   raysMask,
+  raysReach,
   onReady,
   tuning = DEFAULT_WARP_TUNING
 }: Omit<Props, "active" | "coronaProgress" | "auroraMotion" | "ringBrightnessScale" | "ringSaturationScale">) {
@@ -146,6 +150,7 @@ function Filaments({
       uPoint: { value: 0 },
       uRadius: { value: 0.006 },
       uOpening: { value: 0 },
+      uReach: { value: 100 },
       uDensity: { value: DEFAULT_WARP_TUNING.rayDensity },
       uIntensity: { value: DEFAULT_WARP_TUNING.rayIntensity },
       uRingScale: { value: 1 },
@@ -183,6 +188,7 @@ function Filaments({
     current.uPoint.value = frame.pointOpacity * (pointIntensity?.get() ?? 1);
     current.uRadius.value = frame.ringScale * 0.35;
     current.uOpening.value = opening.get();
+    current.uReach.value = raysReach?.get() ?? 100;
     current.uDensity.value = tuning.rayDensity;
     current.uIntensity.value = tuning.rayIntensity;
     // Rays meet the currently forming rim, not the future full-ring silhouette.
@@ -206,7 +212,12 @@ function Filaments({
     current.uRingScale.value = restoredScale * (hole + edgeWidth / .35 * (1 - hole));
     current.uPoint.value *= 1 - hole;
     current.uRayWidth.value = tuning.rayWidth;
-    current.uPointScale.value = tuning.pointScale;
+    // A floor in pixels, so the point still reads on a phone (warpReversedTiming.pointMinRadiusPx).
+    current.uPointScale.value = Math.max(
+      tuning.pointScale,
+      warpReversedTiming.pointMinRadiusPx /
+        Math.max(1e-6, Math.min(size.width, size.height) * current.uRadius.value * 0.85)
+    );
     current.uPointBrightness.value = tuning.pointBrightness;
     current.uPointSoftness.value = tuning.pointSoftness;
     current.uBloomStrength.value = tuning.bloomStrength;
@@ -520,6 +531,7 @@ export default function WarpField({
   settlement,
   pointIntensity,
   raysMask,
+  raysReach,
   auroraMotion,
   ringBrightnessScale,
   ringSaturationScale,
@@ -553,6 +565,7 @@ export default function WarpField({
           settlement={settlement}
           pointIntensity={pointIntensity}
           raysMask={raysMask}
+          raysReach={raysReach}
           onReady={onReady}
           tuning={tuning}
         />

@@ -17,6 +17,7 @@ uniform float uRays;
 uniform float uPoint;
 uniform float uRadius;
 uniform float uOpening;
+uniform float uReach;
 uniform float uDensity;
 uniform float uIntensity;
 uniform float uRingScale;
@@ -99,6 +100,9 @@ void main() {
   // Keep the approved growing aperture: no rays cross its cleared interior.
   float aperture = smoothstep(uRadius * .95 * uRingScale, uRadius * 1.2 * uRingScale, radius);
   light *= aperture * uRays;
+  // Streak reach (uReach, a fraction of the corner distance): the reversed run draws the streaks in toward the point.
+  float corner = length(uViewport * .5) / min(uViewport.x, uViewport.y);
+  light *= 1.0 - smoothstep(uReach * corner * .55, uReach * corner, radius);
   light = 1.0 - exp(-light * uIntensity);
   // Retain the study's resolving hotspot instead of adding a second fixed core.
   float core = exp(-pow(radius / max(.001, uRadius * .85 * uPointScale), 4.0 / uPointSoftness));

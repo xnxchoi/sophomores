@@ -118,9 +118,22 @@ export const warpReversedTiming = {
    * first sixth and leave the rest still. This picks up gently, then decelerates into the point (2 Dec, slice 2b).
    */
   reverseEase: [0.45, 0, 0.15, 1] as const,
+  /** The field progress the reversed run starts from: where the orb hands over (it eases in over the last `span`). */
+  reverseFieldStart: 0.74,
+  orbHandoffFieldSpan: 0.02,
+  /** Samples for the travel curve's inverse, spaced quadratically so they are dense near the point. */
+  reverseInverseSamples: 160,
+  /**
+   * How far out the streaks reach, as a fraction of the distance to the screen's corner, from the start to the end of
+   * the reversed run (same ease). They fade out over the outer 45 % of that reach, so they draw in toward the point
+   * instead of standing at full length and dimming.
+   */
+  reverseRaysReach: [1.85, 0.015] as const,
   reversePointIntensity: 0.55,
   reversePointDimWindow: [0.55, 1] as const,
-  reverseRaysFadeWindow: [0.65, 1] as const,
+  reverseRaysFadeWindow: [0.85, 1] as const,
+  /** The point of light never draws smaller than this radius (CSS px), so it still reads on a phone. */
+  pointMinRadiusPx: 4,
   revealPointWindow: [0, 0.35] as const,
   revealTextWindow: [0.1, 0.75] as const,
   revealLightsWindow: [0.12, 0.9] as const

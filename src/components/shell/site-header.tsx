@@ -8,7 +8,7 @@ import { useIsMobile } from "@/providers/MiddleMan";
 import { useTheme, useThemeLocked } from "@/providers/Theme";
 import { BrandMark } from "@/components/core/BrandMark";
 import { Link } from "@/components/core/Link/Link";
-import { animate, cancelFrame, clamp, frame, mix, type AnimationPlaybackControls } from "motion";
+import { animate, cancelFrame, clamp, frame, frameData, mix, type AnimationPlaybackControls } from "motion";
 import { useLenis } from "lenis/react";
 import { useMotionTemplate, useMotionValue, useMotionValueEvent, useSpring, useTransform, type MotionValue } from "motion/react";
 import type { HeaderTransitionType } from "@/stores/RP_Ui";
@@ -457,7 +457,13 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     }
     callback?.();
     const stepScrubPosition = lerpGuard.writer(() => {
-      scrubPosition.set(getNextHeaderScrubPosition({ currentScrub: scrubPosition.get(), latestScroll: tweenNumber.current }));
+      // Per elapsed time, not per call: Motion's frame can be processed twice a display frame (Tempus, site-scroll),
+      // and the summed deltas still add up to the frame. 0.08 per 60 Hz frame, as before.
+      scrubPosition.set(getNextHeaderScrubPosition({
+        currentScrub: scrubPosition.get(),
+        latestScroll: tweenNumber.current,
+        amount: 1 - Math.pow(1 - 0.08, frameData.delta / (1000 / 60))
+      }));
     });
     frame.update(stepScrubPosition, true);
     lerpStep.current = stepScrubPosition;

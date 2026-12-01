@@ -17,8 +17,10 @@ import { siteScroll, navigationTiming, type BeatLockTiming } from "@/lib/motion-
  * Motion is the exception: it keeps the native requestAnimationFrame it captured when it loaded, so the patch never
  * reaches it, and whether it ran before or after Lenis came down to registration order. Motion's own processFrame
  * (for driving it from another loop) now runs its frame from Tempus at order -1: after Lenis and the scroll reads at
- * -5 (use-lenis-scroll-progress), before the canvases. Motion's native loop still fires as well; a frame it reaches
- * first finds nothing new, and one that Tempus processes is not processed again with stale scroll.
+ * -5 (use-lenis-scroll-progress), before the canvases. Motion's native loop still fires as well (Motion has no switch
+ * for it), so a display frame can be processed twice: queued work runs once, but kept-alive jobs run in both passes,
+ * each with its share of the elapsed time. Jobs therefore step by frameData.delta, never per call (site-header's
+ * scrub). A job that throws now throws inside the Tempus flush.
  */
 function LenisClock({ lenisRef }: { lenisRef: RefObject<LenisRef | null> }) {
   useTempus(({ time }) => lenisRef.current?.lenis?.raf(time), { order: -10, label: "lenis" });

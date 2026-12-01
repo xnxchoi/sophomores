@@ -109,7 +109,7 @@ void main() {
   light *= 1.0 - smoothstep(uReach * corner * (1.0 - uReachFeather), uReach * corner, radius);
   light = 1.0 - exp(-light * uIntensity);
   // Retain the study's resolving hotspot instead of adding a second fixed core.
-  float core = exp(-pow(radius / max(.001, uRadius * ${POINT_CORE_RADIUS} * uPointScale), 4.0 / uPointSoftness));
+  float core = exp(-pow(radius / max(.001, uRadius * ${POINT_CORE_RADIUS.toFixed(3)} * uPointScale), 4.0 / uPointSoftness));
   float bloom = exp(-radius / max(.001, uRadius * 1.6 * uBloomSpread)) * .18;
   light += vec3(1.0) * (core * uPointBrightness * uShowPoint + bloom * uBloomStrength * uShowBloom) * uPoint;
   float alpha = clamp(max(light.r, max(light.g, light.b)), 0.0, .96);

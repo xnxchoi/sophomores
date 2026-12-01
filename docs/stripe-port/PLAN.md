@@ -103,8 +103,10 @@ one is deleted.
   ported scene is identical to the vendored one (shelf, face-out book, pager, titles, details panel), with no page
   errors; frames caught mid-motion differ only in phase. BookStack's own requestAnimationFrame loop now runs on
   gsap.ticker after Lenis, so the book draws in the same tick as the scroll it reads (the mobile jitter); it still
-  draws at both widths. Next: the site's one clock moves to Tempus (owner, 2 Dec; installed, used by the Hideaway port;
-  `patch()` folds loops we don't own into the same frame), on its own branch from main; this loop moves with it.
+  draws at both widths. Taken back off gsap.ticker the same day: main's Lenis runs on its own frame loop (the 1 Dec
+  revert 4784dd26c, then the Blink/Analogue port 6a593b3ac), so the book loop stays on its own, as theirs. A Tempus page
+  clock (owner agreed, 2 Dec) is proposed to the teaser/shell lane that owns site-scroll. Next: measure whether the
+  book trails the scroll by a frame before any clock change.
 ## Stage 2 map: what BookStack (76489) pulls in
 
 BookStack reaches 144 module ids in 81 factories. Each factory was classed as theirs or a library by fingerprint (its long

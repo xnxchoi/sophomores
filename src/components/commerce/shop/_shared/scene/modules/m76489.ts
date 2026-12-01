@@ -3,7 +3,6 @@
 // Plan and status: docs/stripe-port/PLAN.md.
 import { __ns } from "./ns";
 // lazy-exports: done
-import gsap from "gsap";
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
 import * as m68489 from "next/dynamic";
@@ -1125,12 +1124,8 @@ let tr = ({
     window.addEventListener("keydown", a, {
       passive: true
     });
-    // Our change: their own requestAnimationFrame loop now runs on gsap.ticker, the page clock Lenis moves on
-    // (components/shell/site-scroll), so the book draws in the same tick as the scroll it reads (the mobile jitter).
-    // Lenis is added at the front of the ticker (site-scroll.tsx, prioritized), so each tick moves the scroll before the
-    // book reads it. The
-    // timestamp stays in requestAnimationFrame's domain (performance.now(), ms); the idle skip below is theirs.
     let o = a => {
+      r = requestAnimationFrame(o);
       (0, f.i)();
       (0, m.x)();
       let i = a < p.canvasShiftAnimatingUntilRef.current;
@@ -1143,10 +1138,9 @@ let tr = ({
       n(a / 1000, true);
       s();
     };
-    let tick = () => o(performance.now());
-    gsap.ticker.add(tick);
+    r = requestAnimationFrame(o);
     return () => {
-      gsap.ticker.remove(tick);
+      cancelAnimationFrame(r);
       window.removeEventListener("scroll", a);
       window.removeEventListener("touchstart", a);
       window.removeEventListener("pointermove", l);

@@ -1,6 +1,9 @@
 // Adapted from the user-supplied design/references/Warp_v2_1.js, revision 10.
 // Preserve its layered travelling highlights and angular beam illumination.
 // Lens bending is deliberately absent: pointer input never changes ray geometry.
+/** The point's core radius, as a share of the aperture radius (the shader's hotspot and warp-field's pixel floor). */
+export const POINT_CORE_RADIUS = 0.85;
+
 export const warpVertexShader = `
 varying vec2 vUv;
 void main() {
@@ -18,6 +21,7 @@ uniform float uPoint;
 uniform float uRadius;
 uniform float uOpening;
 uniform float uReach;
+uniform float uReachFeather;
 uniform float uDensity;
 uniform float uIntensity;
 uniform float uRingScale;
@@ -102,10 +106,10 @@ void main() {
   light *= aperture * uRays;
   // Streak reach (uReach, a fraction of the corner distance): the reversed run draws the streaks in toward the point.
   float corner = length(uViewport * .5) / min(uViewport.x, uViewport.y);
-  light *= 1.0 - smoothstep(uReach * corner * .55, uReach * corner, radius);
+  light *= 1.0 - smoothstep(uReach * corner * (1.0 - uReachFeather), uReach * corner, radius);
   light = 1.0 - exp(-light * uIntensity);
   // Retain the study's resolving hotspot instead of adding a second fixed core.
-  float core = exp(-pow(radius / max(.001, uRadius * .85 * uPointScale), 4.0 / uPointSoftness));
+  float core = exp(-pow(radius / max(.001, uRadius * ${POINT_CORE_RADIUS} * uPointScale), 4.0 / uPointSoftness));
   float bloom = exp(-radius / max(.001, uRadius * 1.6 * uBloomSpread)) * .18;
   light += vec3(1.0) * (core * uPointBrightness * uShowPoint + bloom * uBloomStrength * uShowBloom) * uPoint;
   float alpha = clamp(max(light.r, max(light.g, light.b)), 0.0, .96);

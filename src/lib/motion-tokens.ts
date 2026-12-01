@@ -125,10 +125,14 @@ export const warpReversedTiming = {
   reverseInverseSamples: 160,
   /**
    * How far out the streaks reach, as a fraction of the distance to the screen's corner, from the start to the end of
-   * the reversed run (same ease). They fade out over the outer 45 % of that reach, so they draw in toward the point
-   * instead of standing at full length and dimming.
+   * the reversed run (same ease). They fade out over the outer `reverseRaysFeather` of that reach, so they draw in
+   * toward the point instead of standing at full length and dimming. The start keeps the fade beyond the corners
+   * (1.85 × (1 − 0.45) > 1), so the hand-over from the unlimited reach is invisible.
    */
   reverseRaysReach: [1.85, 0.015] as const,
+  reverseRaysFeather: 0.45,
+  /** Reach outside the reversed run: far past the corners, so it has no effect. */
+  raysReachUnlimited: 100,
   reversePointIntensity: 0.55,
   reversePointDimWindow: [0.55, 1] as const,
   reverseRaysFadeWindow: [0.85, 1] as const,

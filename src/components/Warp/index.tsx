@@ -371,7 +371,13 @@ export const Warp = () => {
       const [from, to] = warpReversedTiming.reverseRaysReach;
       return MathUtils.lerp(from, to, reverseEase(r / REVERSE_END));
     }
-    return 100;
+    return warpReversedTiming.raysReachUnlimited;
+  });
+  // The point's pixel floor eases in with the reversed run and stays through the hold and reveal; none in the forward warp.
+  const pointFloor = useTransform(() => {
+    const r = runwayProgress.get();
+    if (r <= 0) return 0;
+    return r < REVERSE_END ? reverseEase(r / REVERSE_END) : 1;
   });
 
   const pointIntensity = useTransform(() => {
@@ -860,6 +866,7 @@ export const Warp = () => {
                   pointIntensity={pointIntensity}
                   raysMask={raysMask}
                   raysReach={raysReach}
+                  pointFloor={pointFloor}
                   auroraMotion={auroraMotion}
                   ringBrightnessScale={ringBrightnessScale}
                   ringSaturationScale={ringSaturationScale}

@@ -12,6 +12,7 @@ import { warpReversedTiming } from "@/lib/motion-tokens";
 import { getWarpFrame } from "./sequence";
 import { CORONA_RESTORE_END, coronaRestoreBlend, DEFAULT_WARP_TUNING, WORMHOLE_HOLE_START, type WarpTuning } from "./_shared/tuning";
 import {
+  POINT_CORE_RADIUS,
   warpVertexShader as vertexShader,
   warpFragmentShader as fragmentShader
 } from "./warp-shaders";
@@ -32,6 +33,8 @@ type Props = {
   raysMask?: MotionValue<number>;
   /** Streak reach as a fraction of the corner distance (shader uReach); unlimited when absent. */
   raysReach?: MotionValue<number>;
+  /** 0–1 weight of the point's pixel floor (pointMinRadiusPx); 0 when absent, so the forward warp is unchanged. */
+  pointFloor?: MotionValue<number>;
   auroraMotion?: MotionValue<number>;
   ringBrightnessScale?: MotionValue<number>;
   ringSaturationScale?: MotionValue<number>;
@@ -134,6 +137,7 @@ function Filaments({
   pointIntensity,
   raysMask,
   raysReach,
+  pointFloor,
   onReady,
   tuning = DEFAULT_WARP_TUNING
 }: Omit<Props, "active" | "coronaProgress" | "auroraMotion" | "ringBrightnessScale" | "ringSaturationScale">) {
@@ -150,7 +154,8 @@ function Filaments({
       uPoint: { value: 0 },
       uRadius: { value: 0.006 },
       uOpening: { value: 0 },
-      uReach: { value: 100 },
+      uReach: { value: warpReversedTiming.raysReachUnlimited },
+      uReachFeather: { value: warpReversedTiming.reverseRaysFeather },
       uDensity: { value: DEFAULT_WARP_TUNING.rayDensity },
       uIntensity: { value: DEFAULT_WARP_TUNING.rayIntensity },
       uRingScale: { value: 1 },
@@ -188,7 +193,7 @@ function Filaments({
     current.uPoint.value = frame.pointOpacity * (pointIntensity?.get() ?? 1);
     current.uRadius.value = frame.ringScale * 0.35;
     current.uOpening.value = opening.get();
-    current.uReach.value = raysReach?.get() ?? 100;
+    current.uReach.value = raysReach?.get() ?? warpReversedTiming.raysReachUnlimited;
     current.uDensity.value = tuning.rayDensity;
     current.uIntensity.value = tuning.rayIntensity;
     // Rays meet the currently forming rim, not the future full-ring silhouette.
@@ -212,12 +217,14 @@ function Filaments({
     current.uRingScale.value = restoredScale * (hole + edgeWidth / .35 * (1 - hole));
     current.uPoint.value *= 1 - hole;
     current.uRayWidth.value = tuning.rayWidth;
-    // A floor in pixels, so the point still reads on a phone (warpReversedTiming.pointMinRadiusPx).
-    current.uPointScale.value = Math.max(
+    // A floor in pixels, so the point still reads on a phone (warpReversedTiming.pointMinRadiusPx). It eases in over
+    // the reversed run only (pointFloor), so the forward warp's point is untouched and there is no jump at the turn.
+    const flooredPointScale = Math.max(
       tuning.pointScale,
       warpReversedTiming.pointMinRadiusPx /
-        Math.max(1e-6, Math.min(size.width, size.height) * current.uRadius.value * 0.85)
+        Math.max(1e-6, Math.min(size.width, size.height) * current.uRadius.value * POINT_CORE_RADIUS)
     );
+    current.uPointScale.value = MathUtils.lerp(tuning.pointScale, flooredPointScale, pointFloor?.get() ?? 0);
     current.uPointBrightness.value = tuning.pointBrightness;
     current.uPointSoftness.value = tuning.pointSoftness;
     current.uBloomStrength.value = tuning.bloomStrength;
@@ -532,6 +539,7 @@ export default function WarpField({
   pointIntensity,
   raysMask,
   raysReach,
+  pointFloor,
   auroraMotion,
   ringBrightnessScale,
   ringSaturationScale,
@@ -566,6 +574,7 @@ export default function WarpField({
           pointIntensity={pointIntensity}
           raysMask={raysMask}
           raysReach={raysReach}
+          pointFloor={pointFloor}
           onReady={onReady}
           tuning={tuning}
         />

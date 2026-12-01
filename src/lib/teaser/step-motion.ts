@@ -1,3 +1,4 @@
+import { warpReversedTiming } from "../motion-tokens";
 import {
   chapterExitHoldVh,
   createTimeline,
@@ -31,6 +32,20 @@ export function blinkScrollTravelVh() {
 /** Pinned runway: one viewport plus the analogue scroll distance. */
 export function analogueRunwayHeightVh() {
   return analogueScrollTravelVh + 100;
+}
+
+/** Total scroll travel (svh) for the reversed warp runway (Parts 3–5). */
+export function reversedWarpTravelVh() {
+  return (
+    warpReversedTiming.reverseTravelVh +
+    warpReversedTiming.revealTravelVh +
+    warpReversedTiming.forwardTravelVh
+  );
+}
+
+/** Pinned runway height (svh) for the reversed warp runway (Parts 3–5). */
+export function reversedWarpRunwayHeightVh() {
+  return reversedWarpTravelVh() + 100;
 }
 
 export const sectionHeightScale = 1.3;

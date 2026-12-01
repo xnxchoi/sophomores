@@ -2,7 +2,6 @@
 import { Link } from "@/components/core/Link/Link";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { motion, stagger, useAnimate, useInView, useScroll, useMotionValueEvent } from "motion/react";
-import { chapters } from "@/lib/teaser/content";
 import type { ChapterId } from "@/lib/teaser/choreography";
 import { useHomeNavigation } from "@/hooks/use-home-navigation";
 import { BlurText } from "../blur-text";
@@ -21,24 +20,6 @@ function useChapterActivity(ref: RefObject<HTMLElement | null>, id: ChapterId, o
   useMotionValueEvent(scrollYProgress, "change", (value) => {
     if (value > 0 && value < 1) onActive(id);
   });
-}
-
-/** After the texts: the two lines of commentary, each resolving as it comes into view. Still the texts' chapter. */
-export function Commentary({ onActive }: { onActive: (id: ChapterId) => void }) {
-  const ref = useRef<HTMLElement>(null);
-  const content = useTeaserContent();
-  useChapterActivity(ref, "texts", onActive);
-  return (
-    <section ref={ref} className="flex flex-col bg-gris-900 px-3 md:px-6">
-      {content.commentary.map((line, index) => (
-        <div key={index} className="flex min-h-svh items-center py-16">
-          <p className="max-w-300 font-teaser-serif text-teaser-heading md:tall:text-teaser-display">
-            <BlurText text={line} />
-          </p>
-        </div>
-      ))}
-    </section>
-  );
 }
 
 /** The closing heading before the light. */
@@ -171,7 +152,7 @@ export function Invitation({
         <span>{content.footerCopyright}</span>
         <Link
           className="order-3 basis-full md:order-none md:basis-auto"
-          href={`#${chapters[0].id}`}
+          href="#problem"
           onClick={navigateHome}
         >
           Back to the beginning ↑

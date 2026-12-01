@@ -25,6 +25,11 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
 
   return {
     brandWordmark: activeTeaser.name,
+    openingLine: activeTeaser.openingLine,
+    problemCaptionA: activeTeaser.problemCaptionA,
+    problemCaptionB: activeTeaser.problemCaptionB,
+    orbShrinkLine: activeTeaser.orbShrinkLine,
+    warpReverseLine: activeTeaser.warpReverseLine,
     preludeTitleLeft: activeTeaser.preludeTitleLeft,
     preludeTitleRight: activeTeaser.preludeTitleRight,
     warpPassageLine1: activeTeaser.warpPassageLine1,

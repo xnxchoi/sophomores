@@ -27,6 +27,11 @@ type Props = {
   progress: MotionValue<number>;
   opening: MotionValue<number>;
   settlement: MotionValue<number>;
+  pointIntensity?: MotionValue<number>;
+  raysMask?: MotionValue<number>;
+  auroraMotion?: MotionValue<number>;
+  ringBrightnessScale?: MotionValue<number>;
+  ringSaturationScale?: MotionValue<number>;
   coronaProgress?: MotionValue<number>;
   active: boolean;
   onReady: () => void;
@@ -123,9 +128,11 @@ function Filaments({
   progress,
   opening,
   settlement,
+  pointIntensity,
+  raysMask,
   onReady,
   tuning = DEFAULT_WARP_TUNING
-}: Omit<Props, "active" | "coronaProgress">) {
+}: Omit<Props, "active" | "coronaProgress" | "auroraMotion" | "ringBrightnessScale" | "ringSaturationScale">) {
   const material = useRef<ShaderMaterial>(null);
   const elapsed = useRef(2.4);
   const renderedFrames = useRef(0);
@@ -170,8 +177,10 @@ function Filaments({
     current.uTravel.value = frame.travel;
     current.uRays.value =
       MathUtils.lerp(1, 0.45, MathUtils.smoothstep(progress.get(), 0, 0.74)) *
-      (1 - MathUtils.smoothstep(settlement.get(), 0, 1)) * Number(tuning.showRays);
-    current.uPoint.value = frame.pointOpacity;
+      (1 - MathUtils.smoothstep(settlement.get(), 0, 1)) *
+      (raysMask?.get() ?? 1) *
+      Number(tuning.showRays);
+    current.uPoint.value = frame.pointOpacity * (pointIntensity?.get() ?? 1);
     current.uRadius.value = frame.ringScale * 0.35;
     current.uOpening.value = opening.get();
     current.uDensity.value = tuning.rayDensity;
@@ -255,8 +264,11 @@ function Ring({
   progress,
   coronaProgress,
   settlement,
+  auroraMotion,
+  ringBrightnessScale,
+  ringSaturationScale,
   tuning = DEFAULT_WARP_TUNING
-}: Pick<Props, "progress" | "coronaProgress" | "settlement" | "tuning">) {
+}: Pick<Props, "progress" | "coronaProgress" | "settlement" | "auroraMotion" | "ringBrightnessScale" | "ringSaturationScale" | "tuning">) {
   const material = useRef<ShaderMaterial>(null);
   const elapsed = useRef(0);
   const motionSpeed = useRef(0);
@@ -410,9 +422,10 @@ void main() {
         ? MathUtils.smoothstep(settlement.get(), CORONA_RESTORE_END, 1)
         : 0;
     // Reverse freezes immediately; release ramps speed without resetting phase.
+    const activeMotion = auroraMotion?.get() ?? 1;
     motionSpeed.current =
       colorSettlement >= 1
-        ? MathUtils.damp(motionSpeed.current, 1, 3, step)
+        ? MathUtils.damp(motionSpeed.current, activeMotion, 3, step)
         : 0;
     elapsed.current += step * motionSpeed.current * MathUtils.lerp(tuning.motionSpeed, 1, coronaBlend);
     const corona = coronaProgress?.get() ?? 0;
@@ -443,9 +456,9 @@ void main() {
     current.uInteriorBlur.value = tuning.interiorBlur;
     current.uEdgeBlur.value = tuning.edgeBlur;
     current.uRingBrightness.value = tuning.showRing
-      ? MathUtils.lerp(tuning.ringBrightness, 1, coronaBlend)
+      ? MathUtils.lerp(tuning.ringBrightness, ringBrightnessScale?.get() ?? 1, coronaBlend)
       : 0;
-    current.uRingSaturation.value = MathUtils.lerp(tuning.ringSaturation, 1, coronaBlend);
+    current.uRingSaturation.value = MathUtils.lerp(tuning.ringSaturation, ringSaturationScale?.get() ?? 1, coronaBlend);
   });
   return (
     <mesh frustumCulled={false} renderOrder={0}>
@@ -505,6 +518,11 @@ export default function WarpField({
   opening,
   coronaProgress,
   settlement,
+  pointIntensity,
+  raysMask,
+  auroraMotion,
+  ringBrightnessScale,
+  ringSaturationScale,
   active,
   onReady,
   tuning = DEFAULT_WARP_TUNING
@@ -524,12 +542,17 @@ export default function WarpField({
           progress={progress}
           coronaProgress={coronaProgress}
           settlement={settlement}
+          auroraMotion={auroraMotion}
+          ringBrightnessScale={ringBrightnessScale}
+          ringSaturationScale={ringSaturationScale}
           tuning={tuning}
         />
         <Filaments
           progress={progress}
           opening={opening}
           settlement={settlement}
+          pointIntensity={pointIntensity}
+          raysMask={raysMask}
           onReady={onReady}
           tuning={tuning}
         />

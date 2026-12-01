@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useLenis } from "lenis/react";
 import { useMotionValue } from "motion/react";
 import type { ChapterId } from "@/lib/teaser/choreography";
-import { Closing, Commentary, Conversation, Invitation } from "./narrative";
+import { Closing, Conversation, Invitation } from "./narrative";
 import { InvitationDialog } from "./invitation-dialog";
 import SceneLoader from "./scene-loader";
 import { useHydrated } from "./use-device-flags";
@@ -42,7 +42,6 @@ export function TeaserContinuation({
   return (
     <div className="w-full" data-teaser-continuation="">
       <Conversation onActive={onActive} />
-      <Commentary onActive={onActive} />
       <Closing onActive={onActive} />
       <Invitation
         onActive={onActive}

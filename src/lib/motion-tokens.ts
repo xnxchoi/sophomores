@@ -88,10 +88,33 @@ export const navigationTiming = {
   teleportMs: 150
 } as const;
 
-/** Reference section lengths in vh (Blink: 200vh hero, 300vh for the rest; Analogue: 400vh runway). */
+/** Reference section lengths in vh (Blink: 200vh hero, 300vh for the rest; Analogue: 400vh runway) plus Option 2 handoff tokens. */
 export const sectionLengths = {
-  heroVh: 200,
+  problemOpeningVh: 100,
+  problemCaptionAVh: 100,
   orbitVh: 300,
+  problemCaptionBVh: 100,
+  orbToWarpVh: 200,
+  heroVh: 200,
   textsVh: 300,
   preWarpRunwayVh: 400
+} as const;
+
+/** Part 1 problem aurora look: static and subdued on load before the turn into Part 6. */
+export const auroraProblemLook = {
+  motionSpeed: 0,
+  brightness: 0.42,
+  saturation: 0.55
+} as const;
+
+/** Option 2 reversed-warp runway travel (svh) and progress sub-windows (open timing items). */
+export const warpReversedTiming = {
+  reverseTravelVh: 200,
+  revealTravelVh: 120,
+  forwardTravelVh: 300,
+  reversePointIntensity: 0.32,
+  reverseRaysFadeWindow: [0.8, 1] as const,
+  revealPointWindow: [0, 0.35] as const,
+  revealTextWindow: [0.1, 0.75] as const,
+  revealLightsWindow: [0.2, 0.95] as const
 } as const;

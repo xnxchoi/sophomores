@@ -92,7 +92,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     <section
       ref={ref}
       id="orbit"
-      className="bg-gris-900"
+      className="bg-transparent"
       style={{
         minHeight: `${sectionLengths.orbitVh}vh`
       }}

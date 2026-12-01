@@ -103,7 +103,7 @@ void main() {
   // Retain the study's resolving hotspot instead of adding a second fixed core.
   float core = exp(-pow(radius / max(.001, uRadius * .85 * uPointScale), 4.0 / uPointSoftness));
   float bloom = exp(-radius / max(.001, uRadius * 1.6 * uBloomSpread)) * .18;
-  light += vec3(1.0) * (core * uPointBrightness * uShowPoint + bloom * uBloomStrength * uShowBloom) * uPoint * uOpening;
+  light += vec3(1.0) * (core * uPointBrightness * uShowPoint + bloom * uBloomStrength * uShowBloom) * uPoint;
   float alpha = clamp(max(light.r, max(light.g, light.b)), 0.0, .96);
   gl_FragColor = vec4(light / max(alpha, .0001), alpha);
 }`;

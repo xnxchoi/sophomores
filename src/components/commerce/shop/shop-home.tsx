@@ -40,8 +40,7 @@ import { Button } from "@/components/core/Button";
 import { fallbackImagesFor } from "./_shared/fallback-images";
 import type { EditionFinish } from "./_shared/edition-finish";
 import { FEATURED_MAX } from "./_shared/shelf-order";
-import { useEditionChoice } from "./use-edition-choice";
-import { useEditionFinish } from "./use-edition-finish";
+import { EditionFinishSwap } from "./use-edition-finish";
 import { useBookColours } from "./use-book-colours";
 
 /** A foil book's sheen, as FoilSheen takes it. */
@@ -80,11 +79,8 @@ type Item = { id: string; title: string; price: string; href: string; stageArt: 
   link?: string;
   /** A stand-in (owner, 30 Nov: past events and LOSTINSEOUL pieces as closed books): it never opens to read. */
   closed?: boolean;
-  /** The other products this one book sells (Edition I's editions besides its default): the cart's lines for them
-   * stack and fly as this book. */
-  aliases?: string[];
-  /** Edition I's editions: each one's finish and sticker by product ID, and the one in focus first. */
-  editions?: { finishes: Record<string, EditionFinish>; initial: string } };
+  /** An edition's finish and sticker, swapped onto its own book in the scene (use-edition-finish.tsx). */
+  finish?: EditionFinish };
 /** The shelf's state the scene can save and restore (their captureSpineView / restoreSpineView, 12s2:1737, 2178). */
 type SpineView = { selection: { to: number; settled: boolean } & Record<string, unknown>; yaws: number[]; offset: number; primed: boolean; dragOffset: number };
 type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: string; openBook: string; closeBook: string;
@@ -141,10 +137,17 @@ export function ShopHome({ items, labels, event, initialOpen, initialFolio, cart
   </section>;
 }
 
-/** The book a product is shown as: its own, or the book that carries it among its editions (Edition I). */
+/** The book a product is shown as: its own (each edition is its own book). */
 function bookOf(items: readonly Item[], productID: string) {
-  return items.find((entry) => entry.id === productID || entry.aliases?.includes(productID))?.id ?? null;
+  return items.find((entry) => entry.id === productID)?.id ?? null;
 }
+
+/** Each edition's finish and sticker, on its own book (owner, 1 Dec: five books). Renders nothing. */
+function EditionFinishSwaps({ vendored, enabled, items }: { vendored: Vendored; enabled: boolean; items: readonly Item[] }) {
+  return <>{items.filter((entry) => entry.finish).map((entry) => <EditionFinishSwap key={entry.id} vendored={vendored} enabled={enabled}
+    bookID={entry.id} base={entry.cover ?? noCover} finish={entry.finish!} />)}</>;
+}
+const noCover = {} as SceneCover;
 
 /**
  * When the scene's code doesn't load: the products as a plain list (title, price, refund rule, a link to each), with a
@@ -195,20 +198,8 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     return () => { watch.disconnect(); flag.current = false; };
   }, [hub]);
   const flatBooks = useMemo(() => items.map(({ id, title }) => ({ id, title })), [items]);
-  // Edition I: the one book takes the chosen edition's finish and sticker (use-edition-finish.tsx).
-  const editionBook = items.find((entry) => entry.editions) ?? null;
-  const [chosenEdition] = useEditionChoice(editionBook?.id ?? null, editionBook?.editions?.initial ?? null);
-  const emptyCover = useMemo<SceneCover>(() => ({}), []);
-  useEditionFinish({ vendored, enabled: !noWebgl, bookID: editionBook?.id ?? null, base: editionBook?.cover ?? emptyCover,
-    finish: (chosenEdition && editionBook?.editions?.finishes[chosenEdition]) || null });
-  // A book's address while its details are open; Edition I's is its chosen edition's, so a reload keeps the choice.
-  const chosenRef = useRef(chosenEdition);
-  useEffect(() => { chosenRef.current = chosenEdition; }, [chosenEdition]);
-  const addressOf = (index: number) => {
-    const entry = items[index];
-    if (!entry) return null;
-    return entry.editions && chosenRef.current ? "/shop/products/" + encodeURIComponent(chosenRef.current) : entry.href;
-  };
+  // A book's address while its details are open.
+  const addressOf = (index: number) => items[index]?.href ?? null;
   // The book rects the scene (or the 2D row) writes each frame (module 50883 `i`), and the row's slot order: what the
   // shelf's pills and pager place themselves by.
   const bookRects = useMemo(() => (vendored.module(50883) as { i: { current: Map<number, { leftPx: number; topPx: number; widthPx: number; heightPx: number }> } }).i, [vendored]);
@@ -518,7 +509,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     () => (viewer === undefined ? "[]" : JSON.stringify(listGuestCart(undefined, viewer ?? undefined))), () => "[]");
   // In the cart column, its lines report what's in the cart (a member's too); until they do, the browser's cart.
   const [panelQuantities, setPanelQuantities] = useState<Record<string, number> | null>(null);
-  // By book: an Edition I edition's line counts toward the one Edition I book (its `aliases`).
+  // By book: each edition is its own book, so its line counts toward that book.
   const cartQuantities = useMemo(() => {
     const byBook: Record<string, number> = {};
     for (const line of panelQuantities ? Object.entries(panelQuantities).map(([productID, quantity]) => ({ productID, quantity }))
@@ -967,7 +958,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   // While reading, the page is the stack of every book's details (their sections, then half a screen); otherwise the
   // home's own scroll.
   const readingHeight = READING_RUN_ON ? reading.layout.total + Math.round(geometry.lvh / 2) : reading.documentHeight;
-  return <CartFlyContext value={flyFor}><div ref={page} data-shop-root="" className="group/shop relative overflow-x-clip" style={{ "--shop-shift": geometry.shift + "px", "--shop-drop": geometry.drop + "px", "--detail-top": DETAIL_TOP + "px" } as CSSProperties}>
+  return <CartFlyContext value={flyFor}><EditionFinishSwaps vendored={vendored} enabled={!noWebgl} items={items} /><div ref={page} data-shop-root="" className="group/shop relative overflow-x-clip" style={{ "--shop-shift": geometry.shift + "px", "--shop-drop": geometry.drop + "px", "--detail-top": DETAIL_TOP + "px" } as CSSProperties}>
     <CartBehind open={cart.cartMode} art={items[active]?.stageArt} cardTop={geometry.top} />
     {/* Without WebGL the cart's books are images (theirs: NoWebglCartStack, desktop only). */}
     {cart.cartMode && noWebgl && !geometry.mobile && <div className="contents group-data-[cart-concealed]/shop:invisible">

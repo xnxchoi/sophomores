@@ -182,3 +182,10 @@ export function useEditionFinish({ vendored, enabled, bookID, base, finish }: { 
     if (bookID) { global.__bookMaterialOverrideLiveRef?.current.delete(bookID); global.__bookTextureOverrideLiveRef?.current.delete(bookID); }
   }, [bookID]);
 }
+
+/** One edition's finish swap on its own book (owner, 1 Dec: five books), mounted once per edition. Renders nothing. */
+export function EditionFinishSwap({ vendored, enabled, bookID, base, finish }: { vendored: Vendored; enabled: boolean;
+  bookID: string; base: SceneCover; finish: EditionFinish }) {
+  useEditionFinish({ vendored, enabled, bookID, base, finish });
+  return null;
+}

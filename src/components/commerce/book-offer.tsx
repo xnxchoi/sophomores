@@ -9,7 +9,6 @@ import { ArcRoles } from "./arc-roles";
 import { ShopHome, type ShopEvent } from "./shop/shop-home";
 import { coverTextures, pageTextures, stagePhoto } from "./product-page/product-page";
 import { DetailPanel, StandInPanel } from "./shop/detail-panel";
-import { EditionPanel } from "./shop/edition-panel";
 import { pageColours, readProductPageContent, type ProductPageContent } from "./product-page/_shared/content";
 import { EDITION_I_ORDER, editionFinishFor } from "./shop/_shared/edition-finish";
 import { shelfOrder } from "./shop/_shared/shelf-order";
@@ -31,9 +30,9 @@ export type ShelfStandIn = {
 /**
  * Book shop, laid out as stripe.press's home with their book scene copied verbatim (shop/shop-home.tsx,
  * shop/stripe-scene.tsx), with the owner's twist (30 Nov): stripe.press has book after book; ours has stand-ins for all
- * but one (past events, then LOSTINSEOUL pieces, never sold) and ends on Edition I, the one book with an offer. Each
- * edition is still its own product (commerce is unchanged): Edition I's four bundles are chosen on its one book, in the
- * owner's order, and Book only is a plain link under them. Display facts only.
+ * but one (past events, then LOSTINSEOUL pieces, never sold) and ends on the five editions, the books with an offer. Each
+ * edition is its own product and its own book (owner, 1 Dec): five books, each with its own details, finish and sticker.
+ * Display facts only.
  * Products order by their shelf order, then the shop's own order.
  * `contents`: each product's page fields by product ID (art, book textures, shelf title); a product without them shows
  * its first image and a plain book. Every shop route passes the same list (the scene keeps its first catalogue).
@@ -58,33 +57,13 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
     .map(({ entry, content }) => ({ product: entry.product, offer: entry.offer, content, title: content.shelfTitle ?? entry.product.title,
       price: money.format(entry.offer.priceKRW), href: "/shop/products/" + encodeURIComponent(entry.product.productID) }));
   const shownEvent = event ? { ...event, when: eventWhen(event.startsAt, locale) } : null;
-  // Edition I (owner, 30 Nov): its four bundle editions are one book, chosen on it in the owner's order; Book only is
-  // sold from a plain link under them, off the shelf. With no bundle on sale, Book only stands as its own book.
-  const lineUp = EDITION_I_ORDER.flatMap((kind) => listed.filter((entry) => entry.offer.editionKind === kind && entry.offer.editionEntitlements.freeLaunchTicket));
-  const bookOnly = lineUp.length ? listed.find((entry) => entry.offer.editionKind === "book-only") ?? null : null;
-  const entries = listed.filter((entry) => !lineUp.includes(entry) && entry !== bookOnly);
-  const shared = lineUp[0];
-  const editionIDs = [...lineUp, ...(bookOnly ? [bookOnly] : [])].map((entry) => entry.product.productID);
-  const addressed = initialOpen && editionIDs.includes(initialOpen) ? initialOpen : null;
-  const initialEdition = addressed ?? lineUp.find((entry) => typeof entry.offer.availableQuantity === "number" && entry.offer.availableQuantity > 0)?.product.productID
-    ?? shared?.product.productID ?? null;
-  const baseCover = shared ? coverTextures(shared.content) : {};
-  // An edition's own map replaces the shared book's; a missing one is the shared book's.
+  // Each edition is its own book (owner, 1 Dec): five books, each with its own cover, finish, sticker and details. An
+  // edition without maps of its own takes the personal edition's (the design the editions are told apart on, owner 30 Nov).
+  const personal = listed.find((entry) => entry.offer.editionKind === "personal") ?? listed[0];
+  const baseCover = personal ? coverTextures(personal.content) : {};
   const coverOf = (content: ProductPageContent) => Object.fromEntries(Object.entries({ ...baseCover, ...coverTextures(content) })
     .map(([slot, url]) => [slot, url ?? baseCover[slot as keyof typeof baseCover]]));
-  const editionBook = shared && initialEdition ? {
-    id: shared.product.productID, title: shared.content.shelfTitle ?? t("editionI"), price: shared.price, href: shared.href,
-    stageArt: stagePhoto(shared.product, shared.content.stageArt), pages: pageTextures(shared.content), cover: baseCover,
-    colours: pageColours(shared.content),
-    pageCount: shared.content.details?.pages ?? undefined, romanCount: shared.content.details?.romanCount ?? undefined,
-    details: <EditionPanel bookID={shared.product.productID} initial={initialEdition} event={shownEvent}
-      editions={lineUp.map(({ product, offer, content, href }) => ({ product, offer, content, href }))}
-      bookOnly={bookOnly && { product: bookOnly.product, offer: bookOnly.offer, content: bookOnly.content, href: bookOnly.href }} />,
-    refund: <RefundTerms terms={editionRefundTerms(shared.offer.editionEntitlements)} as="span" />,
-    aliases: editionIDs.filter((id) => id !== shared.product.productID),
-    editions: { initial: initialEdition, finishes: Object.fromEntries([...lineUp, ...(bookOnly ? [bookOnly] : [])].map((entry) =>
-      [entry.product.productID, editionFinishFor(entry.offer.editionKind, entry.content.book, coverOf(entry.content))])) },
-  } : null;
+  const isEdition = (kind: string | null | undefined) => (EDITION_I_ORDER as readonly string[]).includes(kind ?? "");
   const standInItems = standIns.map((standIn) => ({ id: standIn.id, title: standIn.title, price: "", href: "/shop",
     link: standIn.href ?? undefined, closed: true, stageArt: standIn.image,
     cover: { diffuse: "/shop/covers/" + encodeURIComponent(standIn.id) + "?locale=" + (locale === "ko" ? "ko" : "en") },
@@ -95,7 +74,7 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
   // fallback list sets its own inset (ShopFallback).
   return <main className="pt-[4.5rem] pb-24 text-foreground">
     <h1 className="sr-only">{t("book")}</h1>
-    <ShopHome event={shownEvent} initialOpen={editionBook && addressed ? editionBook.id : initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} labels={{ featured: t("featured"), shelf: t("allProducts"), viewDetails: t("viewDetails"), toShelf: t("allProducts"),
+    <ShopHome event={shownEvent} initialOpen={initialOpen} initialFolio={initialFolio} cartPanel={cartPanel} cartOpen={cartOpen} labels={{ featured: t("featured"), shelf: t("allProducts"), viewDetails: t("viewDetails"), toShelf: t("allProducts"),
       openBook: t("openBook"), closeBook: t("closeTheBook"), previousPage: t("previousPage"), nextPage: t("nextPage"),
       titles: t("titles"),
       // Templates: each book fills in its own title on the client.
@@ -104,15 +83,17 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
       highlighter: t("highlighter"), pinkHighlighter: t("pinkHighlighter"), yellowHighlighter: t("yellowHighlighter"),
       magnifierOn: t("magnifierOn"), magnifierOff: t("magnifierOff"),
       copySpreadLink: t("copySpreadLink"), spreadLinkCopied: t("spreadLinkCopied"),
-      eventLink: t("eventLink"), pagesToCome: t("pagesToCome") }} items={shelfOrder<ShopItem>([...standInItems, ...entries.map(({ product, offer, content, title, price, href }) => ({
-      id: product.productID, title, price, href, stageArt: stagePhoto(product, content.stageArt), pages: pageTextures(content), cover: coverTextures(content), pageCount: content.details?.pages ?? undefined,
+      eventLink: t("eventLink"), pagesToCome: t("pagesToCome") }} items={shelfOrder<ShopItem>([...standInItems, ...listed.map(({ product, offer, content, title, price, href }) => ({
+      id: product.productID, title, price, href, stageArt: stagePhoto(product, content.stageArt), pages: pageTextures(content), cover: isEdition(offer.editionKind) ? coverOf(content) : coverTextures(content), pageCount: content.details?.pages ?? undefined,
       colours: pageColours(content),
       romanCount: content.details?.romanCount ?? undefined,
       // The details for this book, opened in the scene: stripe.press's detail panel on our fields (slice G).
       details: <DetailPanel product={product} offer={offer} content={content} event={shownEvent} />,
       // Its refund rule, a line under its title wherever the shop lists it (owner, 25 Nov; Review-B r3).
+      // An edition's finish and sticker on its own book (use-edition-finish.tsx); a book that isn't an edition has none.
+      finish: isEdition(offer.editionKind) ? editionFinishFor(offer.editionKind as string, content.book, coverOf(content)) : undefined,
       refund: <RefundTerms terms={editionRefundTerms(offer.editionEntitlements)} as="span" />,
-    }))], editionBook)} />
+    }))], null)} />
   </main>;
 }
 

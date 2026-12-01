@@ -35,13 +35,10 @@ import type { ShopEvent } from "./shop-home";
  * are the site's (colour hold), with their proportions: rules at 45 %, muted text at 78 %. Detail mode plays no item
  * stagger in theirs (`noScrollFade`), so none here; the panel's slide is the stack's.
  */
-export function DetailPanel({ product, offer, content, event, picker, after }: { product: EditionProduct; offer: CommerceEditionOffer; content: ProductPageContent;
+export function DetailPanel({ product, offer, content, event }: { product: EditionProduct; offer: CommerceEditionOffer; content: ProductPageContent;
   /** The event a bundle's Member Ticket admits to, from Payload (owner, 29 Nov: nothing about it written statically). */
   event?: (ShopEvent & { when: string }) | null;
-  /** Edition I's edition picker, over the add row of the chosen edition (edition-panel.tsx). */
-  picker?: ReactNode;
-  /** Under the refund rule: Edition I's plain Book only link. */
-  after?: ReactNode }) {
+}) {
   const t = useTranslations("Customer.components_commerce_book_offer");
   const locale = useLocale();
   const money = new Intl.NumberFormat(locale, { style: "currency", currency: "KRW", maximumFractionDigits: 0 });
@@ -74,8 +71,7 @@ export function DetailPanel({ product, offer, content, event, picker, after }: {
 
       {/* Their AddToCartFrame: the formats table, then the pill row (none of ours yet; its 40 px stays). */}
       <section aria-label={t("formats")} className="flex flex-col gap-6">
-        {picker}
-        <div className={cn("border-y border-dotted border-foreground/45", !picker && "mt-[18px]")}>
+        <div className="mt-[18px] border-y border-dotted border-foreground/45">
           <AddRow key={product.productID} unavailable={offer.availableQuantity === 0 ? "editionSoldOut"
             : typeof offer.availableQuantity !== "number" ? "editionAvailabilityUnknown" : null}
             productID={product.productID} title={product.title} price={money.format(offer.priceKRW)} />
@@ -85,7 +81,6 @@ export function DetailPanel({ product, offer, content, event, picker, after }: {
           {/* The refund rule beside the buy row, before any Pay (owner, 25 Nov; Review-B r2). */}
           <RefundTerms terms={editionRefundTerms(offer.editionEntitlements)} />
           {offer.maximumQuantity === 1 && <p className="mt-1">{t("onePerAccount")}.</p>}
-          {after}
         </div>
         <div aria-hidden="true" className="mb-10" />
       </section>

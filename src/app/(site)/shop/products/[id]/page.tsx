@@ -8,7 +8,7 @@ import { getPayload } from "payload";
 import config from "@payload-config";
 import { listCommerceEditionProducts, loadCommerceEditionOffer, loadPublishedCommerceEditions, type CommerceEditionOffer } from "@/lib/commerce/editions";
 import { CommerceShopView } from "@/components/commerce/book-offer";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import type { CommerceEditionShop } from "@/lib/commerce/editions";
 import { ProductPage, type ShelfEntry } from "@/components/commerce/product-page/product-page";
 import { readProductPageContent, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
@@ -77,9 +77,9 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
   } catch {
     console.error("Published product information is unavailable.");
   }
-  // No apology page (owner, 1 Dec: "book records cannot be shown, should not be shown"): a product that isn't published,
-  // or can't be read, is the site's not-found, decided before anything renders.
-  if (!(product && offer)) notFound();
+  // A book that isn't published, or can't be read, goes back to the book list (owner, 2 Dec), with no apology page. A page
+  // load is redirected by the proxy before anything renders (lib/site-host/book-gate.ts); this covers in-app navigation.
+  if (!(product && offer)) redirect("/shop");
   return <div className="min-h-dvh bg-background text-foreground">
     {staff && <RefreshOnSave />}
     {shop?.status === "displayable" ? <CommerceShopView shop={shop} contents={contents} event={event} standIns={standIns} initialOpen={id} initialFolio={folio} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />

@@ -378,13 +378,13 @@ export const Warp = () => {
   });
 
   // Static & subdued aurora in Part 1–2; live & bright at the turn into Part 6.
-  const auroraMotion = useTransform(() =>
+  const auroraMotion = useTransform<number>(() =>
     runwayProgress.get() < REVEAL_END ? auroraProblemLook.motionSpeed : 1
   );
-  const ringBrightnessScale = useTransform(() =>
+  const ringBrightnessScale = useTransform<number>(() =>
     runwayProgress.get() < REVEAL_END ? auroraProblemLook.brightness : 1
   );
-  const ringSaturationScale = useTransform(() =>
+  const ringSaturationScale = useTransform<number>(() =>
     runwayProgress.get() < REVEAL_END ? auroraProblemLook.saturation : 1
   );
 

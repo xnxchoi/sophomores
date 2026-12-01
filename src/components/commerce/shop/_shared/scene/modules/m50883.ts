@@ -1,15 +1,12 @@
-// @ts-nocheck -- mechanical port of stripe.press module 50883 (book rects and scrolling flag), unminified with webcrack; typed and renamed as it is rewritten.
+// @ts-nocheck -- mechanical port of stripe.press modules 50883, 76765 (book rects and the scrolling flag),
+// unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-import * as m32369 from "three";
+import * as m32369 from "../lib/three-core";
 
-var t = Object.assign({}, m32369, {
-  cE: m32369.cE || m32369.Vector3,
-  mN: m32369.mN || m32369.SkinnedMesh,
-  as: m32369.as || m32369.Quaternion,
-  FS: m32369.FS || m32369.Euler,
-  nd: m32369.nd || m32369.Matrix4,
-  VQ: m32369.VQ || m32369.Box3,
-});
+export const m50883 = {};
+export const m76765 = {};
+
+var t = m32369;
 let r = new WeakMap();
 function n(e) {
   let t;
@@ -29,6 +26,20 @@ function n(e) {
   }
   return i;
 }
+const _x = n;
+const _x2 = function (e) {
+  return n(e).top;
+};
+Object.defineProperties(m76765, {
+  Z: {
+    enumerable: true,
+    get: () => _x
+  },
+  _: {
+    enumerable: true,
+    get: () => _x2
+  }
+});
 let i = {
   current: new Map()
 };
@@ -102,28 +113,21 @@ function a(e, r, i, a) {
     };
   }
 }
-
-const __x0 = {
+const _x3 = {
   current: false
 };
-export { __x0 as o };
-const __x1 = i;
-export { __x1 as i };
-const __x2 = {
+const _x4 = i;
+const _x5 = {
   current: 0
 };
-export { __x2 as d };
-const __x3 = {
+const _x6 = {
   current: false
 };
-export { __x3 as R };
-const __x4 = {
+const _x7 = {
   current: null
 };
-export { __x4 as c };
-const __x5 = a;
-export { __x5 as E };
-const __x6 = function (e, t, r, n) {
+const _x8 = a;
+const _x9 = function (e, t, r, n) {
   let i = e.position.z;
   let o = null;
   for (let i = 0; i < n.length; i += 1) {
@@ -150,8 +154,7 @@ const __x6 = function (e, t, r, n) {
   e.updateMatrixWorld(true);
   return o;
 };
-export { __x6 as s };
-const __x7 = function (e, t, r, i, a) {
+const _x0 = function (e, t, r, i, a) {
   let s = n(a);
   if (s.width < 1 || s.height < 1) {
     return null;
@@ -195,12 +198,51 @@ const __x7 = function (e, t, r, i, a) {
     return null;
   }
 };
-export { __x7 as x };
-const __x8 = {
+const _x1 = {
   current: null
 };
-export { __x8 as n };
-const __x9 = {
+const _x10 = {
   current: null
 };
-export { __x9 as j };
+Object.defineProperties(m50883, {
+  o: {
+    enumerable: true,
+    get: () => _x3
+  },
+  i: {
+    enumerable: true,
+    get: () => _x4
+  },
+  d: {
+    enumerable: true,
+    get: () => _x5
+  },
+  R: {
+    enumerable: true,
+    get: () => _x6
+  },
+  c: {
+    enumerable: true,
+    get: () => _x7
+  },
+  E: {
+    enumerable: true,
+    get: () => _x8
+  },
+  s: {
+    enumerable: true,
+    get: () => _x9
+  },
+  x: {
+    enumerable: true,
+    get: () => _x0
+  },
+  n: {
+    enumerable: true,
+    get: () => _x1
+  },
+  j: {
+    enumerable: true,
+    get: () => _x10
+  }
+});

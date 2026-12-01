@@ -1,60 +1,70 @@
-// @ts-nocheck -- mechanical port of stripe.press module 2449 (spine-row seat helpers), unminified with webcrack; typed and renamed as it is rewritten.
+// @ts-nocheck -- mechanical port of stripe.press module 2449 (spine-row seat helpers),
+// unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
-import * as m82936 from "@react-three/fiber";
-import * as m32369 from "three";
-import * as m50016 from "./hub";
-import * as m63913 from "./sound-bridge";
-import * as m67168 from "./catalogue";
-import * as m87736 from "./scene-math";
-import * as m50883 from "./book-rects";
-import * as m76765 from "./book-rects";
+import * as m82936 from "../lib/r3f-use-frame";
+import * as m32369 from "../lib/three-core";
+import { m41585 } from "./m41585";
+import { m3055 } from "./m3055";
+import { m1364 } from "./m1364";
+import { m76765 } from "./m50883";
+import { m70841 } from "./m70841";
+import { m45610 } from "./m73726";
+import { m62178 } from "./m62178";
+import * as m97564 from "../stand-ins/debug-scroll";
+import { m60444 } from "./m60444";
+import { m76805 } from "./m70841";
+import { m94086 } from "./m94086";
+import { m82747 } from "./m82747";
+import * as m50016 from "../hub";
+import { m98203 } from "./m98203";
+import { m76489 } from "./m76489";
+import * as m63913 from "../sound-bridge";
+import { m19592 } from "./m19592";
+import { m64691 } from "./m64691";
+import * as m67168 from "../catalogue";
+import * as m87736 from "../scene-math";
+import { m72646 } from "./m72646";
+import { m68529 } from "./m68529";
+import { m1895 } from "./m32770";
+import { m50883 } from "./m50883";
+import { m43612 } from "./m43612";
+import { m72889 } from "./m72889";
+import * as m59915 from "../stand-ins/zine-assets";
+import { m97967 } from "./m97967";
+import { m17736 } from "./m91519";
+import { m88739 } from "./m88739";
 
-import * as m41585 from "./stubs";
-import * as m3055 from "./stubs";
-import * as m1364 from "./stubs";
-import * as m70841 from "./stubs";
-import * as m45610 from "./stubs";
-import * as m62178 from "./stubs";
-import * as m97564 from "./stubs";
-import * as m60444 from "./stubs";
-import * as m76805 from "./stubs";
-import * as m94086 from "./stubs";
-import * as m82747 from "./stubs";
-import * as m98203 from "./stubs";
-import * as m76489 from "./stubs";
-import * as m19592 from "./stubs";
-import * as m64691 from "./stubs";
-import * as m72646 from "./stubs";
-import * as m68529 from "./stubs";
-import * as m1895 from "./stubs";
-import * as m43612 from "./stubs";
-import * as m72889 from "./stubs";
-import * as m59915 from "./stubs";
-import * as m97967 from "./stubs";
-import * as m17736 from "./stubs";
-import * as m88739 from "./stubs";
-
-m32369.cE = m32369.Vector3;
-m32369.mN = m32369.SkinnedMesh;
-m32369.as = m32369.Quaternion;
-m32369.FS = m32369.Euler;
-m32369.nd = m32369.Matrix4;
-m32369.VQ = m32369.Box3;
+export const m2449 = {};
 
 let t;
+Object.defineProperties(m2449, {
+  U: {
+    enumerable: true,
+    get: () => tA
+  },
+  I: {
+    enumerable: true,
+    get: () => tw
+  },
+  d: {
+    enumerable: true,
+    get: () => eJ
+  },
+  h: {
+    enumerable: true,
+    get: () => e0
+  },
+  j: {
+    enumerable: true,
+    get: () => eQ
+  }
+});
 var r = m91398;
 var n = m91788;
 var a = m82936;
-var i = Object.assign({}, m32369, {
-  cE: m32369.cE || m32369.Vector3,
-  mN: m32369.mN || m32369.SkinnedMesh,
-  as: m32369.as || m32369.Quaternion,
-  FS: m32369.FS || m32369.Euler,
-  nd: m32369.nd || m32369.Matrix4,
-  VQ: m32369.VQ || m32369.Box3,
-});
+var i = m32369;
 var l = m41585;
 var o = m3055;
 var s = m1364;
@@ -3801,14 +3811,3 @@ let tA = n.default.memo(({
     })
   });
 });
-
-const __x0 = tA;
-export { __x0 as U };
-const __x1 = tw;
-export { __x1 as I };
-const __x2 = eJ;
-export { __x2 as d };
-const __x3 = e0;
-export { __x3 as h };
-const __x4 = eQ;
-export { __x4 as j };

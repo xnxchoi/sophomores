@@ -68,6 +68,20 @@ one is deleted.
   router, book rects (50883), flat row (44870).
 - 1 Dec: stage 1 continued. Converted `scroll.ts` (73900), `seats.ts` (2449), `gestures.ts` (11743), `book-rects.ts` (50883), `flat-row.ts` (44870) and dependencies `responsive-sizing.ts` (94787), `velocity-tracker.ts` (44535), `gesture-idle.ts` (15124), `artifacts-tuning.ts` (45312), `stubs.ts` (stubs for unresolved stage 2/3 BookStack 76489, shaders 41585, and refused catalogue module 59915). All modules verified in Node smoke test and guarded typecheck. `stubs.ts` is not a port: it holds placeholder values (zeros, empty functions) for the stage 2/3 modules (BookStack 76489, shaders 41585, and others) and for catalogue data we refused to take (59915). Each stand-in is replaced when its module is ported. Nothing reads these files yet, so the stand-ins cannot reach the page; they must be gone before the host switches to `_shared/scene/`.
 
+- 1 Dec: stage 2 converted, not yet wired. Every factory BookStack reaches is in `_shared/scene/`: 42 of theirs in
+  `modules/` (one file per factory; a scope-hoisted group stays one file, so its members keep sharing state), the libraries
+  as adapters in `lib/` (three through the bundle's 55146 name table, 441 names, one constant three dropped after r185
+  kept as its value; r3f, drei, three addons by letter, each named from its definition), and stand-ins in `stand-ins/`
+  for what is refused or dropped: their merch, zines, catalogue accessors and home props (their content), their debug
+  HUD and probe (off), stats.js, and styled-components (every styled part is a dev HUD except BookStack's canvas container,
+  which is written in Tailwind when the canvas is wired). 3055 (their scroll sampler) and their KTX2 wrapper were cut by
+  hand from factories they shared with drei's Html and three's KTX2Loader. The cover registry keeps their 8 shared maps
+  as ours and none of their covers; their origin and share text are ours. The stage-1 seats, book-rects, gestures,
+  gesture-idle and stubs files are replaced by their groups' files. Checked: all 74 files parse; every relative import
+  resolves; no content of theirs is left (their dev-HUD labels remain, tooling text behind their debug flags). Not yet
+  checked: typecheck and a Node load of the whole graph (memory pressure held the guard). Next: the host renders
+  `modules/m76489` BookStack in place of the vendored one behind a switch, with the canvas on TickerFrameloop.
+
 ## Stage 2 map: what BookStack (76489) pulls in
 
 BookStack reaches 144 module ids in 81 factories. Each factory was classed as theirs or a library by fingerprint (its long
@@ -94,4 +108,6 @@ Their original chunks are in the coordinator checkout (`scripts/stripe-press-ven
 `npm i webcrack --ignore-scripts` (its native sandbox is not needed), then `scripts/stripe-press-port/unminify-chunks.js` writes
 readable copies of all chunks, and `scripts/stripe-press-port/convert-module.js <unminified chunk> <module id> <out.ts>
 '<id->path import map>' '<note>'` turns one module factory into an ES module (imports `e.i(id)` become imports, `e.s([...])`
-becomes exports). Their book data and copy are not taken: the catalogue is ours.
+becomes exports). For a scope-hoisted group (several ids, one factory) use `scripts/stripe-press-port/convert-group.js`
+(`BABEL_DIR=<scratch>/node_modules node convert-group.js <chunk> <id> <out.ts> <map.json> '<note>'`): it keeps Turbopack's
+export objects (`m<id>`) and evaluation order, and refuses an id missing from the map. Their book data and copy are not taken: the catalogue is ours.

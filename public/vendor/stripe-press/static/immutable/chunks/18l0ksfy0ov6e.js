@@ -1,4 +1,0 @@
-;!function(){try { var e="undefined"!=typeof globalThis?globalThis:"undefined"!=typeof global?global:"undefined"!=typeof window?window:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&((e._debugIds|| (e._debugIds={}))[n]="4ee196a9-9ddc-63fc-156b-a1bdd812cc18")}catch(e){}}();
-(globalThis.SPTURBOPACK||(globalThis.SPTURBOPACK=[])).push(["object"==typeof document?document.currentScript:void 0,78424,e=>{"use strict";let T=globalThis.__SPTHREE;if(!T)throw Error("__SPTHREE unset: the site's three must load first");let m={"c":"PMREMGenerator","Y":"ShaderChunk","_":"ShaderLib","O":"UniformsLib","P":"WebGLCubeRenderTarget","T":"WebGLRenderer","U":"WebGLUtils"},a=[];for(let k in m)a.push(k,0,T[m[k]]);e.s(a)}]);
-
-//# debugId=4ee196a9-9ddc-63fc-156b-a1bdd812cc18

@@ -154,9 +154,13 @@ function shopHostRedirect(request: NextRequest): NextResponse | null {
   return isCommercePath(pathname) ? NextResponse.redirect(new URL(pathname + request.nextUrl.search, origin), 307) : null;
 }
 
-/** A page load of a book that can't be shown goes to the book list, decided before any page renders (lib/site-host/book-gate.ts). */
-async function bookPageRedirect(request: NextRequest): Promise<NextResponse | null> {
-  return isDocument(request) ? bookRedirect(request.nextUrl.pathname, request.headers.get("cookie")) : null;
+/**
+ * A page load of a book that can't be shown goes to the book list, decided before any page renders (lib/site-host/book-gate.ts).
+ * Without a shop host the redirect goes to `fallbackOrigin`: the gate's configured origin behind the preview gate, the
+ * request's own origin on the public path.
+ */
+async function bookPageRedirect(request: NextRequest, fallbackOrigin: string): Promise<NextResponse | null> {
+  return isDocument(request) ? bookRedirect(request.nextUrl.pathname, request.headers.get("cookie"), fallbackOrigin) : null;
 }
 
 // No matcher exclusion: configuration is validated before the narrow compiled
@@ -164,7 +168,7 @@ async function bookPageRedirect(request: NextRequest): Promise<NextResponse | nu
 export async function proxy(request: NextRequest): Promise<Response> {
   try {
     if (authMode() === "public" && !isPreviewHost(request))
-      return privatePageResponse(request, nfcProxy(request) ?? shopHostRedirect(request) ?? (await bookPageRedirect(request)) ?? NextResponse.next());
+      return privatePageResponse(request, nfcProxy(request) ?? shopHostRedirect(request) ?? (await bookPageRedirect(request, request.nextUrl.origin)) ?? NextResponse.next());
     const config = getPreviewConfig();
     if (isAuthEndpoint(request)) {
       return privateResponse(
@@ -194,7 +198,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
     }
     if (admitted) {
       // The shop split holds behind the preview gate too: the main host never serves the shop's pages.
-      const response = nfcProxy(request) ?? privateResponse(shopHostRedirect(request) ?? (await bookPageRedirect(request)) ?? NextResponse.next());
+      const response = nfcProxy(request) ?? privateResponse(shopHostRedirect(request) ?? (await bookPageRedirect(request, config.origin)) ?? NextResponse.next());
       const renewed = isDocument(request) ? renewedSessionCookie(config, token, now) : null;
       // A response with immutable headers (Response.redirect) keeps the current cookie; the next navigation renews it.
       if (renewed) try { response.headers.append("Set-Cookie", renewed); } catch {}

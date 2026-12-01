@@ -16,7 +16,7 @@ const CHECK_MS = 3000;
  * The check goes to this server's own listener, 127.0.0.1:PORT (the container sets PORT=3000, which the deploy swap's
  * health check uses too), never to the request's Host.
  */
-export async function bookRedirect(pathname: string, cookie: string | null): Promise<NextResponse | null> {
+export async function bookRedirect(pathname: string, cookie: string | null, fallbackOrigin: string): Promise<NextResponse | null> {
   const match = BOOK_PAGE.exec(pathname);
   if (!match) return null;
   try {
@@ -27,7 +27,7 @@ export async function bookRedirect(pathname: string, cookie: string | null): Pro
   } catch {
     return null;
   }
-  // On the shop host when there is one; otherwise this host's /shop (a relative Location is the same origin).
-  const origin = shopOrigin();
-  return new NextResponse(null, { status: 307, headers: { Location: origin ? new URL("/shop", origin).toString() : "/shop", "Cache-Control": "private, no-store" } });
+  // On the shop host when there is one, otherwise on `fallbackOrigin` (the proxy's choice). Always absolute: Next's proxy
+  // adapter rejects a relative Location ("Invalid URL", a 500).
+  return new NextResponse(null, { status: 307, headers: { Location: new URL("/shop", shopOrigin() ?? fallbackOrigin).toString(), "Cache-Control": "private, no-store" } });
 }

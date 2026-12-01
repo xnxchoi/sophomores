@@ -1,11 +1,10 @@
 // @ts-nocheck -- mechanical port of stripe.press module 60444 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-import { m72646 } from "./m72646";
-
-export const m60444 = {};
-
-var t = m72646;
+import { __ns } from "./ns";
+// lazy-exports: done
+import { m72646$ } from "./m72646";
+var t = __ns(m72646$);
 let r = {
   bookSettled: t.e,
   sourceLeadMs: 800,
@@ -127,41 +126,29 @@ const _x9 = function (e, t, r, n) {
     index: e
   }) => e);
 };
-Object.defineProperties(m60444, {
-  m: {
-    enumerable: true,
-    get: () => _x
-  },
-  W: {
-    enumerable: true,
-    get: () => _x2
-  },
-  C: {
-    enumerable: true,
-    get: () => _x3
-  },
-  x: {
-    enumerable: true,
-    get: () => _x4
-  },
-  P: {
-    enumerable: true,
-    get: () => _x5
-  },
-  B: {
-    enumerable: true,
-    get: () => _x6
-  },
-  k: {
-    enumerable: true,
-    get: () => _x7
-  },
-  s: {
-    enumerable: true,
-    get: () => _x8
-  },
-  t: {
-    enumerable: true,
-    get: () => _x9
+
+export function m60444$(name) {
+  switch (name) {
+    case "m":
+      return _x;
+    case "W":
+      return _x2;
+    case "C":
+      return _x3;
+    case "x":
+      return _x4;
+    case "P":
+      return _x5;
+    case "B":
+      return _x6;
+    case "k":
+      return _x7;
+    case "s":
+      return _x8;
+    case "t":
+      return _x9;
   }
-});
+  return undefined;
+}
+
+export const m60444 = __ns(m60444$);

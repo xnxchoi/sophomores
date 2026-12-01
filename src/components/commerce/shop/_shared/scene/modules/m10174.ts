@@ -1,87 +1,45 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 10174, 82587, 49254, 39710, 71998, 4098, 69905, 43137, 74147, 8779, 66487, 64093, 5288, 45483, 51449, 75747, 70218, 7603, 41524, 89978 (the book),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m60814 from "../stand-ins/styled";
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
 import * as m50016 from "../hub";
-import { m50883 } from "./m50883";
-import { m76765 } from "./m50883";
+import { m50883$ } from "./m50883";
+import { m76765$ } from "./m50883";
 import * as m63913 from "../sound-bridge";
-import { m63862 } from "./m63862";
-import { m84725 } from "./m91519";
+import { m63862$ } from "./m63862";
+import { m84725$ } from "./m91519";
 import * as m82936 from "../lib/r3f-use-frame";
 import * as m92381 from "../lib/r3f-use-three";
 import * as m32369 from "../lib/three-core";
 import * as m78424 from "../lib/three-renderer";
 import * as m30943 from "react-dom";
-import { m76489 } from "./m76489";
-import { m48585 } from "./m48585";
+import { m76489$ } from "./m76489";
+import { m48585$ } from "./m48585";
 import * as m99891 from "../lib/ktx2";
-import { m77368 } from "./m76471";
-import { m64284 } from "./m64284";
-import { m99205 } from "./m64284";
-import { m94086 } from "./m94086";
+import { m77368$ } from "./m76471";
+import { m64284$ } from "./m64284";
+import { m99205$ } from "./m64284";
+import { m94086$ } from "./m94086";
 import * as m97564 from "../stand-ins/debug-scroll";
-import { m32770 } from "./m32770";
-import { m1895 } from "./m32770";
+import { m32770$ } from "./m32770";
+import { m1895$ } from "./m32770";
 import * as m60522 from "../lib/r3f";
-import { m58010 } from "./m91519";
+import { m58010$ } from "./m91519";
 import * as m86011 from "../stand-ins/stats";
-
 import { CanvasContainer } from "../canvas-container";
-export const m10174 = {};
-export const m82587 = {};
-export const m49254 = {};
-export const m39710 = {};
-export const m71998 = {};
-export const m4098 = {};
-export const m69905 = {};
-export const m43137 = {};
-export const m74147 = {};
-export const m8779 = {};
-export const m66487 = {};
-export const m64093 = {};
-export const m5288 = {};
-export const m45483 = {};
-export const m51449 = {};
-export const m75747 = {};
-export const m70218 = {};
-export const m7603 = {};
-export const m41524 = {};
-export const m89978 = {};
-
-Object.defineProperties(m51449, {
-  f: {
-    enumerable: true,
-    get: () => rb
-  }
-});
-Object.defineProperties(m45483, {
-  x: {
-    enumerable: true,
-    get: () => t0
-  },
-  u: {
-    enumerable: true,
-    get: () => t$
-  }
-});
 var t = m60814;
 // BookStack's canvas container: theirs was styled-components; ours is Tailwind (../canvas-container.tsx).
 let r = CanvasContainer;
 const _x = r;
-Object.defineProperties(m10174, {
-  f: {
-    enumerable: true,
-    get: () => _x
-  }
-});
 var n = m91398;
 var a = m91788;
 var i = m50016;
-var l = m50883;
-var o = m76765;
+var l = __ns(m50883$);
+var o = __ns(m76765$);
 var s = m63913;
 let u = t.U.div.withConfig({
   displayName: "BookHitRectsOverlay__Layer",
@@ -668,13 +626,7 @@ const _x2 = ({
     })]
   });
 };
-Object.defineProperties(m82587, {
-  f: {
-    enumerable: true,
-    get: () => _x2
-  }
-});
-var f = m63862;
+var f = __ns(m63862$);
 let m = t.U.div.withConfig({
   displayName: "HomeStackLightsHud__PanelBody",
   componentId: "sc-ce4b6377-0"
@@ -1816,12 +1768,6 @@ const _x3 = ({
     })
   });
 };
-Object.defineProperties(m49254, {
-  f: {
-    enumerable: true,
-    get: () => _x3
-  }
-});
 let C = t.U.div.withConfig({
   displayName: "HatLightsHud__PanelBody",
   componentId: "sc-8c72ab31-0"
@@ -2284,12 +2230,6 @@ const _x4 = ({
     })
   });
 };
-Object.defineProperties(m39710, {
-  f: {
-    enumerable: true,
-    get: () => _x4
-  }
-});
 let A = t.U.div.withConfig({
   displayName: "SceneFxHud__PanelBody",
   componentId: "sc-595cb73-0"
@@ -2526,13 +2466,7 @@ const _x5 = ({
     })
   });
 };
-Object.defineProperties(m71998, {
-  f: {
-    enumerable: true,
-    get: () => _x5
-  }
-});
-var H = m84725;
+var H = __ns(m84725$);
 let X = t.U.div.withConfig({
   displayName: "MagnifierHud__PanelBody",
   componentId: "sc-2fa0b1-0"
@@ -2701,12 +2635,6 @@ const _x6 = ({
     })
   });
 };
-Object.defineProperties(m4098, {
-  f: {
-    enumerable: true,
-    get: () => _x6
-  }
-});
 let V = t.U.div.withConfig({
   displayName: "ProductionViewerHud__PanelBody",
   componentId: "sc-a92478f0-0"
@@ -2819,12 +2747,6 @@ const _x7 = ({
     })
   });
 };
-Object.defineProperties(m69905, {
-  f: {
-    enumerable: true,
-    get: () => _x7
-  }
-});
 var Q = m82936;
 var J = m92381;
 const _x8 = ({
@@ -2853,12 +2775,6 @@ const _x8 = ({
   });
   return null;
 };
-Object.defineProperties(m43137, {
-  f: {
-    enumerable: true,
-    get: () => _x8
-  }
-});
 var ee = m32369;
 var et = m78424;
 let er = new Set(["uuid", "name", "type", "userData", "defines", "extensions", "uniforms", "uniformsGroups", "vertexShader", "fragmentShader", "glslVersion", "onBeforeCompile", "onBuild", "onBeforeRender", "_listeners", "id", "version"]);
@@ -3395,16 +3311,6 @@ const _x0 = function () {
     debug: t == null ? 0 : t === "2" ? 2 : 1
   };
 };
-Object.defineProperties(m74147, {
-  T: {
-    enumerable: true,
-    get: () => _x9
-  },
-  R: {
-    enumerable: true,
-    get: () => _x0
-  }
-});
 const _x1 = ({
   leased: e,
   takeDirty: t,
@@ -3575,12 +3481,6 @@ const _x1 = ({
   }, 1);
   return null;
 };
-Object.defineProperties(m8779, {
-  f: {
-    enumerable: true,
-    get: () => _x1
-  }
-});
 let eh = ["top", "front", "persp", "right"];
 let ef = {
   top: "Top",
@@ -3804,64 +3704,6 @@ const _x20 = eb;
 const _x21 = ex;
 const _x22 = eR;
 const _x23 = eS;
-Object.defineProperties(m66487, {
-  d: {
-    enumerable: true,
-    get: () => _x10
-  },
-  w: {
-    enumerable: true,
-    get: () => _x11
-  },
-  y: {
-    enumerable: true,
-    get: () => _x12
-  },
-  H: {
-    enumerable: true,
-    get: () => _x13
-  },
-  o: {
-    enumerable: true,
-    get: () => _x14
-  },
-  Z: {
-    enumerable: true,
-    get: () => _x15
-  },
-  j: {
-    enumerable: true,
-    get: () => _x16
-  },
-  p: {
-    enumerable: true,
-    get: () => _x17
-  },
-  L: {
-    enumerable: true,
-    get: () => _x18
-  },
-  N: {
-    enumerable: true,
-    get: () => _x19
-  },
-  _: {
-    enumerable: true,
-    get: () => _x20
-  },
-  n: {
-    enumerable: true,
-    get: () => _x21
-  },
-  K: {
-    enumerable: true,
-    get: () => _x22
-  },
-  M: {
-    enumerable: true,
-    get: () => _x23
-  }
-});
 let eL = {
   WebGLRenderer: et.T,
   Vector2: ee.wq
@@ -4708,16 +4550,6 @@ const _x25 = () => {
   }, [e, t, r]);
   return null;
 };
-Object.defineProperties(m64093, {
-  G: {
-    enumerable: true,
-    get: () => _x24
-  },
-  j: {
-    enumerable: true,
-    get: () => _x25
-  }
-});
 var tR = m30943;
 let tk = "press_tools_v1";
 let tE = null;
@@ -5633,13 +5465,7 @@ const _x26 = () => {
     return null;
   }
 };
-Object.defineProperties(m5288, {
-  f: {
-    enumerable: true,
-    get: () => _x26
-  }
-});
-var tV = m76489;
+var tV = __ns(m76489$);
 let t$ = {
   current: new Map()
 };
@@ -5780,7 +5606,7 @@ function t2(e, t) {
   }
   return false;
 }
-var t5 = m48585;
+var t5 = __ns(m48585$);
 var t4 = m99891;
 let t3 = {
   current: new Map()
@@ -5818,7 +5644,7 @@ function t9(e, t) {
     r.delete(e);
   }
 }
-var re = m77368;
+var re = __ns(m77368$);
 let rt = (e, t, r, n, a) => ({
   key: e,
   label: t,
@@ -7357,8 +7183,8 @@ let r1 = t.U.img.withConfig({
   object-fit: cover;
   border-radius: 2px;
 `;
-var r2 = m64284;
-var r5 = m99205;
+var r2 = __ns(m64284$);
+var r5 = __ns(m99205$);
 let r4 = t.U.div.withConfig({
   displayName: "BookEffectsHud__PanelBody",
   componentId: "sc-5d3a7ce8-0"
@@ -9070,12 +8896,6 @@ const _x27 = ({
     })
   });
 };
-Object.defineProperties(m75747, {
-  f: {
-    enumerable: true,
-    get: () => _x27
-  }
-});
 let nl = t.U.div.withConfig({
   displayName: "DevHudGrid__GridRoot",
   componentId: "sc-f93e23da-0"
@@ -9104,16 +8924,10 @@ const _x28 = ({
 }) => typeof document === "undefined" ? null : (0, tR.createPortal)((0, n.jsx)(nl, {
   children: e
 }), document.body);
-Object.defineProperties(m70218, {
-  f: {
-    enumerable: true,
-    get: () => _x28
-  }
-});
-var no = m94086;
+var no = __ns(m94086$);
 var ns = m97564;
-var nu = m32770;
-var nc = m1895;
+var nu = __ns(m32770$);
+var nc = __ns(m1895$);
 new ee.Es(i.BOOK_STACK_SHADOW_CATCHER_COLOR);
 new ee.Es();
 const _x29 = ({
@@ -9284,12 +9098,6 @@ const _x29 = ({
     }) : null]
   });
 };
-Object.defineProperties(m7603, {
-  f: {
-    enumerable: true,
-    get: () => _x29
-  }
-});
 const _x30 = function () {
   (0, Q.f)(() => {
     i.homeStackActiveBookShadowPlaneDistanceLiveRef.current = {
@@ -9301,15 +9109,9 @@ const _x30 = function () {
   }, -2);
   return null;
 };
-Object.defineProperties(m41524, {
-  f: {
-    enumerable: true,
-    get: () => _x30
-  }
-});
 var nd = m60522;
 var nd = nd;
-var np = m58010;
+var np = __ns(m58010$);
 var nh = m86011;
 function nf(e, t) {
   if (typeof e == "function") {
@@ -9360,9 +9162,235 @@ const _x31 = function ({
   }, [r, n, t, e]);
   return null;
 };
-Object.defineProperties(m89978, {
-  f: {
-    enumerable: true,
-    get: () => _x31
+
+export function m10174$(name) {
+  switch (name) {
+    case "f":
+      return _x;
   }
-});
+  return undefined;
+}
+
+export const m10174 = __ns(m10174$);
+
+export function m82587$(name) {
+  switch (name) {
+    case "f":
+      return _x2;
+  }
+  return undefined;
+}
+
+export const m82587 = __ns(m82587$);
+
+export function m49254$(name) {
+  switch (name) {
+    case "f":
+      return _x3;
+  }
+  return undefined;
+}
+
+export const m49254 = __ns(m49254$);
+
+export function m39710$(name) {
+  switch (name) {
+    case "f":
+      return _x4;
+  }
+  return undefined;
+}
+
+export const m39710 = __ns(m39710$);
+
+export function m71998$(name) {
+  switch (name) {
+    case "f":
+      return _x5;
+  }
+  return undefined;
+}
+
+export const m71998 = __ns(m71998$);
+
+export function m4098$(name) {
+  switch (name) {
+    case "f":
+      return _x6;
+  }
+  return undefined;
+}
+
+export const m4098 = __ns(m4098$);
+
+export function m69905$(name) {
+  switch (name) {
+    case "f":
+      return _x7;
+  }
+  return undefined;
+}
+
+export const m69905 = __ns(m69905$);
+
+export function m43137$(name) {
+  switch (name) {
+    case "f":
+      return _x8;
+  }
+  return undefined;
+}
+
+export const m43137 = __ns(m43137$);
+
+export function m74147$(name) {
+  switch (name) {
+    case "T":
+      return _x9;
+    case "R":
+      return _x0;
+  }
+  return undefined;
+}
+
+export const m74147 = __ns(m74147$);
+
+export function m8779$(name) {
+  switch (name) {
+    case "f":
+      return _x1;
+  }
+  return undefined;
+}
+
+export const m8779 = __ns(m8779$);
+
+export function m66487$(name) {
+  switch (name) {
+    case "d":
+      return _x10;
+    case "w":
+      return _x11;
+    case "y":
+      return _x12;
+    case "H":
+      return _x13;
+    case "o":
+      return _x14;
+    case "Z":
+      return _x15;
+    case "j":
+      return _x16;
+    case "p":
+      return _x17;
+    case "L":
+      return _x18;
+    case "N":
+      return _x19;
+    case "_":
+      return _x20;
+    case "n":
+      return _x21;
+    case "K":
+      return _x22;
+    case "M":
+      return _x23;
+  }
+  return undefined;
+}
+
+export const m66487 = __ns(m66487$);
+
+export function m64093$(name) {
+  switch (name) {
+    case "G":
+      return _x24;
+    case "j":
+      return _x25;
+  }
+  return undefined;
+}
+
+export const m64093 = __ns(m64093$);
+
+export function m5288$(name) {
+  switch (name) {
+    case "f":
+      return _x26;
+  }
+  return undefined;
+}
+
+export const m5288 = __ns(m5288$);
+
+export function m45483$(name) {
+  switch (name) {
+    case "x":
+      return t0;
+    case "u":
+      return t$;
+  }
+  return undefined;
+}
+
+export const m45483 = __ns(m45483$);
+
+export function m51449$(name) {
+  switch (name) {
+    case "f":
+      return rb;
+  }
+  return undefined;
+}
+
+export const m51449 = __ns(m51449$);
+
+export function m75747$(name) {
+  switch (name) {
+    case "f":
+      return _x27;
+  }
+  return undefined;
+}
+
+export const m75747 = __ns(m75747$);
+
+export function m70218$(name) {
+  switch (name) {
+    case "f":
+      return _x28;
+  }
+  return undefined;
+}
+
+export const m70218 = __ns(m70218$);
+
+export function m7603$(name) {
+  switch (name) {
+    case "f":
+      return _x29;
+  }
+  return undefined;
+}
+
+export const m7603 = __ns(m7603$);
+
+export function m41524$(name) {
+  switch (name) {
+    case "f":
+      return _x30;
+  }
+  return undefined;
+}
+
+export const m41524 = __ns(m41524$);
+
+export function m89978$(name) {
+  switch (name) {
+    case "f":
+      return _x31;
+  }
+  return undefined;
+}
+
+export const m89978 = __ns(m89978$);

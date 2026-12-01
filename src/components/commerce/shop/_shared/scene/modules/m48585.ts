@@ -1,47 +1,36 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 48585, 4539 (texture cache and book material state),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-import { m55946 } from "./m55946";
-
-export const m48585 = {};
-export const m4539 = {};
-
-var t = m55946;
+import { __ns } from "./ns";
+// lazy-exports: done
+import { m55946$ } from "./m55946";
+var t = __ns(m55946$);
 // Their preload list held their books' covers; only the shared maps are kept, as ours (the vendor patch's rewrite).
-let i = [
-{
+let i = [{
   name: "shared_bump_buckram",
   path: "/assets/three/book/shared/bump_buckram.png"
-},
-{
+}, {
   name: "shared_bump_cardboard",
   path: "/assets/three/book/shared/bump_cardboard.png"
-},
-{
+}, {
   name: "shared_bump_paper",
   path: "/assets/three/book/shared/bump_paper.png"
-},
-{
+}, {
   name: "shared_glitter",
   path: "/assets/three/book/shared/glitter.png"
-},
-{
+}, {
   name: "shared_diffuse_overlay",
   path: "/assets/three/book/shared/diffuse_overlay.png"
-},
-{
+}, {
   name: "shared_diffuse_none",
   path: "/assets/three/book/shared/diffuse_none.png"
-},
-{
+}, {
   name: "shared_bump_none",
   path: "/assets/three/book/shared/bump_none.png"
-},
-{
+}, {
   name: "shared_foil_none",
   path: "/assets/three/book/shared/foil_none.png"
-}
-];
+}];
 let n = new Map(i.map(e => [e.name, e.path]));
 let a = new Set(i.filter(e => "ktx2" in e && e.ktx2 === false).map(e => e.name));
 function o(e) {
@@ -68,20 +57,6 @@ const _x3 = function (e) {
   }
   return s;
 };
-Object.defineProperties(m48585, {
-  D: {
-    enumerable: true,
-    get: () => _x
-  },
-  x: {
-    enumerable: true,
-    get: () => _x2
-  },
-  K: {
-    enumerable: true,
-    get: () => _x3
-  }
-});
 const _x4 = {
   wipe: 0,
   time: 0,
@@ -103,9 +78,27 @@ const _x4 = {
   incomingThickness: 3,
   activeBookIndex: -1
 };
-Object.defineProperties(m4539, {
-  f: {
-    enumerable: true,
-    get: () => _x4
+
+export function m48585$(name) {
+  switch (name) {
+    case "D":
+      return _x;
+    case "x":
+      return _x2;
+    case "K":
+      return _x3;
   }
-});
+  return undefined;
+}
+
+export const m48585 = __ns(m48585$);
+
+export function m4539$(name) {
+  switch (name) {
+    case "f":
+      return _x4;
+  }
+  return undefined;
+}
+
+export const m4539 = __ns(m4539$);

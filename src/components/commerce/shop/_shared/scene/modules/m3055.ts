@@ -1,9 +1,9 @@
 // @ts-nocheck -- mechanical port of stripe.press module 3055 (their scroll-velocity sampler), cut from the factory it
 // shared with drei's Html (65675, imported from drei); typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91788 from "react";
-
-export const m3055 = {};
 var o = m91788;
 let B = {
   fast: 3,
@@ -91,18 +91,17 @@ const _x4 = function () {
     };
   }(() => {}), []);
 };
-Object.defineProperties(m3055, {
-  W: {
-    enumerable: true,
-    get: () => _x2
-  },
-  N: {
-    enumerable: true,
-    get: () => _x3
-  },
-  H: {
-    enumerable: true,
-    get: () => _x4
-  }
-});
 
+export function m3055$(name) {
+  switch (name) {
+    case "W":
+      return _x2;
+    case "N":
+      return _x3;
+    case "H":
+      return _x4;
+  }
+  return undefined;
+}
+
+export const m3055 = __ns(m3055$);

@@ -1,9 +1,8 @@
 // @ts-nocheck -- mechanical port of stripe.press module 55946 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-
-export const m55946 = {};
-
+import { __ns } from "./ns";
+// lazy-exports: done
 let t = null;
 let i = false;
 function n() {
@@ -72,21 +71,19 @@ const _x4 = function (e) {
   }
   return d(e);
 };
-Object.defineProperties(m55946, {
-  W: {
-    enumerable: true,
-    get: () => _x
-  },
-  k: {
-    enumerable: true,
-    get: () => _x2
-  },
-  A: {
-    enumerable: true,
-    get: () => _x3
-  },
-  t: {
-    enumerable: true,
-    get: () => _x4
+
+export function m55946$(name) {
+  switch (name) {
+    case "W":
+      return _x;
+    case "k":
+      return _x2;
+    case "A":
+      return _x3;
+    case "t":
+      return _x4;
   }
-});
+  return undefined;
+}
+
+export const m55946 = __ns(m55946$);

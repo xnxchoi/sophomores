@@ -1,12 +1,10 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 32770, 1895 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m50016 from "../hub";
 import * as m32369 from "../lib/three-core";
-
-export const m32770 = {};
-export const m1895 = {};
-
 var t = m50016;
 var o = m32369;
 let a = {
@@ -61,20 +59,6 @@ const _x2 = function (e) {
   return n;
 };
 const _x3 = a;
-Object.defineProperties(m1895, {
-  R: {
-    enumerable: true,
-    get: () => _x
-  },
-  r: {
-    enumerable: true,
-    get: () => _x2
-  },
-  W: {
-    enumerable: true,
-    get: () => _x3
-  }
-});
 let n = `
 float bookStackRand01( vec2 p ) {
 	return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
@@ -285,9 +269,27 @@ void main()`);
     return a.replace("gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );", t ? d : s);
   }(e.fragmentShader, r);
 };
-Object.defineProperties(m32770, {
-  f: {
-    enumerable: true,
-    get: () => _x4
+
+export function m32770$(name) {
+  switch (name) {
+    case "f":
+      return _x4;
   }
-});
+  return undefined;
+}
+
+export const m32770 = __ns(m32770$);
+
+export function m1895$(name) {
+  switch (name) {
+    case "R":
+      return _x;
+    case "r":
+      return _x2;
+    case "W":
+      return _x3;
+  }
+  return undefined;
+}
+
+export const m1895 = __ns(m1895$);

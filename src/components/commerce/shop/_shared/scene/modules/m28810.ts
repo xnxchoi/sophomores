@@ -1,15 +1,14 @@
 // @ts-nocheck -- mechanical port of stripe.press module 28810 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m32369 from "../lib/three-core";
 import * as m91788 from "react";
-import { m55946 } from "./m55946";
-
-export const m28810 = {};
-
+import { m55946$ } from "./m55946";
 var t = m32369;
 var A = m91788;
-var a = m55946;
+var a = __ns(m55946$);
 let i = new Map();
 let o = new t.H5();
 let r = new Set(["/assets/three/book/shared/blank.png"]);
@@ -137,21 +136,19 @@ const _x4 = function (e, t) {
     pageBack: i
   }), [a, i]);
 };
-Object.defineProperties(m28810, {
-  g: {
-    enumerable: true,
-    get: () => _x
-  },
-  o: {
-    enumerable: true,
-    get: () => _x2
-  },
-  p: {
-    enumerable: true,
-    get: () => _x3
-  },
-  x: {
-    enumerable: true,
-    get: () => _x4
+
+export function m28810$(name) {
+  switch (name) {
+    case "g":
+      return _x;
+    case "o":
+      return _x2;
+    case "p":
+      return _x3;
+    case "x":
+      return _x4;
   }
-});
+  return undefined;
+}
+
+export const m28810 = __ns(m28810$);

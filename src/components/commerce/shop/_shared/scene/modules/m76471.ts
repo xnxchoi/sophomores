@@ -1,30 +1,27 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 76471, 77368, 8571 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
 import * as m31810 from "../lib/r3f-create-portal";
 import * as m82936 from "../lib/r3f-use-frame";
-import { m63320 } from "./m63320";
-import { m73726 } from "./m73726";
-import { m45610 } from "./m73726";
-import { m23736 } from "./m23736";
-import { m19592 } from "./m19592";
+import { m63320$ } from "./m63320";
+import { m73726$ } from "./m73726";
+import { m45610$ } from "./m73726";
+import { m23736$ } from "./m23736";
+import { m19592$ } from "./m19592";
 import * as m50016 from "../hub";
-
-export const m76471 = {};
-export const m77368 = {};
-export const m8571 = {};
-
 var t = m91398;
 var A = m91788;
 var a = m31810;
 var i = m82936;
-var o = m63320;
-var r = m73726;
-var n = m45610;
-var l = m23736;
-var s = m19592;
+var o = __ns(m63320$);
+var r = __ns(m73726$);
+var n = __ns(m45610$);
+var l = __ns(m23736$);
+var s = __ns(m19592$);
 var g = m50016;
 const _x = ({
   host: e,
@@ -165,12 +162,6 @@ const _x = ({
     })
   }), e);
 };
-Object.defineProperties(m76471, {
-  f: {
-    enumerable: true,
-    get: () => _x
-  }
-});
 let u = {
   shared_bump_buckram: {
     gloss: 0.3,
@@ -215,12 +206,6 @@ const _x2 = function (e) {
     fibre: e.clothFibre ?? t.fibre
   };
 };
-Object.defineProperties(m77368, {
-  f: {
-    enumerable: true,
-    get: () => _x2
-  }
-});
 const _x3 = function ({
   shellRef: e,
   devCoverDrag: a,
@@ -728,9 +713,33 @@ const _x3 = function ({
     })
   });
 };
-Object.defineProperties(m8571, {
-  f: {
-    enumerable: true,
-    get: () => _x3
+
+export function m76471$(name) {
+  switch (name) {
+    case "f":
+      return _x;
   }
-});
+  return undefined;
+}
+
+export const m76471 = __ns(m76471$);
+
+export function m77368$(name) {
+  switch (name) {
+    case "f":
+      return _x2;
+  }
+  return undefined;
+}
+
+export const m77368 = __ns(m77368$);
+
+export function m8571$(name) {
+  switch (name) {
+    case "f":
+      return _x3;
+  }
+  return undefined;
+}
+
+export const m8571 = __ns(m8571$);

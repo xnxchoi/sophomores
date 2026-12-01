@@ -1,13 +1,12 @@
 // @ts-nocheck -- mechanical port of stripe.press module 23736 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-import { m14013 } from "./m69444";
-import { m28137 } from "./m69444";
-
-export const m23736 = {};
-
-var t = m14013;
-var A = m28137;
+import { __ns } from "./ns";
+// lazy-exports: done
+import { m14013$ } from "./m69444";
+import { m28137$ } from "./m69444";
+var t = __ns(m14013$);
+var A = __ns(m28137$);
 function a(e, t, A) {
   return `
 vec4 ${e}(float uu) {
@@ -454,21 +453,19 @@ ${o}`);
   };
 };
 const _x4 = o;
-Object.defineProperties(m23736, {
-  c: {
-    enumerable: true,
-    get: () => _x
-  },
-  g: {
-    enumerable: true,
-    get: () => _x2
-  },
-  N: {
-    enumerable: true,
-    get: () => _x3
-  },
-  I: {
-    enumerable: true,
-    get: () => _x4
+
+export function m23736$(name) {
+  switch (name) {
+    case "c":
+      return _x;
+    case "g":
+      return _x2;
+    case "N":
+      return _x3;
+    case "I":
+      return _x4;
   }
-});
+  return undefined;
+}
+
+export const m23736 = __ns(m23736$);

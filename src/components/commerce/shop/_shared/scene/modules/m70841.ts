@@ -1,14 +1,12 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 70841, 76805 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m32369 from "../lib/three-core";
-import { m50883 } from "./m50883";
-
-export const m70841 = {};
-export const m76805 = {};
-
+import { m50883$ } from "./m50883";
 var t = m32369;
-var r = m50883;
+var r = __ns(m50883$);
 let n = e => e * e * (3 - e * 2);
 let a = e => 1 - (1 - e) * (1 - e) * (1 - e);
 let i = false;
@@ -123,12 +121,6 @@ const _x = function () {
     }
   };
 };
-Object.defineProperties(m70841, {
-  f: {
-    enumerable: true,
-    get: () => _x
-  }
-});
 const _x2 = function ({
   book: e,
   scene: r,
@@ -218,9 +210,23 @@ const _x2 = function ({
     return null;
   }
 };
-Object.defineProperties(m76805, {
-  f: {
-    enumerable: true,
-    get: () => _x2
+
+export function m70841$(name) {
+  switch (name) {
+    case "f":
+      return _x;
   }
-});
+  return undefined;
+}
+
+export const m70841 = __ns(m70841$);
+
+export function m76805$(name) {
+  switch (name) {
+    case "f":
+      return _x2;
+  }
+  return undefined;
+}
+
+export const m76805 = __ns(m76805$);

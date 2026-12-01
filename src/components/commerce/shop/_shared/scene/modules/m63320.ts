@@ -1,24 +1,23 @@
 // @ts-nocheck -- mechanical port of stripe.press module 63320 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
 import * as m82936 from "../lib/r3f-use-frame";
 import * as m32369 from "../lib/three-core";
-import { m11566 } from "./m11566";
-import { m67291 } from "./m67291";
-import { m23736 } from "./m23736";
+import { m11566$ } from "./m11566";
+import { m67291$ } from "./m67291";
+import { m23736$ } from "./m23736";
 import * as m50016 from "../hub";
-
-export const m63320 = {};
-
 var t = m91398;
 var A = m91788;
 var a = m82936;
 var i = m32369;
-var o = m11566;
-var r = m67291;
-var n = m23736;
+var o = __ns(m11566$);
+var r = __ns(m67291$);
+var n = __ns(m23736$);
 var l = m50016;
 let s = 1 / 60;
 let g = new i.cE(1, 0, 0);
@@ -217,13 +216,15 @@ const _x2 = function (e, t, A, a) {
   }
   return Float32Array.from(n.positions);
 };
-Object.defineProperties(m63320, {
-  F: {
-    enumerable: true,
-    get: () => _x
-  },
-  Y: {
-    enumerable: true,
-    get: () => _x2
+
+export function m63320$(name) {
+  switch (name) {
+    case "F":
+      return _x;
+    case "Y":
+      return _x2;
   }
-});
+  return undefined;
+}
+
+export const m63320 = __ns(m63320$);

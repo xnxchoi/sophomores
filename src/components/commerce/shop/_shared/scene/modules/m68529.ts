@@ -1,9 +1,8 @@
 // @ts-nocheck -- mechanical port of stripe.press module 68529 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-
-export const m68529 = {};
-
+import { __ns } from "./ns";
+// lazy-exports: done
 let t = {
   current: {
     nonce: 0
@@ -45,105 +44,61 @@ const _x23 = function (e) {
     r.delete(e);
   };
 };
-Object.defineProperties(m68529, {
-  q: {
-    enumerable: true,
-    get: () => _x
-  },
-  s: {
-    enumerable: true,
-    get: () => _x2
-  },
-  n: {
-    enumerable: true,
-    get: () => _x3
-  },
-  d: {
-    enumerable: true,
-    get: () => _x4
-  },
-  g: {
-    enumerable: true,
-    get: () => _x5
-  },
-  O: {
-    enumerable: true,
-    get: () => _x6
-  },
-  x: {
-    enumerable: true,
-    get: () => _x7
-  },
-  T: {
-    enumerable: true,
-    get: () => _x8
-  },
-  F: {
-    enumerable: true,
-    get: () => _x9
-  },
-  X: {
-    enumerable: true,
-    get: () => _x0
-  },
-  Y: {
-    enumerable: true,
-    get: () => _x1
-  },
-  I: {
-    enumerable: true,
-    get: () => _x10
-  },
-  P: {
-    enumerable: true,
-    get: () => _x11
-  },
-  Q: {
-    enumerable: true,
-    get: () => _x12
-  },
-  Z: {
-    enumerable: true,
-    get: () => _x13
-  },
-  V: {
-    enumerable: true,
-    get: () => _x14
-  },
-  J: {
-    enumerable: true,
-    get: () => _x15
-  },
-  _: {
-    enumerable: true,
-    get: () => _x16
-  },
-  v: {
-    enumerable: true,
-    get: () => _x17
-  },
-  t: {
-    enumerable: true,
-    get: () => _x18
-  },
-  w: {
-    enumerable: true,
-    get: () => _x19
-  },
-  a: {
-    enumerable: true,
-    get: () => _x20
-  },
-  $: {
-    enumerable: true,
-    get: () => _x21
-  },
-  W: {
-    enumerable: true,
-    get: () => _x22
-  },
-  y: {
-    enumerable: true,
-    get: () => _x23
+
+export function m68529$(name) {
+  switch (name) {
+    case "q":
+      return _x;
+    case "s":
+      return _x2;
+    case "n":
+      return _x3;
+    case "d":
+      return _x4;
+    case "g":
+      return _x5;
+    case "O":
+      return _x6;
+    case "x":
+      return _x7;
+    case "T":
+      return _x8;
+    case "F":
+      return _x9;
+    case "X":
+      return _x0;
+    case "Y":
+      return _x1;
+    case "I":
+      return _x10;
+    case "P":
+      return _x11;
+    case "Q":
+      return _x12;
+    case "Z":
+      return _x13;
+    case "V":
+      return _x14;
+    case "J":
+      return _x15;
+    case "_":
+      return _x16;
+    case "v":
+      return _x17;
+    case "t":
+      return _x18;
+    case "w":
+      return _x19;
+    case "a":
+      return _x20;
+    case "$":
+      return _x21;
+    case "W":
+      return _x22;
+    case "y":
+      return _x23;
   }
-});
+  return undefined;
+}
+
+export const m68529 = __ns(m68529$);

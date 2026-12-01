@@ -1,14 +1,12 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 92209, 90433 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91788 from "react";
 import * as m67168 from "../catalogue";
 import * as m39123 from "../stand-ins/merch";
 import * as m82297 from "../stand-ins/home-assets";
-
-export const m92209 = {};
-export const m90433 = {};
-
 var t = m91788;
 var o = m67168;
 var a = m39123;
@@ -215,24 +213,6 @@ const _x4 = function (e, t) {
   let r = o ?? a;
   return r || (t * 2 < 2 ? c(e, 2) : String(e.lastFolio));
 };
-Object.defineProperties(m90433, {
-  o: {
-    enumerable: true,
-    get: () => _x
-  },
-  u: {
-    enumerable: true,
-    get: () => _x2
-  },
-  x: {
-    enumerable: true,
-    get: () => _x3
-  },
-  b: {
-    enumerable: true,
-    get: () => _x4
-  }
-});
 const _x5 = f;
 const _x6 = function ({
   router: e,
@@ -311,13 +291,31 @@ const _x6 = function ({
     }
   }, [o, a, r, n, i, l, u, c]);
 };
-Object.defineProperties(m92209, {
-  v: {
-    enumerable: true,
-    get: () => _x5
-  },
-  O: {
-    enumerable: true,
-    get: () => _x6
+
+export function m92209$(name) {
+  switch (name) {
+    case "v":
+      return _x5;
+    case "O":
+      return _x6;
   }
-});
+  return undefined;
+}
+
+export const m92209 = __ns(m92209$);
+
+export function m90433$(name) {
+  switch (name) {
+    case "o":
+      return _x;
+    case "u":
+      return _x2;
+    case "x":
+      return _x3;
+    case "b":
+      return _x4;
+  }
+  return undefined;
+}
+
+export const m90433 = __ns(m90433$);

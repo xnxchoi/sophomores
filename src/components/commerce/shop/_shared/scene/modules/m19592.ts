@@ -1,11 +1,10 @@
 // @ts-nocheck -- mechanical port of stripe.press module 19592 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-import { m55946 } from "./m55946";
-
-export const m19592 = {};
-
-var t = m55946;
+import { __ns } from "./ns";
+// lazy-exports: done
+import { m55946$ } from "./m55946";
+var t = __ns(m55946$);
 let A = [{
   front: "/images/home/p1.jpg",
   back: "/images/home/p2.jpg"
@@ -108,69 +107,43 @@ const _x13 = function (e, t) {
   };
 };
 const _x14 = r;
-Object.defineProperties(m19592, {
-  w: {
-    enumerable: true,
-    get: () => _x
-  },
-  T: {
-    enumerable: true,
-    get: () => _x2
-  },
-  x: {
-    enumerable: true,
-    get: () => _x3
-  },
-  V: {
-    enumerable: true,
-    get: () => _x4
-  },
-  G: {
-    enumerable: true,
-    get: () => _x5
-  },
-  X: {
-    enumerable: true,
-    get: () => _x6
-  },
-  O: {
-    enumerable: true,
-    get: () => _x7
-  },
-  c: {
-    enumerable: true,
-    get: () => _x8
-  },
-  U: {
-    enumerable: true,
-    get: () => _x9
-  },
-  Y: {
-    enumerable: true,
-    get: () => _x0
-  },
-  v: {
-    enumerable: true,
-    get: () => _x1
-  },
-  d: {
-    enumerable: true,
-    get: () => _x10
-  },
-  M: {
-    enumerable: true,
-    get: () => _x11
-  },
-  l: {
-    enumerable: true,
-    get: () => _x12
-  },
-  D: {
-    enumerable: true,
-    get: () => _x13
-  },
-  E: {
-    enumerable: true,
-    get: () => _x14
+
+export function m19592$(name) {
+  switch (name) {
+    case "w":
+      return _x;
+    case "T":
+      return _x2;
+    case "x":
+      return _x3;
+    case "V":
+      return _x4;
+    case "G":
+      return _x5;
+    case "X":
+      return _x6;
+    case "O":
+      return _x7;
+    case "c":
+      return _x8;
+    case "U":
+      return _x9;
+    case "Y":
+      return _x0;
+    case "v":
+      return _x1;
+    case "d":
+      return _x10;
+    case "M":
+      return _x11;
+    case "l":
+      return _x12;
+    case "D":
+      return _x13;
+    case "E":
+      return _x14;
   }
-});
+  return undefined;
+}
+
+export const m19592 = __ns(m19592$);

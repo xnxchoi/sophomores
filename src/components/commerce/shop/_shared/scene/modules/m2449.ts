@@ -1,100 +1,77 @@
 // @ts-nocheck -- mechanical port of stripe.press module 2449 (spine-row seat helpers),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
 import * as m82936 from "../lib/r3f-use-frame";
 import * as m32369 from "../lib/three-core";
-import { m41585 } from "./m41585";
-import { m3055 } from "./m3055";
-import { m1364 } from "./m1364";
-import { m76765 } from "./m50883";
-import { m70841 } from "./m70841";
-import { m45610 } from "./m73726";
-import { m62178 } from "./m62178";
+import { m41585$ } from "./m41585";
+import { m3055$ } from "./m3055";
+import { m1364$ } from "./m1364";
+import { m76765$ } from "./m50883";
+import { m70841$ } from "./m70841";
+import { m45610$ } from "./m73726";
+import { m62178$ } from "./m62178";
 import * as m97564 from "../stand-ins/debug-scroll";
-import { m60444 } from "./m60444";
-import { m76805 } from "./m70841";
-import { m94086 } from "./m94086";
-import { m82747 } from "./m82747";
+import { m60444$ } from "./m60444";
+import { m76805$ } from "./m70841";
+import { m94086$ } from "./m94086";
+import { m82747$ } from "./m82747";
 import * as m50016 from "../hub";
-import { m98203 } from "./m98203";
-import { m76489 } from "./m76489";
+import { m98203$ } from "./m98203";
+import { m76489$ } from "./m76489";
 import * as m63913 from "../sound-bridge";
-import { m19592 } from "./m19592";
-import { m64691 } from "./m64691";
+import { m19592$ } from "./m19592";
+import { m64691$ } from "./m64691";
 import * as m67168 from "../catalogue";
 import * as m87736 from "../scene-math";
-import { m72646 } from "./m72646";
-import { m68529 } from "./m68529";
-import { m1895 } from "./m32770";
-import { m50883 } from "./m50883";
-import { m43612 } from "./m43612";
-import { m72889 } from "./m72889";
+import { m72646$ } from "./m72646";
+import { m68529$ } from "./m68529";
+import { m1895$ } from "./m32770";
+import { m50883$ } from "./m50883";
+import { m43612$ } from "./m43612";
+import { m72889$ } from "./m72889";
 import * as m59915 from "../stand-ins/zine-assets";
-import { m97967 } from "./m97967";
-import { m17736 } from "./m91519";
-import { m88739 } from "./m88739";
-
-export const m2449 = {};
-
+import { m97967$ } from "./m97967";
+import { m17736$ } from "./m91519";
+import { m88739$ } from "./m88739";
 let t;
-Object.defineProperties(m2449, {
-  U: {
-    enumerable: true,
-    get: () => tA
-  },
-  I: {
-    enumerable: true,
-    get: () => tw
-  },
-  d: {
-    enumerable: true,
-    get: () => eJ
-  },
-  h: {
-    enumerable: true,
-    get: () => e0
-  },
-  j: {
-    enumerable: true,
-    get: () => eQ
-  }
-});
 var r = m91398;
 var n = m91788;
 var a = m82936;
 var i = m32369;
-var l = m41585;
-var o = m3055;
-var s = m1364;
-var u = m76765;
-var c = m70841;
-var d = m45610;
-var p = m62178;
+var l = __ns(m41585$);
+var o = __ns(m3055$);
+var s = __ns(m1364$);
+var u = __ns(m76765$);
+var c = __ns(m70841$);
+var d = __ns(m45610$);
+var p = __ns(m62178$);
 var h = m97564;
-var f = m60444;
-var m = m76805;
-var g = m94086;
-var x = m82747;
+var f = __ns(m60444$);
+var m = __ns(m76805$);
+var g = __ns(m94086$);
+var x = __ns(m82747$);
 var v = m50016;
-var y = m98203;
-var b = m76489;
+var y = __ns(m98203$);
+var b = __ns(m76489$);
 var w = m63913;
-var M = m19592;
-var S = m64691;
+var M = __ns(m19592$);
+var S = __ns(m64691$);
 var R = m67168;
 var k = m87736;
-var E = m72646;
-var C = m68529;
-var P = m1895;
-var L = m50883;
-var I = m43612;
-var _ = m72889;
+var E = __ns(m72646$);
+var C = __ns(m68529$);
+var P = __ns(m1895$);
+var L = __ns(m50883$);
+var I = __ns(m43612$);
+var _ = __ns(m72889$);
 var F = m59915;
-var j = m97967;
-var T = m17736;
-var A = m88739;
+var j = __ns(m97967$);
+var T = __ns(m17736$);
+var A = __ns(m88739$);
 let O = Math.PI * 11 / 180;
 let D = j.T;
 let B = (e, t, r) => {
@@ -3811,3 +3788,21 @@ let tA = n.default.memo(({
     })
   });
 });
+
+export function m2449$(name) {
+  switch (name) {
+    case "U":
+      return tA;
+    case "I":
+      return tw;
+    case "d":
+      return eJ;
+    case "h":
+      return e0;
+    case "j":
+      return eQ;
+  }
+  return undefined;
+}
+
+export const m2449 = __ns(m2449$);

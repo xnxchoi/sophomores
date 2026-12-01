@@ -1,11 +1,10 @@
 // @ts-nocheck -- mechanical port of stripe.press module 79211 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-import { m72646 } from "./m72646";
-
-export const m79211 = {};
-
-var t = m72646;
+import { __ns } from "./ns";
+// lazy-exports: done
+import { m72646$ } from "./m72646";
+var t = __ns(m72646$);
 let r = "--color-transition-scale";
 let n = {
   current: false
@@ -21,13 +20,15 @@ const _x2 = function (e) {
     }
   }
 };
-Object.defineProperties(m79211, {
-  B: {
-    enumerable: true,
-    get: () => _x
-  },
-  N: {
-    enumerable: true,
-    get: () => _x2
+
+export function m79211$(name) {
+  switch (name) {
+    case "B":
+      return _x;
+    case "N":
+      return _x2;
   }
-});
+  return undefined;
+}
+
+export const m79211 = __ns(m79211$);

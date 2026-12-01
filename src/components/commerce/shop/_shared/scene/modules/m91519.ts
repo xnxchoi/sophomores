@@ -1,6 +1,8 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 91519, 75015, 43261, 8824, 21344, 15124, 11743, 99671, 7244, 58010, 22866, 17736, 26221, 72987, 92784, 27166, 76857, 23958, 30239, 22530, 84725, 75103 (the scene's parts, gestures among them),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
 import * as m30943 from "react-dom";
@@ -8,69 +10,45 @@ import * as m50016 from "../hub";
 import * as m31810 from "../lib/r3f-create-portal";
 import * as m82936 from "../lib/r3f-use-frame";
 import * as m32369 from "../lib/three-core";
-import { m73726 } from "./m73726";
-import { m45610 } from "./m73726";
+import { m73726$ } from "./m73726";
+import { m45610$ } from "./m73726";
 import * as m92381 from "../lib/r3f-use-three";
 import * as m77964 from "../lib/r3f-use-loader";
 import * as m99891 from "../lib/ktx2";
-import { m48585 } from "./m48585";
+import { m48585$ } from "./m48585";
 import * as m78424 from "../lib/three-renderer";
-import { m64284 } from "./m64284";
-import { m99205 } from "./m64284";
-import { m69444 } from "./m69444";
-import { m48180 } from "./m69444";
-import { m49322 } from "./m69444";
-import { m28137 } from "./m69444";
-import { m14013 } from "./m69444";
-import { m12312 } from "./m69444";
-import { m23736 } from "./m23736";
-import { m55946 } from "./m55946";
-import { m28810 } from "./m28810";
+import { m64284$ } from "./m64284";
+import { m99205$ } from "./m64284";
+import { m69444$ } from "./m69444";
+import { m48180$ } from "./m69444";
+import { m49322$ } from "./m69444";
+import { m28137$ } from "./m69444";
+import { m14013$ } from "./m69444";
+import { m12312$ } from "./m69444";
+import { m23736$ } from "./m23736";
+import { m55946$ } from "./m55946";
+import { m28810$ } from "./m28810";
 import * as m59915 from "../stand-ins/zine-assets";
 import * as m87736 from "../scene-math";
-import { m19592 } from "./m19592";
-import { m64691 } from "./m64691";
-import { m11566 } from "./m11566";
-import { m63320 } from "./m63320";
-import { m67291 } from "./m67291";
+import { m19592$ } from "./m19592";
+import { m64691$ } from "./m64691";
+import { m11566$ } from "./m11566";
+import { m63320$ } from "./m63320";
+import { m67291$ } from "./m67291";
 import * as m63913 from "../sound-bridge";
-import { m47525 } from "./m69444";
+import { m47525$ } from "./m69444";
 import * as m44535 from "../velocity-tracker";
 import * as m97564 from "../stand-ins/debug-scroll";
-import { m1364 } from "./m1364";
+import { m1364$ } from "./m1364";
 import * as m45312 from "../artifacts-tuning";
 import * as m67168 from "../catalogue";
-import { m50883 } from "./m50883";
+import { m50883$ } from "./m50883";
 import * as m60522 from "../lib/r3f";
-import { m72889 } from "./m72889";
+import { m72889$ } from "./m72889";
 import * as m63142 from "../lib/geometry-utils";
-import { m97967 } from "./m97967";
+import { m97967$ } from "./m97967";
 import * as m60814 from "../stand-ins/styled";
-import { m63862 } from "./m63862";
-
-export const m91519 = {};
-export const m75015 = {};
-export const m43261 = {};
-export const m8824 = {};
-export const m21344 = {};
-export const m15124 = {};
-export const m11743 = {};
-export const m99671 = {};
-export const m7244 = {};
-export const m58010 = {};
-export const m22866 = {};
-export const m17736 = {};
-export const m26221 = {};
-export const m72987 = {};
-export const m92784 = {};
-export const m27166 = {};
-export const m76857 = {};
-export const m23958 = {};
-export const m30239 = {};
-export const m22530 = {};
-export const m84725 = {};
-export const m75103 = {};
-
+import { m63862$ } from "./m63862";
 var t = m91398;
 var r = m91788;
 var n = m30943;
@@ -343,12 +321,6 @@ const _x = function ({
     }), document.body);
   }
 };
-Object.defineProperties(m91519, {
-  f: {
-    enumerable: true,
-    get: () => _x
-  }
-});
 var o = m31810;
 var s = m82936;
 var u = m32369;
@@ -599,20 +571,20 @@ class p {
     };
   }
 }
-var h = m73726;
-var f = m45610;
+var h = __ns(m73726$);
+var f = __ns(m45610$);
 var m = m92381;
 var g = m77964;
 var x = m99891;
-var v = m48585;
+var v = __ns(m48585$);
 var y = m78424;
-var b = m64284;
-var w = m99205;
-var M = m69444;
-var S = m48180;
-var R = m49322;
-var k = m28137;
-var E = m14013;
+var b = __ns(m64284$);
+var w = __ns(m99205$);
+var M = __ns(m69444$);
+var S = __ns(m48180$);
+var R = __ns(m49322$);
+var k = __ns(m28137$);
+var E = __ns(m14013$);
 let C = `
 #define PHONG
 
@@ -859,13 +831,13 @@ ${E.T}
   gl_FragColor = vec4( outgoingLight, diffuseColor.a );
 }
 `;
-var P = m12312;
-var L = m23736;
-var I = m55946;
-var _ = m28810;
+var P = __ns(m12312$);
+var L = __ns(m23736$);
+var I = __ns(m55946$);
+var _ = __ns(m28810$);
 var F = m59915;
 var j = m87736;
-var T = m19592;
+var T = __ns(m19592$);
 let A = {
   derivatives: true
 };
@@ -1780,8 +1752,8 @@ let N = ({
     })]
   });
 };
-var H = m64691;
-var X = m11566;
+var H = __ns(m64691$);
+var X = __ns(m11566$);
 let W = ({
   lo: e,
   hi: n,
@@ -1876,8 +1848,8 @@ let W = ({
     }
   });
 };
-var U = m63320;
-var Y = m67291;
+var U = __ns(m63320$);
+var Y = __ns(m67291$);
 var V = m63913;
 let $ = 1 / 60;
 globalThis.__PAGE_PHYSICS_TIME_SCALE = 1;
@@ -3329,20 +3301,6 @@ function er(e, t, r) {
 const _x2 = 3;
 const _x3 = et;
 const _x4 = 2000;
-Object.defineProperties(m75015, {
-  f: {
-    enumerable: true,
-    get: () => _x2
-  },
-  S: {
-    enumerable: true,
-    get: () => _x3
-  },
-  G: {
-    enumerable: true,
-    get: () => _x4
-  }
-});
 const _x5 = ({
   host: e,
   lookInsideOpenProgressRef: n,
@@ -3579,12 +3537,6 @@ const _x5 = ({
     return null;
   }
 };
-Object.defineProperties(m43261, {
-  f: {
-    enumerable: true,
-    get: () => _x5
-  }
-});
 var en = u;
 class ea extends en.P6 {
   constructor() {
@@ -3682,7 +3634,7 @@ function ei(e) {
     emissiveIntensity: e
   });
 }
-var el = m47525;
+var el = __ns(m47525$);
 let eo = 5.619999999999999;
 let es = {
   roughness: 0.3,
@@ -4656,15 +4608,9 @@ const _x6 = ({
     })]
   });
 };
-Object.defineProperties(m8824, {
-  f: {
-    enumerable: true,
-    get: () => _x6
-  }
-});
 var e6 = m44535;
 var e7 = m97564;
-var e9 = m1364;
+var e9 = __ns(m1364$);
 let te = "data-touch-momentum-cut";
 let tt = "data-shelf-scroll-lock";
 let tr = 0;
@@ -4866,20 +4812,6 @@ const _x8 = tn;
 const _x9 = function () {
   return tr !== 0;
 };
-Object.defineProperties(m21344, {
-  x: {
-    enumerable: true,
-    get: () => _x7
-  },
-  u: {
-    enumerable: true,
-    get: () => _x8
-  },
-  T: {
-    enumerable: true,
-    get: () => _x9
-  }
-});
 var ta = m45312;
 var ti = m67168;
 function tl(e = 50) {
@@ -4980,16 +4912,6 @@ function tl(e = 50) {
 }
 const _x0 = 50;
 const _x1 = tl;
-Object.defineProperties(m15124, {
-  O: {
-    enumerable: true,
-    get: () => _x0
-  },
-  M: {
-    enumerable: true,
-    get: () => _x1
-  }
-});
 let to = ["look-inside", "zine", "cart"];
 let ts = ["shelf"];
 let tu = ["artifacts"];
@@ -5544,40 +5466,6 @@ const _x16 = function (e, t) {
   };
 };
 const _x17 = th;
-Object.defineProperties(m11743, {
-  E: {
-    enumerable: true,
-    get: () => _x10
-  },
-  D: {
-    enumerable: true,
-    get: () => _x11
-  },
-  _: {
-    enumerable: true,
-    get: () => _x12
-  },
-  n: {
-    enumerable: true,
-    get: () => _x13
-  },
-  u: {
-    enumerable: true,
-    get: () => _x14
-  },
-  e: {
-    enumerable: true,
-    get: () => _x15
-  },
-  v: {
-    enumerable: true,
-    get: () => _x16
-  },
-  m: {
-    enumerable: true,
-    get: () => _x17
-  }
-});
 let tv = {
   prevY: 0 / 0,
   prevDy: 0,
@@ -5654,24 +5542,6 @@ const _x21 = function (e, t, r, n) {
   e.out = Math.abs(a) <= i ? t : e.out + Math.sign(a) * i;
   return e.out;
 };
-Object.defineProperties(m99671, {
-  h: {
-    enumerable: true,
-    get: () => _x18
-  },
-  F: {
-    enumerable: true,
-    get: () => _x19
-  },
-  P: {
-    enumerable: true,
-    get: () => _x20
-  },
-  j: {
-    enumerable: true,
-    get: () => _x21
-  }
-});
 const _x22 = function (e) {
   let t = [];
   for (let r = 0; r < e.length; r += 2) {
@@ -5685,25 +5555,9 @@ const _x22 = function (e) {
 const _x23 = function (e) {
   return Math.ceil(e.length / 2);
 };
-Object.defineProperties(m7244, {
-  S: {
-    enumerable: true,
-    get: () => _x22
-  },
-  D: {
-    enumerable: true,
-    get: () => _x23
-  }
-});
 var tM = a;
-var tS = m50883;
+var tS = __ns(m50883$);
 var tR = m60522;
-Object.defineProperties(m58010, {
-  f: {
-    enumerable: true,
-    get: () => tR.k
-  }
-});
 var tR = tR;
 var tk = tS;
 var tE = a;
@@ -5806,15 +5660,9 @@ let tT = ({
   return null;
 };
 const _x24 = tT;
-Object.defineProperties(m22866, {
-  f: {
-    enumerable: true,
-    get: () => _x24
-  }
-});
-var tA = m72889;
+var tA = __ns(m72889$);
 var tO = m63142;
-var tD = m97967;
+var tD = __ns(m97967$);
 let tB = [0.2, 0.24];
 let tz = [0.34, 0.4];
 function tN(e) {
@@ -6152,32 +6000,6 @@ const _x27 = tW;
 const _x28 = tU;
 const _x29 = tN;
 const _x30 = tX;
-Object.defineProperties(m17736, {
-  D: {
-    enumerable: true,
-    get: () => _x25
-  },
-  r: {
-    enumerable: true,
-    get: () => _x26
-  },
-  X: {
-    enumerable: true,
-    get: () => _x27
-  },
-  e: {
-    enumerable: true,
-    get: () => _x28
-  },
-  t: {
-    enumerable: true,
-    get: () => _x29
-  },
-  w: {
-    enumerable: true,
-    get: () => _x30
-  }
-});
 let t$ = ({
   frontTexture: e,
   bookId: n,
@@ -6630,14 +6452,8 @@ const _x31 = ({
     return null;
   }
 };
-Object.defineProperties(m26221, {
-  f: {
-    enumerable: true,
-    get: () => _x31
-  }
-});
 var ro = m60814;
-var rs = m63862;
+var rs = __ns(m63862$);
 let ru = ro.U.div.withConfig({
   displayName: "ZinePhysicsHud__PanelBody",
   componentId: "sc-25915e5d-0"
@@ -6923,12 +6739,6 @@ const _x32 = ({
       }), (0, t.jsx)("span", {})]
     })]
   })
-});
-Object.defineProperties(m72987, {
-  f: {
-    enumerable: true,
-    get: () => _x32
-  }
 });
 let rv = ro.U.div.withConfig({
   displayName: "LookInsideCreasePinHud__PanelBody",
@@ -7652,12 +7462,6 @@ const _x33 = ({
     })
   });
 };
-Object.defineProperties(m92784, {
-  f: {
-    enumerable: true,
-    get: () => _x33
-  }
-});
 const _x34 = ({
   active: e,
   warmKey: t
@@ -7695,12 +7499,6 @@ const _x34 = ({
   }, [e, t, n, a, i]);
   return null;
 };
-Object.defineProperties(m27166, {
-  f: {
-    enumerable: true,
-    get: () => _x34
-  }
-});
 const _x35 = function () {
   if (a.bookOpenTransitionLiveRef.current.active || a.pageTurnActiveLiveRef.current || typeof performance !== "undefined" && performance.now() < a.canvasShiftAnimatingUntilRef.current) {
     return true;
@@ -7708,12 +7506,6 @@ const _x35 = function () {
   let e = a.spineViewProgressLiveRef.current;
   return !!(e > 0.001) && !!(e < 0.999);
 };
-Object.defineProperties(m76857, {
-  f: {
-    enumerable: true,
-    get: () => _x35
-  }
-});
 let rC = e => {
   e.setTranscoderPath("/basis/");
 };
@@ -7751,12 +7543,6 @@ const _x36 = function (e) {
     (0, x.x)(() => g.f.preload(x.R, [e.diffuseMapBase, e.diffuseMapCustom, e.bumpMapBase, e.bumpMapCustom], rC));
   }
 };
-Object.defineProperties(m23958, {
-  f: {
-    enumerable: true,
-    get: () => _x36
-  }
-});
 let rL = {
   pageWidth: 15.6,
   flickThreshold: 3
@@ -8509,12 +8295,6 @@ const _x37 = function (e, t, n) {
     }
   };
 };
-Object.defineProperties(m30239, {
-  f: {
-    enumerable: true,
-    get: () => _x37
-  }
-});
 let rj = {
   zoomRef: a.lookInsideReadZoomLiveRef,
   panRef: a.lookInsideReadPanPxLiveRef,
@@ -9400,16 +9180,6 @@ const _x39 = function ({
     resetRead: T
   };
 };
-Object.defineProperties(m22530, {
-  o: {
-    enumerable: true,
-    get: () => _x38
-  },
-  l: {
-    enumerable: true,
-    get: () => _x39
-  }
-});
 var rV = a;
 let r$ = {
   current: {
@@ -9574,44 +9344,6 @@ const _x48 = function (e) {
     });
   }
 };
-Object.defineProperties(m84725, {
-  W: {
-    enumerable: true,
-    get: () => _x40
-  },
-  V: {
-    enumerable: true,
-    get: () => _x41
-  },
-  E: {
-    enumerable: true,
-    get: () => _x42
-  },
-  g: {
-    enumerable: true,
-    get: () => _x43
-  },
-  A: {
-    enumerable: true,
-    get: () => _x44
-  },
-  d: {
-    enumerable: true,
-    get: () => _x45
-  },
-  r: {
-    enumerable: true,
-    get: () => _x46
-  },
-  $: {
-    enumerable: true,
-    get: () => _x47
-  },
-  c: {
-    enumerable: true,
-    get: () => _x48
-  }
-});
 let nn = Math.PI * 0.5;
 let na = Math.PI * 2;
 let ni = Math.PI / 2;
@@ -10497,9 +10229,283 @@ const _x49 = ({
     }
   };
 };
-Object.defineProperties(m75103, {
-  f: {
-    enumerable: true,
-    get: () => _x49
+
+export function m91519$(name) {
+  switch (name) {
+    case "f":
+      return _x;
   }
-});
+  return undefined;
+}
+
+export const m91519 = __ns(m91519$);
+
+export function m75015$(name) {
+  switch (name) {
+    case "f":
+      return _x2;
+    case "S":
+      return _x3;
+    case "G":
+      return _x4;
+  }
+  return undefined;
+}
+
+export const m75015 = __ns(m75015$);
+
+export function m43261$(name) {
+  switch (name) {
+    case "f":
+      return _x5;
+  }
+  return undefined;
+}
+
+export const m43261 = __ns(m43261$);
+
+export function m8824$(name) {
+  switch (name) {
+    case "f":
+      return _x6;
+  }
+  return undefined;
+}
+
+export const m8824 = __ns(m8824$);
+
+export function m21344$(name) {
+  switch (name) {
+    case "x":
+      return _x7;
+    case "u":
+      return _x8;
+    case "T":
+      return _x9;
+  }
+  return undefined;
+}
+
+export const m21344 = __ns(m21344$);
+
+export function m15124$(name) {
+  switch (name) {
+    case "O":
+      return _x0;
+    case "M":
+      return _x1;
+  }
+  return undefined;
+}
+
+export const m15124 = __ns(m15124$);
+
+export function m11743$(name) {
+  switch (name) {
+    case "E":
+      return _x10;
+    case "D":
+      return _x11;
+    case "_":
+      return _x12;
+    case "n":
+      return _x13;
+    case "u":
+      return _x14;
+    case "e":
+      return _x15;
+    case "v":
+      return _x16;
+    case "m":
+      return _x17;
+  }
+  return undefined;
+}
+
+export const m11743 = __ns(m11743$);
+
+export function m99671$(name) {
+  switch (name) {
+    case "h":
+      return _x18;
+    case "F":
+      return _x19;
+    case "P":
+      return _x20;
+    case "j":
+      return _x21;
+  }
+  return undefined;
+}
+
+export const m99671 = __ns(m99671$);
+
+export function m7244$(name) {
+  switch (name) {
+    case "S":
+      return _x22;
+    case "D":
+      return _x23;
+  }
+  return undefined;
+}
+
+export const m7244 = __ns(m7244$);
+
+export function m58010$(name) {
+  switch (name) {
+    case "f":
+      return tR.k;
+  }
+  return undefined;
+}
+
+export const m58010 = __ns(m58010$);
+
+export function m22866$(name) {
+  switch (name) {
+    case "f":
+      return _x24;
+  }
+  return undefined;
+}
+
+export const m22866 = __ns(m22866$);
+
+export function m17736$(name) {
+  switch (name) {
+    case "D":
+      return _x25;
+    case "r":
+      return _x26;
+    case "X":
+      return _x27;
+    case "e":
+      return _x28;
+    case "t":
+      return _x29;
+    case "w":
+      return _x30;
+  }
+  return undefined;
+}
+
+export const m17736 = __ns(m17736$);
+
+export function m26221$(name) {
+  switch (name) {
+    case "f":
+      return _x31;
+  }
+  return undefined;
+}
+
+export const m26221 = __ns(m26221$);
+
+export function m72987$(name) {
+  switch (name) {
+    case "f":
+      return _x32;
+  }
+  return undefined;
+}
+
+export const m72987 = __ns(m72987$);
+
+export function m92784$(name) {
+  switch (name) {
+    case "f":
+      return _x33;
+  }
+  return undefined;
+}
+
+export const m92784 = __ns(m92784$);
+
+export function m27166$(name) {
+  switch (name) {
+    case "f":
+      return _x34;
+  }
+  return undefined;
+}
+
+export const m27166 = __ns(m27166$);
+
+export function m76857$(name) {
+  switch (name) {
+    case "f":
+      return _x35;
+  }
+  return undefined;
+}
+
+export const m76857 = __ns(m76857$);
+
+export function m23958$(name) {
+  switch (name) {
+    case "f":
+      return _x36;
+  }
+  return undefined;
+}
+
+export const m23958 = __ns(m23958$);
+
+export function m30239$(name) {
+  switch (name) {
+    case "f":
+      return _x37;
+  }
+  return undefined;
+}
+
+export const m30239 = __ns(m30239$);
+
+export function m22530$(name) {
+  switch (name) {
+    case "o":
+      return _x38;
+    case "l":
+      return _x39;
+  }
+  return undefined;
+}
+
+export const m22530 = __ns(m22530$);
+
+export function m84725$(name) {
+  switch (name) {
+    case "W":
+      return _x40;
+    case "V":
+      return _x41;
+    case "E":
+      return _x42;
+    case "g":
+      return _x43;
+    case "A":
+      return _x44;
+    case "d":
+      return _x45;
+    case "r":
+      return _x46;
+    case "$":
+      return _x47;
+    case "c":
+      return _x48;
+  }
+  return undefined;
+}
+
+export const m84725 = __ns(m84725$);
+
+export function m75103$(name) {
+  switch (name) {
+    case "f":
+      return _x49;
+  }
+  return undefined;
+}
+
+export const m75103 = __ns(m75103$);

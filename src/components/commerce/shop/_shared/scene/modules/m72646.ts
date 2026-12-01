@@ -1,9 +1,8 @@
 // @ts-nocheck -- mechanical port of stripe.press module 72646 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-
-export const m72646 = {};
-
+import { __ns } from "./ns";
+// lazy-exports: done
 const _x = 300;
 const _x2 = 1100;
 const _x3 = 500;
@@ -55,125 +54,71 @@ const _x27 = function (e) {
 const _x28 = function (e) {
   return 1 - (1 - Math.min(1, Math.max(0, e))) ** 3;
 };
-Object.defineProperties(m72646, {
-  $: {
-    enumerable: true,
-    get: () => _x
-  },
-  p: {
-    enumerable: true,
-    get: () => _x2
-  },
-  A: {
-    enumerable: true,
-    get: () => _x3
-  },
-  o: {
-    enumerable: true,
-    get: () => _x4
-  },
-  h: {
-    enumerable: true,
-    get: () => _x5
-  },
-  C: {
-    enumerable: true,
-    get: () => _x6
-  },
-  F: {
-    enumerable: true,
-    get: () => _x7
-  },
-  X: {
-    enumerable: true,
-    get: () => _x8
-  },
-  z: {
-    enumerable: true,
-    get: () => _x9
-  },
-  g: {
-    enumerable: true,
-    get: () => _x0
-  },
-  a: {
-    enumerable: true,
-    get: () => _x1
-  },
-  _: {
-    enumerable: true,
-    get: () => _x10
-  },
-  e: {
-    enumerable: true,
-    get: () => _x11
-  },
-  O: {
-    enumerable: true,
-    get: () => _x12
-  },
-  E: {
-    enumerable: true,
-    get: () => _x13
-  },
-  Z: {
-    enumerable: true,
-    get: () => _x14
-  },
-  G: {
-    enumerable: true,
-    get: () => _x15
-  },
-  H: {
-    enumerable: true,
-    get: () => _x16
-  },
-  k: {
-    enumerable: true,
-    get: () => _x17
-  },
-  J: {
-    enumerable: true,
-    get: () => _x18
-  },
-  i: {
-    enumerable: true,
-    get: () => _x19
-  },
-  P: {
-    enumerable: true,
-    get: () => _x20
-  },
-  f: {
-    enumerable: true,
-    get: () => _x21
-  },
-  t: {
-    enumerable: true,
-    get: () => _x22
-  },
-  m: {
-    enumerable: true,
-    get: () => _x23
-  },
-  j: {
-    enumerable: true,
-    get: () => _x24
-  },
-  N: {
-    enumerable: true,
-    get: () => _x25
-  },
-  T: {
-    enumerable: true,
-    get: () => _x26
-  },
-  L: {
-    enumerable: true,
-    get: () => _x27
-  },
-  B: {
-    enumerable: true,
-    get: () => _x28
+
+export function m72646$(name) {
+  switch (name) {
+    case "$":
+      return _x;
+    case "p":
+      return _x2;
+    case "A":
+      return _x3;
+    case "o":
+      return _x4;
+    case "h":
+      return _x5;
+    case "C":
+      return _x6;
+    case "F":
+      return _x7;
+    case "X":
+      return _x8;
+    case "z":
+      return _x9;
+    case "g":
+      return _x0;
+    case "a":
+      return _x1;
+    case "_":
+      return _x10;
+    case "e":
+      return _x11;
+    case "O":
+      return _x12;
+    case "E":
+      return _x13;
+    case "Z":
+      return _x14;
+    case "G":
+      return _x15;
+    case "H":
+      return _x16;
+    case "k":
+      return _x17;
+    case "J":
+      return _x18;
+    case "i":
+      return _x19;
+    case "P":
+      return _x20;
+    case "f":
+      return _x21;
+    case "t":
+      return _x22;
+    case "m":
+      return _x23;
+    case "j":
+      return _x24;
+    case "N":
+      return _x25;
+    case "T":
+      return _x26;
+    case "L":
+      return _x27;
+    case "B":
+      return _x28;
   }
-});
+  return undefined;
+}
+
+export const m72646 = __ns(m72646$);

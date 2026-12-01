@@ -1,11 +1,10 @@
 // @ts-nocheck -- mechanical port of stripe.press module 62178 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-import { m1364 } from "./m1364";
-
-export const m62178 = {};
-
-var t = m1364;
+import { __ns } from "./ns";
+// lazy-exports: done
+import { m1364$ } from "./m1364";
+var t = __ns(m1364$);
 let r = null;
 function n(e) {
   let t = e.resolve();
@@ -118,29 +117,23 @@ const _x6 = function () {
     return window.scrollY - e;
   }
 };
-Object.defineProperties(m62178, {
-  j: {
-    enumerable: true,
-    get: () => _x
-  },
-  r: {
-    enumerable: true,
-    get: () => _x2
-  },
-  U: {
-    enumerable: true,
-    get: () => _x3
-  },
-  L: {
-    enumerable: true,
-    get: () => _x4
-  },
-  n: {
-    enumerable: true,
-    get: () => _x5
-  },
-  R: {
-    enumerable: true,
-    get: () => _x6
+
+export function m62178$(name) {
+  switch (name) {
+    case "j":
+      return _x;
+    case "r":
+      return _x2;
+    case "U":
+      return _x3;
+    case "L":
+      return _x4;
+    case "n":
+      return _x5;
+    case "R":
+      return _x6;
   }
-});
+  return undefined;
+}
+
+export const m62178 = __ns(m62178$);

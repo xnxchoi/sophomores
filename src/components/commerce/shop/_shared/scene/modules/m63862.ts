@@ -1,14 +1,13 @@
 // @ts-nocheck -- mechanical port of stripe.press module 63862 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
 import * as m30943 from "react-dom";
 import * as m60814 from "../stand-ins/styled";
 import * as m50016 from "../hub";
-
-export const m63862 = {};
-
 var t = m91398;
 var o = m91788;
 var a = m30943;
@@ -306,9 +305,13 @@ const _x = ({
     }), document.body);
   }
 };
-Object.defineProperties(m63862, {
-  f: {
-    enumerable: true,
-    get: () => _x
+
+export function m63862$(name) {
+  switch (name) {
+    case "f":
+      return _x;
   }
-});
+  return undefined;
+}
+
+export const m63862 = __ns(m63862$);

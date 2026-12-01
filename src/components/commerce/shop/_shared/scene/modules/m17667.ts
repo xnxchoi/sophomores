@@ -1,9 +1,8 @@
 // @ts-nocheck -- mechanical port of stripe.press module 17667 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-
-export const m17667 = {};
-
+import { __ns } from "./ns";
+// lazy-exports: done
 let t = "data-vv-follow";
 let r = `[${t}]`;
 let n = 0;
@@ -57,13 +56,15 @@ const _x = function e() {
 const _x2 = function () {
   return n;
 };
-Object.defineProperties(m17667, {
-  x: {
-    enumerable: true,
-    get: () => _x
-  },
-  L: {
-    enumerable: true,
-    get: () => _x2
+
+export function m17667$(name) {
+  switch (name) {
+    case "x":
+      return _x;
+    case "L":
+      return _x2;
   }
-});
+  return undefined;
+}
+
+export const m17667 = __ns(m17667$);

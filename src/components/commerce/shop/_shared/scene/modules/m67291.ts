@@ -1,9 +1,8 @@
 // @ts-nocheck -- mechanical port of stripe.press module 67291 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-
-export const m67291 = {};
-
+import { __ns } from "./ns";
+// lazy-exports: done
 let t = Math.PI * 1.1;
 function A(e, a = t) {
   return Math.min(a, e * 6);
@@ -218,49 +217,33 @@ const _x0 = function (e, t = 0.5) {
 const _x1 = function (e, t, A) {
   return Math.max(1, t * (1 - Math.min(1, Math.max(0, A)) * l(0.5, 0.8, Math.min(1, Math.abs(e)))));
 };
-Object.defineProperties(m67291, {
-  k: {
-    enumerable: true,
-    get: () => _x
-  },
-  K: {
-    enumerable: true,
-    get: () => _x2
-  },
-  u: {
-    enumerable: true,
-    get: () => _x3
-  },
-  l: {
-    enumerable: true,
-    get: () => _x4
-  },
-  J: {
-    enumerable: true,
-    get: () => _x5
-  },
-  t: {
-    enumerable: true,
-    get: () => _x6
-  },
-  Q: {
-    enumerable: true,
-    get: () => _x7
-  },
-  j: {
-    enumerable: true,
-    get: () => _x8
-  },
-  P: {
-    enumerable: true,
-    get: () => _x9
-  },
-  m: {
-    enumerable: true,
-    get: () => _x0
-  },
-  M: {
-    enumerable: true,
-    get: () => _x1
+
+export function m67291$(name) {
+  switch (name) {
+    case "k":
+      return _x;
+    case "K":
+      return _x2;
+    case "u":
+      return _x3;
+    case "l":
+      return _x4;
+    case "J":
+      return _x5;
+    case "t":
+      return _x6;
+    case "Q":
+      return _x7;
+    case "j":
+      return _x8;
+    case "P":
+      return _x9;
+    case "m":
+      return _x0;
+    case "M":
+      return _x1;
   }
-});
+  return undefined;
+}
+
+export const m67291 = __ns(m67291$);

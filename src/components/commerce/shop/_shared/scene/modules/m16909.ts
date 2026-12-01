@@ -1,10 +1,9 @@
 // @ts-nocheck -- mechanical port of stripe.press module 16909 (no-WebGL check),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91788 from "react";
-
-export const m16909 = {};
-
 var t = m91788;
 let r = null;
 let n = "press.nowebgl";
@@ -60,13 +59,15 @@ const _x = o;
 const _x2 = function () {
   return (0, t.useSyncExternalStore)(i, o, a);
 };
-Object.defineProperties(m16909, {
-  t: {
-    enumerable: true,
-    get: () => _x
-  },
-  e: {
-    enumerable: true,
-    get: () => _x2
+
+export function m16909$(name) {
+  switch (name) {
+    case "t":
+      return _x;
+    case "e":
+      return _x2;
   }
-});
+  return undefined;
+}
+
+export const m16909 = __ns(m16909$);

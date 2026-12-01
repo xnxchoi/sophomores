@@ -1,9 +1,8 @@
 // @ts-nocheck -- mechanical port of stripe.press module 98203 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-
-export const m98203 = {};
-
+import { __ns } from "./ns";
+// lazy-exports: done
 let t = 1 / 30;
 let r = Math.PI * -10 / 180;
 function n(e, t, r) {
@@ -83,49 +82,33 @@ const _x1 = function (e, r, i, a, s = o) {
   }
   return e;
 };
-Object.defineProperties(m98203, {
-  V: {
-    enumerable: true,
-    get: () => _x
-  },
-  t: {
-    enumerable: true,
-    get: () => _x2
-  },
-  z: {
-    enumerable: true,
-    get: () => _x3
-  },
-  i: {
-    enumerable: true,
-    get: () => _x4
-  },
-  m: {
-    enumerable: true,
-    get: () => _x5
-  },
-  B: {
-    enumerable: true,
-    get: () => _x6
-  },
-  f: {
-    enumerable: true,
-    get: () => _x7
-  },
-  A: {
-    enumerable: true,
-    get: () => _x8
-  },
-  k: {
-    enumerable: true,
-    get: () => _x9
-  },
-  e: {
-    enumerable: true,
-    get: () => _x0
-  },
-  q: {
-    enumerable: true,
-    get: () => _x1
+
+export function m98203$(name) {
+  switch (name) {
+    case "V":
+      return _x;
+    case "t":
+      return _x2;
+    case "z":
+      return _x3;
+    case "i":
+      return _x4;
+    case "m":
+      return _x5;
+    case "B":
+      return _x6;
+    case "f":
+      return _x7;
+    case "A":
+      return _x8;
+    case "k":
+      return _x9;
+    case "e":
+      return _x0;
+    case "q":
+      return _x1;
   }
-});
+  return undefined;
+}
+
+export const m98203 = __ns(m98203$);

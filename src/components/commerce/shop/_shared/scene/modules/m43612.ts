@@ -1,11 +1,10 @@
 // @ts-nocheck -- mechanical port of stripe.press module 43612 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m32369 from "../lib/three-core";
 import * as m50016 from "../hub";
-
-export const m43612 = {};
-
 var t = m32369;
 var r = m50016;
 let n = Math.PI / 180;
@@ -79,17 +78,17 @@ const _x3 = function (e, t) {
     t.applied = false;
   }
 };
-Object.defineProperties(m43612, {
-  o: {
-    enumerable: true,
-    get: () => _x
-  },
-  h: {
-    enumerable: true,
-    get: () => _x2
-  },
-  M: {
-    enumerable: true,
-    get: () => _x3
+
+export function m43612$(name) {
+  switch (name) {
+    case "o":
+      return _x;
+    case "h":
+      return _x2;
+    case "M":
+      return _x3;
   }
-});
+  return undefined;
+}
+
+export const m43612 = __ns(m43612$);

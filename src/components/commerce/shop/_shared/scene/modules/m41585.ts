@@ -1,6 +1,8 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 41585, 76246 (book materials and shaders),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
 import * as m81912 from "react-dom/client";
@@ -9,7 +11,7 @@ import * as m92381 from "../lib/r3f-use-three";
 import * as m77964 from "../lib/r3f-use-loader";
 import * as m65675 from "../lib/drei-html";
 import * as m6597 from "../lib/drei-use-gltf";
-import { m3055 } from "./m3055";
+import { m3055$ } from "./m3055";
 import * as m32369 from "../lib/three-core";
 import * as m78424 from "../lib/three-renderer";
 import * as m63142 from "../lib/geometry-utils";
@@ -17,24 +19,20 @@ import * as m51261 from "../lib/skeleton-clone";
 import * as m13167 from "../lib/draco-loader";
 import * as m99891 from "../lib/ktx2";
 import * as m54990 from "../scene-flags";
-import { m95516 } from "./m95516";
-import { m70665 } from "./m95516";
-import { m76471 } from "./m76471";
-import { m48180 } from "./m69444";
-import { m19592 } from "./m19592";
-import { m48585 } from "./m48585";
-import { m77368 } from "./m76471";
+import { m95516$ } from "./m95516";
+import { m70665$ } from "./m95516";
+import { m76471$ } from "./m76471";
+import { m48180$ } from "./m69444";
+import { m19592$ } from "./m19592";
+import { m48585$ } from "./m48585";
+import { m77368$ } from "./m76471";
 import * as m50016 from "../hub";
-import { m8571 } from "./m76471";
-import { m64284 } from "./m64284";
-import { m99205 } from "./m64284";
-import { m4539 } from "./m48585";
-import { m94086 } from "./m94086";
-
+import { m8571$ } from "./m76471";
+import { m64284$ } from "./m64284";
+import { m99205$ } from "./m64284";
+import { m4539$ } from "./m48585";
+import { m94086$ } from "./m94086";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-export const m41585 = {};
-export const m76246 = {};
-
 var t = m91398;
 var A = m91788;
 var a = m81912;
@@ -43,7 +41,7 @@ var o = m92381;
 var r = m77964;
 var n = m65675;
 var l = m6597;
-var s = m3055;
+var s = __ns(m3055$);
 var g = m32369;
 var u = m78424;
 var c = m63142;
@@ -51,18 +49,18 @@ var f = m51261;
 var d = m13167;
 var h = m99891;
 var I = m54990;
-var p = m95516;
-var C = m70665;
-var m = m76471;
-var B = m48180;
-var E = m19592;
-var v = m48585;
-var Q = m77368;
+var p = __ns(m95516$);
+var C = __ns(m70665$);
+var m = __ns(m76471$);
+var B = __ns(m48180$);
+var E = __ns(m19592$);
+var v = __ns(m48585$);
+var Q = __ns(m77368$);
 var y = m50016;
-var w = m8571;
-var S = m64284;
-var x = m99205;
-var D = m4539;
+var w = __ns(m8571$);
+var S = __ns(m64284$);
+var x = __ns(m99205$);
+var D = __ns(m4539$);
 let M = {
   derivatives: true
 };
@@ -2851,21 +2849,7 @@ const _x3 = function (e) {
     eC.sort((e, t) => Math.abs(e.index - eE) - Math.abs(t.index - eE));
   }
 };
-Object.defineProperties(m41585, {
-  O: {
-    enumerable: true,
-    get: () => _x
-  },
-  b: {
-    enumerable: true,
-    get: () => _x2
-  },
-  $: {
-    enumerable: true,
-    get: () => _x3
-  }
-});
-var eq = m94086;
+var eq = __ns(m94086$);
 let eY = new g.cE(0, eq.V, y.BOOK_STACK_SHADOW_CATCHER_PLANE_Z);
 let eJ = new g.cE();
 let eW = new g.cE();
@@ -3291,13 +3275,29 @@ const _x4 = ({
     })]
   });
 };
-Object.defineProperties(m76246, {
-  loadBookModel: {
-    enumerable: true,
-    get: () => loadBookModel
-  },
-  f: {
-    enumerable: true,
-    get: () => _x4
+
+export function m41585$(name) {
+  switch (name) {
+    case "O":
+      return _x;
+    case "b":
+      return _x2;
+    case "$":
+      return _x3;
   }
-});
+  return undefined;
+}
+
+export const m41585 = __ns(m41585$);
+
+export function m76246$(name) {
+  switch (name) {
+    case "loadBookModel":
+      return loadBookModel;
+    case "f":
+      return _x4;
+  }
+  return undefined;
+}
+
+export const m76246 = __ns(m76246$);

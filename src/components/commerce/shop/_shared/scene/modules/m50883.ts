@@ -1,11 +1,9 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 50883, 76765 (book rects and the scrolling flag),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m32369 from "../lib/three-core";
-
-export const m50883 = {};
-export const m76765 = {};
-
 var t = m32369;
 let r = new WeakMap();
 function n(e) {
@@ -30,16 +28,6 @@ const _x = n;
 const _x2 = function (e) {
   return n(e).top;
 };
-Object.defineProperties(m76765, {
-  Z: {
-    enumerable: true,
-    get: () => _x
-  },
-  _: {
-    enumerable: true,
-    get: () => _x2
-  }
-});
 let i = {
   current: new Map()
 };
@@ -204,45 +192,43 @@ const _x1 = {
 const _x10 = {
   current: null
 };
-Object.defineProperties(m50883, {
-  o: {
-    enumerable: true,
-    get: () => _x3
-  },
-  i: {
-    enumerable: true,
-    get: () => _x4
-  },
-  d: {
-    enumerable: true,
-    get: () => _x5
-  },
-  R: {
-    enumerable: true,
-    get: () => _x6
-  },
-  c: {
-    enumerable: true,
-    get: () => _x7
-  },
-  E: {
-    enumerable: true,
-    get: () => _x8
-  },
-  s: {
-    enumerable: true,
-    get: () => _x9
-  },
-  x: {
-    enumerable: true,
-    get: () => _x0
-  },
-  n: {
-    enumerable: true,
-    get: () => _x1
-  },
-  j: {
-    enumerable: true,
-    get: () => _x10
+
+export function m50883$(name) {
+  switch (name) {
+    case "o":
+      return _x3;
+    case "i":
+      return _x4;
+    case "d":
+      return _x5;
+    case "R":
+      return _x6;
+    case "c":
+      return _x7;
+    case "E":
+      return _x8;
+    case "s":
+      return _x9;
+    case "x":
+      return _x0;
+    case "n":
+      return _x1;
+    case "j":
+      return _x10;
   }
-});
+  return undefined;
+}
+
+export const m50883 = __ns(m50883$);
+
+export function m76765$(name) {
+  switch (name) {
+    case "Z":
+      return _x;
+    case "_":
+      return _x2;
+  }
+  return undefined;
+}
+
+export const m76765 = __ns(m76765$);

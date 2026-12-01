@@ -1,6 +1,8 @@
 // @ts-nocheck -- mechanical port of stripe.press module 76489 (BookStack: the canvas and its render driver),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91398 from "react/jsx-runtime";
 import * as m91788 from "react";
 import * as m68489 from "next/dynamic";
@@ -8,97 +10,80 @@ import * as m66817 from "../lib/r3f-canvas";
 import * as m82936 from "../lib/r3f-use-frame";
 import * as m92381 from "../lib/r3f-use-three";
 import * as m32369 from "../lib/three-core";
-import { m91519 } from "./m91519";
-import { m43261 } from "./m91519";
-import { m8824 } from "./m91519";
-import { m41585 } from "./m41585";
+import { m91519$ } from "./m91519";
+import { m43261$ } from "./m91519";
+import { m8824$ } from "./m91519";
+import { m41585$ } from "./m41585";
 import * as m50016 from "../hub";
 import * as m87736 from "../scene-math";
-import { m1364 } from "./m1364";
-import { m17667 } from "./m17667";
-import { m79211 } from "./m79211";
+import { m1364$ } from "./m1364";
+import { m17667$ } from "./m17667";
+import { m79211$ } from "./m79211";
 import * as m44535 from "../velocity-tracker";
-import { m21344 } from "./m91519";
-import { m11743 } from "./m91519";
-import { m99671 } from "./m91519";
-import { m92209 } from "./m92209";
-import { m3055 } from "./m3055";
-import { m7244 } from "./m91519";
-import { m26221 } from "./m91519";
-import { m72987 } from "./m91519";
-import { m92784 } from "./m91519";
-import { m27166 } from "./m91519";
-import { m76857 } from "./m91519";
-import { m23958 } from "./m91519";
-import { m75015 } from "./m91519";
-import { m30239 } from "./m91519";
-import { m22530 } from "./m91519";
-import { m19592 } from "./m19592";
-import { m64691 } from "./m64691";
-import { m48585 } from "./m48585";
+import { m21344$ } from "./m91519";
+import { m11743$ } from "./m91519";
+import { m99671$ } from "./m91519";
+import { m92209$ } from "./m92209";
+import { m3055$ } from "./m3055";
+import { m7244$ } from "./m91519";
+import { m26221$ } from "./m91519";
+import { m72987$ } from "./m91519";
+import { m92784$ } from "./m91519";
+import { m27166$ } from "./m91519";
+import { m76857$ } from "./m91519";
+import { m23958$ } from "./m91519";
+import { m75015$ } from "./m91519";
+import { m30239$ } from "./m91519";
+import { m22530$ } from "./m91519";
+import { m19592$ } from "./m19592";
+import { m64691$ } from "./m64691";
+import { m48585$ } from "./m48585";
 import * as m63913 from "../sound-bridge";
-import { m75103 } from "./m91519";
-import { m94086 } from "./m94086";
-import { m82747 } from "./m82747";
+import { m75103$ } from "./m91519";
+import { m94086$ } from "./m94086";
+import { m82747$ } from "./m82747";
 import * as m67168 from "../catalogue";
-import { m10174 } from "./m10174";
-import { m82587 } from "./m10174";
-import { m22866 } from "./m91519";
-import { m50883 } from "./m50883";
+import { m10174$ } from "./m10174";
+import { m82587$ } from "./m10174";
+import { m22866$ } from "./m91519";
+import { m50883$ } from "./m50883";
 import * as m45312 from "../artifacts-tuning";
-import { m49254 } from "./m10174";
-import { m39710 } from "./m10174";
-import { m71998 } from "./m10174";
-import { m4098 } from "./m10174";
-import { m69905 } from "./m10174";
-import { m43137 } from "./m10174";
-import { m64284 } from "./m64284";
-import { m99205 } from "./m64284";
-import { m8779 } from "./m10174";
-import { m64093 } from "./m10174";
-import { m5288 } from "./m10174";
-import { m51449 } from "./m10174";
-import { m66487 } from "./m10174";
-import { m74147 } from "./m10174";
-import { m84725 } from "./m91519";
-import { m75747 } from "./m10174";
-import { m70218 } from "./m10174";
-import { m76246 } from "./m41585";
-import { m7603 } from "./m10174";
-import { m41524 } from "./m10174";
-import { m89978 } from "./m10174";
-import { m2449 } from "./m2449";
-import { m72889 } from "./m72889";
-import { m60444 } from "./m60444";
-import { m98203 } from "./m98203";
-import { m17736 } from "./m91519";
-import { m88739 } from "./m88739";
-import { m97967 } from "./m97967";
+import { m49254$ } from "./m10174";
+import { m39710$ } from "./m10174";
+import { m71998$ } from "./m10174";
+import { m4098$ } from "./m10174";
+import { m69905$ } from "./m10174";
+import { m43137$ } from "./m10174";
+import { m64284$ } from "./m64284";
+import { m99205$ } from "./m64284";
+import { m8779$ } from "./m10174";
+import { m64093$ } from "./m10174";
+import { m5288$ } from "./m10174";
+import { m51449$ } from "./m10174";
+import { m66487$ } from "./m10174";
+import { m74147$ } from "./m10174";
+import { m84725$ } from "./m91519";
+import { m75747$ } from "./m10174";
+import { m70218$ } from "./m10174";
+import { m76246$ } from "./m41585";
+import { m7603$ } from "./m10174";
+import { m41524$ } from "./m10174";
+import { m89978$ } from "./m10174";
+import { m2449$ } from "./m2449";
+import { m72889$ } from "./m72889";
+import { m60444$ } from "./m60444";
+import { m98203$ } from "./m98203";
+import { m17736$ } from "./m91519";
+import { m88739$ } from "./m88739";
+import { m97967$ } from "./m97967";
 import * as m59915 from "../stand-ins/zine-assets";
-import { m36205 } from "./m36205";
-import { m68529 } from "./m68529";
-import { m45483 } from "./m10174";
-import { m63862 } from "./m63862";
+import { m36205$ } from "./m36205";
+import { m68529$ } from "./m68529";
+import { m45483$ } from "./m10174";
+import { m63862$ } from "./m63862";
 import * as m65249 from "../stand-ins/debug-probe";
 import * as m97564 from "../stand-ins/debug-scroll";
 import * as m54990 from "../scene-flags";
-
-export const m76489 = {};
-
-Object.defineProperties(m76489, {
-  I: {
-    enumerable: true,
-    get: () => ts
-  },
-  J: {
-    enumerable: true,
-    get: () => te
-  },
-  G: {
-    enumerable: true,
-    get: () => eH
-  }
-});
 var t = m91398;
 var r = m91788;
 var n = m68489;
@@ -106,72 +91,72 @@ var a = m66817;
 var i = m82936;
 var l = m92381;
 var o = m32369;
-var s = m91519;
-var u = m43261;
-var c = m8824;
-var d = m41585;
+var s = __ns(m91519$);
+var u = __ns(m43261$);
+var c = __ns(m8824$);
+var d = __ns(m41585$);
 var p = m50016;
 var h = m87736;
-var f = m1364;
-var m = m17667;
-var g = m79211;
+var f = __ns(m1364$);
+var m = __ns(m17667$);
+var g = __ns(m79211$);
 var x = m44535;
-var v = m21344;
-var y = m11743;
-var b = m99671;
-var w = m92209;
-var M = m3055;
-var S = m7244;
-var R = m26221;
-var k = m72987;
-var E = m92784;
-var C = m27166;
-var P = m76857;
-var L = m23958;
-var I = m75015;
-var _ = m30239;
-var F = m22530;
-var j = m19592;
-var T = m64691;
-var A = m48585;
+var v = __ns(m21344$);
+var y = __ns(m11743$);
+var b = __ns(m99671$);
+var w = __ns(m92209$);
+var M = __ns(m3055$);
+var S = __ns(m7244$);
+var R = __ns(m26221$);
+var k = __ns(m72987$);
+var E = __ns(m92784$);
+var C = __ns(m27166$);
+var P = __ns(m76857$);
+var L = __ns(m23958$);
+var I = __ns(m75015$);
+var _ = __ns(m30239$);
+var F = __ns(m22530$);
+var j = __ns(m19592$);
+var T = __ns(m64691$);
+var A = __ns(m48585$);
 var O = m63913;
-var D = m75103;
-var B = m94086;
-var z = m82747;
+var D = __ns(m75103$);
+var B = __ns(m94086$);
+var z = __ns(m82747$);
 var N = m67168;
-var H = m10174;
-var X = m82587;
-var W = m22866;
-var U = m50883;
+var H = __ns(m10174$);
+var X = __ns(m82587$);
+var W = __ns(m22866$);
+var U = __ns(m50883$);
 var Y = m45312;
-var V = m49254;
-var $ = m39710;
-var G = m71998;
-var K = m4098;
-var Z = m69905;
-var q = m43137;
-var Q = m64284;
-var J = m99205;
-var ee = m8779;
-var et = m64093;
-var er = m5288;
-var en = m51449;
-var ea = m66487;
-var ei = m74147;
-var el = m84725;
-var eo = m75747;
-var es = m70218;
-var eu = m76246;
-var ec = m7603;
-var ed = m41524;
-var ep = m89978;
-var eh = m2449;
-var ef = m72889;
-var em = m60444;
-var eg = m98203;
-var ex = m17736;
-var ev = m88739;
-var ey = m97967;
+var V = __ns(m49254$);
+var $ = __ns(m39710$);
+var G = __ns(m71998$);
+var K = __ns(m4098$);
+var Z = __ns(m69905$);
+var q = __ns(m43137$);
+var Q = __ns(m64284$);
+var J = __ns(m99205$);
+var ee = __ns(m8779$);
+var et = __ns(m64093$);
+var er = __ns(m5288$);
+var en = __ns(m51449$);
+var ea = __ns(m66487$);
+var ei = __ns(m74147$);
+var el = __ns(m84725$);
+var eo = __ns(m75747$);
+var es = __ns(m70218$);
+var eu = __ns(m76246$);
+var ec = __ns(m7603$);
+var ed = __ns(m41524$);
+var ep = __ns(m89978$);
+var eh = __ns(m2449$);
+var ef = __ns(m72889$);
+var em = __ns(m60444$);
+var eg = __ns(m98203$);
+var ex = __ns(m17736$);
+var ev = __ns(m88739$);
+var ey = __ns(m97967$);
 let eb = new o.as().setFromEuler(new o.FS(0, (90 - z.k) * Math.PI / 180, 0)).premultiply(new o.as().setFromEuler(new o.FS(0, 0, Math.PI / 2))).multiply(new o.as().setFromEuler(new o.FS(0, -Math.PI / 2, 0)));
 let ew = 3 / p.CART_REVEAL_RISE_S;
 let eM = ({
@@ -460,10 +445,10 @@ let ek = ({
   });
 };
 var eE = m59915;
-var eC = m36205;
-var eP = m68529;
-var eL = m45483;
-var eI = m63862;
+var eC = __ns(m36205$);
+var eP = __ns(m68529$);
+var eL = __ns(m45483$);
+var eI = __ns(m63862$);
 var e_ = m65249;
 var eF = m97564;
 var ej = m54990;
@@ -3159,3 +3144,17 @@ let ts = ({
     }) : null]
   });
 };
+
+export function m76489$(name) {
+  switch (name) {
+    case "I":
+      return ts;
+    case "J":
+      return te;
+    case "G":
+      return eH;
+  }
+  return undefined;
+}
+
+export const m76489 = __ns(m76489$);

@@ -1,44 +1,43 @@
 // @ts-nocheck -- mechanical port of stripe.press module 64691 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91788 from "react";
 import * as m82936 from "../lib/r3f-use-frame";
 import * as m92381 from "../lib/r3f-use-three";
 import * as m77964 from "../lib/r3f-use-loader";
-import { m72889 } from "./m72889";
+import { m72889$ } from "./m72889";
 import * as m99891 from "../lib/ktx2";
 import * as m32369 from "../lib/three-core";
 import * as m78424 from "../lib/three-renderer";
-import { m69444 } from "./m69444";
-import { m48180 } from "./m69444";
-import { m12312 } from "./m69444";
-import { m49322 } from "./m69444";
-import { m28137 } from "./m69444";
-import { m14013 } from "./m69444";
-import { m48585 } from "./m48585";
-import { m55946 } from "./m55946";
-import { m28810 } from "./m28810";
+import { m69444$ } from "./m69444";
+import { m48180$ } from "./m69444";
+import { m12312$ } from "./m69444";
+import { m49322$ } from "./m69444";
+import { m28137$ } from "./m69444";
+import { m14013$ } from "./m69444";
+import { m48585$ } from "./m48585";
+import { m55946$ } from "./m55946";
+import { m28810$ } from "./m28810";
 import * as m50016 from "../hub";
-
-export const m64691 = {};
-
 var t = m91788;
 var A = m82936;
 var a = m92381;
 var i = m77964;
-var o = m72889;
+var o = __ns(m72889$);
 var r = m99891;
 var n = m32369;
 var l = m78424;
-var s = m69444;
-var g = m48180;
-var u = m12312;
-var c = m49322;
-var f = m28137;
-var d = m14013;
-var h = m48585;
-var I = m55946;
-var p = m28810;
+var s = __ns(m69444$);
+var g = __ns(m48180$);
+var u = __ns(m12312$);
+var c = __ns(m49322$);
+var f = __ns(m28137$);
+var d = __ns(m14013$);
+var h = __ns(m48585$);
+var I = __ns(m55946$);
+var p = __ns(m28810$);
 var C = m50016;
 let m = `
 uniform float uUvFlipX;
@@ -708,25 +707,21 @@ const _x5 = function (e = n.de, o = 1, g, f) {
   });
   return D;
 };
-Object.defineProperties(m64691, {
-  F: {
-    enumerable: true,
-    get: () => _x
-  },
-  l: {
-    enumerable: true,
-    get: () => _x2
-  },
-  C: {
-    enumerable: true,
-    get: () => _x3
-  },
-  n: {
-    enumerable: true,
-    get: () => _x4
-  },
-  J: {
-    enumerable: true,
-    get: () => _x5
+
+export function m64691$(name) {
+  switch (name) {
+    case "F":
+      return _x;
+    case "l":
+      return _x2;
+    case "C":
+      return _x3;
+    case "n":
+      return _x4;
+    case "J":
+      return _x5;
   }
-});
+  return undefined;
+}
+
+export const m64691 = __ns(m64691$);

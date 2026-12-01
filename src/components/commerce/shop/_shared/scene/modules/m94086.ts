@@ -1,13 +1,12 @@
 // @ts-nocheck -- mechanical port of stripe.press module 94086 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-import { m60444 } from "./m60444";
-import { m97967 } from "./m97967";
-
-export const m94086 = {};
-
-var t = m60444;
-var r = m97967;
+import { __ns } from "./ns";
+// lazy-exports: done
+import { m60444$ } from "./m60444";
+import { m97967$ } from "./m97967";
+var t = __ns(m60444$);
+var r = __ns(m97967$);
 function n(e) {
   return e * 0.85;
 }
@@ -136,77 +135,47 @@ const _x15 = function (e, t = 0.9375) {
   return a;
 };
 const _x16 = a;
-Object.defineProperties(m94086, {
-  V: {
-    enumerable: true,
-    get: () => _x
-  },
-  v: {
-    enumerable: true,
-    get: () => _x2
-  },
-  s: {
-    enumerable: true,
-    get: () => _x3
-  },
-  i: {
-    enumerable: true,
-    get: () => _x4
-  },
-  G: {
-    enumerable: true,
-    get: () => _x5
-  },
-  o: {
-    enumerable: true,
-    get: () => _x6
-  },
-  X: {
-    enumerable: true,
-    get: () => _x7
-  },
-  t: {
-    enumerable: true,
-    get: () => _x8
-  },
-  L: {
-    enumerable: true,
-    get: () => _x9
-  },
-  y: {
-    enumerable: true,
-    get: () => _x0
-  },
-  B: {
-    enumerable: true,
-    get: () => _x1
-  },
-  H: {
-    enumerable: true,
-    get: () => _x10
-  },
-  m: {
-    enumerable: true,
-    get: () => _x11
-  },
-  M: {
-    enumerable: true,
-    get: () => _x12
-  },
-  f: {
-    enumerable: true,
-    get: () => _x13
-  },
-  F: {
-    enumerable: true,
-    get: () => _x14
-  },
-  c: {
-    enumerable: true,
-    get: () => _x15
-  },
-  C: {
-    enumerable: true,
-    get: () => _x16
+
+export function m94086$(name) {
+  switch (name) {
+    case "V":
+      return _x;
+    case "v":
+      return _x2;
+    case "s":
+      return _x3;
+    case "i":
+      return _x4;
+    case "G":
+      return _x5;
+    case "o":
+      return _x6;
+    case "X":
+      return _x7;
+    case "t":
+      return _x8;
+    case "L":
+      return _x9;
+    case "y":
+      return _x0;
+    case "B":
+      return _x1;
+    case "H":
+      return _x10;
+    case "m":
+      return _x11;
+    case "M":
+      return _x12;
+    case "f":
+      return _x13;
+    case "F":
+      return _x14;
+    case "c":
+      return _x15;
+    case "C":
+      return _x16;
   }
-});
+  return undefined;
+}
+
+export const m94086 = __ns(m94086$);

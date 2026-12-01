@@ -1,14 +1,12 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 64284, 99205 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m91788 from "react";
 import * as m82936 from "../lib/r3f-use-frame";
 import * as m92381 from "../lib/r3f-use-three";
 import * as m32369 from "../lib/three-core";
-
-export const m64284 = {};
-export const m99205 = {};
-
 var t = m91788;
 var A = m82936;
 var a = m92381;
@@ -95,24 +93,6 @@ const _x2 = ({
 };
 const _x3 = n;
 const _x4 = r;
-Object.defineProperties(m64284, {
-  _: {
-    enumerable: true,
-    get: () => _x
-  },
-  U: {
-    enumerable: true,
-    get: () => _x2
-  },
-  e: {
-    enumerable: true,
-    get: () => _x3
-  },
-  V: {
-    enumerable: true,
-    get: () => _x4
-  }
-});
 let l = {
   current: {
     ringFrequency: 69.8,
@@ -170,17 +150,33 @@ const _x5 = ({
 };
 const _x6 = s;
 const _x7 = l;
-Object.defineProperties(m99205, {
-  U: {
-    enumerable: true,
-    get: () => _x5
-  },
-  l: {
-    enumerable: true,
-    get: () => _x6
-  },
-  V: {
-    enumerable: true,
-    get: () => _x7
+
+export function m64284$(name) {
+  switch (name) {
+    case "_":
+      return _x;
+    case "U":
+      return _x2;
+    case "e":
+      return _x3;
+    case "V":
+      return _x4;
   }
-});
+  return undefined;
+}
+
+export const m64284 = __ns(m64284$);
+
+export function m99205$(name) {
+  switch (name) {
+    case "U":
+      return _x5;
+    case "l":
+      return _x6;
+    case "V":
+      return _x7;
+  }
+  return undefined;
+}
+
+export const m99205 = __ns(m99205$);

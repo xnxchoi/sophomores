@@ -1,10 +1,9 @@
 // @ts-nocheck -- mechanical port of stripe.press module 1364 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m97564 from "../stand-ins/debug-scroll";
-
-export const m1364 = {};
-
 var t = m97564;
 let r = 0;
 let n = 0;
@@ -129,41 +128,29 @@ const _x9 = function () {
   }
   return r;
 };
-Object.defineProperties(m1364, {
-  V: {
-    enumerable: true,
-    get: () => _x
-  },
-  D: {
-    enumerable: true,
-    get: () => _x2
-  },
-  i: {
-    enumerable: true,
-    get: () => _x3
-  },
-  u: {
-    enumerable: true,
-    get: () => _x4
-  },
-  a: {
-    enumerable: true,
-    get: () => _x5
-  },
-  R: {
-    enumerable: true,
-    get: () => _x6
-  },
-  g: {
-    enumerable: true,
-    get: () => _x7
-  },
-  F: {
-    enumerable: true,
-    get: () => _x8
-  },
-  j: {
-    enumerable: true,
-    get: () => _x9
+
+export function m1364$(name) {
+  switch (name) {
+    case "V":
+      return _x;
+    case "D":
+      return _x2;
+    case "i":
+      return _x3;
+    case "u":
+      return _x4;
+    case "a":
+      return _x5;
+    case "R":
+      return _x6;
+    case "g":
+      return _x7;
+    case "F":
+      return _x8;
+    case "j":
+      return _x9;
   }
-});
+  return undefined;
+}
+
+export const m1364 = __ns(m1364$);

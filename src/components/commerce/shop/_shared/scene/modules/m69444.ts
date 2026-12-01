@@ -1,18 +1,11 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 69444, 48180, 49322, 28137, 14013, 47525, 12312 (shader chunks),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m78424 from "../lib/three-renderer";
 import * as m50016 from "../hub";
 import * as m32369 from "../lib/three-core";
-
-export const m69444 = {};
-export const m48180 = {};
-export const m49322 = {};
-export const m28137 = {};
-export const m14013 = {};
-export const m47525 = {};
-export const m12312 = {};
-
 let t = `
 vec3 occlusionLightHue() {
 	vec3 c = vec3( 0.0 );
@@ -28,12 +21,6 @@ vec3 occlusionLightHue() {
 }
 `;
 const _x = t;
-Object.defineProperties(m48180, {
-  f: {
-    enumerable: true,
-    get: () => _x
-  }
-});
 var A = m78424;
 let a = `
 uniform float uPhysicsShadowPcfRadiusMul;
@@ -111,16 +98,6 @@ const _x3 = function (e) {
     }
   }(e.fragmentShader);
 };
-Object.defineProperties(m49322, {
-  T: {
-    enumerable: true,
-    get: () => _x2
-  },
-  d: {
-    enumerable: true,
-    get: () => _x3
-  }
-});
 let r = `
 uniform float uHologramIntensity;
 uniform float uHologramTime;
@@ -307,36 +284,6 @@ const _x7 = l;
 const _x8 = c;
 const _x9 = u;
 const _x0 = g;
-Object.defineProperties(m28137, {
-  m: {
-    enumerable: true,
-    get: () => _x4
-  },
-  w: {
-    enumerable: true,
-    get: () => _x5
-  },
-  K: {
-    enumerable: true,
-    get: () => _x6
-  },
-  H: {
-    enumerable: true,
-    get: () => _x7
-  },
-  p: {
-    enumerable: true,
-    get: () => _x8
-  },
-  S: {
-    enumerable: true,
-    get: () => _x9
-  },
-  b: {
-    enumerable: true,
-    get: () => _x0
-  }
-});
 var f = m50016;
 let d = {
   value: 0
@@ -686,28 +633,6 @@ const _x10 = h;
 const _x11 = d;
 const _x12 = "varying vec3 vStretchPos;";
 const _x13 = p;
-Object.defineProperties(m14013, {
-  T: {
-    enumerable: true,
-    get: () => _x1
-  },
-  h: {
-    enumerable: true,
-    get: () => _x10
-  },
-  x: {
-    enumerable: true,
-    get: () => _x11
-  },
-  r: {
-    enumerable: true,
-    get: () => _x12
-  },
-  m: {
-    enumerable: true,
-    get: () => _x13
-  }
-});
 let B = `
 #define PHONG
 
@@ -924,12 +849,6 @@ ${I}
 }
 `;
 const _x14 = B;
-Object.defineProperties(m69444, {
-  f: {
-    enumerable: true,
-    get: () => _x14
-  }
-});
 var E = m32369;
 let v = ["highlighter"];
 let Q = {
@@ -1136,68 +1055,6 @@ const _x28 = function (e) {
 const _x29 = function (e) {
   D(S === e ? null : e);
 };
-Object.defineProperties(m47525, {
-  w: {
-    enumerable: true,
-    get: () => _x15
-  },
-  u: {
-    enumerable: true,
-    get: () => _x16
-  },
-  g: {
-    enumerable: true,
-    get: () => _x17
-  },
-  Z: {
-    enumerable: true,
-    get: () => _x18
-  },
-  $: {
-    enumerable: true,
-    get: () => _x19
-  },
-  s: {
-    enumerable: true,
-    get: () => _x20
-  },
-  z: {
-    enumerable: true,
-    get: () => _x21
-  },
-  E: {
-    enumerable: true,
-    get: () => _x22
-  },
-  l: {
-    enumerable: true,
-    get: () => _x23
-  },
-  m: {
-    enumerable: true,
-    get: () => _x24
-  },
-  C: {
-    enumerable: true,
-    get: () => _x25
-  },
-  e: {
-    enumerable: true,
-    get: () => _x26
-  },
-  i: {
-    enumerable: true,
-    get: () => _x27
-  },
-  t: {
-    enumerable: true,
-    get: () => _x28
-  },
-  f: {
-    enumerable: true,
-    get: () => _x29
-  }
-});
 let H = {
   highlighter: {
     widthPx: 21
@@ -1341,17 +1198,127 @@ const _x31 = Y;
 const _x32 = function (e) {
   return H[e].widthPx / 1024;
 };
-Object.defineProperties(m12312, {
-  t: {
-    enumerable: true,
-    get: () => _x30
-  },
-  E: {
-    enumerable: true,
-    get: () => _x31
-  },
-  F: {
-    enumerable: true,
-    get: () => _x32
+
+export function m69444$(name) {
+  switch (name) {
+    case "f":
+      return _x14;
   }
-});
+  return undefined;
+}
+
+export const m69444 = __ns(m69444$);
+
+export function m48180$(name) {
+  switch (name) {
+    case "f":
+      return _x;
+  }
+  return undefined;
+}
+
+export const m48180 = __ns(m48180$);
+
+export function m49322$(name) {
+  switch (name) {
+    case "T":
+      return _x2;
+    case "d":
+      return _x3;
+  }
+  return undefined;
+}
+
+export const m49322 = __ns(m49322$);
+
+export function m28137$(name) {
+  switch (name) {
+    case "m":
+      return _x4;
+    case "w":
+      return _x5;
+    case "K":
+      return _x6;
+    case "H":
+      return _x7;
+    case "p":
+      return _x8;
+    case "S":
+      return _x9;
+    case "b":
+      return _x0;
+  }
+  return undefined;
+}
+
+export const m28137 = __ns(m28137$);
+
+export function m14013$(name) {
+  switch (name) {
+    case "T":
+      return _x1;
+    case "h":
+      return _x10;
+    case "x":
+      return _x11;
+    case "r":
+      return _x12;
+    case "m":
+      return _x13;
+  }
+  return undefined;
+}
+
+export const m14013 = __ns(m14013$);
+
+export function m47525$(name) {
+  switch (name) {
+    case "w":
+      return _x15;
+    case "u":
+      return _x16;
+    case "g":
+      return _x17;
+    case "Z":
+      return _x18;
+    case "$":
+      return _x19;
+    case "s":
+      return _x20;
+    case "z":
+      return _x21;
+    case "E":
+      return _x22;
+    case "l":
+      return _x23;
+    case "m":
+      return _x24;
+    case "C":
+      return _x25;
+    case "e":
+      return _x26;
+    case "i":
+      return _x27;
+    case "t":
+      return _x28;
+    case "f":
+      return _x29;
+  }
+  return undefined;
+}
+
+export const m47525 = __ns(m47525$);
+
+export function m12312$(name) {
+  switch (name) {
+    case "t":
+      return _x30;
+    case "E":
+      return _x31;
+    case "F":
+      return _x32;
+  }
+  return undefined;
+}
+
+export const m12312 = __ns(m12312$);

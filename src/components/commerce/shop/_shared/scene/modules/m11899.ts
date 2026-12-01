@@ -1,17 +1,16 @@
 // @ts-nocheck -- mechanical port of stripe.press module 11899 (spine slots),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m32369 from "../lib/three-core";
 import * as m67168 from "../catalogue";
 import * as m50016 from "../hub";
-import { m94086 } from "./m94086";
-
-export const m11899 = {};
-
+import { m94086$ } from "./m94086";
 var t = m32369;
 var r = m67168;
 var a = m50016;
-var o = m94086;
+var o = __ns(m94086$);
 let n = new t.as().setFromEuler(new t.FS(0, -Math.PI / 2, 0));
 let i = new t.as();
 let s = r.J;
@@ -126,61 +125,39 @@ const _x12 = function (e, t, r) {
   let l = (54 - f) / i * (s / e);
   return n - (0, a.spineRowSeatTrimPx)(t, false) * l;
 };
-Object.defineProperties(m11899, {
-  t: {
-    enumerable: true,
-    get: () => _x
-  },
-  f: {
-    enumerable: true,
-    get: () => _x2
-  },
-  O: {
-    enumerable: true,
-    get: () => _x3
-  },
-  g: {
-    enumerable: true,
-    get: () => _x4
-  },
-  n: {
-    enumerable: true,
-    get: () => _x5
-  },
-  u: {
-    enumerable: true,
-    get: () => _x6
-  },
-  M: {
-    enumerable: true,
-    get: () => _x7
-  },
-  N: {
-    enumerable: true,
-    get: () => _x8
-  },
-  o: {
-    enumerable: true,
-    get: () => _x9
-  },
-  R: {
-    enumerable: true,
-    get: () => _x0
-  },
-  x: {
-    enumerable: true,
-    get: () => _x1
-  },
-  h: {
-    enumerable: true,
-    get: () => _x10
-  },
-  L: {
-    enumerable: true,
-    get: () => _x11
-  },
-  I: {
-    enumerable: true,
-    get: () => _x12
+
+export function m11899$(name) {
+  switch (name) {
+    case "t":
+      return _x;
+    case "f":
+      return _x2;
+    case "O":
+      return _x3;
+    case "g":
+      return _x4;
+    case "n":
+      return _x5;
+    case "u":
+      return _x6;
+    case "M":
+      return _x7;
+    case "N":
+      return _x8;
+    case "o":
+      return _x9;
+    case "R":
+      return _x0;
+    case "x":
+      return _x1;
+    case "h":
+      return _x10;
+    case "L":
+      return _x11;
+    case "I":
+      return _x12;
   }
-});
+  return undefined;
+}
+
+export const m11899 = __ns(m11899$);

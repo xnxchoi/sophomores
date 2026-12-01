@@ -1,10 +1,8 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 95516, 70665 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
-
-export const m95516 = {};
-export const m70665 = {};
-
+import { __ns } from "./ns";
+// lazy-exports: done
 let t = `
 #include <common>
 #include <uv_pars_vertex>
@@ -182,16 +180,6 @@ uniform mat4 uPageFanInverseModelMatrix;`).replace("  #include <morphtarget_vert
   }
   #include <morphtarget_vertex>`);
 };
-Object.defineProperties(m95516, {
-  C: {
-    enumerable: true,
-    get: () => _x
-  },
-  k: {
-    enumerable: true,
-    get: () => _x2
-  }
-});
 let A = `
 /*
  * BOOK COVER FRAGMENT SHADER
@@ -856,9 +844,25 @@ void main() {
   gl_FragColor = vec4( outgoingLight, uOpacity * wipeAlpha );
 }`;
 const _x3 = A;
-Object.defineProperties(m70665, {
-  f: {
-    enumerable: true,
-    get: () => _x3
+
+export function m95516$(name) {
+  switch (name) {
+    case "C":
+      return _x;
+    case "k":
+      return _x2;
   }
-});
+  return undefined;
+}
+
+export const m95516 = __ns(m95516$);
+
+export function m70665$(name) {
+  switch (name) {
+    case "f":
+      return _x3;
+  }
+  return undefined;
+}
+
+export const m70665 = __ns(m70665$);

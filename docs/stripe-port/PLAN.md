@@ -91,6 +91,14 @@ one is deleted.
   (`_shared/scene/canvas-container.tsx`). Not yet checked: typecheck, and the page with `?scene=port` (memory pressure
   held the guard). Not yet done: the canvas on TickerFrameloop (their own rAF still drives it), and the side-by-side
   comparison with the vendored scene.
+- 1 Dec: `?scene=port` renders. Loading the whole graph in Node (jsdom) found two faults, both fixed: the styled stand-in
+  must also answer `styled(Component)`, and import cycles (the book reads BookStack's exports while BookStack loads) need
+  exports that exist before a module runs, as Turbopack registers them first. `scripts/stripe-press-port/lazy-exports.js`
+  (run after convert-group.js) makes each module's exports a hoisted accessor, `m<id>$(name)`, read through `__ns`. Checked
+  on a local build: typecheck clean (apart from the checkout page error on main); every export the shop reads resolves;
+  headless Chromium draws the book on `/shop?scene=port` at 1280 and 390 with no page errors (390 matches the vendored
+  frame; 1280 caught the book mid-turn where the vendored one was face-on: timing or settle, to compare side by side).
+  Next: side-by-side comparison of scroll, open, look-inside and cart; the canvas on TickerFrameloop.
 ## Stage 2 map: what BookStack (76489) pulls in
 
 BookStack reaches 144 module ids in 81 factories. Each factory was classed as theirs or a library by fingerprint (its long

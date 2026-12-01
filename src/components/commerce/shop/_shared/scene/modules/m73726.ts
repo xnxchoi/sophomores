@@ -1,11 +1,9 @@
 // @ts-nocheck -- mechanical port of stripe.press modules 73726, 45610 (),
 // unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
 // Plan and status: docs/stripe-port/PLAN.md.
+import { __ns } from "./ns";
+// lazy-exports: done
 import * as m32369 from "../lib/three-core";
-
-export const m73726 = {};
-export const m45610 = {};
-
 var t = m32369;
 const _x = "pressStaticPageStack";
 const _x2 = function (e, t, A) {
@@ -25,28 +23,6 @@ const _x4 = function (e) {
 const _x5 = function (e) {
   return e?.userData?.pressTintedLeaves;
 };
-Object.defineProperties(m73726, {
-  y: {
-    enumerable: true,
-    get: () => _x
-  },
-  M: {
-    enumerable: true,
-    get: () => _x2
-  },
-  P: {
-    enumerable: true,
-    get: () => _x3
-  },
-  Q: {
-    enumerable: true,
-    get: () => _x4
-  },
-  N: {
-    enumerable: true,
-    get: () => _x5
-  }
-});
 let A = new t.cE();
 let a = new t.cE();
 let i = new t.cE();
@@ -183,21 +159,37 @@ const _x9 = function (e, t) {
     return null;
   }
 };
-Object.defineProperties(m45610, {
-  N: {
-    enumerable: true,
-    get: () => _x6
-  },
-  q: {
-    enumerable: true,
-    get: () => _x7
-  },
-  B: {
-    enumerable: true,
-    get: () => _x8
-  },
-  _: {
-    enumerable: true,
-    get: () => _x9
+
+export function m73726$(name) {
+  switch (name) {
+    case "y":
+      return _x;
+    case "M":
+      return _x2;
+    case "P":
+      return _x3;
+    case "Q":
+      return _x4;
+    case "N":
+      return _x5;
   }
-});
+  return undefined;
+}
+
+export const m73726 = __ns(m73726$);
+
+export function m45610$(name) {
+  switch (name) {
+    case "N":
+      return _x6;
+    case "q":
+      return _x7;
+    case "B":
+      return _x8;
+    case "_":
+      return _x9;
+  }
+  return undefined;
+}
+
+export const m45610 = __ns(m45610$);

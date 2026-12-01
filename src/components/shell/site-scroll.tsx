@@ -2,59 +2,21 @@
 
 import { ReactLenis, useLenis, type LenisRef } from "lenis/react";
 import type Lenis from "lenis";
+import type { LenisOptions } from "lenis";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-
-/**
- * Lenis's input target: the wheel only. Lenis registers touchstart/touchmove on its target as non-passive
- * listeners even with `syncTouch: false`, where it does nothing with them but hold a stopped page still. On a
- * phone, a non-passive root touch listener makes the start of every swipe wait for the main thread (the WebGL
- * frame, Motion, React), so the page hitches before it moves. Touch scrolling stays the browser's, passive, as on
- * stripe.press; `TouchHold` below keeps a stopped page still instead.
- */
-const wheelOnly = {
-  addEventListener(...args: Parameters<Window["addEventListener"]>) {
-    if (args[0] === "wheel") window.addEventListener(...args);
-  },
-  removeEventListener(...args: Parameters<Window["removeEventListener"]>) {
-    if (args[0] === "wheel") window.removeEventListener(...args);
-  }
-} as unknown as Element;
-
-/** Touch never scrolls inside these while the page is held (Lenis's own opt-outs). */
-const touchScrollable =
-  "[data-lenis-prevent],[data-lenis-prevent-touch],[data-lenis-prevent-vertical]";
-
-function holdTouch(event: TouchEvent) {
-  if (!event.cancelable) return;
-  if (event.target instanceof Element && event.target.closest(touchScrollable)) return;
-  event.preventDefault();
-}
+import { siteScroll, navigationTiming, type BeatLockTiming } from "@/lib/motion-tokens";
 
 function LenisClock({ lenisRef }: { lenisRef: RefObject<LenisRef | null> }) {
   useEffect(() => {
     let frame = 0;
-    // While Lenis is stopped (a menu, a sheet, a focused portrait), touch must not scroll the page. Lenis used to do
-    // this from its own touch listener; the hold listener exists only while the page is stopped, so free scrolling
-    // never waits on script.
-    let held: Lenis | null = null;
     const tick = (time: number) => {
-      const lenis = lenisRef.current?.lenis ?? null;
       // Lenis measures the gap between calls in milliseconds, the same unit
-      // Tempus passes on Hideaway. A seconds clock stretches the lerp.
-      lenis?.raf(time);
-      const stopped = lenis?.isStopped ? lenis : null;
-      if (stopped !== held) {
-        if (held) window.removeEventListener("touchmove", holdTouch);
-        if (stopped) window.addEventListener("touchmove", holdTouch, { passive: false });
-        held = stopped;
-      }
+      // Tempus passes on Hideaway. A seconds clock stretches the easing.
+      lenisRef.current?.lenis?.raf(time);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("touchmove", holdTouch);
-    };
+    return () => cancelAnimationFrame(frame);
   }, [lenisRef]);
 
   return null;
@@ -80,30 +42,146 @@ export function useScrollLock(active: boolean) {
   }, [active, lenis]);
 }
 
+// The beat lock (blink.capital's `lock(duration, grace)`, DuULU8RX.js). One at a time, like theirs.
+let beatLenis: Lenis | null = null;
+let releaseBeat: (() => void) | null = null;
+// When Lenis last saw a wheel or touch, and when a link, button, or navigation key was last pressed. A pose reached within
+// `gestureWindowMs` of a gesture is the visitor's scroll; one reached just after a press/jump is navigation
+// (Blink's `navigating`, held 1400 ms), and keyboard scrolling never reaches Lenis, so neither locks.
+let gestureAt = Number.NEGATIVE_INFINITY;
+let navigatedAt = Number.NEGATIVE_INFINITY;
+const gestureWindowMs = 2000;
+
+function releaseBeatLock() {
+  const release = releaseBeat;
+  releaseBeat = null;
+  release?.();
+}
+
+/** Check if the user is currently navigating via keyboard or link/button jump. */
+export function isNavigating(): boolean {
+  return performance.now() - navigatedAt < navigationTiming.keyboardNavigationMs;
+}
+
+/** Manually set navigating state for duration (e.g. menu teleport or keyboard jump). */
+export function setNavigating(durationMs = navigationTiming.keyboardNavigationMs) {
+  navigatedAt = performance.now() + (durationMs - navigationTiming.keyboardNavigationMs);
+  releaseBeatLock();
+}
+
+/** Public API to unlock beat locks (Blink's `unlock()`). */
+export function unlockBeat() {
+  releaseBeatLock();
+}
+
 /**
- * Root scroller. The wheel is smoothed (lerp 0.1, no duration, so no one-second easing curve). Touch is the
- * browser's own scroll, untouched and passive: Lenis never sees a touch event (`wheelOnly`), and every
- * scroll-linked effect reads the native position Lenis mirrors from the scroll event.
+ * Holds the page at a pose the visitor's wheel or touch just reached: Lenis stops for `duration`; after `grace`
+ * a wheel releases it and carries on from Lenis's target by that wheel's delta, and a touch releases it immediately.
+ * In Blink (DuULU8RX.js): Lenis stops plus `overflow: clip` on documentElement; touchstart releases at once.
+ * A surface's scroll hold (useScrollLock) outlives it.
  */
+export function lockBeat({ duration, grace }: BeatLockTiming) {
+  const lenis = beatLenis;
+  if (!lenis || lenis.isStopped) return;
+  const now = performance.now();
+  if (now - gestureAt > gestureWindowMs || isNavigating()) return;
+  releaseBeatLock();
+  lenis.stop();
+  document.documentElement.style.setProperty("overflow", "clip");
+  let graceOver = false;
+  const graceTimer = window.setTimeout(() => (graceOver = true), grace);
+  const timer = window.setTimeout(releaseBeatLock, duration);
+  const onWheel = (event: WheelEvent) => {
+    if (!graceOver) return;
+    const target = (lenis.targetScroll ?? 0) + event.deltaY;
+    releaseBeatLock();
+    lenis.scrollTo(target);
+  };
+  const onTouch = () => {
+    // Blink releases at once on any touchstart; grace gates only the wheel (DuULU8RX.js `s=()=>l()`)
+    releaseBeatLock();
+  };
+  window.addEventListener("wheel", onWheel, { passive: true });
+  window.addEventListener("touchstart", onTouch, { passive: true });
+  releaseBeat = () => {
+    window.clearTimeout(graceTimer);
+    window.clearTimeout(timer);
+    window.removeEventListener("wheel", onWheel);
+    window.removeEventListener("touchstart", onTouch);
+    document.documentElement.style.removeProperty("overflow");
+    if (scrollHolds.size === 0) lenis.start();
+  };
+}
+
+const NAV_KEYS = new Set([
+  "ArrowDown",
+  "ArrowUp",
+  "PageDown",
+  "PageUp",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  " "
+]);
+
+function BeatLockInput() {
+  const lenis = useLenis();
+  useEffect(() => {
+    if (!lenis) return;
+    beatLenis = lenis;
+    const offGesture = lenis.on("virtual-scroll", () => {
+      gestureAt = performance.now();
+    });
+    // A press on a link or button is navigation (chapter nav, HOME, anchors, replay): it ends a lock at once, since
+    // Lenis ignores scrollTo while stopped.
+    const onPress = (event: MouseEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest("a[href],button")) return;
+      navigatedAt = performance.now();
+      releaseBeatLock();
+    };
+    // Keyboard navigation (Blink's keydown handler in app.vue): ArrowDown, PageDown, etc. jump and never lock.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (NAV_KEYS.has(event.key)) {
+        navigatedAt = performance.now();
+        releaseBeatLock();
+      }
+    };
+    document.addEventListener("click", onPress, true);
+    window.addEventListener("keydown", onKeyDown, { passive: true });
+    return () => {
+      offGesture();
+      document.removeEventListener("click", onPress, true);
+      window.removeEventListener("keydown", onKeyDown);
+      releaseBeatLock();
+      if (beatLenis === lenis) beatLenis = null;
+    };
+  }, [lenis]);
+
+  return null;
+}
+
+/**
+ * Root scroller: blink.capital's Lenis (`siteScroll`): the wheel eases over 1.2 s, and touch is Lenis's own
+ * (syncTouch, ×2, with its inertia), so a flick carries on as smoothly as a wheel and a beat lock can hold it.
+ * Ours on top: our clock drives raf, anchors, nested horizontal scrollers keep native touch (Blink has none), and
+ * no reduced-motion switch (full motion; Blink's Lenis 1.3.16 has none). Warp swaps in Analogue's until its handoff.
+ */
+const siteScrollOptions: LenisOptions = {
+  ...siteScroll,
+  autoRaf: false,
+  anchors: true,
+  allowNestedScroll: true,
+  respectReducedMotion: false
+};
+
 export function SiteScroll({ children }: { children: ReactNode }) {
   const lenisRef = useRef<LenisRef>(null);
 
   return (
-    <ReactLenis
-      ref={lenisRef}
-      root
-      options={{
-        autoRaf: false,
-        anchors: true,
-        lerp: 0.1,
-        smoothWheel: true,
-        syncTouch: false,
-        eventsTarget: wheelOnly,
-        wheelMultiplier: 1,
-        touchMultiplier: 1
-      }}
-    >
+    <ReactLenis ref={lenisRef} root options={siteScrollOptions}>
       <LenisClock lenisRef={lenisRef} />
+      <BeatLockInput />
       {children}
     </ReactLenis>
   );

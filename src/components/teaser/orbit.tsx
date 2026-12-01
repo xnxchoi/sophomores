@@ -1,25 +1,23 @@
 "use client";
-import { useMemo, useRef } from "react";
+
+import { useEffect, useRef } from "react";
 import {
   AnimatePresence,
   motion,
   useMotionValueEvent,
-  useScroll,
-  useTransform
+  useScroll
 } from "motion/react";
+import type { ChapterId } from "@/lib/teaser/choreography";
 import {
-  createTimeline,
-  scrollChapters,
-  type ChapterId
-} from "@/lib/teaser/choreography";
-import {
-  chapterGeometry,
-  sectionHeightScale,
-  stepMotionTokens
-} from "@/lib/teaser/step-motion";
+  beatLocks,
+  chapterStepTokens,
+  orbitRotationTokens,
+  sectionLengths
+} from "@/lib/motion-tokens";
+import { lockBeat } from "@/components/shell/site-scroll";
 import { cn } from "@/lib/utils";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
-import { equalStepPose, useChapterPosition } from "./use-chapter-position";
+import { useSectionSteps, useDisplayedStep } from "./section-steps";
 
 /** One stage's marker and number, a third of the way round the ring from the one before. */
 function OrbitPoint({
@@ -54,10 +52,12 @@ function OrbitPoint({
 }
 
 /**
- * The orbit (owner storyline, 30 Nov): the three stages of a cycle on one ring, each shown as its number and its line
- * (no stage names, owner 30 Nov). Each step turns the ring a third, so the next stage comes to the top; the last step
- * turns it the rest of the way, and stage 1's number coming back to the top is the whole return: no caption. The
- * CMS stage title and return line (`principles.title`, `orbitReturn`) stay editable but are not rendered.
+ * The orbit (Blink SectionHow mechanics):
+ * Section height is 300vh with a sticky 100dvh stage.
+ * Equal slices across 4 steps (3 stages + 1 return step).
+ * Step advances one at a time on Blink's clock (1300 ms).
+ * Ring rotates -120 deg per stage with Blink's cubic-bezier(.33,1,.68,1) ease over 1.2s.
+ * Last step holds the page with Blink's 3s beat lock.
  */
 export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
   const ref = useRef<HTMLElement>(null);
@@ -67,6 +67,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
   )?.label;
   const stages = content.orbitStages.slice(0, 3);
   const steps = stages.length + 1;
+
   const { scrollYProgress: activityProgress } = useScroll({
     target: ref,
     offset: ["start 40%", "end 40%"]
@@ -75,54 +76,40 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     if (value > 0 && value < 1) onActive("orbit");
   });
 
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start start", "end end"]
-  });
+  const { step: scrollStep, active } = useSectionSteps(ref, steps);
 
-  // Equal shares of the run, one per step; on touch each move spans the chapter's transition distance.
-  const heightVh = chapterGeometry(
-    createTimeline({ ...scrollChapters.orbit, steps }).travelVh
-  ).heightVh;
-  const pose = useMemo(
-    () =>
-      equalStepPose(
-        steps,
-        (scrollChapters.orbit.transitionVh * sectionHeightScale) / (heightVh - 100)
-      ),
-    [steps, heightVh]
-  );
-  const { position, step } = useChapterPosition(
-    scrollYProgress,
-    pose,
-    steps,
-    stepMotionTokens.orbit
+  const displayedStep = useDisplayedStep(
+    scrollStep,
+    active,
+    { duration: chapterStepTokens.orbit, steps },
+    () => lockBeat(beatLocks.orbit.last)
   );
 
-  // A third of a turn per step: after the last stage the ring completes the circle.
-  const rotate = useTransform(
-    position,
-    (value) => (-360 * value) / Math.max(1, stages.length)
-  );
-  const returning = step >= stages.length;
+  const rotateDeg = (-360 * displayedStep) / Math.max(1, stages.length);
+  const returning = displayedStep >= stages.length;
+
   return (
     <section
       ref={ref}
       id="orbit"
       className="bg-gris-900"
       style={{
-        height: `${heightVh}svh`
+        minHeight: `${sectionLengths.orbitVh}vh`
       }}
       aria-label={chapterLabel}
     >
-      <div className="sticky top-0 h-svh overflow-hidden">
+      <div className="sticky top-0 h-dvh overflow-hidden">
         <div
           className="absolute top-[calc(50%-64px)] left-1/2 h-32 border-l border-dashed border-l-gris-200"
           aria-hidden="true"
         />
         <motion.div
           className="absolute top-1/2 -left-[32vw] size-[164vw] rounded-full border border-blanc"
-          style={{ rotate }}
+          animate={{ rotate: rotateDeg }}
+          transition={{
+            duration: orbitRotationTokens.duration,
+            ease: orbitRotationTokens.ease
+          }}
         >
           {stages.map((stage, index) => (
             <OrbitPoint
@@ -137,7 +124,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
           <AnimatePresence mode="wait" initial={false}>
             {!returning && (
               <motion.p
-                key={step}
+                key={displayedStep}
                 className="text-center font-sans text-teaser-body [text-wrap:balance] [word-break:keep-all] uppercase [grid-area:1/1] short:max-md:text-base short:max-md:leading-[1.1]"
                 initial={{ opacity: 0, y: 40 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -148,7 +135,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
                 }}
                 transition={{ duration: 1.2, ease: [0.5, 0, 0, 1] }}
               >
-                {stages[step]?.body}
+                {stages[displayedStep]?.body}
               </motion.p>
             )}
           </AnimatePresence>

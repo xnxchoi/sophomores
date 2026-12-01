@@ -33,12 +33,6 @@ export function analogueRunwayHeightVh() {
   return analogueScrollTravelVh + 100;
 }
 
-export const stepMotionTokens = {
-  hero: { duration: 0.6, ease: [0.25, 0.35, 0.35, 1] },
-  orbit: { duration: 0.8, ease: [0.25, 0.35, 0.35, 1] },
-  texts: { duration: 0.65, ease: [0.25, 0.35, 0.35, 1] }
-} as const;
-
 export const sectionHeightScale = 1.3;
 export function sectionHeightVh(travelVh: number) {
   if (!Number.isFinite(travelVh) || travelVh < 0)

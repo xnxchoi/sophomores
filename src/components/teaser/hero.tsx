@@ -1,9 +1,15 @@
 "use client";
 
-import type { MotionValue } from "motion/react";
+import { useEffect, type ReactNode, type RefObject } from "react";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useMotionValueEvent,
+  useScroll,
+  useTransform
+} from "motion/react";
 import { SenderText } from "./sender-text";
-import { motion, useMotionValueEvent, useScroll, useTransform } from "motion/react";
-import type { ReactNode, RefObject } from "react";
 import { useTeaserContent } from "./content-provider";
 import { motionTokens } from "@/lib/motion-tokens";
 import type { ChapterId } from "@/lib/teaser/choreography";
@@ -11,48 +17,28 @@ import { BlurText } from "../blur-text";
 
 type Props = {
   sectionRef: RefObject<HTMLElement | null>;
-  sectionStyle: { height: string };
-  position: MotionValue<number>;
+  sectionStyle?: React.CSSProperties;
+  step: number;
   onActive: (id: ChapterId) => void;
 };
-
-function NotificationSurface({
-  position,
-  step,
-  children
-}: {
-  position: MotionValue<number>;
-  step: 0 | 1;
-  children: ReactNode;
-}) {
-  const opacity = useTransform(position, [step, step + 1], [0, 1]);
-  const scale = useTransform(
-    position,
-    [step, step + 1],
-    [motionTokens.scale.hidden, 1]
-  );
-  return (
-    <motion.div
-      data-notification=""
-      className="flex min-w-0 flex-col gap-6 rounded-teaser-card bg-bleu-800 p-6 md:min-w-(--notification-width)"
-      style={{
-        opacity: opacity,
-        scale: scale,
-        transformOrigin: "50% 50%"
-      }}
-    >
-      {children}
-    </motion.div>
-  );
-}
 
 export function Hero({
   sectionRef,
   sectionStyle,
-  position,
+  step,
   onActive
 }: Props) {
   const content = useTeaserContent();
+  const position = useMotionValue(step);
+
+  useEffect(() => {
+    const controls = animate(position, step, {
+      duration: 0.5,
+      ease: [0.25, 1, 0.5, 1]
+    });
+    return () => controls.stop();
+  }, [step, position]);
+
   const { scrollYProgress: activityProgress } = useScroll({
     target: sectionRef,
     offset: ["start 40%", "end 40%"]
@@ -60,8 +46,16 @@ export function Hero({
   useMotionValueEvent(activityProgress, "change", (value) => {
     if (value > 0 && value < 1) onActive?.("hero");
   });
-  const headerOpacity = useTransform(position, [2, 2.65], [1, 0]);
-  const statementActive = useTransform(position, (value) => value >= 2.5);
+
+  const notice2Opacity = useTransform(position, [0.1, 0.9], [0, 1]);
+  const notice2Scale = useTransform(
+    position,
+    [0.1, 0.9],
+    [motionTokens.scale.hidden, 1]
+  );
+  const headerOpacity = useTransform(position, [1.3, 1.8], [1, 0]);
+  const statementActive = useTransform(position, (value) => value >= 1.7);
+
   return (
     <motion.section
       ref={sectionRef}
@@ -70,28 +64,40 @@ export function Hero({
       aria-label="Introduction"
       style={sectionStyle}
     >
-      <div className="sticky top-0 h-svh overflow-hidden">
+      <div className="sticky top-0 h-dvh overflow-hidden">
         <motion.header
           className="relative min-h-102.5 p-3 md:min-h-80"
           style={{ opacity: headerOpacity }}
         >
           <div className="absolute top-[calc(clamp(28px,8.2vw,48px)*0.85+36px)] right-3 left-3 flex w-auto flex-col gap-1 md:top-20 md:left-auto md:w-(--notification-width)">
-            <NotificationSurface position={position} step={0}>
+            <motion.div
+              data-notification=""
+              className="flex min-w-0 flex-col gap-6 rounded-teaser-card bg-bleu-800 p-6 md:min-w-(--notification-width)"
+              style={{ transformOrigin: "50% 50%" }}
+            >
               <div className="font-sans text-teaser-caption leading-[1.1] text-os">
                 <SenderText text={content.notice1Sender} />
               </div>
               <p className="font-message text-teaser-body uppercase">
                 {content.notice1Body}
               </p>
-            </NotificationSurface>
-            <NotificationSurface position={position} step={1}>
+            </motion.div>
+            <motion.div
+              data-notification=""
+              className="flex min-w-0 flex-col gap-6 rounded-teaser-card bg-bleu-800 p-6 md:min-w-(--notification-width)"
+              style={{
+                opacity: notice2Opacity,
+                scale: notice2Scale,
+                transformOrigin: "50% 50%"
+              }}
+            >
               <div className="font-sans text-teaser-caption leading-[1.1] text-os">
                 <SenderText text={content.notice2Sender} />
               </div>
               <p className="font-message text-teaser-body uppercase">
                 {content.notice2Body}
               </p>
-            </NotificationSurface>
+            </motion.div>
           </div>
         </motion.header>
         <h2

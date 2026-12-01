@@ -33,25 +33,21 @@ import {
   useTransform
 } from "motion/react";
 import { Orbit } from "@/components/teaser/orbit";
-import { useChapterPosition } from "@/components/teaser/use-chapter-position";
+import { useSectionSteps } from "@/components/teaser/section-steps";
 import { TeaserContinuation } from "@/components/teaser/continuation";
 import { ChapterNav } from "@/components/teaser/chapter-nav";
 import { Hero } from "@/components/teaser/hero";
 import { useTeaserContent } from "@/components/teaser/content-provider";
 import { navigateHome } from "@/lib/teaser/home-navigation";
-import { scrollSmoothing } from "@/lib/motion-tokens";
+import { beatLocks, sectionLengths, warpScroll } from "@/lib/motion-tokens";
+import { lockBeat } from "@/components/shell/site-scroll";
 import {
-  chapterExitHoldVh,
-  createTimeline,
-  heroAuroraZoomVh,
   type ChapterId,
   type PinnedChapter,
   scrollChapters
 } from "@/lib/teaser/choreography";
 import {
-  analogueRunwayHeightVh,
-  chapterGeometry,
-  stepMotionTokens
+  analogueRunwayHeightVh
 } from "@/lib/teaser/step-motion";
 import {
   serverSnapshot,
@@ -127,50 +123,6 @@ function WarpControlsBridge({
   return <WarpControls {...props} progress={percent} />;
 }
 
-export function useChapterScroll(id: PinnedChapter) {
-  const ref = useRef<HTMLElement>(null);
-  const timing = scrollChapters[id];
-  const timeline = useMemo(() => createTimeline(timing), [timing]);
-  const geometry = chapterGeometry(timeline.travelVh, chapterExitHoldVh[id]);
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start start", "end end"]
-  });
-  const chapterProgress = useTransform(
-    scrollYProgress,
-    [0, geometry.motionEnd],
-    [0, 1]
-  );
-  // Holds are the timeline plateaus. Equal slices would spend the same
-  // distance on the short aurora as on the notification and statement.
-  const pose = useMemo(
-    () => transform(timeline.input, timeline.output),
-    [timeline]
-  );
-  const rawPosition = useTransform(
-    chapterProgress,
-    [0, 1],
-    [0, timing.steps - 1]
-  );
-  // Wheel: scroll selects a destination and Motion owns the time to reach it. Touch follows the scroll.
-  const { position, step } = useChapterPosition(
-    chapterProgress,
-    pose,
-    timing.steps,
-    stepMotionTokens[id]
-  );
-
-  return {
-    ref,
-    position,
-    rawPosition,
-    step,
-    timeline,
-    geometry,
-    sectionStyle: { height: `${geometry.heightVh}svh` }
-  };
-}
-
 /** Analogue's scroll-follow spring for the headline split and shrink. */
 const headlineSpring = { damping: 60, stiffness: 500, mass: 1 } as const;
 
@@ -180,9 +132,6 @@ const passageWordTransition = {
   ease: [0.44, 0, 0, 1],
   delay: stagger(0.035)
 } as const;
-
-/** Warp's wheel gain, formerly its own Lenis root's `wheelMultiplier`. */
-const WARP_WHEEL_GAIN = 0.45;
 
 /** One passage line as words that appear one after another (Analogue). */
 function PassageWords({ text, line }: { text: string; line: 1 | 2 }) {
@@ -283,11 +232,22 @@ export const Warp = () => {
   const sequenceEdited = useRef(false);
   const [tuning, setTuning] = useState<WarpTuning>(DEFAULT_WARP_TUNING);
   const runway = useRef<HTMLElement>(null);
-  const hero = useChapterScroll("hero");
-  const heroGeometry = chapterGeometry(
-    hero.timeline.travelVh,
-    chapterExitHoldVh.hero
-  );
+  const heroRef = useRef<HTMLElement>(null);
+  const { progressMotion: heroProgress, step: heroStep } = useSectionSteps(heroRef, 3);
+
+  const previousHeroStep = useRef(heroStep);
+  useEffect(() => {
+    const prev = previousHeroStep.current;
+    previousHeroStep.current = heroStep;
+    if (heroStep > prev) {
+      if (heroStep === 2) {
+        lockBeat(beatLocks.hero.last);
+      } else if (heroStep === 1) {
+        lockBeat(beatLocks.hero.advance);
+      }
+    }
+  }, [heroStep]);
+
   // Renderer-ready load clock; it must progress even when the page never scrolls.
   const ready = useMotionValue(0);
   const opening = useMotionValue(0);
@@ -320,23 +280,16 @@ export const Warp = () => {
     serverSnapshot
   );
   const preludeInView = useInView(runway);
-  const coronaInView = useInView(hero.ref);
+  const coronaInView = useInView(heroRef);
   const inView = preludeInView || coronaInView;
   // Physical scroll remains native: the slider maps prelude then original Hero.
   const { scrollYProgress } = useScroll({
     target: runway,
     offset: ["start start", "end end"]
   });
-  const heroProgress = useTransform(
-    hero.rawPosition,
-    [0, scrollChapters.hero.steps - 1],
-    [0, 1]
-  );
-  const heroMotionVh =
-    hero.geometry.heightVh - (chapterExitHoldVh.hero ?? 0) - 100;
   const coronaProgress = useTransform(
-    hero.rawPosition,
-    [0, ((scrollChapters.hero.steps - 1) * heroAuroraZoomVh) / heroMotionVh],
+    heroProgress,
+    [0, 1],
     [0, 1]
   );
   const overallProgress = useTransform(() => {
@@ -516,22 +469,17 @@ export const Warp = () => {
   }, [overallProgress]);
   // One scroller per page. Warp borrows the site-wide Lenis (SiteScroll) instead
   // of mounting a second root, which fought it and snapped the page forward.
-  // Warp's slower feel applies only to the warp intro, before the handoff; the
-  // Hero and the chapters after it scroll at the site's normal speed.
+  // Before the handoff the intro scrolls as Analogue's does (`warpScroll`: a 0.8 s
+  // ease, touch left to the browser) with our wheel gain on top; the Hero and the
+  // chapters after it scroll as Blink's (the site's `siteScroll`). Lenis reads
+  // these options per event; its multipliers are fixed at start, hence the gain
+  // in virtualScroll.
   useEffect(() => {
     if (!lenis || afterWarp) return;
-    const { lerp, virtualScroll } = lenis.options;
-    lenis.options.lerp = scrollSmoothing.lerp ?? lerp;
-    lenis.options.virtualScroll = (data) => {
-      if (data.event.type.includes("wheel")) {
-        data.deltaX *= WARP_WHEEL_GAIN;
-        data.deltaY *= WARP_WHEEL_GAIN;
-      }
-      return virtualScroll ? virtualScroll(data) : true;
-    };
+    const { duration, easing, syncTouch } = lenis.options;
+    Object.assign(lenis.options, warpScroll);
     return () => {
-      lenis.options.lerp = lerp;
-      lenis.options.virtualScroll = virtualScroll;
+      Object.assign(lenis.options, { duration, easing, syncTouch });
     };
   }, [lenis, afterWarp]);
 
@@ -672,25 +620,25 @@ export const Warp = () => {
     setEditorPlaying(playbackIntent.current.opening ? "opening" : null);
   };
 
-  // Inverse of overallProgress; use Hero's actual geometry, including its exit hold.
+  // Inverse of overallProgress; use Hero's actual geometry.
   const seek = (value: number) => {
-    if (!runway.current || !hero.ref.current) return;
+    if (!runway.current || !heroRef.current) return;
     const top = runway.current.getBoundingClientRect().top + window.scrollY;
     const travel = Math.max(
       0,
       runway.current.offsetHeight - window.innerHeight
     );
     const heroTop =
-      hero.ref.current.getBoundingClientRect().top + window.scrollY;
+      heroRef.current.getBoundingClientRect().top + window.scrollY;
     const heroTravel = Math.max(
       0,
-      hero.ref.current.offsetHeight - window.innerHeight
+      heroRef.current.offsetHeight - window.innerHeight
     );
     const target =
       value <= HANDOFF
         ? top + travel * (value / HANDOFF)
         : heroTop +
-          heroTravel * heroGeometry.motionEnd * ((value - HANDOFF) / 0.3);
+          heroTravel * ((value - HANDOFF) / 0.3);
     if (lenis) lenis.scrollTo(target, { immediate: true, force: true });
     else window.scrollTo({ top: target, behavior: "instant" });
   };
@@ -704,7 +652,7 @@ export const Warp = () => {
           window.history.pushState(window.history.state, "", "#hero");
       },
       scrollTo: () => {
-        const element = hero.ref.current;
+        const element = heroRef.current;
         if (!element) return;
         const top = element.getBoundingClientRect().top + window.scrollY;
         if (lenis) lenis.scrollTo(top);
@@ -1027,9 +975,9 @@ export const Warp = () => {
         className="-mt-[100svh] w-full"
       >
         <Hero
-          sectionRef={hero.ref}
-          sectionStyle={hero.sectionStyle}
-          position={hero.position}
+          sectionRef={heroRef}
+          sectionStyle={{ minHeight: `${sectionLengths.heroVh}vh` }}
+          step={heroStep}
           onActive={setCurrent}
         />
         <Orbit onActive={setCurrent} />

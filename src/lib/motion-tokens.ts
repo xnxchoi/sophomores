@@ -12,12 +12,86 @@ export const springs = {
   gentle: { type: "spring", stiffness: 120, damping: 24 }
 } as const;
 
-export const scrollSmoothing :LenisOptions = {
-  autoRaf: true,
-  anchors: true,
-  // Keep perceptible easing without restoring the old long input tail.
-  lerp: 0.16,
+/** Lenis's own default easing (exponential ease-out), which both reference sites use. */
+const lenisEaseOut = (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t));
+
+/**
+ * The site's scroll: blink.capital's Lenis, as its app.vue starts it (Lenis 1.3.16, NmUm-x2B.js):
+ * `initLenis({duration:1.2,easing:u=>Math.min(1,1.001-Math.pow(2,-10*u)),smoothWheel:!0,syncTouch:!0,wheelMultiplier:1,touchMultiplier:2})`
+ * over its defaults (orientation and gestures vertical, not infinite, autoResize). syncTouchLerp and
+ * touchInertiaExponent are Lenis's defaults there too; they are written out so they can be tuned here.
+ */
+export const siteScroll = {
+  duration: 1.2,
+  easing: lenisEaseOut,
   smoothWheel: true,
+  syncTouch: true,
+  syncTouchLerp: 0.075,
+  touchInertiaExponent: 1.7,
+  wheelMultiplier: 1,
+  touchMultiplier: 2,
+  orientation: "vertical",
+  gestureOrientation: "vertical",
+  infinite: false,
+  autoResize: true
+} as const satisfies LenisOptions;
+
+/**
+ * The Warp intro's scroll: analogueagency.com's Framer "Smooth Scroll" (intensity 8), which starts
+ * `new Lenis({duration:(intensity||10)/10})` = `{ duration: 0.8 }` on Lenis 1.1.2 defaults: the same easing, wheel
+ * ×1, and touch left to the browser (syncTouch off). Applied by Warp until the handoff.
+ */
+export const warpScroll = {
+  duration: 0.8,
+  easing: lenisEaseOut,
   syncTouch: false,
-  respectReducedMotion: false
+  wheelMultiplier: 1
+} as const satisfies LenisOptions;
+
+/** How long a beat lock holds the page (ms), and after how long a new wheel or touch may release it. */
+export type BeatLockTiming = Readonly<{ duration: number; grace: number }>;
+
+/**
+ * blink.capital's beat locks (tToSm3dq.js, DuULU8RX.js): when the scroll reaches a new pose, Lenis stops and the
+ * page holds still for `duration`; after `grace` a wheel (which carries on from where it was going) or a touch
+ * releases it early. Only wheel and touch crossings lock; keyboard and navigation never do.
+ * - hero ← SectionHero: every one-step advance `lock(2500, 1500)`, the last pose `lock(1000, 500)`.
+ * - orbit ← SectionHow, texts ← SectionStrategy: reaching the last pose `lock(3e3)` (Blink default grace 200ms).
+ */
+export const beatLocks = {
+  hero: {
+    advance: { duration: 2500, grace: 1500 },
+    last: { duration: 1000, grace: 500 }
+  },
+  orbit: { last: { duration: 3000, grace: 200 } },
+  texts: { last: { duration: 3000, grace: 200 } }
+} as const satisfies Record<
+  string,
+  Readonly<{ advance?: BeatLockTiming; last: BeatLockTiming }>
+>;
+
+/** Step advance durations (ms) for chapters driven by Blink's Hook X (useDisplayedStep). */
+export const chapterStepTokens = {
+  orbit: 1300, // SectionHow: 1300ms per step
+  texts: 1200  // SectionStrategy: 1200ms per step
+} as const;
+
+/** Orbit ring rotation motion tokens (from Blink's SectionHow CSS). */
+export const orbitRotationTokens = {
+  duration: 1.2,
+  ease: [0.33, 1, 0.68, 1] as const
+} as const;
+
+/** Lock lockout durations (ms) during keyboard and menu navigation (Blink's navigating / teleporting). */
+export const navigationTiming = {
+  keyboardNavigationMs: 1400,
+  teleportMs: 150
+} as const;
+
+/** Reference section lengths in vh (Blink: 200vh hero, 300vh for the rest; Analogue: 400vh runway). */
+export const sectionLengths = {
+  heroVh: 200,
+  orbitVh: 300,
+  textsVh: 300,
+  preWarpRunwayVh: 400
 } as const;

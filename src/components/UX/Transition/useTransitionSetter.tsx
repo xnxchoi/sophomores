@@ -310,7 +310,7 @@ function resolveTarget(fromHref: string, toHref: string): string {
  *   LOSTINSEOUL internal handoff → LOST_PRODUCT
  *   /me/settings ↔ /me/settings/* → SHELL (shell stays; pane owns the fade)
  *   /shop ↔ /shop/products/* ↔ /shop/cart → SHELL (one page; the shop layout owns the move)
- *   (the cross-group CURTAIN is retired; owner, 26 Nov)
+ *   a known long load (expectsLongLoad) → CURTAIN (owner, 2 Dec; the cross-group CURTAIN stays retired, 26 Nov)
  *   default          → FADE
  */
 export function pickTransitionType(ctx: TransitionContext): TransitionDecision {
@@ -338,9 +338,19 @@ export function pickTransitionType(ctx: TransitionContext): TransitionDecision {
   if (isShopShelfPath(from.pathname) && isShopShelfPath(to.pathname) && from.pathname !== to.pathname) {
     return { type: "SHELL", from, to };
   }
-  // Every other page change takes the standard fade, between groups too: the curtain is retired (owner, 26 Nov: "Use the
-  // fucking standard fade").
+  // A page known to load long takes the curtain over the whole page, so the wait shows nothing half-built (owner, 2 Dec:
+  // "when … there's a long load, it's expected to be a long load, we should always transition out of the page with
+  // curtains being drawn over the entire page"). This narrows 26 Nov's fade; it does not bring the group curtain back.
+  if (expectsLongLoad(to.pathname) && from.pathname !== to.pathname) {
+    return { type: "CURTAIN", from, to };
+  }
+  // Every other page change takes the standard fade, between groups too (owner, 26 Nov: "Use the fucking standard fade").
   return { type: "FADE", from, to };
+}
+
+/** Pages whose arrival is a known long load: the Teaser (its WebGL warp). The shop is on its own host, a full load. */
+export function expectsLongLoad(pathname: string): boolean {
+  return normalizePath(pathname) === "/pre-launch";
 }
 
 export function isShopShelfPath(pathname: string): boolean {

@@ -17,7 +17,7 @@ import {
 } from "motion/react";
 import * as m from "motion/react-m";
 import { keepsShelfScroll } from "@/components/UX/Transition/useTransitionSetter";
-import { firstCurtainClosed, markCurtainUp, pageStyled } from "@/components/UX/FirstCurtain/first-curtain";
+import { firstCurtainClosed, markCurtainClosedForRoute, markCurtainUp, pageStyled, routeArrived } from "@/components/UX/FirstCurtain/first-curtain";
 import { TransitionRouter } from "next-transition-router";
 import { usePathname } from "next/navigation";
 import {
@@ -810,6 +810,8 @@ const TransitionManager = ({ children }: { children: ReactNode }) => {
       if (shouldRunWipe) {
         hasRun.current = true;
         exit().then(() => {
+          // The page is covered: whatever waits for the curtain (the Warp opening) waits for this one to lift.
+          markCurtainClosedForRoute();
           scheduleTransitionWork(() => {
             hasRun.current = false;
             goOn();
@@ -853,7 +855,12 @@ const TransitionManager = ({ children }: { children: ReactNode }) => {
       if (enteringTransition === "LOST_PRODUCT") {
         document.body.dataset.lostRouteTransition = "restoring";
       }
-      entry().then(() => {
+      // A long load behind the curtain (CURTAIN; owner, 2 Dec): it opens on the arrived page, never on the loading
+      // fallback, then tells what waits for it (markCurtainUp). Capped in routeArrived.
+      const opened = enteringTransition === "CURTAIN"
+        ? routeArrived().then(() => entry()).then(markCurtainUp)
+        : entry();
+      opened.then(() => {
         scheduleTransitionWork(() => {
           next();
           completeEntry(keepsShelfScroll(enteringTransition, window.location.pathname));

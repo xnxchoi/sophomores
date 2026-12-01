@@ -306,8 +306,12 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     };
     read();
     window.addEventListener("scroll", read, { passive: true });
-    return () => { window.removeEventListener("scroll", read); window.clearTimeout(settle); window.clearTimeout(debounce); };
-  }, [catalogue, hub, scroll, J, K, count]);
+    // Lenis moves the page inside its frame callback, and the window's scroll event for that move only fires at the start
+    // of the next frame (HTML: scroll steps run before frame callbacks), so the book would draw one frame behind the page.
+    // Lenis's own scroll event fires in the same frame, as it moves the page, before the book's loop runs.
+    const offLenis = lenis?.on("scroll", read);
+    return () => { window.removeEventListener("scroll", read); offLenis?.(); window.clearTimeout(settle); window.clearTimeout(debounce); };
+  }, [catalogue, hub, scroll, J, K, count, lenis]);
 
   // The locked progress at any scroll offset while browsing (their backgroundScrollAtLiveRef, 06w9:17344-17352): the art
   // cards' compositor carry samples their path with it.

@@ -142,3 +142,29 @@ export const warpReversedTiming = {
   revealTextWindow: [0.1, 0.75] as const,
   revealLightsWindow: [0.12, 0.9] as const
 } as const;
+
+/**
+ * Blur-word headings (hero statement, closing heading): every word starts together and resolves out of a blur, later
+ * words more slowly (`durationStep` per word, up to `maxDuration`). The first word takes one step too, so it eases in
+ * with the rest instead of appearing in a single frame.
+ */
+export const blurWordTiming = {
+  hiddenBlurPx: 12,
+  hiddenY: 20,
+  durationStep: 0.2,
+  maxDuration: 2.2,
+  exitDuration: 0.55,
+  ease: [0.42, 0, 0.58, 1] as const
+} as const;
+
+/**
+ * The orbit's stage line (one grid cell, AnimatePresence "wait"). The old line leaves as the ring starts to turn (no
+ * delay) and the new one lands while the ring settles. Both use the ring's own ease-out, so line and ring read as one
+ * motion; the exit is only as long as it is visible, so the "wait" leaves no empty beat between the two lines.
+ */
+export const orbitTextTiming = {
+  enterY: 40,
+  exitY: -60,
+  enter: { duration: 1.2, ease: orbitRotationTokens.ease },
+  exit: { duration: 0.45, delay: 0, ease: orbitRotationTokens.ease }
+} as const;

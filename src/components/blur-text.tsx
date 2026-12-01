@@ -1,8 +1,12 @@
 "use client";
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { motion, type MotionValue, useInView } from "motion/react";
+import { blurWordTiming } from "@/lib/motion-tokens";
 
-/** Each word starts together; later words resolve more slowly, up to 2.2s. */
+const hiddenWord = { opacity: 0, filter: `blur(${blurWordTiming.hiddenBlurPx}px)`, y: blurWordTiming.hiddenY };
+const shownWord = { opacity: 1, filter: "blur(0px)", y: 0 };
+
+/** Each word starts together; later words resolve more slowly (blurWordTiming). */
 export function BlurWord({
   children,
   index,
@@ -15,17 +19,15 @@ export function BlurWord({
   return (
     <motion.span
       className="blur-word inline-block"
-      initial={{ opacity: 0, filter: "blur(12px)", y: 20 }}
-      animate={
-        visible
-          ? { opacity: 1, filter: "blur(0px)", y: 0 }
-          : { opacity: 0, filter: "blur(12px)", y: 20 }
-      }
-      exit={{ opacity: 0, filter: "blur(12px)", y: 20 }}
+      initial={hiddenWord}
+      animate={visible ? shownWord : hiddenWord}
+      exit={hiddenWord}
       transition={{
-        duration: visible ? Math.min(index * 0.2, 2.2) : 0.55,
+        duration: visible
+          ? Math.min((index + 1) * blurWordTiming.durationStep, blurWordTiming.maxDuration)
+          : blurWordTiming.exitDuration,
         delay: 0,
-        ease: [0.42, 0, 0.58, 1]
+        ease: blurWordTiming.ease
       }}
     >
       {children}

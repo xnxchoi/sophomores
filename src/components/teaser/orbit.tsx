@@ -12,6 +12,7 @@ import {
   beatLocks,
   chapterStepTokens,
   orbitRotationTokens,
+  orbitTextTiming,
   sectionLengths
 } from "@/lib/motion-tokens";
 import { lockBeat } from "@/components/shell/site-scroll";
@@ -124,14 +125,10 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
               <motion.p
                 key={displayedStep}
                 className="text-center font-sans text-teaser-body [text-wrap:balance] [word-break:keep-all] uppercase [grid-area:1/1] short:max-md:text-base short:max-md:leading-[1.1]"
-                initial={{ opacity: 0, y: 40 }}
+                initial={{ opacity: 0, y: orbitTextTiming.enterY }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{
-                  opacity: 0,
-                  y: -60,
-                  transition: { duration: 0.6, delay: 0.2 }
-                }}
-                transition={{ duration: 1.2, ease: [0.5, 0, 0, 1] }}
+                exit={{ opacity: 0, y: orbitTextTiming.exitY, transition: orbitTextTiming.exit }}
+                transition={orbitTextTiming.enter}
               >
                 {stages[displayedStep]?.body}
               </motion.p>

@@ -102,7 +102,9 @@ export function Invitation({
       style={{ minHeight: `${sectionHeightVh(0)}svh` }}
     >
       <div data-footer-backdrop aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-clip opacity-85 [clip-path:inset(0)]">
-        <div data-footer-viewport className="fixed inset-0">
+        {/* The small viewport (svh), so the whole flame shows with the browser bars out (owner, 2 Dec: "the whole flame", "it
+          shouldn't look clipped"); the clip-path reveal stays (owner: "its reveal is nice"). */}
+        <div data-footer-viewport className="fixed inset-x-0 top-0 h-svh">
           {/* Mounted early so the field is ready; it stays dark until the line has typed out. */}
           {footerPlayback.visited && renderBackdrop?.(footerPlayback.active && lit)}
           <div className="absolute inset-0 bg-gris-900/15" />

@@ -72,13 +72,13 @@ export const beatLocks = {
 
 /** Step advance durations (ms) for chapters driven by Blink's Hook X (useDisplayedStep). */
 export const chapterStepTokens = {
-  orbit: 1300, // SectionHow: 1300ms per step
+  orbit: 2100, // Blink SectionHow: 1300ms per step; slowed with the ring (owner, 2 Dec: "It spins too fast")
   texts: 1200  // SectionStrategy: 1200ms per step
 } as const;
 
 /** Orbit ring rotation motion tokens (from Blink's SectionHow CSS). */
 export const orbitRotationTokens = {
-  duration: 1.2,
+  duration: 2, // Blink: 1.2 s; owner, 2 Dec: "It spins too fast". Keep below chapterStepTokens.orbit.
   ease: [0.33, 1, 0.68, 1] as const
 } as const;
 

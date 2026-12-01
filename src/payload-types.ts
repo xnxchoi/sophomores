@@ -746,6 +746,7 @@ export interface Product {
       pageColours?: {
         ground?:
           | (
+              | 'noirPur'
               | 'noir'
               | 'gris900'
               | 'gris700'
@@ -773,6 +774,7 @@ export interface Product {
           | null;
         ink?:
           | (
+              | 'noirPur'
               | 'noir'
               | 'gris900'
               | 'gris700'
@@ -1115,6 +1117,26 @@ export interface HomePage {
    */
   brandWordmark: string;
   /**
+   * First line over the orb, at the top of the page.
+   */
+  openingLine?: string | null;
+  /**
+   * Second line over the orb.
+   */
+  problemCaptionA?: string | null;
+  /**
+   * Third line over the orb.
+   */
+  problemCaptionB?: string | null;
+  /**
+   * Line shown as the orb shrinks into the warp.
+   */
+  orbShrinkLine?: string | null;
+  /**
+   * Line shown as the warp reverses, before the split headline.
+   */
+  warpReverseLine?: string | null;
+  /**
    * Left half of opening split headline.
    */
   preludeTitleLeft: string;
@@ -1126,10 +1148,6 @@ export interface HomePage {
    * First passing line during warp travel.
    */
   warpPassageLine1: string;
-  /**
-   * Second passing line during warp travel.
-   */
-  warpPassageLine2: string;
   notice1Sender: string;
   notice1Body: string;
   notice2Sender: string;
@@ -1188,10 +1206,6 @@ export interface HomePage {
    * Shown after the texts.
    */
   commentaryLine1?: string | null;
-  /**
-   * Shown after the texts.
-   */
-  commentaryLine2?: string | null;
   /**
    * The closing heading before the light.
    */
@@ -1694,14 +1708,6 @@ export interface Event {
      * First line that passes during the warp.
      */
     passage1?: string | null;
-    /**
-     * Second line that passes during the warp.
-     */
-    passage2?: string | null;
-    /**
-     * Short line centred as the warp arrives, before the ring. Empty: nothing shows.
-     */
-    warpCaption?: string | null;
     /**
      * Name on the notice card.
      */
@@ -2896,10 +2902,14 @@ export interface HomePageSelect<T extends boolean = true> {
   name?: T;
   isFallback?: T;
   brandWordmark?: T;
+  openingLine?: T;
+  problemCaptionA?: T;
+  problemCaptionB?: T;
+  orbShrinkLine?: T;
+  warpReverseLine?: T;
   preludeTitleLeft?: T;
   preludeTitleRight?: T;
   warpPassageLine1?: T;
-  warpPassageLine2?: T;
   notice1Sender?: T;
   notice1Body?: T;
   notice2Sender?: T;
@@ -2937,7 +2947,6 @@ export interface HomePageSelect<T extends boolean = true> {
         id?: T;
       };
   commentaryLine1?: T;
-  commentaryLine2?: T;
   closingHeadline?: T;
   lightLine?: T;
   eventPitch?: T;
@@ -3276,8 +3285,6 @@ export interface EventsSelect<T extends boolean = true> {
         preludeLeft?: T;
         preludeRight?: T;
         passage1?: T;
-        passage2?: T;
-        warpCaption?: T;
         notice1Sender?: T;
         notice1Time?: T;
         notice1Body?: T;

@@ -36,13 +36,14 @@ import * as migration_20261127_110000_editions_cart_snapshot from './20261127_11
 import * as migration_20261128_120000_ticket_email_evidence from './20261128_120000_ticket_email_evidence';
 import * as migration_20261129_052937_product_roman_count from './20261129_052937_product_roman_count';
 import * as migration_20261129_130530_pre_launch_signups from './20261129_130530_pre_launch_signups';
-import * as migration_20261129_230000_localized_content from './20261129_230000_localized_content';
 import * as migration_20261129_200000_site_notices from './20261129_200000_site_notices';
 import * as migration_20261129_200001_tonight_fields from './20261129_200001_tonight_fields';
+import * as migration_20261129_230000_localized_content from './20261129_230000_localized_content';
 import * as migration_20261130_043642_teaser_story from './20261130_043642_teaser_story';
 import * as migration_20261130_050054_teaser_text_messages from './20261130_050054_teaser_text_messages';
 import * as migration_20261130_052826_shop_lineup from './20261130_052826_shop_lineup';
 import * as migration_20261130_120000_book_page_colours from './20261130_120000_book_page_colours';
+import * as migration_20261201_184810_teaser_cms_lines from './20261201_184810_teaser_cms_lines';
 
 export const migrations = [
   {
@@ -236,11 +237,6 @@ export const migrations = [
     name: '20261129_130530_pre_launch_signups',
   },
   {
-    up: migration_20261129_230000_localized_content.up,
-    down: migration_20261129_230000_localized_content.down,
-    name: '20261129_230000_localized_content',
-  },
-  {
     up: migration_20261129_200000_site_notices.up,
     down: migration_20261129_200000_site_notices.down,
     name: '20261129_200000_site_notices',
@@ -248,7 +244,12 @@ export const migrations = [
   {
     up: migration_20261129_200001_tonight_fields.up,
     down: migration_20261129_200001_tonight_fields.down,
-    name: '20261129_200001_tonight_fields'
+    name: '20261129_200001_tonight_fields',
+  },
+  {
+    up: migration_20261129_230000_localized_content.up,
+    down: migration_20261129_230000_localized_content.down,
+    name: '20261129_230000_localized_content',
   },
   {
     up: migration_20261130_043642_teaser_story.up,
@@ -269,5 +270,10 @@ export const migrations = [
     up: migration_20261130_120000_book_page_colours.up,
     down: migration_20261130_120000_book_page_colours.down,
     name: '20261130_120000_book_page_colours',
+  },
+  {
+    up: migration_20261201_184810_teaser_cms_lines.up,
+    down: migration_20261201_184810_teaser_cms_lines.down,
+    name: '20261201_184810_teaser_cms_lines'
   },
 ];

@@ -33,7 +33,6 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
     preludeTitleLeft: activeTeaser.preludeTitleLeft,
     preludeTitleRight: activeTeaser.preludeTitleRight,
     warpPassageLine1: activeTeaser.warpPassageLine1,
-    warpPassageLine2: activeTeaser.warpPassageLine2,
     // Both post-warp messages come from sophomores (owner storyline, 30 Nov). The time is no longer shown (owner,
     // 30 Nov); notice2Time stays because the home-page field is required.
     notice1Sender: sender,
@@ -56,7 +55,6 @@ export function buildDefaultLocaleData(locale: "en" | "ko") {
     principles: activePrinciples.map((p) => ({ title: p.title, body: p.body, color: p.color })),
     textMessages: activeStory.texts.map((t) => ({ text: t.text })),
     commentaryLine1: activeStory.commentaryLine1,
-    commentaryLine2: activeStory.commentaryLine2,
     closingHeadline: activeStory.closingHeadline,
     lightLine: activeStory.lightLine,
     eventPitch: activeStory.eventPitch,

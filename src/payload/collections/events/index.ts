@@ -161,8 +161,6 @@ export const Events: CollectionConfig = {
             caption("preludeLeft", label.eventHomePreludeLeft, label.eventHomePreludeLeftDescription, warp("preludeLeft")),
             caption("preludeRight", label.eventHomePreludeRight, label.eventHomePreludeRightDescription, warp("preludeRight")),
             caption("passage1", label.eventHomePassage1, label.eventHomePassage1Description, warp("passage1"), true),
-            caption("passage2", label.eventHomePassage2, label.eventHomePassage2Description, warp("passage2"), true),
-            caption("warpCaption", label.eventHomeWarpCaption, label.eventHomeWarpCaptionDescription),
             {
               type: "row",
               fields: [

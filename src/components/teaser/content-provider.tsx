@@ -22,9 +22,6 @@ export type HomePageContent = Record<string, unknown> & {
   preludeTitleLeft?: string;
   preludeTitleRight?: string;
   warpPassageLine1?: string;
-  warpPassageLine2?: string;
-  /** The featured event's Warp caption; empty hides the line. */
-  warpCaption?: string;
   /** The featured event's skip link label; empty uses the catalogue's. */
   skipLabel?: string;
   /** The featured event's chapter menu names, by chapter id; an empty name uses the catalogue's. */
@@ -42,7 +39,6 @@ export type HomePageContent = Record<string, unknown> & {
   orbitReturn?: string;
   textMessages?: Array<{ text?: string }>;
   commentaryLine1?: string;
-  commentaryLine2?: string;
   closingHeadline?: string;
   lightLine?: string;
   eventPitch?: string;
@@ -141,11 +137,6 @@ export function useTeaserContent() {
       content?.warpPassageLine1,
       defaultTeaser.warpPassageLine1
     ),
-    warpPassageLine2: pick(
-      content?.warpPassageLine2,
-      defaultTeaser.warpPassageLine2
-    ),
-    warpCaption: pick(content?.warpCaption, defaultTeaser.warpCaption),
     skipLabel: pick(content?.skipLabel, ""),
     notice1Sender: pick(content?.notice1Sender, brandWordmark),
     notice1Body: pick(content?.notice1Body, defaultTeaser.introduction),
@@ -157,10 +148,7 @@ export function useTeaserContent() {
       color: pick(stage.color, defaultPrinciples[index]?.color ?? PALETTE.orange600.hex)
     })),
     texts: texts.map((row) => pick(row.text, "")).filter(Boolean),
-    commentary: [
-      pick(content?.commentaryLine1, defaultStory.commentaryLine1),
-      pick(content?.commentaryLine2, defaultStory.commentaryLine2)
-    ],
+    commentary: [pick(content?.commentaryLine1, defaultStory.commentaryLine1)],
     closingHeadline: pick(content?.closingHeadline, defaultStory.closingHeadline),
     lightLine: pick(content?.lightLine, defaultStory.lightLine),
     eventPitch: pick(content?.eventPitch, defaultStory.eventPitch),

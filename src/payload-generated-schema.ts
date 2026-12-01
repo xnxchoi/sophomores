@@ -219,6 +219,7 @@ export const enum_products_page_book_finish = pgEnum(
 export const enum_products_page_book_page_colours_ground = pgEnum(
   "enum_products_page_book_page_colours_ground",
   [
+    "noirPur",
     "noir",
     "gris900",
     "gris700",
@@ -247,6 +248,7 @@ export const enum_products_page_book_page_colours_ground = pgEnum(
 export const enum_products_page_book_page_colours_ink = pgEnum(
   "enum_products_page_book_page_colours_ink",
   [
+    "noirPur",
     "noir",
     "gris900",
     "gris700",
@@ -308,6 +310,7 @@ export const enum__products_v_version_page_book_finish = pgEnum(
 export const enum__products_v_version_page_book_page_colours_ground = pgEnum(
   "enum__products_v_version_page_book_page_colours_ground",
   [
+    "noirPur",
     "noir",
     "gris900",
     "gris700",
@@ -336,6 +339,7 @@ export const enum__products_v_version_page_book_page_colours_ground = pgEnum(
 export const enum__products_v_version_page_book_page_colours_ink = pgEnum(
   "enum__products_v_version_page_book_page_colours_ink",
   [
+    "noirPur",
     "noir",
     "gris900",
     "gris700",
@@ -1224,6 +1228,11 @@ export const home_page_locales = pgTable(
   "home_page_locales",
   {
     brandWordmark: varchar("brand_wordmark").default("sophomores"),
+    openingLine: varchar("opening_line"),
+    problemCaptionA: varchar("problem_caption_a"),
+    problemCaptionB: varchar("problem_caption_b"),
+    orbShrinkLine: varchar("orb_shrink_line"),
+    warpReverseLine: varchar("warp_reverse_line"),
     preludeTitleLeft: varchar("prelude_title_left").default(
       "The best conversations"
     ),
@@ -1232,9 +1241,6 @@ export const home_page_locales = pgTable(
     ),
     warpPassageLine1: varchar("warp_passage_line1").default(
       "Whether it’s a company, a craft, or a new direction, perspective narrows when you stay in your lane."
-    ),
-    warpPassageLine2: varchar("warp_passage_line2").default(
-      "We create the room where different worlds cross paths."
     ),
     notice1Sender: varchar("notice1_sender").default("From: sophomores"),
     notice1Body: varchar("notice1_body").default(
@@ -1250,7 +1256,6 @@ export const home_page_locales = pgTable(
     ),
     orbitReturn: varchar("orbit_return"),
     commentaryLine1: varchar("commentary_line1"),
-    commentaryLine2: varchar("commentary_line2"),
     closingHeadline: varchar("closing_headline"),
     lightLine: varchar("light_line"),
     eventPitch: varchar("event_pitch"),
@@ -1583,6 +1588,11 @@ export const _home_page_v_locales = pgTable(
     version_brandWordmark: varchar("version_brand_wordmark").default(
       "sophomores"
     ),
+    version_openingLine: varchar("version_opening_line"),
+    version_problemCaptionA: varchar("version_problem_caption_a"),
+    version_problemCaptionB: varchar("version_problem_caption_b"),
+    version_orbShrinkLine: varchar("version_orb_shrink_line"),
+    version_warpReverseLine: varchar("version_warp_reverse_line"),
     version_preludeTitleLeft: varchar("version_prelude_title_left").default(
       "The best conversations"
     ),
@@ -1591,9 +1601,6 @@ export const _home_page_v_locales = pgTable(
     ),
     version_warpPassageLine1: varchar("version_warp_passage_line1").default(
       "Whether it’s a company, a craft, or a new direction, perspective narrows when you stay in your lane."
-    ),
-    version_warpPassageLine2: varchar("version_warp_passage_line2").default(
-      "We create the room where different worlds cross paths."
     ),
     version_notice1Sender: varchar("version_notice1_sender").default(
       "From: sophomores"
@@ -1613,7 +1620,6 @@ export const _home_page_v_locales = pgTable(
     ),
     version_orbitReturn: varchar("version_orbit_return"),
     version_commentaryLine1: varchar("version_commentary_line1"),
-    version_commentaryLine2: varchar("version_commentary_line2"),
     version_closingHeadline: varchar("version_closing_headline"),
     version_lightLine: varchar("version_light_line"),
     version_eventPitch: varchar("version_event_pitch"),
@@ -2568,8 +2574,6 @@ export const events_locales = pgTable(
     warp_preludeLeft: varchar("warp_prelude_left"),
     warp_preludeRight: varchar("warp_prelude_right"),
     warp_passage1: varchar("warp_passage1"),
-    warp_passage2: varchar("warp_passage2"),
-    warp_warpCaption: varchar("warp_warp_caption"),
     warp_notice1Sender: varchar("warp_notice1_sender"),
     warp_notice1Time: varchar("warp_notice1_time"),
     warp_notice1Body: varchar("warp_notice1_body"),
@@ -2801,8 +2805,6 @@ export const _events_v_locales = pgTable(
     version_warp_preludeLeft: varchar("version_warp_prelude_left"),
     version_warp_preludeRight: varchar("version_warp_prelude_right"),
     version_warp_passage1: varchar("version_warp_passage1"),
-    version_warp_passage2: varchar("version_warp_passage2"),
-    version_warp_warpCaption: varchar("version_warp_warp_caption"),
     version_warp_notice1Sender: varchar("version_warp_notice1_sender"),
     version_warp_notice1Time: varchar("version_warp_notice1_time"),
     version_warp_notice1Body: varchar("version_warp_notice1_body"),

@@ -2,6 +2,14 @@ import english from "../../../../messages/en.json";
 import type { CollectionConfig, Where } from "payload";
 import { APIError } from "payload";
 import { isCmsStaff, isCmsSuperAdmin, isCmsTeam } from "@/lib/auth/access";
+import { teaser, teaserKo } from "@/lib/teaser/content";
+
+type BuiltLine = "openingLine" | "problemCaptionA" | "problemCaptionB" | "orbShrinkLine" | "warpReverseLine";
+/**
+ * A teaser line's built copy in the field's language (src/lib/teaser/content.ts), as the field's default. A function,
+ * not a fixed string, so each language gets its own line and the database column carries no English default.
+ */
+const builtCopy = (name: BuiltLine) => ({ locale }: { locale?: string }) => (locale === "ko" ? teaserKo : teaser)[name];
 
 export const HomePage: CollectionConfig = {
   slug: "home-page",
@@ -276,6 +284,41 @@ export const HomePage: CollectionConfig = {
               admin: { description: english.Staff.schema.fixedBrandWordmarkInHeader },
             },
             {
+              name: "openingLine",
+              type: "text",
+              localized: true,
+              defaultValue: builtCopy("openingLine"),
+              admin: { description: english.Staff.schema.openingLineOverTheOrb },
+            },
+            {
+              name: "problemCaptionA",
+              type: "textarea",
+              localized: true,
+              defaultValue: builtCopy("problemCaptionA"),
+              admin: { description: english.Staff.schema.problemCaptionAOverTheOrb },
+            },
+            {
+              name: "problemCaptionB",
+              type: "textarea",
+              localized: true,
+              defaultValue: builtCopy("problemCaptionB"),
+              admin: { description: english.Staff.schema.problemCaptionBOverTheOrb },
+            },
+            {
+              name: "orbShrinkLine",
+              type: "text",
+              localized: true,
+              defaultValue: builtCopy("orbShrinkLine"),
+              admin: { description: english.Staff.schema.lineAsTheOrbShrinksIntoTheWarp },
+            },
+            {
+              name: "warpReverseLine",
+              type: "text",
+              localized: true,
+              defaultValue: builtCopy("warpReverseLine"),
+              admin: { description: english.Staff.schema.lineAsTheWarpReverses },
+            },
+            {
               type: "row",
               fields: [
                 {
@@ -301,31 +344,15 @@ export const HomePage: CollectionConfig = {
               ],
             },
             {
-              type: "row",
-              fields: [
-                {
-                  name: "warpPassageLine1",
-                  type: "text",
-                  localized: true,
-                  defaultValue:
-                    "Whether it’s a company, a craft, or a new direction, perspective narrows when you stay in your lane.",
-                  required: true,
-                  admin: {
-                    description: english.Staff.schema.firstPassingLineDuringWarpTravel,
-                  },
-                },
-                {
-                  name: "warpPassageLine2",
-                  type: "text",
-                  localized: true,
-                  defaultValue:
-                    "We create the room where different worlds cross paths.",
-                  required: true,
-                  admin: {
-                    description: english.Staff.schema.secondPassingLineDuringWarpTravel,
-                  },
-                },
-              ],
+              name: "warpPassageLine1",
+              type: "text",
+              localized: true,
+              defaultValue:
+                "Whether it’s a company, a craft, or a new direction, perspective narrows when you stay in your lane.",
+              required: true,
+              admin: {
+                description: english.Staff.schema.firstPassingLineDuringWarpTravel,
+              },
             },
             {
               name: "notice1Sender",
@@ -508,12 +535,6 @@ export const HomePage: CollectionConfig = {
             },
             {
               name: "commentaryLine1",
-              type: "textarea",
-              localized: true,
-              admin: { description: english.Staff.schema.commentaryDescription },
-            },
-            {
-              name: "commentaryLine2",
               type: "textarea",
               localized: true,
               admin: { description: english.Staff.schema.commentaryDescription },

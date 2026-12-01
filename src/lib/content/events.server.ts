@@ -7,7 +7,7 @@ import { eventCaptionDefaults } from "./event-defaults";
 /** Event-dependent wording for other pages: what staff wrote, else the page's own text before (event-defaults); "" only where there was none. */
 export type EventCaptions = {
   warp: {
-    preludeLeft: string; preludeRight: string; passage1: string; passage2: string; warpCaption: string;
+    preludeLeft: string; preludeRight: string; passage1: string;
     notice1Sender: string; notice1Time: string; notice1Body: string;
     notice2Sender: string; notice2Time: string; notice2Body: string;
     centerHeadline: string; skipLabel: string;
@@ -83,7 +83,7 @@ const statuses = new Set(["scheduled", "postponed", "cancelled"]);
 /** Each caption as staff wrote it, or the page's own text before (its default) when the field is empty. */
 const pick = <K extends string>(source: Texts, keys: readonly K[], fallback: Record<string, string> = {}) =>
   Object.fromEntries(keys.map((key) => [key, text(source?.[key]) || (fallback[key] ?? "")])) as Record<K, string>;
-const warpKeys = ["preludeLeft", "preludeRight", "passage1", "passage2", "warpCaption", "notice1Sender", "notice1Time",
+const warpKeys = ["preludeLeft", "preludeRight", "passage1", "notice1Sender", "notice1Time",
   "notice1Body", "notice2Sender", "notice2Time", "notice2Body", "centerHeadline", "skipLabel"] as const;
 const chapterKeys = ["hero", "origin", "strategy", "people", "contacts"] as const;
 

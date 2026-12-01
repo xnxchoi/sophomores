@@ -76,7 +76,7 @@ export default function SiteLoading() {
     // footer never rises into view between two pages (owner, 26 Nov: "the footer jumping up when the page is
     // transitioned out, and the next page is yet to transition in"). The status fades in only if the wait runs on,
     // so a quick load reads as one change: the page, then the next page's own fade-in.
-    // data-route-loading: a route curtain stays shut while this shows (first-curtain.tsx routeArrived).
+    // data-route-loading: a route curtain stays shut while this shows (TransitionProvider routeArrived).
     <PageInset as="main" data-route-loading="" className="flex min-h-svh items-center pt-32 pb-24 text-foreground sm:pt-40">
       <FXFrameKeep />
       <HoldPageLayer />

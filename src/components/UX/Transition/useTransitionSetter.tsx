@@ -348,9 +348,13 @@ export function pickTransitionType(ctx: TransitionContext): TransitionDecision {
   return { type: "FADE", from, to };
 }
 
-/** Pages whose arrival is a known long load: the Teaser (its WebGL warp). The shop is on its own host, a full load. */
+/**
+ * Pages whose arrival is a known long load: the Teaser (its WebGL warp), and "/", the door the logo links to, which the
+ * home-entry gate sends to the Teaser (or off to the default home, a full load either way). The shop is on its own host.
+ */
 export function expectsLongLoad(pathname: string): boolean {
-  return normalizePath(pathname) === "/pre-launch";
+  const path = normalizePath(pathname);
+  return path === "/pre-launch" || path === "/";
 }
 
 export function isShopShelfPath(pathname: string): boolean {

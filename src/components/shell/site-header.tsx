@@ -249,22 +249,34 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   };
   // Touch has no hover: a tap on the hidden header shows it at once, for a few seconds or until the page scrolls
   // (owner, 2 Dec: "if you touch the header, around the header will be shown").
-  const touchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const touchReveal = (event: React.PointerEvent) => {
+  const touchReveal = useRef<AbortController | null>(null);
+  const endTouchReveal = () => {
+    touchReveal.current?.abort();
+    touchReveal.current = null;
+  };
+  const revealByTouch = (event: React.PointerEvent) => {
     if (event.pointerType === "mouse") return;
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
-    if (touchTimer.current) clearTimeout(touchTimer.current);
+    endTouchReveal();
+    const reveal = new AbortController();
+    touchReveal.current = reveal;
     setHovered(true);
-    touchTimer.current = setTimeout(() => setHovered(false), 4000);
-    const scrolledAway = () => {
-      if (touchTimer.current) clearTimeout(touchTimer.current);
+    const hide = () => {
+      if (reveal.signal.aborted) return;
+      endTouchReveal();
       setHovered(false);
     };
-    window.addEventListener("scroll", scrolledAway, { once: true, passive: true });
+    const timer = setTimeout(hide, 4000);
+    // The tap's own scroll settles first; a scroll after that hides it.
+    const armed = setTimeout(() => window.addEventListener("scroll", hide, { passive: true, signal: reveal.signal }), 400);
+    reveal.signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      clearTimeout(armed);
+    });
   };
   useEffect(() => () => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
-    if (touchTimer.current) clearTimeout(touchTimer.current);
+    touchReveal.current?.abort();
   }, []);
   // Keyboard focus and the open menu also show it (coordinator decision, 19 Nov; kept by the owner, 24 Nov).
   // The Hideaway also hides the header while the FX frame is off (HeaderClient.tsx:253); not here, because the
@@ -563,7 +575,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
       data-visible={visible}
       onMouseEnter={showHeader ? undefined : () => hover(true)}
       onMouseLeave={showHeader ? undefined : () => hover(false)}
-      onPointerDown={showHeader ? undefined : touchReveal}
+      onPointerDown={showHeader ? undefined : revealByTouch}
       onFocus={() => setFocused(true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);

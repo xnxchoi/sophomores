@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { ToastStack, ToastStackProvider, useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { ArcRoles } from "@/components/commerce/arc-roles";
 import { whenCurtainUp } from "@/components/UX/FirstCurtain/first-curtain";
+import { useRPStore } from "@/providers/RP_Pro";
 
 const SEEN_KEY = "sophomores.hidden-header-hint";
 
@@ -27,7 +28,10 @@ export function HiddenHeaderHint() {
 function ShowHint() {
   const t = useTranslations("Customer.components_shell_header_actions");
   const { toast } = useToastStack();
+  // Arriving under the route curtain (a long load), wait for it to open as well.
+  const wipe = useRPStore((state) => state.isTransitioningWipe);
   useEffect(() => {
+    if (wipe) return;
     let cancelled = false;
     try {
       if (sessionStorage.getItem(SEEN_KEY)) return;
@@ -50,6 +54,6 @@ function ShowHint() {
     return () => {
       cancelled = true;
     };
-  }, [t, toast]);
+  }, [t, toast, wipe]);
   return null;
 }

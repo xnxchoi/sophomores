@@ -17,7 +17,7 @@ import {
 } from "motion/react";
 import * as m from "motion/react-m";
 import { keepsShelfScroll } from "@/components/UX/Transition/useTransitionSetter";
-import { firstCurtainClosed, markCurtainClosedForRoute, markCurtainUp, pageStyled, routeArrived } from "@/components/UX/FirstCurtain/first-curtain";
+import { firstCurtainClosed, markCurtainUp, pageStyled } from "@/components/UX/FirstCurtain/first-curtain";
 import { TransitionRouter } from "next-transition-router";
 import { usePathname } from "next/navigation";
 import {
@@ -41,6 +41,29 @@ type LostRouteLeaveRun = {
   finished: Promise<unknown>;
   readyToNavigate: Promise<void>;
 };
+
+/** How long the route curtain waits at most for the arriving page before it opens anyway. */
+const ROUTE_HARD_STOP_MS = 10000;
+
+/**
+ * The arriving page is there: the site's loading fallback ([data-route-loading], (site)/loading.tsx) is gone for two
+ * frames in a row (starting a frame late, as it may not be in the DOM yet when the router enters) and fonts have loaded.
+ * Capped, so the curtain never stays shut.
+ */
+function routeArrived(): Promise<void> {
+  const cap = new Promise<void>((resolve) => window.setTimeout(resolve, ROUTE_HARD_STOP_MS));
+  const fallbackGone = new Promise<void>((resolve) => {
+    let clear = 0;
+    const check = () => {
+      clear = document.querySelector("[data-route-loading]") ? 0 : clear + 1;
+      if (clear >= 2) resolve();
+      else requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  });
+  const ready = fallbackGone.then(() => ("fonts" in document ? document.fonts.ready.then(() => undefined) : undefined));
+  return Promise.race([ready, cap]);
+}
 
 const scheduleTransitionWork = (work: () => void) => {
   requestAnimationFrame(() => {
@@ -810,8 +833,6 @@ const TransitionManager = ({ children }: { children: ReactNode }) => {
       if (shouldRunWipe) {
         hasRun.current = true;
         exit().then(() => {
-          // The page is covered: whatever waits for the curtain (the Warp opening) waits for this one to lift.
-          markCurtainClosedForRoute();
           scheduleTransitionWork(() => {
             hasRun.current = false;
             goOn();
@@ -856,10 +877,8 @@ const TransitionManager = ({ children }: { children: ReactNode }) => {
         document.body.dataset.lostRouteTransition = "restoring";
       }
       // A long load behind the curtain (CURTAIN; owner, 2 Dec): it opens on the arrived page, never on the loading
-      // fallback, then tells what waits for it (markCurtainUp). Capped in routeArrived.
-      const opened = enteringTransition === "CURTAIN"
-        ? routeArrived().then(() => entry()).then(markCurtainUp)
-        : entry();
+      // fallback. What waits for it (the Warp opening) waits for the wipe flag, which clears after the entry below.
+      const opened = enteringTransition === "CURTAIN" ? routeArrived().then(() => entry()) : entry();
       opened.then(() => {
         scheduleTransitionWork(() => {
           next();

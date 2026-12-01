@@ -101,36 +101,6 @@ export function markCurtainUp() {
   window.dispatchEvent(new Event(CURTAIN_UP_EVENT));
 }
 
-/**
- * The route curtain has closed over the page for a long load (TransitionProvider, CURTAIN): anything waiting for the
- * curtain (the Warp opening, the header hint) waits again until it lifts and markCurtainUp runs.
- */
-export function markCurtainClosedForRoute() {
-  document.documentElement.setAttribute("data-curtain", "route");
-}
-
-/** How long the route curtain waits at most for the arriving page before it opens anyway. */
-const ROUTE_HARD_STOP_MS = 10000;
-
-/**
- * The arriving page is there: the site's loading fallback ([data-route-loading], (site)/loading.tsx) has gone and its
- * fonts have loaded, then two frames so it is painted. Capped at ROUTE_HARD_STOP_MS, so the curtain never stays shut.
- */
-export function routeArrived(): Promise<void> {
-  const cap = new Promise<void>((resolve) => window.setTimeout(resolve, ROUTE_HARD_STOP_MS));
-  const fallbackGone = new Promise<void>((resolve) => {
-    const check = () => {
-      if (!document.querySelector("[data-route-loading]")) resolve();
-      else requestAnimationFrame(check);
-    };
-    check();
-  });
-  const ready = fallbackGone
-    .then(() => ("fonts" in document ? document.fonts.ready.then(() => undefined) : undefined))
-    .then(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-  return Promise.race([ready, cap]);
-}
-
 /** Resolves once the curtain is up: at once after the first load, on any later visit or route change. */
 export function whenCurtainUp(): Promise<void> {
   if (typeof document === "undefined" || document.documentElement.getAttribute("data-curtain") === "up") {

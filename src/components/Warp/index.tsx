@@ -74,6 +74,7 @@ import {
   type WarpTuning
 } from "./_shared/tuning";
 import { whenCurtainUp } from "@/components/UX/FirstCurtain/first-curtain";
+import { useRPStore } from "@/providers/RP_Pro";
 
 const WarpField = dynamic(() => import("./warp-field"), { ssr: false });
 const WarpControls = dynamic(() => import("./dev-controls"), { ssr: false });
@@ -255,16 +256,20 @@ export const Warp = () => {
     }
   }, [heroStep]);
 
-  const [openingActive, setOpeningActive] = useState(false);
+  const [curtainUp, setCurtainUp] = useState(false);
   useEffect(() => {
     let mounted = true;
     void whenCurtainUp().then(() => {
-      if (mounted) setOpeningActive(true);
+      if (mounted) setCurtainUp(true);
     });
     return () => {
       mounted = false;
     };
   }, []);
+  // Arriving by a link, the route curtain covers the page until it has loaded (owner, 2 Dec); the opening waits for
+  // the curtain's wipe to end (RP_Ui isTransitioningWipe, cleared once the curtain has opened).
+  const wipe = useRPStore((state) => state.isTransitioningWipe);
+  const openingActive = curtainUp && !wipe;
 
   const ready = useMotionValue(0);
   const headlineScope = useRef<HTMLDivElement>(null);

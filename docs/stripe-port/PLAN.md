@@ -68,6 +68,26 @@ one is deleted.
   router, book rects (50883), flat row (44870).
 - 1 Dec: stage 1 continued. Converted `scroll.ts` (73900), `seats.ts` (2449), `gestures.ts` (11743), `book-rects.ts` (50883), `flat-row.ts` (44870) and dependencies `responsive-sizing.ts` (94787), `velocity-tracker.ts` (44535), `gesture-idle.ts` (15124), `artifacts-tuning.ts` (45312), `stubs.ts` (stubs for unresolved stage 2/3 BookStack 76489, shaders 41585, and refused catalogue module 59915). All modules verified in Node smoke test and guarded typecheck. `stubs.ts` is not a port: it holds placeholder values (zeros, empty functions) for the stage 2/3 modules (BookStack 76489, shaders 41585, and others) and for catalogue data we refused to take (59915). Each stand-in is replaced when its module is ported. Nothing reads these files yet, so the stand-ins cannot reach the page; they must be gone before the host switches to `_shared/scene/`.
 
+## Stage 2 map: what BookStack (76489) pulls in
+
+BookStack reaches 144 module ids in 81 factories. Each factory was classed as theirs or a library by fingerprint (its long
+strings, object keys and method names searched in the installed packages: a library matches nearly all of them) and by
+import direction (a factory that imports their code is theirs; a library never imports app code). Bundled three.js is r185;
+ours is 0.187. Factory 55146 is the bundle's own name table (minified export letter to real three name, 434 + 7 names), so
+their `o.H5`-style calls map onto `three` exactly.
+
+- Libraries, imported from packages, never converted: three core 32369 and renderer 78424 (via the 55146 table); three
+  addons GLTFLoader 50453, KTX2Loader 99891, BufferGeometryUtils/DRACO 63142; r3f 82936 with its re-export shims 92381,
+  31810, 77964, 75907; drei `useGLTF` 6597 and `Html` 65675; react-use-measure 66817; howler 43469; stats.js 86011;
+  styled-components 60814 (their UI styling; ours is Tailwind); buffer polyfill 21168; CommonJS shims for react, react-dom,
+  jsx-runtime and process (91398, 91788, 68489, 52659, 91604, 81912, 30943, 50461).
+- Their data, refused (stand-ins): cover asset registry 48585, catalogue 62202 and its accessors 78480, home 3D assets 82297.
+- Their debug HUDs, dropped: 65249, 97564.
+- Theirs, to convert (about 40): BookStack 76489; the book group 10174 (20 ids); the scene group 91519 (22 ids; 11743 and
+  15124 already split out); shaders 41585, 69444, 23736, 95516; leaves and page geometry 11566, 63320, 67291, 76471, 73726;
+  and the small helpers (64691, 28810, 55946, 19592, 1364, 62178, 60444, 72646, 94086, 97967, 88739, 72889, 43612, 32770,
+  63862, 64284, 92209, 39123, 79211, 17667, 36205, 68529, 98203, 82747, 70841, 84856).
+
 ## How to port a module (tooling)
 
 Their original chunks are in the coordinator checkout (`scripts/stripe-press-vendor/patch.py` SRC). In a scratch folder:

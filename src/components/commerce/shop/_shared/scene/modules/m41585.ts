@@ -31,6 +31,7 @@ import { m99205 } from "./m64284";
 import { m4539 } from "./m48585";
 import { m94086 } from "./m94086";
 
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 export const m41585 = {};
 export const m76246 = {};
 
@@ -140,7 +141,7 @@ function Y(e) {
   U.setFromQuaternion(e.quaternion, t);
   e.rotation.set(U.x, U.y, U.z, t);
 }
-let J = "/3d/book.glb";
+let J = "/assets/three/book/book-rest.glb";
 let W = y.COVER_FLAP_OPEN_MAX_RAD;
 let K = "frontcover1";
 let V = "backcover1";
@@ -325,7 +326,15 @@ let ep = e => {
   let t = new d.f();
   e.setDRACOLoader(t);
 };
-l.f.preload(J, false, true, ep);
+// Vendor change 11: one decoded model, shared by the shop's preflight and every book; a failure is kept for the page.
+let bookModel;
+function loadBookModel() {
+  return bookModel ??= Promise.resolve().then(() => {
+    let e = new GLTFLoader();
+    ep(e);
+    return e.loadAsync(J);
+  });
+}
 let eC = [];
 let em = 0;
 let eB = null;
@@ -682,7 +691,7 @@ const _x2 = ({
     tD(Math.round(e.gainMul * 100));
     tb(Math.round(e.maxOpenRad * 180 / Math.PI * 10) / 10);
   }, [tw]);
-  let tJ = (0, l.f)(J, false, true, ep);
+  let tJ = (0, A.use)(loadBookModel());
   let tW = (0, A.useMemo)(() => {
     var e;
     let t;
@@ -1818,7 +1827,7 @@ const _x2 = ({
             return e;
           }
           if (!ed) {
-            let e = new g.H5().load("/images/presslogo.png");
+            let e = new g.H5().load("/assets/three/book/shared/blank.png");
             e.flipY = false;
             e.colorSpace = g.nj;
             e.wrapS = g.FP;
@@ -3283,6 +3292,10 @@ const _x4 = ({
   });
 };
 Object.defineProperties(m76246, {
+  loadBookModel: {
+    enumerable: true,
+    get: () => loadBookModel
+  },
   f: {
     enumerable: true,
     get: () => _x4

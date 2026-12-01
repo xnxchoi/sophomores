@@ -190,7 +190,7 @@ let N = new n.Es();
 let P = null;
 let _ = new Map();
 const _x = function (e) {
-  return !e || !!(0, I.k)() && e !== "/images/presslogo.png" || (0, p.g)(e);
+  return !e || !!(0, I.k)() && e !== "/assets/three/book/shared/blank.png" || (0, p.g)(e);
 };
 const _x2 = B;
 const _x3 = function (e = 1, a = false, i, o = true, r, l) {
@@ -377,7 +377,7 @@ ${o}`);
 };
 const _x4 = function (e) {
   let A = (0, a.f)(e => e.gl);
-  let i = (0, o.f)("/images/presslogo.png");
+  let i = (0, o.f)("/assets/three/book/shared/blank.png");
   let r = v(e);
   let l = (0, t.useMemo)(() => function (e, t) {
     let A = _.get(t);
@@ -654,13 +654,13 @@ const _x5 = function (e = n.de, o = 1, g, f) {
     D.uniforms.uPageMapBack.value = x;
   }, [D, S, x]);
   (0, t.useEffect)(() => {
-    if (!g || (0, I.k)() && g !== "/images/presslogo.png") {
+    if (!g || (0, I.k)() && g !== "/assets/three/book/shared/blank.png") {
       D.uniforms.uPageMap.value = x;
       D.uniforms.uPageMapBack.value = x;
       D.uniforms.uPageMapRepeat.value.set(1, 1);
       return;
     }
-    let e = g === "/images/presslogo.png";
+    let e = g === "/assets/three/book/shared/blank.png";
     D.uniforms.uPageMapRepeat.value.set(e ? 25 : 1, e ? 15 : 1);
     let t = false;
     let A = (0, p.p)(g);

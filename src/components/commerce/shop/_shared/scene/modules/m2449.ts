@@ -1715,7 +1715,7 @@ let tA = n.default.memo(({
         tR.set(0, o.position.y + f * Math.tan(o.fov * Math.PI / 360) * (o.position.z - t), t);
         rM.current?.parent?.worldToLocal(tR);
         return tR.y - h - g.V - n;
-      })(r, v.BROWSE_PLANE_Z, v.homeStackIsMobileLiveRef.current ? v.MOBILE_BOOK_SCALE : 1, +!!v.homeStackIsMobileLiveRef.current);
+      })(r, v.BROWSE_PLANE_Z, (v.homeStackIsMobileLiveRef.current ? v.MOBILE_BOOK_SCALE : 1) * (1 + ((globalThis.__SPCARDFIT ?? 1) - 1) * (1 - n9)), +!!v.homeStackIsMobileLiveRef.current); // vendor change 12
       nZ.current = iL;
       let iI = (iL + iP) * (1 - iC);
       let i_ = tg && tO ? iI * (1 - n9) : tb && tO ? iI * to(tA) : tO ? 0 : iI;
@@ -1775,7 +1775,7 @@ let tA = n.default.memo(({
             $ = u * (1 - s) * e * (1 - n4.current);
           }
         }
-        nd.current.scale.setScalar(e ? u * s : 1);
+        nd.current.scale.setScalar((e ? u * s : 1) * (1 + ((globalThis.__SPCARDFIT ?? 1) - 1) * (1 - n9))); // vendor change 12
       }
       let iH = v.homeStackIsMobileLiveRef.current;
       let iX = iH ? 1 : 1 + iz * 0.1;

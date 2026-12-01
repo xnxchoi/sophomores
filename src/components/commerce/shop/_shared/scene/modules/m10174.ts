@@ -29,6 +29,7 @@ import * as m60522 from "../lib/r3f";
 import { m58010 } from "./m91519";
 import * as m86011 from "../stand-ins/stats";
 
+import { CanvasContainer } from "../canvas-container";
 export const m10174 = {};
 export const m82587 = {};
 export const m49254 = {};
@@ -67,41 +68,8 @@ Object.defineProperties(m45483, {
   }
 });
 var t = m60814;
-let r = t.U.div.withConfig({
-  displayName: "BookStack.styles__CanvasContainer",
-  componentId: "sc-1c18628a-0"
-})`
-  position: fixed;
-  /* Mobile-cart-only vertical offset: --cart-canvas-y-shift (px, set imperatively per scroll frame in
-   * pages/index.tsx) shifts the whole canvas UP via top. 0px everywhere else. */
-  top: calc(-1 * var(--cart-canvas-y-shift, 0px));
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  height: 100lvh;
-  @media (min-width: 900px) {
-    /* Keep the full-size camera, but contain the settled cart at its 60/40 split.
-       BookStack disables this crop throughout entry/exit; mobile retains its full-width scene. */
-    clip-path: ${e => e.$receiptCard ? "inset(76px calc(100vw - 16px - (100vw - 32px) * 0.6) 24px 16px round 8px)" : "inset(0 calc(40vw * var(--cart-scene-clip-blend, 0)) 0 0)"};
-  }
-  background: transparent;
-  z-index: ${e => e.$productionViewer ? 20200 : e.$footerInView ? 20100 : e.$isDetailOpen ? 10300 : e.$stackAboveCartBackdrop ? 10050 : 10300};
-  pointer-events: none;
-  opacity: ${e => e.$hologramActive ? 0.9 : 1};
-  transition: opacity 400ms ease-in-out;
-
-  * {
-    pointer-events: none !important;
-  }
-
-  /* 4-up light instrument (components/instruments/fourUp): lift the canvas over the whole page, uncropped. */
-  html[data-four-up] & {
-    z-index: 2147483000;
-    top: 0;
-    clip-path: none;
-    opacity: 1;
-  }
-`;
+// BookStack's canvas container: theirs was styled-components; ours is Tailwind (../canvas-container.tsx).
+let r = CanvasContainer;
 const _x = r;
 Object.defineProperties(m10174, {
   f: {

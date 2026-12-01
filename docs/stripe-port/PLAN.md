@@ -82,6 +82,15 @@ one is deleted.
   checked: typecheck and a Node load of the whole graph (memory pressure held the guard). Next: the host renders
   `modules/m76489` BookStack in place of the vendored one behind a switch, with the canvas on TickerFrameloop.
 
+- 1 Dec: stage 2 wired behind `?scene=port`. `shop/ported-scene.tsx` builds the same `Vendored` object from
+  `_shared/scene/` (our React, three and r3f), and `stripe-scene.tsx`'s loader returns it when the address has
+  `?scene=port`; without it nothing changes. The vendor changes that still apply are carried into the ported code:
+  no KTX2 conversion and path names (1, 2), our blank print and our model (4, 5), one shared decoded model (11, loader
+  `loadBookModel` on 76246), the card fit (12, on the numeric spine-row progress in scope). The no-WebGL check (16909)
+  and spine slots (11899) are converted for the shop's reads. BookStack's canvas container is Tailwind
+  (`_shared/scene/canvas-container.tsx`). Not yet checked: typecheck, and the page with `?scene=port` (memory pressure
+  held the guard). Not yet done: the canvas on TickerFrameloop (their own rAF still drives it), and the side-by-side
+  comparison with the vendored scene.
 ## Stage 2 map: what BookStack (76489) pulls in
 
 BookStack reaches 144 module ids in 81 factories. Each factory was classed as theirs or a library by fingerprint (its long

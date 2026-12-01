@@ -45,7 +45,7 @@ let i = [
 let n = new Map(i.map(e => [e.name, e.path]));
 let a = new Set(i.filter(e => "ktx2" in e && e.ktx2 === false).map(e => e.name));
 function o(e) {
-  return e.replace(/\.(jpg|jpeg|png)$/i, ".ktx2");
+  return e; // vendor change 1: no KTX2 conversion (we have none)
 }
 let r = new Map();
 const _x = function (e) {
@@ -57,7 +57,7 @@ const _x3 = function (e) {
   let s = r.get(i);
   if (s == null) {
     s = function (e) {
-      let i = n.get(e);
+      let i = n.get(e) ?? (typeof e == "string" && e.startsWith("/") ? e : null); // vendor change 2
       if (i == null) {
         let e = n.get("shared_diffuse_none");
         return (0, t.A)(o(e ?? ""));

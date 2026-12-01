@@ -87,6 +87,8 @@ function load(books: SceneBook[], featured: number) {
     const global = window as unknown as Record<string, unknown>;
     global.SPTURBOPACK_CHUNK_BASE_PATH = BASE;
     global.__SPBOOKS = built; global.__SPFEATURED = featured;
+    // The ported scene (ported-scene.tsx; docs/stripe-port/PLAN.md), chosen with ?scene=port until it matches this one.
+    if (new URLSearchParams(window.location.search).get("scene") === "port") return (await import("./ported-scene")).loadPortedScene();
     // Their three is ours (vendored change 13): their two three modules are shims that export this namespace, so the
     // page holds one three.js, the same module the frame and footer import (owner, 30 Nov: "multiple instances of
     // three.js are being imported").

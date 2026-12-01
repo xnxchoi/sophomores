@@ -12,7 +12,7 @@ var A = m91788;
 var a = m55946;
 let i = new Map();
 let o = new t.H5();
-let r = new Set(["/images/presslogo.png"]);
+let r = new Set(["/assets/three/book/shared/blank.png"]);
 function n(e) {
   let t = e?.image;
   if (t?.width && t?.height) {

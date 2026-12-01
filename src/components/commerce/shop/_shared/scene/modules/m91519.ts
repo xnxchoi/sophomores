@@ -1379,7 +1379,7 @@ let N = ({
     t.uPageMap.value = eu.pageBack;
     t.uPageMapBack.value = eu.pageFront;
     t.uBuckramMap.value = eu.buckram;
-    let r = "/images/presslogo.png";
+    let r = "/assets/three/book/shared/blank.png";
     let n = en === r;
     let a = ea === r;
     e.uPageMapRepeat.value.set(n ? 25 : 1, n ? 15 : 1);
@@ -3808,7 +3808,7 @@ let em = ({
     }
     return t;
   }(d), [d]);
-  let h = (0, g.f)(u.H5, "/images/presslogo.png");
+  let h = (0, g.f)(u.H5, "/assets/three/book/shared/blank.png");
   let f = (0, r.useMemo)(() => {
     let e;
     let t = new u.Nk(((e = document.createElement("canvas")).width = 128, e.height = 128, e));

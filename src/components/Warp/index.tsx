@@ -16,7 +16,7 @@ import {
 import { useLenis } from "lenis/react";
 import type { LenisOptions } from "lenis";
 import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
-import { clamp } from "motion";
+import { clamp, cubicBezier, transform as mapValues } from "motion";
 import { MathUtils } from "three";
 import {
   AnimatePresence,
@@ -60,7 +60,7 @@ import {
   serverSnapshot,
   subscribeVisibility
 } from "@/utils/browser/visibility";
-import { createSequenceMappers, HANDOFF, TOR } from "./sequence";
+import { createSequenceMappers, getWarpFrame, HANDOFF, TOR } from "./sequence";
 import {
   createDefaultSequence,
   validateSequenceDraft,
@@ -88,6 +88,18 @@ const REVERSE_END = warpReversedTiming.reverseTravelVh / TOTAL_WARP_TRAVEL;
 const REVEAL_END =
   (warpReversedTiming.reverseTravelVh + warpReversedTiming.revealTravelVh) /
   TOTAL_WARP_TRAVEL;
+
+// The reversed run starts where the orb hands over (warp progress 0.74) and ends at the point (0). Its ease is applied
+// to the field's streaming travel, which is what reads as motion, then mapped back to progress through the travel
+// curve's inverse (monotonic, so a sampled lookup through Motion's transform).
+const REVERSE_FIELD_START = 0.74;
+const reverseFieldSamples = Array.from({ length: 149 }, (_, i) => (REVERSE_FIELD_START * i) / 148);
+const reverseFieldAtTravel = mapValues(
+  reverseFieldSamples.map((field) => getWarpFrame(field).travel),
+  reverseFieldSamples
+);
+const reverseStartTravel = getWarpFrame(REVERSE_FIELD_START).travel;
+const reverseEase = cubicBezier(...warpReversedTiming.reverseEase);
 
 const windowProgress = (value: number, [lo, hi]: readonly [number, number]) =>
   clamp(0, 1, (value - lo) / Math.max(0.0001, hi - lo));
@@ -306,7 +318,7 @@ export const Warp = () => {
       return 0.76 - 0.02 * handoff;
     }
     if (r < REVERSE_END) {
-      return 0.74 * (1 - r / REVERSE_END);
+      return reverseFieldAtTravel(reverseStartTravel * (1 - reverseEase(r / REVERSE_END)));
     }
     if (r < REVEAL_END) {
       return 0;
@@ -356,7 +368,7 @@ export const Warp = () => {
       return MathUtils.lerp(
         1,
         warpReversedTiming.reversePointIntensity,
-        MathUtils.smoothstep(local, 0.55, 1)
+        MathUtils.smoothstep(local, ...warpReversedTiming.reversePointDimWindow)
       );
     }
     if (r >= REVERSE_END && r < REVEAL_END) {
@@ -877,7 +889,7 @@ export const Warp = () => {
         >
           <h1
             id="problem-opening-heading"
-            className="max-w-300 text-center font-teaser-serif text-teaser-heading md:tall:text-teaser-display teaser-wide:tall:text-[80px]"
+            className="max-w-300 text-center font-teaser-serif text-teaser-heading [text-wrap:balance] md:tall:text-teaser-display teaser-wide:tall:text-[80px]"
           >
             <BlurText text={copy.openingLine} active={openingActive} />
           </h1>

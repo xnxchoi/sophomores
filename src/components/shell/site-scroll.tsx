@@ -2,6 +2,7 @@
 
 import { ReactLenis, useLenis, type LenisRef } from "lenis/react";
 import { ReactTempus, useTempus } from "tempus/react";
+import { processFrame } from "motion/react";
 import type Lenis from "lenis";
 import type { LenisOptions } from "lenis";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
@@ -10,12 +11,18 @@ import { siteScroll, navigationTiming, type BeatLockTiming } from "@/lib/motion-
 /**
  * The page clock is Tempus (owner, 2 Dec: "that Lenis clock thing can just become a Tempus thing"), as on The
  * Hideaway (src/hideaway/components/UX/Scroll). Lenis and Tempus are made to run together: Lenis moves first in each
- * frame (order -10), and SiteScroll's <ReactTempus patch /> folds every other requestAnimationFrame loop (the canvases,
- * Motion) into the same flush at order 0, so nothing reads the scroll before it has moved. Tempus passes milliseconds,
- * the unit Lenis measures its easing in.
+ * frame (order -10), and SiteScroll's <ReactTempus patch /> folds the other requestAnimationFrame loops (the canvases)
+ * into the same flush at order 0, so nothing reads the scroll before it has moved. Tempus passes milliseconds, the unit
+ * Lenis measures its easing in.
+ * Motion is the exception: it keeps the native requestAnimationFrame it captured when it loaded, so the patch never
+ * reaches it, and whether it ran before or after Lenis came down to registration order. Motion's own processFrame
+ * (for driving it from another loop) now runs its frame from Tempus at order -1: after Lenis and the scroll reads at
+ * -5 (use-lenis-scroll-progress), before the canvases. Motion's native loop still fires as well; a frame it reaches
+ * first finds nothing new, and one that Tempus processes is not processed again with stale scroll.
  */
 function LenisClock({ lenisRef }: { lenisRef: RefObject<LenisRef | null> }) {
   useTempus(({ time }) => lenisRef.current?.lenis?.raf(time), { order: -10, label: "lenis" });
+  useTempus(() => processFrame(), { order: -1, label: "motion" });
   return null;
 }
 

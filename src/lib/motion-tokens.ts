@@ -112,9 +112,16 @@ export const warpReversedTiming = {
   reverseTravelVh: 200,
   revealTravelVh: 120,
   forwardTravelVh: 300,
-  reversePointIntensity: 0.32,
-  reverseRaysFadeWindow: [0.8, 1] as const,
+  /**
+   * The reversed run's ease, on the field's streaming travel (not on its raw progress). The field's curves were
+   * authored for the forward warp, which eases in; read backwards at a linear rate they put all the narrowing in the
+   * first sixth and leave the rest still. This picks up gently, then decelerates into the point (2 Dec, slice 2b).
+   */
+  reverseEase: [0.45, 0, 0.15, 1] as const,
+  reversePointIntensity: 0.55,
+  reversePointDimWindow: [0.55, 1] as const,
+  reverseRaysFadeWindow: [0.65, 1] as const,
   revealPointWindow: [0, 0.35] as const,
   revealTextWindow: [0.1, 0.75] as const,
-  revealLightsWindow: [0.2, 0.95] as const
+  revealLightsWindow: [0.12, 0.9] as const
 } as const;

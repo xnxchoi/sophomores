@@ -159,12 +159,18 @@ export const blurWordTiming = {
 
 /**
  * The orbit's stage line (one grid cell, AnimatePresence "wait"). The old line leaves as the ring starts to turn (no
- * delay) and the new one lands while the ring settles. Both use the ring's own ease-out, so line and ring read as one
- * motion; the exit is only as long as it is visible, so the "wait" leaves no empty beat between the two lines.
+ * delay) and the new one lands while the ring settles. Both move on the ring's own ease-out, so line and ring read as
+ * one motion. The exit's opacity runs linearly over the whole exit, so the old line is still fading when the "wait"
+ * hands over and no empty beat opens between the two lines (an ease-out fade was invisible well before the slot freed).
  */
 export const orbitTextTiming = {
   enterY: 40,
   exitY: -60,
   enter: { duration: 1.2, ease: orbitRotationTokens.ease },
-  exit: { duration: 0.45, delay: 0, ease: orbitRotationTokens.ease }
+  exit: {
+    duration: 0.45,
+    delay: 0,
+    ease: orbitRotationTokens.ease,
+    opacity: { duration: 0.45, ease: motionTokens.easing.linear }
+  }
 } as const;

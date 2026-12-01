@@ -1,0 +1,95 @@
+"use client";
+
+import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useLenis } from "lenis/react";
+import { cancelFrame, frame, useMotionValue } from "motion/react";
+
+/** Motion's offset grammar as the call sites use it: `"<target edge> <viewport edge>"`, each a keyword, % or px. */
+export type ScrollEdge = `${string} ${string}`;
+
+/** The scroll positions where progress is 0 and 1, measured from layout (not per frame). */
+export type ScrollRange = { from: number; to: number };
+
+const edgeAt = (token: string, size: number) => {
+  if (token === "start") return 0;
+  if (token === "center") return size / 2;
+  if (token === "end") return size;
+  if (token.endsWith("%")) return (parseFloat(token) / 100) * size;
+  if (token.endsWith("px")) return parseFloat(token);
+  return parseFloat(token) * size;
+};
+
+const scrollAt = (edge: ScrollEdge, top: number, height: number, viewport: number) => {
+  const [target, container] = edge.trim().split(/\s+/);
+  return top + edgeAt(target, height) - edgeAt(container ?? target, viewport);
+};
+
+/**
+ * An element's scroll progress read from Lenis, in Motion's `useScroll({ target, offset })` terms.
+ *
+ * The position is `lenis.scroll`, never `window.scrollY` or the window's `scroll` event. Lenis moves the page inside its
+ * Tempus frame (shell/site-scroll, order -10); the window's `scroll` event for that move only fires in the next frame,
+ * so anything driven by it runs a frame behind. The read happens in Motion's own read phase (frame.read, kept alive),
+ * which Tempus runs after Lenis in the same flush (order 0), so the MotionValue changes and Motion renders it in the
+ * frame Lenis moved. (Setting it from Lenis's scroll callback instead was measured a frame late: Motion's loop, woken
+ * from inside the flush, only runs on the next one.) Lenis updates `scroll` for keyboard, anchor and other native
+ * scrolls too. The element's offsets are measured on mount, on resize and when the element or the page changes size
+ * (ResizeObserver), never per frame. Motion's `useScroll` can't take another source, hence this hook.
+ */
+export function useLenisScrollProgress(
+  target: RefObject<HTMLElement | null>,
+  offset: readonly [ScrollEdge, ScrollEdge] = ["start end", "end start"]
+) {
+  const scrollYProgress = useMotionValue(0);
+  const range = useRef<ScrollRange>({ from: 0, to: 1 });
+  // No value until the element has been measured, so nothing reads a progress against an unmeasured range.
+  const measured = useRef(false);
+  const [startEdge, endEdge] = offset;
+
+  const apply = useCallback(
+    (position: number) => {
+      if (!measured.current) return;
+      const { from, to } = range.current;
+      const value = to === from ? (position >= to ? 1 : 0) : (position - from) / (to - from);
+      scrollYProgress.set(Math.min(Math.max(value, 0), 1));
+    },
+    [scrollYProgress]
+  );
+
+  const lenis = useLenis();
+
+  useEffect(() => {
+    if (!lenis) return;
+    const read = () => apply(lenis.scroll);
+    frame.read(read, true);
+    return () => cancelFrame(read);
+  }, [lenis, apply]);
+
+  useEffect(() => {
+    const measure = () => {
+      const element = target.current;
+      if (!element) return;
+      // Layout and the window's own position are read together, so this holds whatever Lenis is doing.
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      const height = element.offsetHeight;
+      const viewport = window.innerHeight;
+      range.current = {
+        from: scrollAt(startEdge, top, height, viewport),
+        to: scrollAt(endEdge, top, height, viewport)
+      };
+      measured.current = true;
+      apply(lenis?.scroll ?? window.scrollY);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (target.current) observer.observe(target.current);
+    observer.observe(document.body);
+    window.addEventListener("resize", measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [target, startEdge, endEdge, lenis, apply]);
+
+  return { scrollYProgress, range };
+}

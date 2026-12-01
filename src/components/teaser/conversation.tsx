@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { SenderText } from "./sender-text";
+import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   animate,
@@ -11,7 +12,6 @@ import {
   useInView,
   useMotionValue,
   useMotionValueEvent,
-  useScroll,
   useTransform
 } from "motion/react";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
@@ -161,10 +161,7 @@ export function Conversation({
   onActive: (id: ChapterId) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const { scrollYProgress: activityProgress } = useScroll({
-    target: ref,
-    offset: ["start 40%", "end 40%"]
-  });
+  const { scrollYProgress: activityProgress } = useLenisScrollProgress(ref, ["start 40%", "end 40%"]);
   useMotionValueEvent(activityProgress, "change", (value) => {
     if (value > 0 && value < 1) onActive("texts");
   });

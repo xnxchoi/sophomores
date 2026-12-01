@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 import {
   AnimatePresence,
   motion,
-  useMotionValueEvent,
-  useScroll
+  useMotionValueEvent
 } from "motion/react";
+import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 import type { ChapterId } from "@/lib/teaser/choreography";
 import {
   beatLocks,
@@ -70,10 +70,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
   const stages = content.orbitStages.slice(0, 3);
   const steps = stages.length;
 
-  const { scrollYProgress: activityProgress } = useScroll({
-    target: ref,
-    offset: ["start 40%", "end 40%"]
-  });
+  const { scrollYProgress: activityProgress } = useLenisScrollProgress(ref, ["start 40%", "end 40%"]);
   useMotionValueEvent(activityProgress, "change", (value) => {
     if (value > 0 && value < 1) onActive("orbit");
   });

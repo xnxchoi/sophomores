@@ -2,6 +2,7 @@
 
 import {
   Component,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -10,6 +11,8 @@ import {
   type ReactNode
 } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useLenis } from "lenis/react";
+import type Lenis from "lenis";
 import { Mesh, ShaderMaterial, Vector2, Vector3, type Texture } from "three";
 import { FLAME_APPEARANCE } from "./appearance";
 import { artworkLayout } from "./layout";
@@ -192,6 +195,11 @@ function FieldPlane({
     callbacks.current = { onFailure, onMaskFailure, onMaskReady };
   }, [onFailure, onMaskFailure, onMaskReady]);
 
+  // The page position comes from Lenis in the frame it moves (shell/site-scroll), not from the window's scroll event a
+  // frame later. useLenis reaches the root Lenis from inside the R3F tree through lenis/react's root store.
+  const onLenisScroll = useRef<((position: number) => void) | null>(null);
+  useLenis(useCallback((lenis: Lenis) => onLenisScroll.current?.(lenis.scroll), []));
+
   useEffect(() => {
     if (!ignition) return;
     const canvas = renderer.current.domElement;
@@ -216,8 +224,7 @@ function FieldPlane({
       );
       invalidate();
     };
-    const scroll = () => {
-      const next = window.scrollY;
+    const scroll = (next: number) => {
       viewport.current = {
         ...viewport.current,
         reversing: latchReverseIntent(viewport.current.reversing, scrollY, next)
@@ -233,11 +240,11 @@ function FieldPlane({
       measure();
     });
     observer.observe(target);
-    window.addEventListener("scroll", scroll, { passive: true });
+    onLenisScroll.current = scroll;
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
-      window.removeEventListener("scroll", scroll);
+      onLenisScroll.current = null;
       window.removeEventListener("resize", measure);
     };
   }, [ignition, invalidate, onViewportChange]);

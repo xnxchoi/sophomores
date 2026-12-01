@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMotionValue, type MotionValue } from "motion/react";
+import { useMotionValueEvent, type MotionValue } from "motion/react";
 import { isNavigating } from "@/components/shell/site-scroll";
+import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 
 export type SectionStepsResult = {
   progress: number;
@@ -18,6 +19,8 @@ export type SectionStepsResult = {
  * - progress: continuous 0..1 through the section
  * - step: integer 0..steps - 1 (equal slices: clamp(floor(progress * steps), 0, steps - 1))
  * - active: true while progress is strictly inside (0, 1)
+ * The position comes from Lenis in the frame it moves (useLenisScrollProgress), not from the window's scroll event a
+ * frame later. "start start" to "end end" is Blink's travel: the element's top to its bottom minus one viewport.
  */
 export function useSectionSteps(
   ref: React.RefObject<HTMLElement | null>,
@@ -26,52 +29,23 @@ export function useSectionSteps(
   const [progress, setProgress] = useState(0);
   const [step, setStep] = useState(0);
   const [active, setActive] = useState(false);
-  const progressMotion = useMotionValue(0);
+  const { scrollYProgress: progressMotion, range } = useLenisScrollProgress(ref, ["start start", "end end"]);
 
-  const topRef = useRef(0);
-  const travelRef = useRef(1);
-
-  useEffect(() => {
-    const update = () => {
-      const element = ref.current;
-      if (!element) return;
-      const currentScroll = window.scrollY;
-      const top = topRef.current;
-      const travel = travelRef.current;
-      const rawProgress = (currentScroll - top) / travel;
-      const clamped = Math.min(Math.max(rawProgress, 0), 1);
-      const computedStep = Math.min(
-        Math.max(Math.floor(clamped * steps), 0),
-        steps - 1
-      );
-      const isActive = rawProgress > 0 && rawProgress < 1;
-
-      progressMotion.set(clamped);
-      setProgress((prev) => (Math.abs(prev - clamped) > 0.001 ? clamped : prev));
-      setStep((prev) => (prev !== computedStep ? computedStep : prev));
-      setActive((prev) => (prev !== isActive ? isActive : prev));
-    };
-
-    const measure = () => {
-      const element = ref.current;
-      if (!element) return;
-      topRef.current = element.getBoundingClientRect().top + window.scrollY;
-      travelRef.current = Math.max(element.offsetHeight - window.innerHeight, 1);
-      update();
-    };
-
-    measure();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", measure, { passive: true });
-
-    return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", measure);
-    };
-  }, [ref, steps, progressMotion]);
+  const update = (value: number) => {
+    const computedStep = Math.min(Math.max(Math.floor(value * steps), 0), steps - 1);
+    const isActive = value > 0 && value < 1;
+    setProgress((prev) => (Math.abs(prev - value) > 0.001 ? value : prev));
+    setStep((prev) => (prev !== computedStep ? computedStep : prev));
+    setActive((prev) => (prev !== isActive ? isActive : prev));
+  };
+  useMotionValueEvent(progressMotion, "change", update);
+  // The first measure can land before the change subscription; read it once on mount and when the step count changes.
+  const updateRef = useRef(update);
+  updateRef.current = update;
+  useEffect(() => updateRef.current(progressMotion.get()), [progressMotion, steps]);
 
   const scrollYForStep = (stepIndex: number) =>
-    topRef.current + travelRef.current * ((stepIndex + 0.5) / steps);
+    range.current.from + (range.current.to - range.current.from) * ((stepIndex + 0.5) / steps);
 
   return { progress, progressMotion, step, active, scrollYForStep };
 }

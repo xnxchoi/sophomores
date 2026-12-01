@@ -1,10 +1,11 @@
 "use client";
 import { Link } from "@/components/core/Link/Link";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { motion, stagger, useAnimate, useInView, useScroll, useMotionValueEvent } from "motion/react";
+import { motion, stagger, useAnimate, useInView, useMotionValueEvent } from "motion/react";
 import type { ChapterId } from "@/lib/teaser/choreography";
 import { useHomeNavigation } from "@/hooks/use-home-navigation";
 import { BlurText } from "../blur-text";
+import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 import { sectionHeightVh } from "@/lib/teaser/step-motion";
 import { useFooterPlayback } from "@/hooks/use-footer-playback";
 import { useTeaserContent } from "./content-provider";
@@ -16,7 +17,7 @@ export { Conversation } from "./conversation";
 
 /** Reports `id` as the current chapter while the section crosses 40% of the viewport. */
 function useChapterActivity(ref: RefObject<HTMLElement | null>, id: ChapterId, onActive: (id: ChapterId) => void) {
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 40%", "end 40%"] });
+  const { scrollYProgress } = useLenisScrollProgress(ref, ["start 40%", "end 40%"]);
   useMotionValueEvent(scrollYProgress, "change", (value) => {
     if (value > 0 && value < 1) onActive(id);
   });

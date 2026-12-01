@@ -15,6 +15,7 @@ import {
 } from "react";
 import { useLenis } from "lenis/react";
 import type { LenisOptions } from "lenis";
+import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 import { clamp } from "motion";
 import { MathUtils } from "three";
 import {
@@ -29,7 +30,6 @@ import {
   useInView,
   useMotionValue,
   useMotionValueEvent,
-  useScroll,
   useSpring,
   useTransform
 } from "motion/react";
@@ -282,14 +282,8 @@ export const Warp = () => {
   const inView =
     problemInView || orbToWarpInView || preludeInView || coronaInView;
 
-  const { scrollYProgress: orbToWarpProgress } = useScroll({
-    target: orbToWarpRef,
-    offset: ["start start", "end end"]
-  });
-  const { scrollYProgress: runwayProgress } = useScroll({
-    target: runway,
-    offset: ["start start", "end end"]
-  });
+  const { scrollYProgress: orbToWarpProgress } = useLenisScrollProgress(orbToWarpRef, ["start start", "end end"]);
+  const { scrollYProgress: runwayProgress } = useLenisScrollProgress(runway, ["start start", "end end"]);
   const coronaProgress = useTransform(heroProgress, [0, 1], [0, 1]);
 
   // Overall forward study progress (0..0.7 in Part 5, 0.7..1.0 in Part 6 Hero).

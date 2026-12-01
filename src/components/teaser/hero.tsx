@@ -7,10 +7,10 @@ import {
   type MotionStyle,
   useMotionValue,
   useMotionValueEvent,
-  useScroll,
   useTransform
 } from "motion/react";
 import { SenderText } from "./sender-text";
+import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 import { cn } from "@/lib/utils";
 import { useTeaserContent } from "./content-provider";
 import type { ChapterId } from "@/lib/teaser/choreography";
@@ -40,10 +40,7 @@ export function Hero({
     return () => controls.stop();
   }, [step, position]);
 
-  const { scrollYProgress: activityProgress } = useScroll({
-    target: sectionRef,
-    offset: ["start 40%", "end 40%"]
-  });
+  const { scrollYProgress: activityProgress } = useLenisScrollProgress(sectionRef, ["start 40%", "end 40%"]);
   useMotionValueEvent(activityProgress, "change", (value) => {
     if (value > 0 && value < 1) onActive?.("hero");
   });

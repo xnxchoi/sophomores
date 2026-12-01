@@ -4,6 +4,7 @@ import { useEffect, type ReactNode, type RefObject } from "react";
 import {
   animate,
   motion,
+  type MotionStyle,
   useMotionValue,
   useMotionValueEvent,
   useScroll,
@@ -11,7 +12,6 @@ import {
 } from "motion/react";
 import { SenderText } from "./sender-text";
 import { useTeaserContent } from "./content-provider";
-import { motionTokens } from "@/lib/motion-tokens";
 import type { ChapterId } from "@/lib/teaser/choreography";
 import { BlurText } from "../blur-text";
 
@@ -47,12 +47,10 @@ export function Hero({
     if (value > 0 && value < 1) onActive?.("hero");
   });
 
+  // The second notice drops in from above, as the site's own notices do (shell/site-notices), instead of Blink's
+  // scale-up from 0.85.
   const notice2Opacity = useTransform(position, [0.1, 0.9], [0, 1]);
-  const notice2Scale = useTransform(
-    position,
-    [0.1, 0.9],
-    [motionTokens.scale.hidden, 1]
-  );
+  const notice2Y = useTransform(position, [0.1, 0.9], ["-40%", "0%"]);
   const headerOpacity = useTransform(position, [1.3, 1.8], [1, 0]);
   const statementActive = useTransform(position, (value) => value >= 1.7);
 
@@ -69,35 +67,14 @@ export function Hero({
           className="relative min-h-102.5 p-3 md:min-h-80"
           style={{ opacity: headerOpacity }}
         >
-          <div className="absolute top-[calc(clamp(28px,8.2vw,48px)*0.85+36px)] right-3 left-3 flex w-auto flex-col gap-1 md:top-20 md:left-auto md:w-(--notification-width)">
-            <motion.div
-              data-notification=""
-              className="flex min-w-0 flex-col gap-6 rounded-teaser-card bg-bleu-800 p-6 md:min-w-(--notification-width)"
-              style={{ transformOrigin: "50% 50%" }}
-            >
-              <div className="font-sans text-teaser-caption leading-[1.1] text-os">
-                <SenderText text={content.notice1Sender} />
-              </div>
-              <p className="font-message text-teaser-body uppercase">
-                {content.notice1Body}
-              </p>
-            </motion.div>
-            <motion.div
-              data-notification=""
-              className="flex min-w-0 flex-col gap-6 rounded-teaser-card bg-bleu-800 p-6 md:min-w-(--notification-width)"
-              style={{
-                opacity: notice2Opacity,
-                scale: notice2Scale,
-                transformOrigin: "50% 50%"
-              }}
-            >
-              <div className="font-sans text-teaser-caption leading-[1.1] text-os">
-                <SenderText text={content.notice2Sender} />
-              </div>
-              <p className="font-message text-teaser-body uppercase">
-                {content.notice2Body}
-              </p>
-            </motion.div>
+          {/* Below the floating header on phones (spacing-header), so the first card never tucks under the pill. */}
+          <div className="absolute top-header right-3 left-3 flex w-auto flex-col gap-2 md:top-20 md:left-auto md:w-(--notification-width)">
+            <Notification sender={content.notice1Sender} body={content.notice1Body} />
+            <Notification
+              sender={content.notice2Sender}
+              body={content.notice2Body}
+              style={{ opacity: notice2Opacity, y: notice2Y }}
+            />
           </div>
         </motion.header>
         <h2
@@ -108,5 +85,37 @@ export function Hero({
         </h2>
       </div>
     </motion.section>
+  );
+}
+
+/**
+ * A notice from Sophomores, in the site's own notice anatomy (shell/site-notices: a dot, the sender, the line; 14px
+ * radius), set in Sophomores Sans with Pretendard for Hangul and in sentence case. The fill stays bleu-800 (colour hold).
+ */
+function Notification({
+  sender,
+  body,
+  style
+}: {
+  sender: string;
+  body: string;
+  style?: MotionStyle;
+}) {
+  return (
+    <motion.div
+      data-notification=""
+      className="flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-bleu-800 px-5 pt-4 pb-4.5 md:min-w-(--notification-width)"
+      style={style}
+    >
+      <div className="flex items-center gap-2 font-sans text-teaser-caption leading-none text-os">
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
+        <span>
+          <SenderText text={sender} />
+        </span>
+      </div>
+      <p className="font-sans text-teaser-body leading-[1.45] tracking-[-0.01em] [text-wrap:pretty] [word-break:keep-all]">
+        {body}
+      </p>
+    </motion.div>
   );
 }

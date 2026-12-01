@@ -44,18 +44,17 @@ export const metaVariants = {
   active: { color: "var(--prune-800)" }
 };
 
+/** Three drawn dots that breathe in turn (Blink typed three periods that blinked). */
 export function TypingDots() {
   return (
-    <span aria-hidden="true">
-      {[0, 0.2, 0.4].map((delay) => (
+    <span aria-hidden="true" className="flex items-center gap-1">
+      {[0, 0.16, 0.32].map((delay) => (
         <motion.span
           key={delay}
-          className="inline-block"
-          animate={{ opacity: [0.25, 1, 0.25] }}
-          transition={{ duration: 0.8, delay, repeat: Infinity }}
-        >
-          .
-        </motion.span>
+          className="size-1.5 rounded-full bg-current"
+          animate={{ opacity: [0.3, 1, 0.3] }}
+          transition={{ duration: 1.2, delay, repeat: Infinity, ease: "easeInOut" }}
+        />
       ))}
     </span>
   );
@@ -90,44 +89,49 @@ function Message({
   const y = useTransform(position, input, pose.y);
   const scale = useTransform(position, input, pose.scale);
   const opacity = useTransform(position, input, pose.opacity);
-  const words = text.split(" ");
+  // Characters, not words: the text types itself out on arrival, as the closing line does (narrative.tsx), in place of
+  // Blink's word-by-word lift. Array.from keeps each Hangul syllable whole.
+  const characters = Array.from(text);
   const active = index === step;
   const variant = active ? (index === 0 ? "first" : "active") : "inactive";
   const reveal = active && activeViewport;
+  // About 0.9 s for the whole line at most, so it finishes well inside the 1.2 s step clock.
+  const perCharacter = Math.min(0.03, 0.9 / Math.max(1, characters.length));
   return (
     <motion.article
-      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-6 rounded-teaser-card bg-gris-900 p-6 md:w-[396px] short:max-md:gap-4 short:max-md:p-4.5"
+      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-3 rounded-[14px] bg-gris-900 px-5 pt-4.5 pb-5 md:w-[396px] short:max-md:gap-2.5 short:max-md:px-4 short:max-md:pt-3.5 short:max-md:pb-4"
       initial={false}
       animate={messageVariants[variant]}
       transition={{ duration: 0.45 }}
       style={{ x, y, scale, opacity }}
     >
       <motion.div
-        className="font-sans text-sm leading-[1.1] text-gris-200 max-lg:text-xs"
+        className="flex items-center gap-2 font-sans text-sm leading-none text-gris-200 max-lg:text-xs"
         initial={false}
         animate={metaVariants[variant]}
         transition={{ duration: 0.35 }}
       >
-        <SenderText text={sender} />
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
+        <span>
+          <SenderText text={sender} />
+        </span>
       </motion.div>
       <p
-        className="font-message text-teaser-body uppercase md:text-[21px] md:leading-[1.25]"
+        className="font-sans text-teaser-body leading-[1.45] tracking-[-0.01em] [text-wrap:pretty] [word-break:keep-all] md:text-[21px] md:leading-[1.4]"
         aria-label={text}
       >
-        {words.map((word, wordIndex) => (
+        {characters.map((character, characterIndex) => (
           <motion.span
-            key={`${wordIndex}-${reveal}`}
+            key={`${characterIndex}-${reveal}`}
             aria-hidden="true"
-            className="inline-block whitespace-pre"
-            initial={reveal ? { opacity: 0, y: 20 } : false}
-            animate={{ opacity: 1, y: 0 }}
+            initial={reveal ? { opacity: 0 } : false}
+            animate={{ opacity: 1 }}
             transition={{
-              duration: 0.2,
-              delay: stagger(0.05)(wordIndex, words.length)
+              duration: 0.01,
+              delay: stagger(perCharacter, { startDelay: 0.15 })(characterIndex, characters.length)
             }}
           >
-            {word}
-            {wordIndex < words.length - 1 ? " " : ""}
+            {character}
           </motion.span>
         ))}
       </p>
@@ -135,7 +139,7 @@ function Message({
         <p
           role="img"
           aria-label={typingLabel}
-          className="text-teaser-caption absolute top-[calc(100%+32px)] left-0 font-sans leading-[1.1] text-gris-500"
+          className="absolute top-[calc(100%+20px)] left-5 text-gris-500"
         >
           <TypingDots />
         </p>

@@ -73,7 +73,9 @@ export function conversationPose(index: number, count: number, layout: "desktop"
   const lift = textLift[layout];
   const at = <T,>(list: readonly T[], distance: number) => list[Math.min(distance, list.length - 1)];
   return {
-    x: steps.map((d) => (layout === "mobile" ? "-50%" : d < 0 ? "-20%" : `${-50 - 25 * d}%`)),
+    // One centred column on every layout: the thread climbs straight up. Blink's desktop texts drifted left a quarter
+    // card per step and arrived from the right; that staircase is dropped.
+    x: steps.map(() => "-50%"),
     y: steps.map((d) => (d < 0 ? "35%" : `${at(lift, d) - Math.max(0, d - lift.length + 1) * 140}%`)),
     scale: steps.map((d) => (d < 0 ? 0.3 : 0.85 ** d)),
     opacity: steps.map((d) => (d < 0 ? 0 : at(textOpacity, d)))

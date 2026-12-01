@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { useLenis } from "lenis/react";
+import { useTempus } from "tempus/react";
 import { cancelFrame, frame, useMotionValue } from "motion/react";
 
 /** Motion's offset grammar as the call sites use it: `"<target edge> <viewport edge>"`, each a keyword, % or px. */
@@ -29,12 +30,19 @@ const scrollAt = (edge: ScrollEdge, top: number, height: number, viewport: numbe
  *
  * The position is `lenis.scroll`, never `window.scrollY` or the window's `scroll` event. Lenis moves the page inside its
  * Tempus frame (shell/site-scroll, order -10); the window's `scroll` event for that move only fires in the next frame,
- * so anything driven by it runs a frame behind. The read happens in Motion's own read phase (frame.read, kept alive),
- * which Tempus runs after Lenis in the same flush (order 0), so the MotionValue changes and Motion renders it in the
- * frame Lenis moved. (Setting it from Lenis's scroll callback instead was measured a frame late: Motion's loop, woken
- * from inside the flush, only runs on the next one.) Lenis updates `scroll` for keyboard, anchor and other native
- * scrolls too. The element's offsets are measured on mount, on resize and when the element or the page changes size
- * (ResizeObserver), never per frame. Motion's `useScroll` can't take another source, hence this hook.
+ * so anything driven by it runs a frame behind.
+ * - The value is read in a Tempus callback right after Lenis (order -5), so it is current in the frame Lenis moved,
+ *   whatever else is running. State that follows it (section steps, chapter activity) updates in that frame.
+ * - What Motion paints from it depends on Motion's own loop. Motion keeps the native requestAnimationFrame it captured
+ *   at load, so `<ReactTempus patch />` does not fold it into the Tempus flush: it runs after Tempus only when its
+ *   rAF was registered after Tempus's. A loop woken from inside the flush registers first and paints a frame late, so
+ *   this keeps Motion's loop alive (frame.read, keepAlive) from a React effect, outside the flush. Measured 2 Dec at
+ *   390x844: 0 of 120 moving frames late. Running Motion from Tempus outright (motion-dom processFrame) would make that
+ *   order-proof, but it changes shell/site-scroll, which this hook leaves alone.
+ * Lenis updates `scroll` for keyboard, anchor and other native scrolls too. Until Lenis exists (or on a page without
+ * SiteScroll) the window's scroll event stands in. The element's offsets are measured on mount, on resize and when the
+ * element or the page changes size (ResizeObserver), never per frame. Motion's `useScroll` can't take another source,
+ * hence this hook.
  */
 export function useLenisScrollProgress(
   target: RefObject<HTMLElement | null>,
@@ -57,12 +65,28 @@ export function useLenisScrollProgress(
   );
 
   const lenis = useLenis();
+  const lenisRef = useRef(lenis);
+  useEffect(() => {
+    lenisRef.current = lenis;
+  }, [lenis]);
+
+  useTempus(
+    () => {
+      if (lenisRef.current) apply(lenisRef.current.scroll);
+    },
+    { order: -5, label: "scroll-progress" }
+  );
 
   useEffect(() => {
-    if (!lenis) return;
-    const read = () => apply(lenis.scroll);
-    frame.read(read, true);
-    return () => cancelFrame(read);
+    if (lenis) {
+      // Kept alive so Motion's loop never has to be woken from inside the Tempus flush (see above).
+      const read = () => apply(lenis.scroll);
+      frame.read(read, true);
+      return () => cancelFrame(read);
+    }
+    const read = () => apply(window.scrollY);
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
   }, [lenis, apply]);
 
   useEffect(() => {

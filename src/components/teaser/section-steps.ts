@@ -39,7 +39,7 @@ export function useSectionSteps(
     setActive((prev) => (prev !== isActive ? isActive : prev));
   };
   useMotionValueEvent(progressMotion, "change", update);
-  // The first measure can land before the change subscription; read it once on mount and when the step count changes.
+  // The change event only fires on a new value; read the current one on mount and when the step count changes.
   const updateRef = useRef(update);
   updateRef.current = update;
   useEffect(() => updateRef.current(progressMotion.get()), [progressMotion, steps]);

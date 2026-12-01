@@ -350,7 +350,8 @@ function CreditsRoll({ groups, still, held, hidden, onShow, onFocusName, onLeave
     // A hidden tab resumes with one long frame; cap it so the roll never lurches.
     const dt = Math.min(delta, 64);
     intent.current += (wheel.current / 2 - intent.current) * (1 - Math.pow(WHEEL_EASE, dt));
-    position.current -= (dt * acceleration.get() + 6 * intent.current) / DRIFT_DIVISOR;
+    // The wheel nudge steps by dt (6 per 60 Hz frame): Motion can process one display frame twice (site-scroll.tsx).
+    position.current -= (dt * acceleration.get() + 6 * intent.current * (dt / (1000 / 60))) / DRIFT_DIVISOR;
     // The loop wraps by half its height, which shows the same names. A held roll may sit just below its
     // start (reveal, below), so a name at the very top can clear the header; it wraps once it moves again.
     const moving = acceleration.get() > 0.001;

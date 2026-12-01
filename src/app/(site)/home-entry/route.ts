@@ -3,6 +3,7 @@ import { getPayload } from "payload";
 import { cookies } from "next/headers";
 import { homeGateResponse, readHomeEntry } from "@/lib/content/home-entry.server";
 import { warpEntryCookie } from "@/lib/content/home";
+import { authMode } from "@/lib/preview-auth/runtime";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +17,10 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const entry = await readHomeEntry(() => getPayload({ config }));
-  return homeGateResponse({ entry, now: Date.now(), passCookie: (await cookies()).get(warpEntryCookie)?.value });
+  // The team preview (passcode gate) opens the Teaser by default, as /pre-launch already allows it; the public site keeps
+  // the window and the shop default (owner, 1 Dec: "teaser by default - on preview only for now").
+  const teamPreview = (() => { try { return authMode() === "protected"; } catch { return false; } })();
+  return homeGateResponse({ entry, now: Date.now(), passCookie: (await cookies()).get(warpEntryCookie)?.value, teamPreview });
 }
 
 export const HEAD = GET;

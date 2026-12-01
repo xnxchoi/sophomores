@@ -150,9 +150,15 @@ export async function entryLinkResponse({ loadEntry, code, now, address }: {
  * home. Inside the window a window pass rides along when at least a whole second of the window is left, so the Teaser
  * page's own check holds for the visit.
  */
-export function homeGateResponse({ entry, now, passCookie }: { entry: HomeEntryState; now: number; passCookie?: string }) {
+export function homeGateResponse({ entry, now, passCookie, teamPreview = false }: {
+  entry: HomeEntryState;
+  now: number;
+  passCookie?: string;
+  /** The team preview behind the passcode gate: "/" opens the Teaser by default (owner, 1 Dec: "on preview only for now"). */
+  teamPreview?: boolean;
+}) {
   const pass = readWarpPass(passCookie, now);
-  if (!warpHomeAllowed({ entry, pass, now, staff: false })) {
+  if (!warpHomeAllowed({ entry, pass, now, staff: teamPreview })) {
     return new Response(null, { status: 307, headers: { ...noStore, Location: defaultHomeLocation() } });
   }
   const headers = new Headers({ ...noStore, Location: preLaunchPath });

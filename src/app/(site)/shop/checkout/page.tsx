@@ -24,7 +24,7 @@ export const metadata = {
 };
 
 /** `?product=<id>` names a native product (E1, display-only); without it, the member's saved cart is quoted (one edition SKU). */
-export default async function CheckoutPage({ searchParams }: { searchParams?: Promise<{ product?: string | string[] }> } = {}) {
+export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ product?: string | string[] }> }) {
   await connection();
   const t = await getTranslations("Customer.app_site_shop_checkout_page");
   const offerCopy = await getTranslations("Customer.components_commerce_offer");

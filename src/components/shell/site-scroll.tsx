@@ -1,24 +1,21 @@
 "use client";
 
 import { ReactLenis, useLenis, type LenisRef } from "lenis/react";
+import { ReactTempus, useTempus } from "tempus/react";
 import type Lenis from "lenis";
 import type { LenisOptions } from "lenis";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { siteScroll, navigationTiming, type BeatLockTiming } from "@/lib/motion-tokens";
 
+/**
+ * The page clock is Tempus (owner, 2 Dec: "that Lenis clock thing can just become a Tempus thing"), as on The
+ * Hideaway (src/hideaway/components/UX/Scroll). Lenis and Tempus are made to run together: Lenis moves first in each
+ * frame (order -10), and SiteScroll's <ReactTempus patch /> folds every other requestAnimationFrame loop (the canvases,
+ * Motion) into the same flush at order 0, so nothing reads the scroll before it has moved. Tempus passes milliseconds,
+ * the unit Lenis measures its easing in.
+ */
 function LenisClock({ lenisRef }: { lenisRef: RefObject<LenisRef | null> }) {
-  useEffect(() => {
-    let frame = 0;
-    const tick = (time: number) => {
-      // Lenis measures the gap between calls in milliseconds, the same unit
-      // Tempus passes on Hideaway. A seconds clock stretches the easing.
-      lenisRef.current?.lenis?.raf(time);
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [lenisRef]);
-
+  useTempus(({ time }) => lenisRef.current?.lenis?.raf(time), { order: -10, label: "lenis" });
   return null;
 }
 
@@ -164,7 +161,7 @@ function BeatLockInput() {
 /**
  * Root scroller: blink.capital's Lenis (`siteScroll`): the wheel eases over 1.2 s, and touch is Lenis's own
  * (syncTouch, ×2, with its inertia), so a flick carries on as smoothly as a wheel and a beat lock can hold it.
- * Ours on top: our clock drives raf, anchors, nested horizontal scrollers keep native touch (Blink has none), and
+ * Ours on top: Tempus drives raf (LenisClock), anchors, nested horizontal scrollers keep native touch (Blink has none), and
  * no reduced-motion switch (full motion; Blink's Lenis 1.3.16 has none). Warp swaps in Analogue's until its handoff.
  */
 const siteScrollOptions: LenisOptions = {
@@ -180,6 +177,7 @@ export function SiteScroll({ children }: { children: ReactNode }) {
 
   return (
     <ReactLenis ref={lenisRef} root options={siteScrollOptions}>
+      <ReactTempus patch />
       <LenisClock lenisRef={lenisRef} />
       <BeatLockInput />
       {children}

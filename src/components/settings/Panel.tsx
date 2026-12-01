@@ -13,9 +13,9 @@ export function Panel({ children, className, as = "section" }: PanelProps) {
     <Tag
       className={cn(
         "relative w-full overflow-hidden rounded-2xl",
-        "border border-blanc/10 bg-gris-900/60 backdrop-blur-md",
+        "border border-foreground/10 bg-card/60 backdrop-blur-md",
         "before:absolute before:inset-x-0 before:top-0 before:z-10 before:h-px",
-        "before:bg-gradient-to-r before:from-transparent before:via-blanc/20 before:to-transparent",
+        "before:bg-gradient-to-r before:from-transparent before:via-foreground/20 before:to-transparent",
         "shadow-[0_4px_24px_-4px_color-mix(in_oklab,var(--color-shadow)_50%,transparent)]",
         className
       )}
@@ -83,27 +83,27 @@ export function PanelHeader({
     <header className={cn("flex flex-col gap-1.5", className)}>
       <div className="flex items-baseline justify-between gap-4">
         {headingOnly ? (
-          <h2 className="text-base tracking-tight text-blanc xl:text-lg">
+          <h2 className="text-base tracking-tight text-foreground xl:text-lg">
             {eyebrow}
           </h2>
         ) : (
-          <p className="text-xs uppercase tracking-wider text-gris-500">
+          <p className="text-xs uppercase tracking-wider text-muted-foreground">
             {eyebrow}
           </p>
         )}
         {meta ? (
-          <span className="shrink-0 text-xs text-gris-500">
+          <span className="shrink-0 text-xs text-muted-foreground">
             {meta}
           </span>
         ) : null}
       </div>
       {title ? (
-        <h2 className="text-xl font-light tracking-tight text-blanc xl:text-2xl">
+        <h2 className="text-xl font-light tracking-tight text-foreground xl:text-2xl">
           {title}
         </h2>
       ) : null}
       {blurb ? (
-        <p className="max-w-prose text-sm leading-relaxed text-gris-200">
+        <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
           {blurb}
         </p>
       ) : null}

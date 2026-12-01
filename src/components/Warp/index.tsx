@@ -957,6 +957,8 @@ export const Warp = () => {
       {/* Parts 3, 4, 5: Reversed warp -> scroll-driven opening lights + Text 1 wipe -> Text 1 split + Text 2 roll-up. */}
       <section
         ref={runway}
+        // The site header stays hidden until this section's end is reached (site-header.tsx holdsHeaderUntilPassed).
+        data-header-hold=""
         className="relative -mt-[100svh] flex w-full flex-none flex-col items-center gap-0 overflow-visible p-0"
         style={{ height: `${reversedWarpRunwayHeightVh()}svh` }}
         aria-label={t("entrySequence")}

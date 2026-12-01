@@ -284,6 +284,11 @@
   --dark-ground: var(--noir);
   /* The header pill buttons' glass: Singer Stone at a quarter, over the blur. */
   --button-background: color-mix(in oklab, var(--gris-200) 25%, transparent);
+  /* The header's glass and ring by mode (site-header.tsx; owner, 2 Dec: set modes apart in tokens, not in script). The
+     glass mixes Singer Stone into gris-500 by the scroll: this share at the top, moving by the step over the scroll. */
+  --header-glass-mix: 29.9%;
+  --header-glass-mix-step: -43.96%;
+  --header-ring: 0;
   /* The viewport frame's ink: blanc on the noir frame, and the open menu's ink while it is open (Menu swaps it), so it
      stays a role rather than a palette name. Then the inverse surface/ink pair for the open menu. */
   --n-s-menu-i: var(--blanc);
@@ -368,6 +373,9 @@
   --foreground-faded: var(--gris-200);
   --menu-open-surface: var(--blanc);
   --menu-open-ink: var(--noir);
+  --header-glass-mix: 73.86%;
+  --header-glass-mix-step: 43.96%;
+  --header-ring: 0.7;
   --n-s-btn: var(--foreground);
 }
 

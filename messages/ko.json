@@ -1480,7 +1480,10 @@
       "cartCount": "",
       "cartLoading": "",
       "logIn": "",
-      "controlbar": ""
+      "controlbar": "",
+      "hints": "도움말",
+      "hiddenMenuPointer": "메뉴를 보려면 화면 위쪽에 마우스를 올려 주세요.",
+      "hiddenMenuTouch": "메뉴를 보려면 화면 위쪽을 눌러 주세요."
     },
     "components_shell_site_notices": {
       "showNotices": "공지 {count}개 보기",

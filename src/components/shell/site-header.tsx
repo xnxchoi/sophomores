@@ -5,7 +5,7 @@ import { MenuButton } from "@/components/UX/Menu/MenuButton";
 import { DarkmodeButton } from "@/components/UX/DarkMode/Darkmode";
 import { useFrameState, useRPStore } from "@/providers/RP_Pro";
 import { useIsMobile } from "@/providers/MiddleMan";
-import { useTheme, useThemeLocked } from "@/providers/Theme";
+import { useThemeLocked } from "@/providers/Theme";
 import { BrandMark } from "@/components/core/BrandMark";
 import { Link } from "@/components/core/Link/Link";
 import { animate, cancelFrame, clamp, frame, frameData, mix, type AnimationPlaybackControls } from "motion";
@@ -19,6 +19,7 @@ import { useWindowResize } from "@/utilities/use_window_resize";
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderActions, HitArea, SiteHeaderActions, useCloseMenuOnNavigate } from "./header-actions";
 import { Controlbar } from "./controlbar";
+import { HiddenHeaderHint } from "./hidden-header-hint";
 import { useFooterReveal } from "./Footer/footer-visibility";
 import { useReadingPosts } from "./reading-chrome";
 import { useNotificationInbox } from "@/components/notifications/notification-inbox";
@@ -215,7 +216,30 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   // mounted with its contents faded out, and a pointer over its pill reveals it after 200 ms and hides it 200 ms
   // after leaving. A route that hides the header (hidesHeader) is hidden from the server render on.
   const pathname = usePathname() || "/";
-  const showHeader = useRPStore((state) => state.showHeader) && !hidesHeader(pathname);
+  // The Teaser holds the header hidden until its warp has been scrolled past (owner, 2 Dec: "you have to scroll past at
+  // least the warp to be shown the header"). Hidden from the server render on; the page's [data-header-hold] section
+  // (the Warp's runway) releases it once its end reaches the window's foot, and scrolling back into it hides it again.
+  // Only the header: the FXFrame band, which also reads showHeader, stays as it is.
+  const holdRoute = holdsHeaderUntilPassed(pathname);
+  const [passedHold, setPassedHold] = useState(false);
+  useEffect(() => {
+    if (!holdRoute) return;
+    const measure = () => {
+      const marker = document.querySelector("[data-header-hold]");
+      setPassedHold(!marker || marker.getBoundingClientRect().bottom <= window.innerHeight);
+    };
+    const first = requestAnimationFrame(measure);
+    window.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(first);
+      window.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+      setPassedHold(false);
+    };
+  }, [holdRoute]);
+  const warpHold = holdRoute && !passedHold;
+  const showHeader = useRPStore((state) => state.showHeader) && !hidesHeader(pathname) && !warpHold;
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -223,8 +247,24 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
     hoverTimer.current = setTimeout(() => setHovered(next), 200);
   };
+  // Touch has no hover: a tap on the hidden header shows it at once, for a few seconds or until the page scrolls
+  // (owner, 2 Dec: "if you touch the header, around the header will be shown").
+  const touchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touchReveal = (event: React.PointerEvent) => {
+    if (event.pointerType === "mouse") return;
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    if (touchTimer.current) clearTimeout(touchTimer.current);
+    setHovered(true);
+    touchTimer.current = setTimeout(() => setHovered(false), 4000);
+    const scrolledAway = () => {
+      if (touchTimer.current) clearTimeout(touchTimer.current);
+      setHovered(false);
+    };
+    window.addEventListener("scroll", scrolledAway, { once: true, passive: true });
+  };
   useEffect(() => () => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    if (touchTimer.current) clearTimeout(touchTimer.current);
   }, []);
   // Keyboard focus and the open menu also show it (coordinator decision, 19 Nov; kept by the owner, 24 Nov).
   // The Hideaway also hides the header while the FX frame is off (HeaderClient.tsx:253); not here, because the
@@ -234,7 +274,6 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   const closeMenu = useCloseMenuOnNavigate();
 
   const { isMobile } = useIsMobile();
-  const theme = useTheme((state) => state.theme);
   const themeLocked = useThemeLocked();
   const { top, left, right } = useFrameState();
   // The page transition's stores (useTransitionSetter writes the leave type and the wipe; Missing sets 'slide').
@@ -255,10 +294,6 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   useEffect(() => {
     mobileState.set(isMobile);
   }, [isMobile, mobileState]);
-  const themeValue = useMotionValue(theme);
-  useEffect(() => {
-    themeValue.set(theme);
-  }, [theme, themeValue]);
   const windowWidth = useMotionValue(0);
 
   const mainT = useTransform(() => top.get() * 0.5);
@@ -271,19 +306,13 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     return pxOrigin + progress * (gutter.get() - pxOrigin);
   });
   const innerPTop = useTransform(() => (1 - ssss.get()) * (mobileState.get() ? 0 : 14));
-  const themeOK = useTransform(() => {
-    const progress = scrubPosition.get();
-    const [from, to] = themeValue.get() === "dark" ? [78.94, 66.06] : [66.06, 78.94];
-    return from + (from - to) * progress;
-  });
+  // The buttons' glass: its colours are the mode's tokens (globals.css --header-glass-*, owner 2 Dec: "the way you would
+  // set it up differently is in the token range, not the actual script range"); only the scroll's numbers are set here.
   const scrollToBtbgop = useTransform(scrubPosition, [0, 1], [0.25, 0.1]);
   const btbgop = useTransform(() => {
     const alpha = scrollToBtbgop.get();
     return navState.get() ? 0 : alpha;
   });
-  // The scrub can run past both palette endpoints; color-mix requires a percentage between 0 and 100.
-  const btStonePct = useTransform(() => clamp(0, 100, ((themeOK.get() - 57.3) / (86.6 - 57.3)) * 100));
-  const btBackground = useMotionTemplate`oklch(from color-mix(in oklab, var(--gris-200) ${btStonePct}%, var(--gris-500)) l c h / ${btbgop})`;
   const btBlurPx = useTransform(() => {
     const progress = scrubPosition.get();
     return navState.get() ? 0 : 4 + progress * 10;
@@ -343,8 +372,6 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   const innerRight = useTransform(
     () => headerInnerOffsets({ navOpen: navState.get(), left: left.get(), right: right.get(), early: ssss.get(), scrub: scrubPosition.get() }).right
   );
-  const bsSpread = useTransform(() => 0.5 * scrubPosition.get());
-  const bsBlur = useTransform(() => 1.2 * scrubPosition.get());
   // The ring belongs to a shown header: hidden (Home, owner 19 Nov), it fades out with the tint and sides, so no
   // empty outline is left on the page (owner, 24 Nov: "Why the hell is the header empty and still visible?").
   // Same 300 ms as the tint's Tailwind transition-opacity (duration-300, default ease).
@@ -353,19 +380,6 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     const ring = animate(ringShown, visible ? 1 : 0, { duration: 0.3, ease: [0.4, 0, 0.2, 1] });
     return () => ring.stop();
   }, [visible, ringShown]);
-  const bsOKOp = useTransform(() => {
-    const scrub = scrubPosition.get();
-    const shown = ringShown.get();
-    return 0.7 * scrub * shown;
-  });
-  const mainBS = useMotionTemplate`0 0 ${bsSpread}px ${bsBlur}px oklch(from var(--gris-700) l c h / ${bsOKOp})`;
-  const boxShadow = useTransform(() => {
-    const progress = scrubPosition.get();
-    const dark = themeValue.get() === "dark";
-    const shadow = mainBS.get();
-    const shown = ringShown.get();
-    return headerRingShadow({ progress, dark, shown, shadow });
-  });
 
   const tweenNumber = useRef(0);
   const halted = useRef(false);
@@ -530,6 +544,11 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     if (stage === "leaving") setTimeout(animateBye, 50);
   }, [stage]);
 
+  // Unitless numbers for the token formulas on the header's class (calc and color-mix take them as written).
+  const scrubVar = useMotionTemplate`${scrubPosition}`;
+  const glassAlphaVar = useMotionTemplate`${btbgop}`;
+  const ringShownVar = useMotionTemplate`${ringShown}`;
+
   // The width is measured on the client; the server render uses the classes' start width.
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -544,11 +563,14 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
       data-visible={visible}
       onMouseEnter={showHeader ? undefined : () => hover(true)}
       onMouseLeave={showHeader ? undefined : () => hover(false)}
+      onPointerDown={showHeader ? undefined : touchReveal}
       onFocus={() => setFocused(true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
       }}
-      className="site-header group/header fixed left-1/2 m-0 w-full max-md:w-[calc(100%-20px)] overflow-hidden rounded-full p-0 data-[menu=open]:text-foreground data-[menu=open]:[--foreground:var(--menu-open-ink)] data-[menu=open]:[--background:var(--menu-open-surface)] data-[menu=open]:[&_:where(button,a)]:text-foreground!"
+      // The glass: the mode's two greys mixed by the scroll (The Hideaway's HeaderClient.tsx glass, its per-theme ends now
+      // tokens). The ring: the mode's strength (0 in light), drawn past 30% of the scroll while the header is shown.
+      className="site-header group/header fixed left-1/2 m-0 w-full max-md:w-[calc(100%-20px)] overflow-hidden rounded-full p-0 [--button-background:oklch(from_color-mix(in_oklab,var(--gris-200)_clamp(0%,calc(var(--header-glass-mix)_+_var(--header-glass-mix-step)_*_var(--header-scrub,0)),100%),var(--gris-500))_l_c_h_/_var(--header-glass-alpha,0.25))] [box-shadow:0_0_calc(0.5px_*_var(--header-scrub,0))_calc(1.2px_*_var(--header-scrub,0))_oklch(from_var(--gris-700)_l_c_h_/_calc(var(--header-ring)_*_var(--header-scrub,0)_*_var(--header-ring-shown,0)_*_clamp(0,calc((var(--header-scrub,0)_-_0.3)_*_100000),1)))] data-[menu=open]:text-foreground data-[menu=open]:[--foreground:var(--menu-open-ink)] data-[menu=open]:[--background:var(--menu-open-surface)] data-[menu=open]:[&_:where(button,a)]:text-foreground!"
       // The mark and controls use the same ink as the open menu links, not the page theme's ink.
       data-menu={open ? "open" : "closed"}
       style={{
@@ -557,9 +579,11 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
         width: mounted ? mainWidth : undefined,
         transform,
         paddingBottom,
-        boxShadow,
+        // Numbers only: the glass and ring colours come from the mode's tokens (globals.css --header-glass-*, --header-ring).
+        ["--header-scrub" as string]: scrubVar,
+        ["--header-glass-alpha" as string]: glassAlphaVar,
+        ["--header-ring-shown" as string]: ringShownVar,
         ["--header-logo" as string]: logoPx,
-        ["--button-background" as string]: btBackground,
         ["--header-button-blur" as string]: btBlur
       }}
     >
@@ -619,6 +643,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     {/* Touch phones: the bottom Controlbar takes the header's actions but Cart. Outside the header, so its taps
         and the mouse events touch emulates don't reach the header's hover reveal. */}
     <Controlbar posts={posts ?? undefined} notifications={notifications} member={member} />
+    {warpHold && <HiddenHeaderHint />}
     </>
   );
 }
@@ -627,13 +652,14 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
  * Pages that hide the header (The Hideaway's per-page headerVisibility): it stays mounted, faded out, and a
  * pointer over it, or keyboard focus in it, shows it. Home, under its own masthead (owner, 2026-11-19).
  */
-// The pill's ring (dark mode, past 30% of the scrub, HeaderClient.tsx), drawn only while the header is shown.
-export function headerRingShadow({ progress, dark, shown, shadow }: { progress: number; dark: boolean; shown: number; shadow: string }) {
-  return progress > 0.3 && dark && shown > 0 ? shadow : "none";
-}
-
 export function hidesHeader(pathname: string) {
   return pathname === "/";
+}
+
+// Pages whose header stays hidden until a marked section ([data-header-hold]) has been scrolled past: the Teaser, until
+// the end of its warp (owner, 2 Dec).
+export function holdsHeaderUntilPassed(pathname: string) {
+  return pathname === "/pre-launch";
 }
 
 // Pages whose header leaves with The Hideaway's slide (its profile pages: page.client.tsx:41-42, setHeaderTransition

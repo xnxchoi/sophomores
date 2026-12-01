@@ -58,7 +58,7 @@ export function SettingsRail() {
           onNavigate={() => {
             if (activePath !== SETTINGS_BASE) setPendingHref(SETTINGS_BASE);
           }}
-          className="group/focus inline-flex min-h-12 items-center rounded-xl px-3.5 text-sm text-gris-500 hover:text-blanc aria-[current=page]:font-medium aria-[current=page]:text-blanc"
+          className="group/focus inline-flex min-h-12 items-center rounded-xl px-3.5 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground"
         >
           <FocusShape className="outline-offset-4">{hub("settings")}</FocusShape>
         </Link>
@@ -82,13 +82,13 @@ export function SettingsRail() {
               }}
               className={cn(
                 "group group/focus relative flex items-center rounded-xl px-3.5 py-3 transition-colors duration-150",
-                !active && "hover:bg-blanc/[0.04]"
+                !active && "hover:bg-foreground/[0.04]"
               )}
             >
               {active ? (
                 <m.span
                   layoutId="settings-rail-active"
-                  className="absolute inset-0 rounded-xl bg-blanc/[0.08] border border-blanc/10"
+                  className="absolute inset-0 rounded-xl bg-foreground/[0.08] border border-foreground/10"
                   transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
                 />
               ) : null}
@@ -98,8 +98,8 @@ export function SettingsRail() {
                 className={cn(
                   "relative z-10 flex size-9 shrink-0 items-center justify-center rounded-lg border",
                   active
-                    ? "border-blanc/20 bg-blanc/10 text-blanc"
-                    : "border-blanc/5 bg-blanc/[0.03] text-gris-500 group-hover:text-blanc"
+                    ? "border-foreground/20 bg-foreground/10 text-foreground"
+                    : "border-foreground/5 bg-foreground/[0.03] text-muted-foreground group-hover:text-foreground"
                 )}
               >
                 <Icon size={18} strokeWidth={1.5} />
@@ -109,8 +109,8 @@ export function SettingsRail() {
                   className={cn(
                     "text-sm tracking-tight transition-colors duration-150",
                     active
-                      ? "font-medium text-blanc"
-                      : "text-gris-500 group-hover:text-blanc"
+                      ? "font-medium text-foreground"
+                      : "text-muted-foreground group-hover:text-foreground"
                   )}
                 >
                   {sectionT(meta.label)}

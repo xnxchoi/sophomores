@@ -1480,7 +1480,10 @@
       "cartCount": "Cart, {count, plural, one {# item} other {# items}}",
       "cartLoading": "Cart, loading",
       "logIn": "Sign in",
-      "controlbar": "Shortcuts"
+      "controlbar": "Shortcuts",
+      "hints": "Tips",
+      "hiddenMenuPointer": "Point to the top of the screen to show the menu.",
+      "hiddenMenuTouch": "Tap the top of the screen to show the menu."
     },
     "components_shell_site_notices": {
       "showNotices": "{count, plural, one {Show # notice} other {Show # notices}}",

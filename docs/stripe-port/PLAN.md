@@ -99,6 +99,12 @@ one is deleted.
   headless Chromium draws the book on `/shop?scene=port` at 1280 and 390 with no page errors (390 matches the vendored
   frame; 1280 caught the book mid-turn where the vendored one was face-on: timing or settle, to compare side by side).
   Next: side-by-side comparison of scroll, open, look-inside and cart; the canvas on TickerFrameloop.
+- 2 Dec: compared side by side (headless Chromium, 1280 and 390, scroll, details, open-book step): once settled the
+  ported scene is identical to the vendored one (shelf, face-out book, pager, titles, details panel), with no page
+  errors; frames caught mid-motion differ only in phase. BookStack's own requestAnimationFrame loop now runs on
+  gsap.ticker after Lenis, so the book draws in the same tick as the scroll it reads (the mobile jitter); it still
+  draws at both widths. Next: the site's one clock moves to Tempus (owner, 2 Dec; installed, used by the Hideaway port;
+  `patch()` folds loops we don't own into the same frame), on its own branch from main; this loop moves with it.
 ## Stage 2 map: what BookStack (76489) pulls in
 
 BookStack reaches 144 module ids in 81 factories. Each factory was classed as theirs or a library by fingerprint (its long

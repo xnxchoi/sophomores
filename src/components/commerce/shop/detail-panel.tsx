@@ -5,7 +5,8 @@ import { RichText } from "@payloadcms/richtext-lexical/react";
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 import { ArrowUpRightIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { steps, useAnimate } from "motion/react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { addGuestCartLine, listGuestCart, removeGuestCartLine, subscribeGuestCart } from "@/lib/commerce/browser-cart";
 import type { CommerceEditionOffer } from "@/lib/commerce/editions";
 import { editionRefundTerms } from "@/lib/commerce/refund-policy";
@@ -284,6 +285,7 @@ function AddRow({ productID, title, price, unavailable }: { productID: string; t
     () => known && listGuestCart(undefined, viewer ?? undefined).some((line) => line.productID === productID), () => false);
   const fly = useCartFly();
   const [pending, setPending] = useState(false);
+  const [replay, setReplay] = useState(0);
   const [failed, setFailed] = useState<{ viewer: string | null; kind: "add" | "remove" } | null>(null);
   // A failure is shown only to the viewer it happened to.
   const failure = failed && failed.viewer === viewer ? failed.kind : null;
@@ -323,12 +325,28 @@ function AddRow({ productID, title, price, unavailable }: { productID: string; t
   </div>;
   return <div>
     <Button variant="bare" type="button" disabled={pending || !known || !!unavailable} onClick={() => void change("add")}
+      aria-label={unavailable ? undefined : t("addTitleToCart", { title })}
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") setReplay((count) => count + 1); }}
       className="group/focus flex min-h-[41px] w-full items-center border-t border-dotted border-foreground/45 text-left text-[15px] leading-[1.4] transition-colors duration-200 ease-[ease] first:border-t-0 hover:bg-foreground/8 disabled:opacity-60 pointer-coarse:min-h-11">
-      <FocusShape className="flex w-full items-center justify-between"><span className="min-w-0 px-4">{t("addToCart")}</span><span className="shrink-0 px-4 tabular-nums">{price}</span></FocusShape>
+      <FocusShape className="flex w-full items-center justify-between"><span className="min-w-0 px-4">{unavailable ? title
+        : <>{title}<TypeSuffix replay={replay}>{"\u00a0"}{t("addToCartSuffix")}</TypeSuffix></>}</span><span className="shrink-0 px-4 tabular-nums">{price}</span></FocusShape>
     </Button>
     {unavailable && <p className="px-4 pb-2 text-[12px] leading-[1.5] text-muted-foreground">{cart(unavailable)}</p>}
     {note}
   </div>;
+}
+
+/**
+ * stripe.press's row suffix typewriter (slice-G notes, "Format rows"): max-width 0 → 20ch over 700 ms in 12 steps, when
+ * the row appears and again each time a mouse enters it (a new `replay` restarts it from 0).
+ */
+function TypeSuffix({ children, replay }: { children: ReactNode; replay: number }) {
+  const [scope, animate] = useAnimate<HTMLSpanElement>();
+  useEffect(() => {
+    const run = animate(scope.current, { maxWidth: ["0ch", "20ch"] }, { duration: 0.7, ease: steps(12) });
+    return () => run.stop();
+  }, [animate, scope, replay]);
+  return <span ref={scope} aria-hidden className="inline-block max-w-0 overflow-hidden whitespace-nowrap align-bottom">{children}</span>;
 }
 
 function PriceRow({ label, value, url, disabled }: { label: string; value: string; url?: string; disabled?: boolean }) {

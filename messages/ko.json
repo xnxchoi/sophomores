@@ -1180,7 +1180,8 @@
   },
   "Customer": {
     "components_commerce_book_offer": {
-      "addToCart": "",
+      "addToCartSuffix": "",
+      "addTitleToCart": "",
       "inCart": "",
       "removeFromCart": "",
       "book": "",

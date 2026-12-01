@@ -5,17 +5,13 @@ import { PALETTE, paletteRGB } from "@/utils/palette";
 import type { Folios } from "./_shared/folios";
 
 /**
- * stripe.press's book scene, copied verbatim (owner, 25 Nov: "only copy over the 3D parts verbatim … Dont build webgl
- * stuff from ground up"). Their shipped chunks live in public/vendor/stripe-press with nine recorded changes
- * (scripts/stripe-press-vendor/VENDOR-CHANGES.md) and run in their own Turbopack runtime and React copy, beside the
- * site's. `useStripeScene` loads them once with our catalogue and hands the page (shop-home.tsx, ours) what their home
- * page itself uses: BookStack to render, the live-ref hub (module 50016), the scroll helpers (73900), the catalogue
- * helpers (67168), the gesture router (11743) and the spine-row seat helpers (2449).
+ * stripe.press's book scene, ported into our source (docs/stripe-port/PLAN.md; owner, 25 Nov: "only copy over the 3D
+ * parts verbatim … Dont build webgl stuff from ground up"): their modules in _shared/scene, on our React, three and r3f,
+ * on the page clock (Tempus). `useStripeScene` loads it once with our catalogue and hands the page (shop-home.tsx, ours)
+ * what their home page itself uses: BookStack to render, the live-ref hub (module 50016), the scroll helpers (73900), the
+ * catalogue helpers (67168), the gesture router (11743) and the spine-row seat helpers (2449). The shape keeps the name
+ * `Vendored` from when their compiled chunks ran here (deleted 2 Dec).
  */
-const BASE = "/vendor/stripe-press/", DIR = BASE + "static/immutable/chunks/", RUNTIME = "turbopack-2_04ewhudzrza.js";
-const CHUNKS = ["04ud9hjinltfg.js", "0o8wbxikbqj64.js", "02r0qv9ged3vb.js", "14l5yxhvu5ecr.js", "0_xwvg_h93t1m.js", "0al_0m9d4_k3k.js",
-  "1hkd3mo7rce98.js", "18l0ksfy0ov6e.js", "12s2cqzsl56ip.js", "3aodgiaju4hkl.js", "29c537hi0sbmc.js", "0bl3vphd9w8zl.js", "3fe65qr7ey8j5.js",
-  "248-_vgnwste3.js", "0zqma92wkm7ei.js", "1imu45qukg0dp.js", "0is2w5i_ynjyj.js", "06y4cpdp__u2p.js", "1gsquroxu5z89.js", "0-gkbk5su9wr9.js"];
 const TEX = "/assets/three/book/";
 
 type Props = Record<string, unknown>;
@@ -61,69 +57,24 @@ export type Vendored = { mount: (element: HTMLElement, onFailure: () => void) =>
   prepareModel: () => Promise<unknown>;
   /** Any of their shipped modules by id, for the no-WebGL ports' helpers (spine slots 11899, the mobile seat 44870). */
   module: (id: number) => unknown };
-type Context = { i: (id: number) => unknown };
 
 let loaded: Promise<Vendored> | null = null;
 let sceneDisabled = false;
 
-function script(src: string) {
-  return new Promise<void>((resolve, reject) => {
-    const tag = document.createElement("script");
-    tag.src = src; tag.async = false; tag.onload = () => resolve(); tag.onerror = () => reject(new Error("vendored chunk failed: " + src));
-    document.head.appendChild(tag);
-  });
-}
-
-/** How long their code may take to load and register before the page gives up on the scene and shows its list. */
+/** How long the scene's code may take to load before the page gives up on it and shows its list. */
 const READY_MS = 20000;
 
-/** Their runtime, their chunks, then our one module (990001). Our catalogue goes in first: their modules read it once.
- * Fails (and the page shows its plain list) when a chunk doesn't load, our module's imports throw, or nothing is ready
- * within READY_MS (a chunk that loads but never registers); also when one of our books can't be built. */
+/** Our catalogue, then the scene's modules (ported-scene.tsx): the catalogue module reads it once, when it first loads.
+ * Fails (and the page shows its plain list) when the modules don't load or throw, nothing is ready within READY_MS, or
+ * one of our books can't be built. */
 function load(books: SceneBook[], featured: number) {
   loaded ??= Promise.race([(async () => {
-    // Built in here, so a book that can't be built rejects like a chunk that fails and the page shows its list.
+    // Built in here, so a book that can't be built rejects like a module that fails and the page shows its list.
     const built = books.map(stripeBook);
     const global = window as unknown as Record<string, unknown>;
-    global.SPTURBOPACK_CHUNK_BASE_PATH = BASE;
     global.__SPBOOKS = built; global.__SPFEATURED = featured;
-    // The ported scene (ported-scene.tsx; docs/stripe-port/PLAN.md), chosen with ?scene=port until it matches this one.
-    if (new URLSearchParams(window.location.search).get("scene") === "port") return (await import("./ported-scene")).loadPortedScene();
-    // Their three is ours (vendored change 13): their two three modules are shims that export this namespace, so the
-    // page holds one three.js, the same module the frame and footer import (owner, 30 Nov: "multiple instances of
-    // three.js are being imported").
-    global.__SPTHREE = await import("three");
-    await script(DIR + RUNTIME);
-    await Promise.all(CHUNKS.map((file) => script(DIR + file)));
-    return new Promise<Vendored>((resolve, reject) => {
-      const queue = global.SPTURBOPACK as { push: (item: unknown) => void };
-      const entry = "static/immutable/chunks/sophomores-entry.js";
-      queue.push([entry, 990001, (context: Context) => { try {
-        const jsx = context.i(91398) as { jsx: (type: unknown, props: Props) => SceneNode };
-        // This root uses its own React runtime. The app's boundary cannot catch its render errors.
-        const { Component, Suspense } = context.i(91788) as typeof import("react");
-        const dom = context.i(57647) as { createRoot: (element: HTMLElement, options: Pick<import("react-dom/client").RootOptions, "onCaughtError" | "onUncaughtError">) => { render: (node: SceneNode) => void; unmount: () => void } };
-        const stack = context.i(76489) as { I: unknown };
-        const { loadBookModel } = context.i(76246) as { loadBookModel: () => Promise<unknown> };
-        class SceneBoundary extends Component<{ children: import("react").ReactNode }, { failed: boolean }> {
-          state = { failed: false };
-          static getDerivedStateFromError() { return { failed: true }; }
-          render() { return this.state.failed ? null : this.props.children; }
-        }
-        resolve({
-          mount: (element, onFailure) => {
-            const root = dom.createRoot(element, { onCaughtError: onFailure, onUncaughtError: onFailure });
-            return { render: (props) => root.render(jsx.jsx(SceneBoundary, { children: jsx.jsx(Suspense, { fallback: null, children: jsx.jsx(stack.I, props) }) })), unmount: () => root.unmount() };
-          },
-          hub: context.i(50016) as SceneHub, scroll: context.i(73900) as SceneScroll,
-          catalogue: context.i(67168) as SceneCatalogue, router: context.i(11743) as SceneRouter, seats: context.i(2449) as SceneSeats,
-          motion: context.i(72646) as SceneMotion,
-          noWebgl: () => Boolean((context.i(16909) as { t: () => boolean }).t()), prepareModel: loadBookModel, module: (id) => context.i(id),
-        });
-      } catch (error) { reject(error); } }]);
-      queue.push([entry, { otherChunks: [], runtimeModuleIds: [990001] }]);
-    });
-  })(), new Promise<never>((_, reject) => { window.setTimeout(() => reject(new Error("vendored scene not ready in " + READY_MS + " ms")), READY_MS); })]);
+    return (await import("./ported-scene")).loadPortedScene();
+  })(), new Promise<never>((_, reject) => { window.setTimeout(() => reject(new Error("scene not ready in " + READY_MS + " ms")), READY_MS); })]);
   return loaded;
 }
 

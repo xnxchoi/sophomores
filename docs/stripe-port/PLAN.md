@@ -111,6 +111,11 @@ one is deleted.
   BookStack's loop runs on it at order 1, so the book draws after the scroll has moved in that frame. The shop also reads
   the scroll on Lenis's own scroll event (6ceeac4f6): the window's scroll event for a Lenis move fires a frame late,
   which put the book one frame behind the page on every Lenis-driven scroll, on both scenes.
+- 2 Dec: stage 4, the port is the shop's scene. stripe-scene.tsx's loader sets our catalogue and loads ported-scene.tsx;
+  their runtime, chunks and the SPTURBOPACK/__SPTHREE globals are no longer loaded. Checked on a local build: /shop and the
+  five edition pages draw on our code at 1280 and 390, no page errors, the book redirect walks 307/307/200. Left:
+  delete public/vendor/stripe-press and scripts/stripe-press-vendor/patch.py (make-textures, render-fallback,
+  chunks.json and VENDOR-CHANGES.md stay: ours, or read by the port's tools and notes).
 ## Stage 2 map: what BookStack (76489) pulls in
 
 BookStack reaches 144 module ids in 81 factories. Each factory was classed as theirs or a library by fingerprint (its long

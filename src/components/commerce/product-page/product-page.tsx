@@ -36,7 +36,7 @@ export function ProductPage({ product, offer, content, shelf, ticketName }: { pr
   const art = stagePhoto(product, content.stageArt);
   return <PageInset as="main" className="pt-[4.5rem] pb-24 text-foreground lg:grid lg:grid-cols-[minmax(0,1.58fr)_minmax(0,1fr)] lg:items-start lg:gap-x-10">
     <div className="relative z-0 flex min-w-0 flex-col lg:sticky lg:top-[4.5rem] max-lg:has-[[data-open=true]]:z-50 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:h-[calc(100svh-5.5rem)]">
-      <ShelfStrip shelf={shelf} label={t("shelf")} />
+      <ShelfStrip shelf={shelf} label={t("allProducts")} />
       {art && <div className="relative aspect-[4/5] w-full sm:aspect-[5/4] lg:aspect-auto lg:min-h-0 lg:flex-1">
         <StageArt art={art} />
       </div>}

@@ -79,7 +79,7 @@ type Item = { id: string; title: string; price: string; href: string; stageArt: 
   link?: string;
   /** A stand-in (owner, 30 Nov: past events and LOSTINSEOUL pieces as closed books): it never opens to read. */
   closed?: boolean;
-  /** An edition's finish and sticker, swapped onto its own book in the scene (use-edition-finish.tsx). */
+  /** Its finish and sticker, swapped onto its own book in the scene (use-edition-finish.tsx). */
   finish?: EditionFinish };
 /** The shelf's state the scene can save and restore (their captureSpineView / restoreSpineView, 12s2:1737, 2178). */
 type SpineView = { selection: { to: number; settled: boolean } & Record<string, unknown>; yaws: number[]; offset: number; primed: boolean; dragOffset: number };
@@ -142,7 +142,7 @@ function bookOf(items: readonly Item[], productID: string) {
   return items.find((entry) => entry.id === productID)?.id ?? null;
 }
 
-/** Each edition's finish and sticker, on its own book (owner, 1 Dec: five books). Renders nothing. */
+/** Each product's finish and sticker, on its own book (owner, 2 Dec: each product is a book). Renders nothing. */
 function EditionFinishSwaps({ vendored, enabled, items }: { vendored: Vendored; enabled: boolean; items: readonly Item[] }) {
   return <>{items.filter((entry) => entry.finish).map((entry) => <EditionFinishSwap key={entry.id} vendored={vendored} enabled={enabled}
     bookID={entry.id} base={entry.cover ?? noCover} finish={entry.finish!} />)}</>;

@@ -10,7 +10,7 @@ import { ShopHome, type ShopEvent } from "./shop/shop-home";
 import { coverTextures, pageTextures, stagePhoto } from "./product-page/product-page";
 import { DetailPanel, StandInPanel } from "./shop/detail-panel";
 import { pageColours, readProductPageContent, type ProductPageContent } from "./product-page/_shared/content";
-import { EDITION_I_ORDER, editionFinishFor } from "./shop/_shared/edition-finish";
+import { editionFinishFor } from "./shop/_shared/edition-finish";
 import { shelfOrder } from "./shop/_shared/shelf-order";
 
 type ShopItem = ComponentProps<typeof ShopHome>["items"][number];
@@ -57,13 +57,13 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
     .map(({ entry, content }) => ({ product: entry.product, offer: entry.offer, content, title: content.shelfTitle ?? entry.product.title,
       price: money.format(entry.offer.priceKRW), href: "/shop/products/" + encodeURIComponent(entry.product.productID) }));
   const shownEvent = event ? { ...event, when: eventWhen(event.startsAt, locale) } : null;
-  // Each edition is its own book (owner, 1 Dec): five books, each with its own cover, finish, sticker and details. An
-  // edition without maps of its own takes the personal edition's (the design the editions are told apart on, owner 30 Nov).
-  const personal = listed.find((entry) => entry.offer.editionKind === "personal") ?? listed[0];
-  const baseCover = personal ? coverTextures(personal.content) : {};
+  // Each product is a book in the scene, whatever kind of product it is (owner, 2 Dec: "each thing can be a book. One can
+  // be a clothing, one can be a perfume. That should not matter."): its own cover, finish, sticker and details. A product
+  // without cover maps of its own takes the shop's shared cover, the first listed product's that has them.
+  const shared = listed.find((entry) => Object.values(coverTextures(entry.content)).some(Boolean)) ?? listed[0];
+  const baseCover = shared ? coverTextures(shared.content) : {};
   const coverOf = (content: ProductPageContent) => Object.fromEntries(Object.entries({ ...baseCover, ...coverTextures(content) })
     .map(([slot, url]) => [slot, url ?? baseCover[slot as keyof typeof baseCover]]));
-  const isEdition = (kind: string | null | undefined) => (EDITION_I_ORDER as readonly string[]).includes(kind ?? "");
   const standInItems = standIns.map((standIn) => ({ id: standIn.id, title: standIn.title, price: "", href: "/shop",
     link: standIn.href ?? undefined, closed: true, stageArt: standIn.image,
     cover: { diffuse: "/shop/covers/" + encodeURIComponent(standIn.id) + "?locale=" + (locale === "ko" ? "ko" : "en") },
@@ -84,14 +84,14 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
       magnifierOn: t("magnifierOn"), magnifierOff: t("magnifierOff"),
       copySpreadLink: t("copySpreadLink"), spreadLinkCopied: t("spreadLinkCopied"),
       eventLink: t("eventLink"), pagesToCome: t("pagesToCome") }} items={shelfOrder<ShopItem>([...standInItems, ...listed.map(({ product, offer, content, title, price, href }) => ({
-      id: product.productID, title, price, href, stageArt: stagePhoto(product, content.stageArt), pages: pageTextures(content), cover: isEdition(offer.editionKind) ? coverOf(content) : coverTextures(content), pageCount: content.details?.pages ?? undefined,
+      id: product.productID, title, price, href, stageArt: stagePhoto(product, content.stageArt), pages: pageTextures(content), cover: coverOf(content), pageCount: content.details?.pages ?? undefined,
       colours: pageColours(content),
       romanCount: content.details?.romanCount ?? undefined,
       // The details for this book, opened in the scene: stripe.press's detail panel on our fields (slice G).
       details: <DetailPanel product={product} offer={offer} content={content} event={shownEvent} />,
       // Its refund rule, a line under its title wherever the shop lists it (owner, 25 Nov; Review-B r3).
-      // An edition's finish and sticker on its own book (use-edition-finish.tsx); a book that isn't an edition has none.
-      finish: isEdition(offer.editionKind) ? editionFinishFor(offer.editionKind as string, content.book, coverOf(content)) : undefined,
+      // Its finish and sticker (use-edition-finish.tsx): its own fields, else its kind's default, else plain paper.
+      finish: editionFinishFor(offer.editionKind ?? "", content.book, coverOf(content)),
       refund: <RefundTerms terms={editionRefundTerms(offer.editionEntitlements)} as="span" />,
     }))], null)} />
   </main>;

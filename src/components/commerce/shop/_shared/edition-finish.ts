@@ -36,6 +36,3 @@ export function editionFinishFor(kind: string, book: BookFields, cover: SceneCov
     cover,
   };
 }
-
-/** Edition I's editions in the owner's order (30 Nov): the least expensive first and in focus by default. */
-export const EDITION_I_ORDER = ["personal", "privee", "premium", "sur-mesure"] as const;

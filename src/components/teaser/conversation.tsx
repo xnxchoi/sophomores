@@ -118,8 +118,8 @@ function Message({
       </motion.div>
       <p
         className="font-sans text-teaser-body leading-[1.45] tracking-[-0.01em] [text-wrap:pretty] [word-break:keep-all] md:text-[21px] md:leading-[1.4]"
-        aria-label={text}
       >
+        <span className="sr-only">{text}</span>
         {characters.map((character, characterIndex) => (
           <motion.span
             key={`${characterIndex}-${reveal}`}

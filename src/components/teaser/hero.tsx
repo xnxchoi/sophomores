@@ -11,6 +11,7 @@ import {
   useTransform
 } from "motion/react";
 import { SenderText } from "./sender-text";
+import { cn } from "@/lib/utils";
 import { useTeaserContent } from "./content-provider";
 import type { ChapterId } from "@/lib/teaser/choreography";
 import { BlurText } from "../blur-text";
@@ -69,7 +70,8 @@ export function Hero({
         >
           {/* Below the floating header on phones (spacing-header), so the first card never tucks under the pill. */}
           <div className="absolute top-header right-3 left-3 flex w-auto flex-col gap-2 md:top-20 md:left-auto md:w-(--notification-width)">
-            <Notification sender={content.notice1Sender} body={content.notice1Body} />
+            {/* Above the second, so the second slides out from under it rather than over its text. */}
+            <Notification sender={content.notice1Sender} body={content.notice1Body} className="relative z-10" />
             <Notification
               sender={content.notice2Sender}
               body={content.notice2Body}
@@ -95,16 +97,21 @@ export function Hero({
 function Notification({
   sender,
   body,
-  style
+  style,
+  className
 }: {
   sender: string;
   body: string;
   style?: MotionStyle;
+  className?: string;
 }) {
   return (
     <motion.div
       data-notification=""
-      className="flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-bleu-800 px-5 pt-4 pb-4.5 md:min-w-(--notification-width)"
+      className={cn(
+        "flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-bleu-800 px-5 pt-4 pb-4.5 md:min-w-(--notification-width)",
+        className
+      )}
       style={style}
     >
       <div className="flex items-center gap-2 font-sans text-teaser-caption leading-none text-os">

@@ -15,12 +15,16 @@ const SEEN_KEY = "sophomores.hidden-header-hint";
 export function HiddenHeaderHint() {
   const t = useTranslations("Customer.components_shell_header_actions");
   return (
-    <ArcRoles>
-      <ToastStackProvider duration={5000}>
-        <ShowHint />
-        <ToastStack label={t("hints")} position="bottom-center" />
-      </ToastStackProvider>
-    </ArcRoles>
+    // The stack is fixed to the box below, not the window (a transformed box contains fixed children), so the tip rests
+    // above the site frame's foot (--frame-bottom) instead of under its band.
+    <div className="pointer-events-none fixed inset-x-0 top-0 bottom-[calc(var(--frame-bottom)+env(safe-area-inset-bottom))] transform-gpu **:pointer-events-auto">
+      <ArcRoles>
+        <ToastStackProvider duration={5000}>
+          <ShowHint />
+          <ToastStack label={t("hints")} position="bottom-center" />
+        </ToastStackProvider>
+      </ArcRoles>
+    </div>
   );
 }
 

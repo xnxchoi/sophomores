@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import {
   AnimatePresence,
   motion,
@@ -16,10 +16,17 @@ import {
   orbitTextTiming,
   sectionLengths
 } from "@/lib/motion-tokens";
-import { holdForCompletion, lockBeat } from "@/components/shell/site-scroll";
+import { lockBeat } from "@/components/shell/site-scroll";
 import { cn } from "@/lib/utils";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
-import { useSectionSteps, useDisplayedStep } from "./section-steps";
+import { useCompletionHold, useSectionSteps, useDisplayedStep } from "./section-steps";
+
+/** The stage line's enter and exit, flipped by the step direction (custom: 1 forward, -1 back). */
+const orbitLineVariants = {
+  enter: (direction: 1 | -1) => ({ opacity: 0, y: orbitTextTiming.enterY * direction }),
+  shown: { opacity: 1, y: 0 },
+  exit: (direction: 1 | -1) => ({ opacity: 0, y: orbitTextTiming.exitY * direction, transition: orbitTextTiming.exit })
+};
 
 /** One stage's marker and number, a third of the way round the ring from the one before. */
 function OrbitPoint({
@@ -79,58 +86,24 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
 
   const { step: scrollStep, active, progressMotion, scrollYForStep } = useSectionSteps(ref, steps);
 
-  const displayedStep = useDisplayedStep(
+  const { shown: displayedStep, direction, skipWait } = useDisplayedStep(
     scrollStep,
     active,
     { duration: chapterStepTokens.orbit, steps },
     () => lockBeat(beatLocks.orbit.last)
   );
 
-  // The stage turns on its own clock (a step per chapterStepTokens.orbit, then the ring's turn), slower than a
-  // scroll crosses the section: a normal wheel left it mid-turn on stage 2, a flick skipped stage 3 entirely. So when
-  // the scroll reaches an end stage (the last going down, the first going up) before the stage has, the page holds
-  // there until the stage has caught up and the ring has settled (orbitCompletion).
-  const displayedRef = useRef(displayedStep);
-  const hold = useRef<{ target: number; release: () => void; timer: number | null } | null>(null);
-  const endHold = () => {
-    const current = hold.current;
-    hold.current = null;
-    if (!current) return;
-    if (current.timer !== null) window.clearTimeout(current.timer);
-    current.release();
-  };
-  useMotionValueEvent(progressMotion, "change", (value) => {
-    if (hold.current || value <= 0 || value >= 1) return;
-    const step = Math.min(Math.max(Math.floor(value * steps), 0), steps - 1);
-    const atEnd = step === 0 || step === steps - 1;
-    if (!atEnd || displayedRef.current === step) return;
-    const entry: { target: number; release: () => void; timer: number | null } = {
-      target: step,
-      release: () => {},
-      timer: null
-    };
-    // A key, a press or navigation can end the hold from outside; forget it then, so the next arrival holds again.
-    const release = holdForCompletion(scrollYForStep(step), () => {
-      if (entry.timer !== null) window.clearTimeout(entry.timer);
-      if (hold.current === entry) hold.current = null;
-    });
-    if (!release) return;
-    entry.release = release;
-    // The longest it can take: every remaining stage on the clock, then the last turn.
-    entry.timer = window.setTimeout(
-      endHold,
-      Math.abs(step - displayedRef.current) * chapterStepTokens.orbit + orbitCompletion.settleMs
-    );
-    hold.current = entry;
+  // The page holds at an end stage until the stage has caught up and the ring has settled (orbitCompletion).
+  useCompletionHold({
+    progressMotion,
+    steps,
+    shown: displayedStep,
+    scrollYForStep,
+    stepMs: chapterStepTokens.orbit,
+    settleMs: orbitCompletion.settleMs,
+    gestureGraceMs: orbitCompletion.gestureGraceMs,
+    skipWait
   });
-  useEffect(() => {
-    displayedRef.current = displayedStep;
-    const current = hold.current;
-    if (!current || displayedStep !== current.target) return;
-    if (current.timer !== null) window.clearTimeout(current.timer);
-    current.timer = window.setTimeout(endHold, orbitCompletion.settleMs);
-  }, [displayedStep]);
-  useEffect(() => endHold, []);
 
   const rotateDeg = (-360 * displayedStep) / Math.max(1, stages.length);
 
@@ -167,14 +140,17 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
           ))}
         </motion.div>
         <div className="absolute top-[calc(50%+120px)] left-[7.5vw] grid w-[85vw] md:left-[calc(50%-180px)] md:w-[360px] short:max-md:top-[calc(50%+80px)]">
-          <AnimatePresence mode="wait" initial={false}>
+          {/* The line follows the ring: forward it leaves up and the next rises from below; scrolling back, the reverse. */}
+          <AnimatePresence mode="wait" initial={false} custom={direction}>
             {stages[displayedStep] && (
               <motion.p
                 key={displayedStep}
                 className="text-center font-sans text-teaser-body [text-wrap:balance] [word-break:keep-all] uppercase [grid-area:1/1] short:max-md:text-base short:max-md:leading-[1.1]"
-                initial={{ opacity: 0, y: orbitTextTiming.enterY }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: orbitTextTiming.exitY, transition: orbitTextTiming.exit }}
+                custom={direction}
+                variants={orbitLineVariants}
+                initial="enter"
+                animate="shown"
+                exit="exit"
                 transition={orbitTextTiming.enter}
               >
                 {stages[displayedStep]?.body}

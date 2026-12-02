@@ -78,8 +78,12 @@ export const FLAME_APPEARANCE = Object.freeze({
     next: .25,
   }),
   exposure: Object.freeze({
-    /** LIVE, overall linear-light gain. Useful .4–1.2; current accepted config bounds 0–3. Affects visibility, not sharpness. */
-    brightness: .65,
+    /**
+     * LIVE, overall linear-light gain. Useful .4–1.2; current accepted config bounds 0–3. Affects visibility, not sharpness.
+     * Read only by the footer flame (footer-config.ts). Was .65; 1 (the shader's neutral gain) so the teaser's flame reads
+     * clearly under its lightened layers (owner, 2 Dec: "fix everything"; motion-tokens footerFlameLayers).
+     */
+    brightness: 1,
     /** LIVE, flame-only radiance gain. Useful .5–1.5; affects brightness, not front width. */
     intensity: 1,
     /** LIVE, final material radiance scale. Useful .1–.4; raising it brightens all material contributions together. */

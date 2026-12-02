@@ -10,7 +10,7 @@ import { sectionHeightVh } from "@/lib/teaser/step-motion";
 import { useFooterPlayback } from "@/hooks/use-footer-playback";
 import { useTeaserContent } from "./content-provider";
 import { Button } from "@/components/core/Button";
-import { footerFlameLayers } from "@/lib/motion-tokens";
+import { footerFlameLayers, invitationTiming } from "@/lib/motion-tokens";
 
 export { Hero } from "./hero";
 export { Orbit } from "./orbit";
@@ -45,9 +45,6 @@ export function Closing({ onActive }: { onActive: (id: ChapterId) => void }) {
   );
 }
 
-/** How long the flame's ignition reads before the event appears in its light, and the button after that. */
-const SUMMARY_DELAY = 1.6;
-const ACTION_DELAY = 1;
 
 /**
  * Take a light (owner storyline, 30 Nov). Once the section is in view the line types out; when it is done the flame
@@ -83,16 +80,16 @@ export function Invitation({
     const typing = animateType(
       "[data-light-char]",
       { opacity: [0, 1] },
-      { duration: 0.01, delay: stagger(0.09, { startDelay: 0.4 }) }
+      { duration: 0.01, delay: stagger(invitationTiming.typeStagger, { startDelay: invitationTiming.typeStartDelay }) }
     );
     void typing.then(() => setLit(true));
     return () => typing.stop();
   }, [inView, lit, animateType]);
 
   const reveal = (delay: number) => ({
-    initial: { opacity: 0, y: 16, filter: "blur(8px)" },
+    initial: { opacity: 0, y: invitationTiming.revealY, filter: `blur(${invitationTiming.revealBlurPx}px)` },
     animate: lit ? { opacity: 1, y: 0, filter: "blur(0px)" } : undefined,
-    transition: { duration: 1.2, delay, ease: [0.25, 0.35, 0.35, 1] as const }
+    transition: { ...invitationTiming.reveal, delay }
   });
 
   return (
@@ -131,7 +128,7 @@ export function Invitation({
             />
           </span>
         </h2>
-        <motion.div className="flex flex-col items-center gap-6" {...reveal(SUMMARY_DELAY)}>
+        <motion.div className="flex flex-col items-center gap-6" {...reveal(invitationTiming.summaryDelay)}>
           {eventLine && (
             <p className="font-sans text-teaser-caption leading-[1.4] text-os uppercase">{eventLine}</p>
           )}
@@ -140,7 +137,7 @@ export function Invitation({
             <p className="font-sans text-teaser-caption leading-[1.4] text-os uppercase tabular-nums">{ticketsLine}</p>
           )}
         </motion.div>
-        <motion.div className="flex flex-col items-center gap-4" {...reveal(SUMMARY_DELAY + ACTION_DELAY)}>
+        <motion.div className="flex flex-col items-center gap-4" {...reveal(invitationTiming.summaryDelay + invitationTiming.actionDelay)}>
           <p className="font-sans text-teaser-label leading-[1.5] text-foreground/60">{content.perksLine}</p>
           <Button
             variant="bare"

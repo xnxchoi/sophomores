@@ -128,7 +128,7 @@ export function ChapterNav({
         initial={{ opacity: 0, y: motionTokens.distance.xl }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: motionTokens.distance.xl }}
-        transition={{ duration: motionTokens.duration.normal }}
+        transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth }}
       >
         <div className="desktop-chapters pointer-events-auto hidden bg-foreground/10 backdrop-blur-lg md:flex">
           {chapters.map((chapter) => (
@@ -147,13 +147,16 @@ export function ChapterNav({
         <div className="mobile-chapters pointer-events-auto flex w-40 flex-col bg-foreground/10 backdrop-blur-lg md:hidden">
           <AnimatePresence>
             {menuOpen && (
+              // The list opens and closes its own height with the fade, so the stack grows from the button rather than
+              // snapping to full height.
               <motion.div
                 id="mobile-chapter-list"
                 key="chapter-menu"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: motionTokens.duration.fast }}
+                className="overflow-hidden"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: motionTokens.duration.fast, ease: motionTokens.easing.smooth }}
               >
                 {chapters.map((chapter) => (
                   <MobileChapterControl key={chapter.id}>
@@ -206,7 +209,7 @@ export function ChapterNav({
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 8 }}
-                  transition={{ duration: motionTokens.duration.fast }}
+                  transition={{ duration: motionTokens.duration.fast, ease: motionTokens.easing.smooth }}
                   className="absolute bottom-[calc(100%+12px)] left-1/2 flex max-h-[60dvh] w-[min(320px,calc(100vw-32px))] -translate-x-1/2 flex-col gap-1 overflow-y-auto rounded-[28px] border border-border/30 bg-background/95 p-3 backdrop-blur-xl"
                 >
                   {chapters.map((chapter, index) => (
@@ -254,8 +257,20 @@ export function ChapterNav({
                   {numeral(Math.max(0, currentIndex))}
                 </span>
                 <span className="sr-only">{t("chapterNav")}</span>
-                <span className="min-w-0 flex-1 truncate text-center font-sans text-[11px] font-normal">
-                  {chapters[Math.max(0, currentIndex)]?.label}
+                {/* The chapter name crossfades in place as the chapter changes. */}
+                <span className="grid min-w-0 flex-1 text-center font-sans text-[11px] font-normal">
+                  <AnimatePresence initial={false}>
+                    <motion.span
+                      key={chapters[Math.max(0, currentIndex)]?.id}
+                      className="truncate [grid-area:1/1]"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: motionTokens.duration.fast, ease: motionTokens.easing.smooth }}
+                    >
+                      {chapters[Math.max(0, currentIndex)]?.label}
+                    </motion.span>
+                  </AnimatePresence>
                 </span>
                 <ChevronUp aria-hidden="true" className={cn("size-3 shrink-0 transition-transform", menuOpen && "rotate-180")} strokeWidth={1.5} />
               </FocusShape>
@@ -263,19 +278,24 @@ export function ChapterNav({
           </div>
         </ControlbarCentre>
       )}
+      <AnimatePresence>
       {nextChapter && !inStrip && (
         <motion.a
+          key="skip-chapter"
           ref={skip}
           inert={!isPresent}
           className="skip-chapter group/focus fixed right-2 bottom-[calc(var(--frame-bottom)+16px+env(safe-area-inset-bottom))] z-21 p-2 font-sans text-teaser-fine leading-[17px] uppercase focus-visible:outline-none md:right-4 md:bottom-[calc(var(--frame-bottom)+12px+env(safe-area-inset-bottom))] md:text-teaser-nav pointer-coarse:inline-flex pointer-coarse:min-h-12 pointer-coarse:items-center"
           href={`#${nextChapter.id}`}
           aria-label={t("skipToChapter", { chapter: nextChapter.label })}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: motionTokens.duration.normal }}
+          transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth }}
         >
           <FocusShape className="outline-offset-2 group-focus-visible/focus:outline-ring">{t("skipToNextChapter")}</FocusShape>
         </motion.a>
       )}
+      </AnimatePresence>
     </>
   );
 }

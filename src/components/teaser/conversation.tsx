@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { SenderText } from "./sender-text";
 import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   animate,
   motion,
@@ -23,11 +23,13 @@ import {
   beatLocks,
   chapterStepTokens,
   sectionLengths,
-  conversationTiming
+  conversationTiming,
+  conversationTyping,
+  textsCompletion
 } from "@/lib/motion-tokens";
 import { lockBeat } from "@/components/shell/site-scroll";
 import { useMobile } from "./use-device-flags";
-import { useSectionSteps, useDisplayedStep } from "./section-steps";
+import { useCompletionHold, useSectionSteps, useDisplayedStep } from "./section-steps";
 import {
   subscribeVisibility,
   serverSnapshot,
@@ -68,7 +70,8 @@ function Message({
   position,
   step,
   mobile,
-  activeViewport,
+  typed,
+  typing,
   typingLabel
 }: {
   text: string;
@@ -78,7 +81,10 @@ function Message({
   position: MotionValue<number>;
   step: number;
   mobile: boolean;
-  activeViewport: boolean;
+  /** This text has had its first forward reveal: it typed (or was passed over) and never types again. */
+  typed: boolean;
+  /** This is the text typing now, on its first forward reveal. */
+  typing: boolean;
   typingLabel?: string;
 }) {
   const pose = conversationPose(index, count, mobile ? "mobile" : "desktop");
@@ -92,12 +98,11 @@ function Message({
   const characters = Array.from(text);
   const active = index === step;
   const variant = active ? "active" : "inactive";
-  const reveal = active && activeViewport;
   // About 0.9 s for the whole line at most, so it finishes well inside the 1.2 s step clock.
-  const perCharacter = Math.min(0.03, 0.9 / Math.max(1, characters.length));
+  const perCharacter = Math.min(conversationTyping.perCharacterMax, conversationTyping.lineMax / Math.max(1, characters.length));
   return (
     <motion.article
-      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-3 rounded-[14px] bg-card text-foreground px-5 pt-4.5 pb-5 md:w-[396px] short:max-md:gap-2.5 short:max-md:px-4 short:max-md:pt-3.5 short:max-md:pb-4"
+      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-3 rounded-[14px] bg-gris-700 text-foreground px-5 pt-4.5 pb-5 md:w-[396px] short:max-md:gap-2.5 short:max-md:px-4 short:max-md:pt-3.5 short:max-md:pb-4"
       style={{ x, y, scale, opacity }}
     >
       <div className="flex items-center gap-2 font-sans text-sm leading-none text-muted-foreground max-lg:text-xs">
@@ -119,13 +124,15 @@ function Message({
         <span className="sr-only">{text}</span>
         {characters.map((character, characterIndex) => (
           <motion.span
-            key={`${characterIndex}-${reveal}`}
+            // The key changes once, on the text's first forward reveal: it types then, and never again (scrolling back
+            // or handing over mid-line keeps what is on screen instead of retyping or popping it).
+            key={`${characterIndex}-${typed}`}
             aria-hidden="true"
-            initial={reveal ? { opacity: 0 } : false}
+            initial={typing ? { opacity: 0 } : false}
             animate={{ opacity: 1 }}
             transition={{
-              duration: 0.01,
-              delay: stagger(perCharacter, { startDelay: 0.15 })(characterIndex, characters.length)
+              duration: conversationTyping.characterFade,
+              delay: stagger(perCharacter, { startDelay: conversationTyping.startDelay })(characterIndex, characters.length)
             }}
           >
             {character}
@@ -150,7 +157,7 @@ function Message({
  * Section height is 300vh with a sticky 100dvh stage.
  * Equal slices across 4 messages.
  * Messages advance one by one on Blink's clock (1200 ms).
- * Last message holds the page with Blink's 3s beat lock.
+ * Last message holds the page with Blink's 3s beat lock, unless the completion hold already holds it there.
  */
 export function Conversation({
   onActive
@@ -177,14 +184,31 @@ export function Conversation({
   const texts = content.texts;
   const steps = Math.max(1, texts.length);
 
-  const { step: scrollStep, active } = useSectionSteps(ref, steps);
+  const { step: scrollStep, active, progressMotion, scrollYForStep } = useSectionSteps(ref, steps);
 
-  const displayedStep = useDisplayedStep(
+  const { shown: displayedStep, skipWait } = useDisplayedStep(
     scrollStep,
     active,
     { duration: chapterStepTokens.texts, steps },
     () => lockBeat(beatLocks.texts.last)
   );
+
+  // The page holds at the first and last text until the display has caught up and the text has typed out
+  // (textsCompletion), as the orbit does.
+  useCompletionHold({
+    progressMotion,
+    steps,
+    shown: displayedStep,
+    scrollYForStep,
+    stepMs: chapterStepTokens.texts,
+    settleMs: textsCompletion.settleMs,
+    gestureGraceMs: textsCompletion.gestureGraceMs,
+    skipWait
+  });
+
+  // The furthest text revealed while the stage is on screen: each text types once, on its first forward reveal.
+  const [typedThrough, setTypedThrough] = useState(-1);
+  if (activeViewport && displayedStep > typedThrough) setTypedThrough(displayedStep);
 
   const position = useMotionValue(displayedStep);
   useEffect(() => {
@@ -208,7 +232,9 @@ export function Conversation({
         {texts.map((text, index) => (
           <Message
             key={index}
-            {...{ text, index, position, step: displayedStep, mobile, activeViewport }}
+            {...{ text, index, position, step: displayedStep, mobile }}
+            typed={index <= typedThrough}
+            typing={index === typedThrough}
             count={texts.length}
             sender={content.notice1Sender}
             typingLabel={typing && index === displayedStep ? t("typing") : undefined}

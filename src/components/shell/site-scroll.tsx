@@ -80,9 +80,16 @@ function releaseCompletionHold() {
  * is clipped. `snapTo` moves the page, while held, to a resting place inside the chapter (invisible: the stage is
  * sticky), so a flick's remaining travel can't carry it out. It is a scroll hold, so a beat lock ending doesn't
  * restart Lenis underneath it. `onRelease` runs however the hold ends (its own release, a key, a press, navigation).
+ * `onGesture` runs for each wheel or touch that starts after `gestureGraceMs` (so a flick's own tail doesn't count): the
+ * chapter can hurry its display along, but the hold only ends through its release.
  * Returns the release, or null when no hold was taken.
  */
-export function holdForCompletion(snapTo?: number, onRelease?: () => void): (() => void) | null {
+export function holdForCompletion({ snapTo, onRelease, onGesture, gestureGraceMs = 0 }: {
+  snapTo?: number;
+  onRelease?: () => void;
+  onGesture?: () => void;
+  gestureGraceMs?: number;
+} = {}): (() => void) | null {
   const lenis = beatLenis;
   if (!lenis || isNavigating() || performance.now() - gestureAt > gestureWindowMs) return null;
   releaseCompletionHold();
@@ -92,8 +99,18 @@ export function holdForCompletion(snapTo?: number, onRelease?: () => void): (() 
   lenis.stop();
   if (snapTo !== undefined) lenis.scrollTo(snapTo, { immediate: true, force: true });
   document.documentElement.style.setProperty("overflow", "clip");
+  const heldAt = performance.now();
+  const onInput = () => {
+    if (performance.now() - heldAt >= gestureGraceMs) onGesture?.();
+  };
+  if (onGesture) {
+    window.addEventListener("wheel", onInput, { passive: true });
+    window.addEventListener("touchstart", onInput, { passive: true });
+  }
   const release = () => {
     if (releaseCompletion === release) releaseCompletion = null;
+    window.removeEventListener("wheel", onInput);
+    window.removeEventListener("touchstart", onInput);
     if (!scrollHolds.delete(hold)) return;
     if (!releaseBeat) document.documentElement.style.removeProperty("overflow");
     if (scrollHolds.size === 0) lenis.start();

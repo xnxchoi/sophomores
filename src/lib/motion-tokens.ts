@@ -149,17 +149,20 @@ export const warpReversedTiming = {
 } as const;
 
 /**
- * Blur-word headings (hero statement, closing heading): every word starts together and resolves out of a blur, later
- * words more slowly (`durationStep` per word, up to `maxDuration`). The first word takes one step too, so it eases in
- * with the rest instead of appearing in a single frame.
+ * Blur-word headings (hero statement, closing heading): the words resolve out of a blur as one wave, reading order, each
+ * on the same ease-out, each starting a little after the one before. The gaps shrink along the line (`staggerEase`), so
+ * the wave reads as one gesture rather than a metronome, and the whole line has landed by `stagger` × words.
+ * Was: every word started together and later words just moved more slowly (0.2 s per word, up to 2.2 s, ease-in-out),
+ * which read late and smeared (motion audit, 2 Dec; owner: "fix everything").
  */
 export const blurWordTiming = {
   hiddenBlurPx: 12,
   hiddenY: 20,
-  durationStep: 0.2,
-  maxDuration: 2.2,
+  duration: 0.9,
+  stagger: 0.07,
+  staggerEase: "easeOut",
   exitDuration: 0.55,
-  ease: [0.42, 0, 0.58, 1] as const
+  ease: motionTokens.easing.smooth
 } as const;
 
 /**
@@ -236,10 +239,63 @@ export const noticeMotion = {
 export const heroStepTiming = { duration: 0.5, ease: [0.25, 1, 0.5, 1] as const } as const;
 
 /**
- * The orbit's completion hold (teaser/orbit.tsx): when the scroll reaches an end stage before the stage has, the page
- * holds until it has caught up and the ring's turn has settled (`settleMs` after the last stage change: the ring's own
- * turn, which also covers the stage line's exit and entrance).
+ * The completion hold (teaser/section-steps.ts useCompletionHold): when the scroll reaches a chapter's end step before
+ * the display has, the page holds there until the display has caught up and settled (`settleMs` after the last step
+ * change). A new wheel or touch gesture after `gestureGraceMs` skips what is left of the step clock's wait (owner,
+ * 2 Dec: "fix everything"); the settle itself always plays before the page moves on.
+ * Orbit: the settle is the ring's own turn, which also covers the stage line's exit and entrance.
  */
 export const orbitCompletion = {
-  settleMs: orbitRotationTokens.duration * 1000
+  settleMs: orbitRotationTokens.duration * 1000,
+  gestureGraceMs: 200
+} as const;
+
+/**
+ * The texts' line typing (teaser/conversation.tsx): each character fades in on a stagger after `startDelay`, the whole
+ * line taking at most `lineMax` (unchanged values, moved here from the component).
+ */
+export const conversationTyping = {
+  startDelay: 0.15,
+  perCharacterMax: 0.03,
+  lineMax: 0.9,
+  characterFade: 0.01
+} as const;
+
+/**
+ * The texts' completion hold (see orbitCompletion): the settle is the card's re-pose plus the arriving line's typing,
+ * so the last text has typed out before the page moves on (motion audit, 2 Dec: the section left at 2.2 s with text 3
+ * of 4 still typing).
+ */
+export const textsCompletion = {
+  settleMs: Math.round(
+    Math.max(conversationTiming.move.duration, conversationTyping.startDelay + conversationTyping.lineMax) * 1000
+  ),
+  gestureGraceMs: orbitCompletion.gestureGraceMs
+} as const;
+
+/**
+ * Take a light (teaser/narrative.tsx Invitation): the line types out, the flame lights, and the event summary and the
+ * button follow in its light. The summary starts during the flame's ignition and the button overlaps the summary's
+ * reveal (was 1.6 s after the typing, then 1 s more: about 6–7 s before the button; motion audit, 2 Dec).
+ */
+export const invitationTiming = {
+  typeStagger: 0.09,
+  typeStartDelay: 0.4,
+  summaryDelay: 0.5,
+  actionDelay: 0.5,
+  reveal: { duration: 1.2, ease: [0.25, 0.35, 0.35, 1] as const },
+  revealY: 16,
+  revealBlurPx: 8
+} as const;
+
+/**
+ * The pre-registration dialog (teaser/invitation-dialog.tsx): it opens with a short fade and a slight scale from the
+ * centre (a modal, so centred), and each step arrives from the side it was asked for (forward from the right, Back from
+ * the left), where it used to swap with no motion.
+ */
+export const invitationDialogMotion = {
+  open: { duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth },
+  openScale: 0.97,
+  step: { duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth },
+  stepX: motionTokens.distance.sm
 } as const;

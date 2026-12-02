@@ -13,6 +13,8 @@ import { createTrialSession, createVerificationClient } from "@/lib/phone-verifi
 import type { TrialChallenge, TrialSnapshot } from "@/lib/phone-verification/client-contracts";
 import { buildMessageHref, messagingPlatform, normalizeKoreanMobile, type MessagingPlatform } from "@/lib/phone-verification/model";
 import { useTeaserContent } from "./content-provider";
+import { motion } from "motion/react";
+import { invitationDialogMotion } from "@/lib/motion-tokens";
 
 type Step = { kind: "email" } | { kind: "phone" } | { kind: "question"; index: number } | { kind: "messages" } | { kind: "done" };
 
@@ -36,6 +38,8 @@ export function InvitationDialog({
   const content = useTeaserContent();
   const questions = content.preLaunchQuestions;
   const [step, setStep] = useState<Step>({ kind: "email" });
+  // Which way the last step change went (1 forward, -1 Back), so the arriving step comes from that side.
+  const [direction, setDirection] = useState<1 | -1>(1);
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
   const [messageConsent, setMessageConsent] = useState(false);
@@ -53,8 +57,8 @@ export function InvitationDialog({
   const position = order.findIndex((entry) =>
     entry.kind === step.kind && (entry.kind !== "question" || (step.kind === "question" && entry.index === step.index)));
   const close = () => dialogRef.current?.close();
-  const go = (next: Step) => { setError(null); setStep(next); };
-  const back = position > 0 ? () => go(order[position - 1]) : null;
+  const go = (next: Step, towards: 1 | -1 = 1) => { setError(null); setDirection(towards); setStep(next); };
+  const back = position > 0 ? () => go(order[position - 1], -1) : null;
   const forward = () => (position + 1 < order.length ? go(order[position + 1]) : void submit());
 
   async function submit() {
@@ -100,8 +104,15 @@ export function InvitationDialog({
   });
 
   return (
+    // Opens with a short fade and a slight scale from the centre (@starting-style), the backdrop fading with it; the
+    // timing is invitationDialogMotion.open, passed in as CSS variables.
     <dialog
-      className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border-0 bg-bleu-800 p-0 text-blanc backdrop:bg-card/80 backdrop:backdrop-blur-md"
+      className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border-0 bg-bleu-800 p-0 text-blanc backdrop:bg-card/80 backdrop:backdrop-blur-md transition-[opacity,scale] duration-(--dialog-open-duration) ease-(--dialog-open-ease) starting:open:scale-(--dialog-open-scale) starting:open:opacity-0 backdrop:transition-opacity backdrop:duration-(--dialog-open-duration) backdrop:ease-(--dialog-open-ease) starting:open:backdrop:opacity-0"
+      style={{
+        ["--dialog-open-duration" as string]: `${invitationDialogMotion.open.duration}s`,
+        ["--dialog-open-ease" as string]: `cubic-bezier(${invitationDialogMotion.open.ease.join(",")})`,
+        ["--dialog-open-scale" as string]: `${invitationDialogMotion.openScale}`
+      }}
       aria-labelledby="invitation-dialog-heading"
       data-lenis-prevent
       ref={dialogRef}
@@ -123,6 +134,14 @@ export function InvitationDialog({
           </span>
         </div>
 
+        {/* Each step arrives from the side it was asked for: forward from the right, Back from the left. */}
+        <motion.div
+          key={step.kind === "question" ? `question-${step.index}` : step.kind}
+          className="flex flex-col gap-6"
+          initial={{ opacity: 0, x: invitationDialogMotion.stepX * direction }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={invitationDialogMotion.step}
+        >
         {step.kind === "question" && (
           <p className="font-sans text-teaser-label text-blanc tabular-nums" aria-live="polite">
             {t("questionStep", { current: step.index + 1, total: questions.length })}
@@ -180,6 +199,7 @@ export function InvitationDialog({
             <PrimaryButton type="button" onClick={close}>{t("close")}</PrimaryButton>
           </div>
         )}
+        </motion.div>
       </div>
     </dialog>
   );

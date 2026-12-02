@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMotionValueEvent, type MotionValue } from "motion/react";
-import { isNavigating } from "@/components/shell/site-scroll";
+import { holdForCompletion, isNavigating } from "@/components/shell/site-scroll";
 import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 
 export type SectionStepsResult = {
@@ -53,35 +53,46 @@ export function useSectionSteps(
 /**
  * Blink's displayed-step hook X (tToSm3dq.js @6548).
  * Advances one step at a time on its own clock (at most once every `duration` ms).
+ * More than one step behind (a flick), it turns straight to the scroll step instead of queueing each step on the clock.
  * Off-section: jumps immediately to match the scroll step (no queue, no lock).
  * Reaching the last step forward triggers `onLastStep` (Blink's 3s beat lock).
+ * `direction` is the sign of the last change (1 forward, -1 back), for exits that follow it; `skipWait` ends what is
+ * left of the clock's wait and advances now (a completion hold's new gesture).
  */
 export function useDisplayedStep(
   scrollStep: number,
   sectionActive: boolean,
   { duration, steps }: { duration: number; steps: number },
   onLastStep?: () => void
-): number {
-  const [shown, setShown] = useState(scrollStep);
+): { shown: number; direction: 1 | -1; skipWait: () => void } {
+  const [state, setState] = useState<{ shown: number; direction: 1 | -1 }>({ shown: scrollStep, direction: 1 });
   const shownRef = useRef(scrollStep);
-  shownRef.current = shown;
-
   const targetRef = useRef(scrollStep);
-  targetRef.current = scrollStep;
-
   const onLastStepRef = useRef(onLastStep);
-  onLastStepRef.current = onLastStep;
-
   const timerRef = useRef<number | null>(null);
+  const advanceRef = useRef<() => void>(() => {});
 
   useEffect(() => {
-    if (!sectionActive) {
+    targetRef.current = scrollStep;
+    onLastStepRef.current = onLastStep;
+  });
+
+  useEffect(() => {
+    const clearTimer = () => {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
         timerRef.current = null;
       }
-      setShown(scrollStep);
-      shownRef.current = scrollStep;
+    };
+    const show = (next: number) => {
+      const direction = next >= shownRef.current ? 1 : -1;
+      shownRef.current = next;
+      setState({ shown: next, direction });
+    };
+
+    if (!sectionActive) {
+      clearTimer();
+      if (shownRef.current !== scrollStep) show(scrollStep);
       return;
     }
 
@@ -89,11 +100,11 @@ export function useDisplayedStep(
       if (timerRef.current !== null) return;
       if (shownRef.current === targetRef.current) return;
 
-      const next = shownRef.current + Math.sign(targetRef.current - shownRef.current);
-      setShown(next);
-      shownRef.current = next;
+      const behind = targetRef.current - shownRef.current;
+      const next = Math.abs(behind) > 1 ? targetRef.current : shownRef.current + Math.sign(behind);
+      show(next);
 
-      if (!isNavigating() && next === steps - 1) {
+      if (!isNavigating() && next === steps - 1 && behind > 0) {
         onLastStepRef.current?.();
       }
 
@@ -102,7 +113,13 @@ export function useDisplayedStep(
         advance();
       }, duration);
     };
+    advanceRef.current = () => {
+      clearTimer();
+      advance();
+    };
 
+    // Several steps behind: don't wait out the clock for each, turn straight to the scroll step.
+    if (Math.abs(scrollStep - shownRef.current) > 1) clearTimer();
     advance();
   }, [scrollStep, sectionActive, duration, steps]);
 
@@ -110,10 +127,85 @@ export function useDisplayedStep(
     return () => {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
-        timerRef.current = null;
       }
     };
   }, []);
 
-  return shown;
+  const skipWait = useCallback(() => advanceRef.current(), []);
+  return { shown: state.shown, direction: state.direction, skipWait };
+}
+
+/**
+ * Holds the page at a chapter's end step until the displayed step has caught up and settled (site-scroll
+ * holdForCompletion). The display runs on its own clock, slower than a scroll crosses the section: without this a
+ * normal wheel left the orbit mid-turn on stage 2 and the texts on text 3 of 4, and a flick skipped the last step.
+ * When the scroll reaches an end step (the last going down, the first going up) before the display has, the page holds
+ * there; a new gesture skips what is left of the clock's wait (`skipWait`), and the hold ends `settleMs` after the
+ * display reaches the step (or after the longest the clock could take).
+ */
+export function useCompletionHold({
+  progressMotion,
+  steps,
+  shown,
+  scrollYForStep,
+  stepMs,
+  settleMs,
+  gestureGraceMs,
+  skipWait
+}: {
+  progressMotion: MotionValue<number>;
+  steps: number;
+  shown: number;
+  scrollYForStep: (stepIndex: number) => number;
+  stepMs: number;
+  settleMs: number;
+  gestureGraceMs: number;
+  skipWait: () => void;
+}) {
+  const shownRef = useRef(shown);
+  const hold = useRef<{ target: number; release: () => void; timer: number | null } | null>(null);
+  const endHold = useCallback(() => {
+    const current = hold.current;
+    hold.current = null;
+    if (!current) return;
+    if (current.timer !== null) window.clearTimeout(current.timer);
+    current.release();
+  }, []);
+
+  useMotionValueEvent(progressMotion, "change", (value) => {
+    if (hold.current || value <= 0 || value >= 1 || steps < 2) return;
+    const step = Math.min(Math.max(Math.floor(value * steps), 0), steps - 1);
+    const atEnd = step === 0 || step === steps - 1;
+    if (!atEnd || shownRef.current === step) return;
+    const entry: { target: number; release: () => void; timer: number | null } = {
+      target: step,
+      release: () => {},
+      timer: null
+    };
+    const release = holdForCompletion({
+      snapTo: scrollYForStep(step),
+      // A key, a press or navigation can end the hold from outside; forget it then, so the next arrival holds again.
+      onRelease: () => {
+        if (entry.timer !== null) window.clearTimeout(entry.timer);
+        if (hold.current === entry) hold.current = null;
+      },
+      onGesture: skipWait,
+      gestureGraceMs
+    });
+    if (!release) return;
+    entry.release = release;
+    // The longest it can take: one clock wait (more than one step behind turns straight to the step), then the settle.
+    entry.timer = window.setTimeout(endHold, stepMs + settleMs);
+    hold.current = entry;
+  });
+
+  useEffect(() => {
+    shownRef.current = shown;
+    const current = hold.current;
+    if (!current || shown !== current.target) return;
+    if (current.timer !== null) window.clearTimeout(current.timer);
+    current.timer = window.setTimeout(endHold, settleMs);
+  }, [shown, settleMs, endHold]);
+
+  useEffect(() => endHold, [endHold]);
 }

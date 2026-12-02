@@ -118,6 +118,7 @@ export type MemberAuthFailureKind =
   | "attempts-exhausted"
   | "rate-limited"
   | "delivery-failed"
+  | "no-account"
   | "network"
   | "timeout"
   | "passkey-cancelled"
@@ -141,6 +142,7 @@ const failureMessages: Record<MemberAuthFailureKind, string> = {
   "attempts-exhausted": "Too many incorrect attempts. Request a new code.",
   "rate-limited": "Too many requests. Please wait before trying again.",
   "delivery-failed": "We could not send the email. Please try again.",
+  "no-account": "We couldn’t find an account with this email.",
   network: "Could not connect. Check your connection and try again.",
   timeout: "The request took too long. Please try again.",
   "passkey-cancelled":
@@ -258,8 +260,12 @@ function actionFailure(
     (code === "ACCESS_DENIED" || code === "access_denied")
   )
     return new MemberAuthActionError("provider-denied");
-  if (operation === "send-code" && (code === "EMAIL_CODE_DELIVERY_FAILED" || code === "EMAIL_CODE_NOT_SENT"))
+  if (operation === "send-code" && code === "EMAIL_CODE_DELIVERY_FAILED")
     return new MemberAuthActionError("delivery-failed");
+  // The server sends a sign-in code to a registered member only (sign-up is social). No code for an unknown email is
+  // the no-account state, not a mail failure (2 Dec: preview said the email couldn't be sent).
+  if (operation === "send-code" && code === "EMAIL_CODE_NOT_SENT")
+    return new MemberAuthActionError("no-account");
   if ((operation === "send-code" || operation === "magic-link") && httpStatus === 500)
     return new MemberAuthActionError("delivery-failed");
   return unavailable();

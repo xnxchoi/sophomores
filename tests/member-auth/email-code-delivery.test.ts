@@ -91,3 +91,14 @@ test("verified proxy clients have independent three-send limits; unverified traf
   assert.ok(notOptedIn instanceof Response);
   assert.equal(notOptedIn.status, 403);
 });
+
+test("an unsent code for an unknown email is the no-account state; only a mailer failure is delivery-failed", async () => {
+  const { createMemberClient, MemberAuthActionError } = await import("@/lib/member-auth/client");
+  const kindFor = async (code: string, status: number) => {
+    const auth = { emailOtp: { sendVerificationOtp: async () => ({ error: { code, status } }) } } as unknown as Parameters<typeof createMemberClient>[0];
+    try { await createMemberClient(auth, fetch).sendEmailCode("someone@example.net"); return "sent"; }
+    catch (error) { return error instanceof MemberAuthActionError ? error.kind : "other"; }
+  };
+  assert.equal(await kindFor("EMAIL_CODE_NOT_SENT", 409), "no-account");
+  assert.equal(await kindFor("EMAIL_CODE_DELIVERY_FAILED", 502), "delivery-failed");
+});

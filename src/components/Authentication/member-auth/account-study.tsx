@@ -786,6 +786,13 @@ export function MemberAccountFlow({
         const previousDelivery = current.snapshot().resendAvailableAt;
         void current.sendCode(normalized).then(() => {
           const result = current.snapshot();
+          // No code went out because this email has no account: show the no-account state (social sign-up), not an
+          // error. Clearing the failure leaves the email typed.
+          if (session.current === current && result.failure === "no-account") {
+            current.editEmail();
+            setEmailEntry({ email: normalized, state: "new" });
+            return;
+          }
           if (
             session.current === current &&
             !result.error &&

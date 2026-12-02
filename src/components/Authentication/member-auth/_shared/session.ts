@@ -53,6 +53,7 @@ const failureMessages: Record<MemberAuthFailureKind, string> = {
     "That code can no longer be used. Request a fresh code to continue.",
   "rate-limited": "Too many attempts. Wait before trying again.",
   "delivery-failed": "We couldn’t send the email. Check the address and try again.",
+  "no-account": "We couldn’t find an account with this email.",
   network: "We couldn’t connect. Check your connection and try again.",
   timeout: "That request timed out. Try again when your connection is ready.",
   "passkey-cancelled":

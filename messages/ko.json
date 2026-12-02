@@ -1832,30 +1832,30 @@
       "generalLabel": "일반",
       "generalBlurb": "인터페이스와 화면 표시 설정이에요.",
       "accountLabel": "계정",
-      "accountBlurb": "참가자 식별 정보, 인증한 전화번호, 입장권 정보를 확인해요.",
+      "accountBlurb": "참가자 식별 정보, 인증한 휴대폰 번호, 입장권 정보예요.",
       "securityLabel": "보안",
       "securityBlurb": "패스키, 활성 세션, 인증 수단 보호 설정이에요."
     },
     "inAppBrowserHelp": {
-      "title": "",
-      "invitationDescription": "",
-      "description": "",
-      "privacy": "",
-      "dismiss": "",
-      "copy": "",
-      "copying": "",
-      "copied": "",
-      "failed": ""
+      "title": "브라우저에서 열어 주세요",
+      "invitationDescription": "구매자가 메시지로 보낸 원래 초대 링크를 복사해 Safari나 Chrome에 붙여 넣어 주세요. 이 페이지 주소로는 초대를 다시 열 수 없어요.",
+      "description": "지금 다른 앱 안에서 이 페이지를 보고 있어요. 로그인이나 결제가 열리지 않으면 링크를 복사해 Safari나 Chrome에서 열어 주세요.",
+      "privacy": "초대 링크는 비공개예요. 내 브라우저에만 붙여 넣고, 게시하거나 공유하지 마세요.",
+      "dismiss": "브라우저 안내 닫기",
+      "copy": "페이지 링크 복사하기",
+      "copying": "복사하는 중…",
+      "copied": "링크를 복사했어요. 브라우저를 열고 주소창에 붙여 넣어 주세요.",
+      "failed": "링크를 복사하지 못했어요. 다시 시도해 주세요."
     },
     "navigation": {
       "reading": "읽을거리",
       "index": "홈",
-      "music": "",
-      "shop": "",
-      "help": "",
-      "account": "",
-      "team": "",
-      "events": ""
+      "music": "음악",
+      "shop": "숍",
+      "help": "도움말",
+      "account": "계정",
+      "team": "팀",
+      "events": "행사"
     },
     "panelRows": {
       "profile": "프로필",
@@ -1875,7 +1875,7 @@
       "openMenu": "메뉴 열기",
       "menu": "메뉴",
       "back": "뒤로",
-      "siteNavigation": ""
+      "siteNavigation": "사이트"
     },
     "themeControl": {
       "switchToDarkMode": "다크 모드로 전환",
@@ -1886,89 +1886,89 @@
     "policy": {
       "terms": "이용약관",
       "privacy": "개인정보 처리방침",
-      "refund": "취소 및 환불 안내",
+      "refund": "취소·환불",
       "backToTickets": "상품 안내로 돌아가기",
-      "eyebrow": "",
+      "eyebrow": "약관·정책",
       "effectiveDate": "시행일",
       "unavailable": "아직 {title} 내용을 공개하지 않았어요.",
-      "contents": "",
-      "relatedPolicies": "",
-      "table": "",
-      "unavailableFailed": ""
+      "contents": "목차",
+      "relatedPolicies": "관련 정책",
+      "table": "스크롤할 수 있는 표",
+      "unavailableFailed": "{title} 내용을 불러오지 못했어요. 다시 시도하려면 페이지를 새로고침해 주세요."
     },
     "app_site_help_page": {
-      "title": "",
-      "introduction": "",
-      "topics": "",
+      "title": "도움말",
+      "introduction": "배송·반품, 계정, 정책",
+      "topics": "도움말 주제",
       "shipping": {
-        "title": "",
-        "description": ""
+        "title": "배송·반품",
+        "description": "배송비, 발송 일정, 반품"
       },
       "account": {
-        "title": "",
-        "description": ""
+        "title": "계정 설정",
+        "description": "계정 정보를 확인해 보세요."
       },
       "shop": {
-        "title": "",
-        "description": ""
+        "title": "상품 안내 보기",
+        "description": "판매 중인 상품과 상세 정보, 구매 가능 여부를 확인해 보세요."
       },
-      "policies": "",
-      "terms": "",
-      "privacy": "",
-      "refund": "",
+      "policies": "정책",
+      "terms": "이용약관",
+      "privacy": "개인정보 처리방침",
+      "refund": "취소·환불",
       "contact": {
-        "title": "",
-        "description": "",
-        "unavailable": "",
-        "phone": "",
-        "email": ""
+        "title": "판매자 문의",
+        "description": "주문 문의라면 주문 번호를 준비해 주세요. 비밀번호, 인증 코드, 카드 정보는 절대 알려 주지 마세요.",
+        "unavailable": "지금은 연락처를 볼 수 없어요.",
+        "phone": "전화",
+        "email": "이메일"
       }
     },
     "app_site_help_shipping_page": {
-      "title": "",
-      "introduction": "",
-      "back": "",
-      "shippingTitle": "",
-      "shippingDescription": "",
-      "fee": "",
-      "dispatch": "",
-      "shippingUnavailable": "",
-      "shop": "",
-      "returnsTitle": "",
-      "effectiveDate": "",
-      "returnsUnavailable": "",
-      "refund": ""
+      "title": "배송·반품",
+      "introduction": "판매 중인 상품의 배송 안내와 반품 정책 전문이에요.",
+      "back": "도움말로 돌아가기",
+      "shippingTitle": "배송",
+      "shippingDescription": "지난 주문은 주문 상세에서 확인해 주세요.",
+      "fee": "배송비",
+      "dispatch": "발송 일정",
+      "shippingUnavailable": "지금은 배송 정보를 볼 수 없어요. 지난 주문은 주문 상세에서 확인해 주세요.",
+      "shop": "상품 안내 보기",
+      "returnsTitle": "반품·환불",
+      "effectiveDate": "시행일: {date}",
+      "returnsUnavailable": "지금은 반품 정책을 볼 수 없어요.",
+      "refund": "반품 정책 보기"
     },
     "components_tickets_ticket_account_entry": {
-      "returnToShop": "",
-      "returnToAccountDetails": "",
-      "returnToHelp": "",
-      "selectionUpdateUnavailable": ""
+      "returnToShop": "상품 안내로 돌아가기",
+      "returnToAccountDetails": "계정 정보로 돌아가기",
+      "returnToHelp": "도움말로 돌아가기",
+      "selectionUpdateUnavailable": "선택 내용을 반영하지 못했어요. 상품 안내에서 다시 고를 수 있어요."
     },
     "team": {
-      "title": "",
-      "introduction": "",
-      "credits": "",
-      "profileHint": "",
-      "viewProfile": "",
-      "emptyTitle": "",
-      "help": "",
-      "explore": "",
-      "home": "",
-      "shop": "",
-      "pauseCredits": "",
-      "playCredits": "",
-      "profiles": "",
-      "closeProfiles": "",
-      "profilePosition": "",
-      "profileLink": ""
+      "title": "팀",
+      "introduction": "Sophomores를 만드는 사람들",
+      "credits": "크레딧",
+      "profileHint": "프로필을 보려면 이름을 선택해 주세요.",
+      "viewProfile": "프로필 보기",
+      "emptyTitle": "여기서는 아직 팀 프로필을 볼 수 없어요.",
+      "help": "도움말 보기",
+      "explore": "Sophomores 둘러보기",
+      "home": "홈",
+      "shop": "상품 안내 보기",
+      "pauseCredits": "크레딧 일시정지",
+      "playCredits": "크레딧 재생",
+      "profiles": "팀 프로필",
+      "closeProfiles": "프로필 닫기",
+      "profilePosition": "{count}명 중 {index}번째",
+      "profileLink": "개인 페이지 보기"
     },
     "app_site_shop_cart_page": {
-      "title": "",
-      "introduction": "",
-      "signInTitle": "",
-      "backToCart": "",
-      "buyOnItsPage": ""
+      "title": "장바구니",
+      "introduction": "담은 상품을 확인해 주세요. 구매를 마치려면 상품 안내로 돌아가 주세요.",
+      "signInTitle": "로그인",
+      "backToCart": "장바구니로 돌아가기",
+      "buyOnItsPage": "상품 페이지에서 구매하기"
     },
     "components_commerce_cart": {
       "estimatedTotalAnnouncement": "",

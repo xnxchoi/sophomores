@@ -73,8 +73,10 @@ import {
   DEFAULT_WARP_TUNING,
   type WarpTuning
 } from "./_shared/tuning";
-import { whenCurtainUp } from "@/components/UX/FirstCurtain/first-curtain";
 import { useRPStore } from "@/providers/RP_Pro";
+
+/** Nothing to subscribe to: a snapshot that only differs between the server and the client. */
+const noSubscription = () => () => {};
 
 const WarpField = dynamic(() => import("./warp-field"), { ssr: false });
 const WarpControls = dynamic(() => import("./dev-controls"), { ssr: false });
@@ -256,20 +258,12 @@ export const Warp = () => {
     }
   }, [heroStep]);
 
-  const [curtainUp, setCurtainUp] = useState(false);
-  useEffect(() => {
-    let mounted = true;
-    void whenCurtainUp().then(() => {
-      if (mounted) setCurtainUp(true);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  // False in the server render and hydration, true once on the client: the opening plays in the browser only.
+  const mounted = useSyncExternalStore(noSubscription, () => true, () => false);
   // Arriving by a link, the route curtain covers the page until it has loaded (owner, 2 Dec); the opening waits for
   // the curtain's wipe to end (RP_Ui isTransitioningWipe, cleared once the curtain has opened).
   const wipe = useRPStore((state) => state.isTransitioningWipe);
-  const openingActive = curtainUp && !wipe;
+  const openingActive = mounted && !wipe;
 
   const ready = useMotionValue(0);
   const headlineScope = useRef<HTMLDivElement>(null);
@@ -840,7 +834,7 @@ export const Warp = () => {
     <main
       ref={mainRef}
       className={
-        "teaser relative isolate flex h-min w-full flex-col items-start overflow-visible bg-gris-900 p-0 text-blanc [body:has(&)_nextjs-portal]:hidden"
+        "teaser relative isolate flex h-min w-full flex-col items-start overflow-visible bg-card p-0 text-foreground [body:has(&)_nextjs-portal]:hidden"
       }
       data-warp-study=""
       data-sequence-clips="openingField warpApproach ringSettlement"
@@ -848,7 +842,7 @@ export const Warp = () => {
     >
       <Link
         href="#orbit"
-        className="fixed top-2 left-2 z-50 -translate-y-24 bg-blanc p-3 text-gris-900 focus:translate-y-0"
+        className="fixed top-2 left-2 z-50 -translate-y-24 bg-foreground p-3 text-card focus:translate-y-0"
       >
         {copy.skipLabel || t("skipToStory")}
       </Link>
@@ -858,7 +852,7 @@ export const Warp = () => {
         <div className="relative flex h-svh w-full flex-none flex-col items-center gap-2.5 overflow-visible p-0">
           <div className="relative flex h-full w-full flex-none flex-col items-center gap-0 overflow-hidden p-0">
             <motion.div
-              className="relative flex h-svh min-h-svh w-full min-w-full flex-none flex-row items-center gap-2.5 overflow-visible bg-gris-900 p-0"
+              className="relative flex h-svh min-h-svh w-full min-w-full flex-none flex-row items-center gap-2.5 overflow-visible bg-card p-0"
               style={{ opacity: sceneOpacity, filter: sceneFilter }}
               data-warp-scene=""
             >
@@ -884,7 +878,7 @@ export const Warp = () => {
           </div>
         </div>
         <motion.p
-          className="absolute inset-x-4 top-0 block p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-blanc [text-shadow:0_2px_12px_color-mix(in_oklab,var(--noir)_53%,transparent)] md:inset-x-[30vw]"
+          className="absolute inset-x-4 top-0 block p-0 text-center font-sans text-[clamp(19px,2vw,26px)] leading-[1.3] tracking-[-.025em] text-foreground [text-shadow:0_2px_12px_color-mix(in_oklab,var(--background)_53%,transparent)] md:inset-x-[30vw]"
           ref={passageScope}
           style={{ opacity: passageOpacity, y: passageLift }}
           data-warp-passage=""

@@ -44,7 +44,7 @@ function OrbitPoint({
           style={{ background: color }}
           aria-hidden="true"
         />
-        <p className="absolute bottom-[136px] left-1/2 w-[85vw] -translate-x-1/2 text-center font-sans text-teaser-caption text-gris-200 tabular-nums md:w-[360px] short:max-md:bottom-[100px]">
+        <p className="absolute bottom-[136px] left-1/2 w-[85vw] -translate-x-1/2 text-center font-sans text-teaser-caption text-muted-foreground tabular-nums md:w-[360px] short:max-md:bottom-[100px]">
           {number}
         </p>
       </div>
@@ -99,11 +99,11 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     >
       <div className="sticky top-0 h-dvh overflow-hidden">
         <div
-          className="absolute top-[calc(50%-64px)] left-1/2 h-32 border-l border-dashed border-l-gris-200"
+          className="absolute top-[calc(50%-64px)] left-1/2 h-32 border-l border-dashed border-l-muted-foreground"
           aria-hidden="true"
         />
         <motion.div
-          className="absolute top-1/2 -left-[32vw] size-[164vw] rounded-full border border-blanc"
+          className="absolute top-1/2 -left-[32vw] size-[164vw] rounded-full border border-foreground"
           animate={{ rotate: rotateDeg }}
           transition={{
             duration: orbitRotationTokens.duration,

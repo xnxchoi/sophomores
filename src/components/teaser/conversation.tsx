@@ -33,14 +33,14 @@ import {
 } from "@/utils/browser/visibility";
 
 export const messageVariants = {
-  inactive: { backgroundColor: "var(--gris-900)", color: "var(--blanc)" },
-  first: { backgroundColor: "var(--gris-900)", color: "var(--blanc)" },
+  inactive: { backgroundColor: "var(--card)", color: "var(--foreground)" },
+  first: { backgroundColor: "var(--card)", color: "var(--foreground)" },
   active: { backgroundColor: "var(--orange-600)", color: "var(--noir)" }
 };
 
 export const metaVariants = {
-  inactive: { color: "var(--gris-200)" },
-  first: { color: "var(--gris-200)" },
+  inactive: { color: "var(--muted-foreground)" },
+  first: { color: "var(--muted-foreground)" },
   active: { color: "var(--prune-800)" }
 };
 
@@ -99,14 +99,14 @@ function Message({
   const perCharacter = Math.min(0.03, 0.9 / Math.max(1, characters.length));
   return (
     <motion.article
-      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-3 rounded-[14px] bg-gris-900 px-5 pt-4.5 pb-5 md:w-[396px] short:max-md:gap-2.5 short:max-md:px-4 short:max-md:pt-3.5 short:max-md:pb-4"
+      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-3 rounded-[14px] bg-card px-5 pt-4.5 pb-5 md:w-[396px] short:max-md:gap-2.5 short:max-md:px-4 short:max-md:pt-3.5 short:max-md:pb-4"
       initial={false}
       animate={messageVariants[variant]}
       transition={{ duration: 0.45 }}
       style={{ x, y, scale, opacity }}
     >
       <motion.div
-        className="flex items-center gap-2 font-sans text-sm leading-none text-gris-200 max-lg:text-xs"
+        className="flex items-center gap-2 font-sans text-sm leading-none text-muted-foreground max-lg:text-xs"
         initial={false}
         animate={metaVariants[variant]}
         transition={{ duration: 0.35 }}
@@ -204,7 +204,7 @@ export function Conversation({
     <section
       ref={ref}
       id="texts"
-      className="bg-gris-900"
+      className="bg-card"
       style={{
         minHeight: `${sectionLengths.textsVh}vh`
       }}

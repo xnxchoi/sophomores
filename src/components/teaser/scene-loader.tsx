@@ -19,6 +19,7 @@ export default function SceneLoader(props: SceneProps) {
   return (
     <div
       aria-hidden="true"
+      className="[filter:var(--scene-filter)]"
       style={{
         position: "absolute",
         inset: 0,

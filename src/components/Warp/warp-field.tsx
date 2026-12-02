@@ -499,7 +499,7 @@ function FieldMessage() {
   return (
     <p
       role="status"
-      className="absolute inset-x-6 bottom-28 text-center text-xs text-blanc/60"
+      className="absolute inset-x-6 bottom-28 text-center text-xs text-foreground/60"
     >
       {t("webglUnavailable")}
     </p>
@@ -550,7 +550,7 @@ export default function WarpField({
   return (
     <FieldBoundary onReady={onReady}>
       <Canvas
-        className={"pointer-events-none relative h-full w-full overflow-hidden"}
+        className="pointer-events-none relative h-full w-full overflow-hidden [filter:var(--scene-filter)]"
         dpr={[1, 1.5]}
         frameloop={active ? "always" : "demand"}
         gl={{ alpha: true, antialias: false }}

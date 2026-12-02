@@ -106,7 +106,7 @@ function Notification({
     <motion.div
       data-notification=""
       className={cn(
-        "flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-bleu-800 px-5 pt-4 pb-4.5 md:min-w-(--notification-width)",
+        "flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-bleu-800 px-5 pt-4 pb-4.5 text-blanc md:min-w-(--notification-width)",
         className
       )}
       style={style}

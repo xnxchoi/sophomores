@@ -101,7 +101,7 @@ export function InvitationDialog({
 
   return (
     <dialog
-      className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border-0 bg-bleu-800 p-0 text-blanc backdrop:bg-gris-900/80 backdrop:backdrop-blur-md"
+      className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border-0 bg-bleu-800 p-0 text-blanc backdrop:bg-card/80 backdrop:backdrop-blur-md"
       aria-labelledby="invitation-dialog-heading"
       data-lenis-prevent
       ref={dialogRef}

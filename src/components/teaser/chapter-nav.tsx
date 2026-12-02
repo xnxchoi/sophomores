@@ -130,11 +130,11 @@ export function ChapterNav({
         exit={{ opacity: 0, y: motionTokens.distance.xl }}
         transition={{ duration: motionTokens.duration.normal }}
       >
-        <div className="desktop-chapters pointer-events-auto hidden bg-blanc/10 backdrop-blur-lg md:flex">
+        <div className="desktop-chapters pointer-events-auto hidden bg-foreground/10 backdrop-blur-lg md:flex">
           {chapters.map((chapter) => (
             <Link
               key={chapter.id}
-              className="group/focus p-2 font-sans text-teaser-nav uppercase transition-colors duration-200 ease-[ease] hover:bg-blanc hover:text-gris-900 focus-visible:outline-none aria-[current]:bg-blanc aria-[current]:text-gris-900 pointer-coarse:inline-flex pointer-coarse:min-h-12 pointer-coarse:items-center"
+              className="group/focus p-2 font-sans text-teaser-nav uppercase transition-colors duration-200 ease-[ease] hover:bg-foreground hover:text-card focus-visible:outline-none aria-[current]:bg-foreground aria-[current]:text-card pointer-coarse:inline-flex pointer-coarse:min-h-12 pointer-coarse:items-center"
               href={`#${chapter.id}`}
               aria-current={current === chapter.id ? "location" : undefined}
               onClick={chapter.id === "hero" ? onHome : undefined}
@@ -144,7 +144,7 @@ export function ChapterNav({
           ))}
         </div>
         {!inStrip && (
-        <div className="mobile-chapters pointer-events-auto flex w-40 flex-col bg-blanc/10 backdrop-blur-lg md:hidden">
+        <div className="mobile-chapters pointer-events-auto flex w-40 flex-col bg-foreground/10 backdrop-blur-lg md:hidden">
           <AnimatePresence>
             {menuOpen && (
               <motion.div
@@ -158,7 +158,7 @@ export function ChapterNav({
                 {chapters.map((chapter) => (
                   <MobileChapterControl key={chapter.id}>
                     <Link
-                      className="aria-[current]:bg-blanc/13"
+                      className="aria-[current]:bg-foreground/13"
                       href={`#${chapter.id}`}
                       aria-current={
                         current === chapter.id ? "location" : undefined
@@ -179,7 +179,7 @@ export function ChapterNav({
           <MobileChapterControl>
             <Button variant="bare"
               ref={menuButton}
-              className="bg-blanc text-gris-900"
+              className="bg-foreground text-card"
               aria-controls={menuOpen ? "mobile-chapter-list" : undefined}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}

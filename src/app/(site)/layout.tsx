@@ -17,7 +17,6 @@ import { FooterGate, PageCover } from "@/components/shell/Footer/footer-visibili
 import { loadBusinessInformation } from "@/payload/globals/business-info";
 import { Providers } from "@/providers";
 import { themeBoot } from "@/lib/content/theme";
-import { FirstCurtain, FirstCurtainHead } from "@/components/UX/FirstCurtain/first-curtain";
 import { NextIntlClientProvider } from "next-intl";
 import { getPayload } from "payload";
 import config from "@payload-config";
@@ -126,11 +125,8 @@ export default async function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBoot }} />
-        <FirstCurtainHead />
       </head>
       <body data-themed="color, background-color">
-        {/* Closed over the page from the first byte, until it is styled (owner, 30 Nov: "begin curtained"). */}
-        <FirstCurtain />
         <NextIntlClientProvider
           locale={locale}
           messages={pick(messages, shellDelivery)}

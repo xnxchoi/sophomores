@@ -993,7 +993,7 @@
       "productBookInsideDraft": "초안",
       "productBookPageImage": "페이지",
       "productBookDraft": "초안 페이지",
-      "productBookDraftHelp": "한 줄이 한 페이지이며, 읽는 순서대로 놓입니다. 페이지를 배치하려면 ‘페이지 만들기’를 누르세요.",
+      "productBookDraftHelp": "한 줄이 한 페이지이며, 읽는 순서대로 놓입니다. 이 글을 책 페이지로 만들려면 ‘페이지 만들기’를 누르세요.",
       "productBookDraftPages": "페이지",
       "productBookDraftKind": "페이지 유형",
       "productBookDraftKindPlain": "빈 페이지",

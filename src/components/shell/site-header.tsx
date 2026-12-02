@@ -224,16 +224,18 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   const [passedHold, setPassedHold] = useState(false);
   useEffect(() => {
     if (!holdRoute) return;
-    // Arriving by a link, the loading screen shows before the page does: until the marked section is in the document,
-    // the header stays held and the next frame looks again. Once it is there, the section's and the page's size
-    // changes count as well as scrolling: the first frames measure a layout that is still settling.
+    // Until the marked section is in the document and laid out, the header stays held and the next frame looks again:
+    // arriving by a link, the loading screen shows first, and on a first load the section starts out empty (0 tall)
+    // and is replaced as the page hydrates. After that, the section's and the page's size changes count as well as
+    // scrolling.
     let frame = 0;
     let watched: Element | null = null;
     const resized = new ResizeObserver(() => measure());
     const measure = () => {
       cancelAnimationFrame(frame);
       const marker = document.querySelector("[data-header-hold]");
-      if (!marker) {
+      const box = marker?.getBoundingClientRect();
+      if (!marker || !box || box.height === 0) {
         setPassedHold(false);
         frame = requestAnimationFrame(measure);
         return;
@@ -244,7 +246,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
         resized.observe(document.body);
         watched = marker;
       }
-      setPassedHold(marker.getBoundingClientRect().bottom <= window.innerHeight);
+      setPassedHold(box.bottom <= window.innerHeight);
     };
     frame = requestAnimationFrame(measure);
     window.addEventListener("scroll", measure, { passive: true });

@@ -5,6 +5,7 @@ import { generateKeyBetween } from "payload/shared";
 import { RUNNING_ORDER_KEY } from "@/lib/music/running-order";
 import { staffWrite } from "../access";
 import { relationId } from "../music-grants";
+import { staffLabel } from "@/payload/staff-labels";
 
 const BASE_36 = "0123456789abcdefghijklmnopqrstuvwxyz";
 
@@ -77,7 +78,7 @@ const requireKey: CollectionBeforeChangeHook = ({ data, req }) => {
 export const SetlistPositions: CollectionConfig = {
   slug: "setlist-positions",
   admin: {
-    group: english.Staff.schema.radio,
+    group: staffLabel.radio,
     defaultColumns: ["track", "setlist"]
   },
   // No two positions of one setlist share a key (see appendKey). The unique

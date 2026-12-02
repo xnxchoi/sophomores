@@ -1,9 +1,9 @@
-import english from "../../../../messages/en.json";
 import type { CollectionConfig } from "payload";
 import { originCheckMiddleware } from "better-auth/api";
 import type { getPayload } from "@/payload";
 import { administratorAccess, isCmsSuperAdmin } from "@/lib/auth/access";
 import { staffBetterAuthStrategy } from "@/lib/auth/staff-strategy";
+import { staffLabel } from "@/payload/staff-labels";
 
 export const Admins: CollectionConfig = {
   slug: "admins",
@@ -34,9 +34,9 @@ export const Admins: CollectionConfig = {
   admin: {
     useAsTitle: "email",
     defaultColumns: ["email", "name", "role"],
-    group: english.Staff.schema.staffAdministration,
+    group: staffLabel.staffAdministration,
     description:
-      english.Staff.schema.internalStaffAccountsAuthorizedToEditWebsiteCopy
+      staffLabel.internalStaffAccountsAuthorizedToEditWebsiteCopy
   },
   fields: [
     {
@@ -57,13 +57,13 @@ export const Admins: CollectionConfig = {
       // New team members can look at everything and change nothing until a super admin promotes them.
       defaultValue: "viewer",
       options: [
-        { label: english.Staff.schema.superAdmin, value: "admin" },
-        { label: english.Staff.schema.editorialCopywriter, value: "editor" },
-        { label: english.Staff.schema.eventHostDoorStaff, value: "staff" },
-        { label: english.Staff.schema.teamViewOnly, value: "viewer" }
+        { label: staffLabel.superAdmin, value: "admin" },
+        { label: staffLabel.editorialCopywriter, value: "editor" },
+        { label: staffLabel.eventHostDoorStaff, value: "staff" },
+        { label: staffLabel.teamViewOnly, value: "viewer" }
       ],
       required: true,
-      admin: { description: english.Staff.schema.adminRoleDescription }
+      admin: { description: staffLabel.adminRoleDescription }
     },
     {
       // Setlist curator authority is granted, never derived: provisioning from a
@@ -71,12 +71,12 @@ export const Admins: CollectionConfig = {
       name: "setlistCurator",
       type: "checkbox",
       defaultValue: false,
-      label: english.Staff.schema.setlistCurator,
+      label: staffLabel.setlistCurator,
       access: {
         create: ({ req }) => isCmsSuperAdmin(req.user),
         update: ({ req }) => isCmsSuperAdmin(req.user)
       },
-      admin: { description: english.Staff.schema.setlistCuratorDescription }
+      admin: { description: staffLabel.setlistCuratorDescription }
     }
   ]
 };

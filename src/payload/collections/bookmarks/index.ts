@@ -1,7 +1,7 @@
-import english from "../../../../messages/en.json";
 import type { CollectionConfig } from "payload";
 import { isCmsStaff } from "@/lib/auth/access";
 import { type MemberPrincipal, staffField, staffWrite } from "../access";
+import { staffLabel } from "@/payload/staff-labels";
 
 /** Members cannot choose the bookmark owner. Staff can. */
 export function assignBookmarkOwner<T extends { user?: unknown }>(
@@ -15,7 +15,7 @@ export function assignBookmarkOwner<T extends { user?: unknown }>(
 
 export const Bookmarks: CollectionConfig = {
   slug: "bookmarks",
-  admin: { useAsTitle: "targetId", group: english.Staff.schema.reading },
+  admin: { useAsTitle: "targetId", group: staffLabel.reading },
   hooks: {
     beforeValidate: [({ data, req }) => assignBookmarkOwner(data, req.user)]
   },
@@ -50,10 +50,10 @@ export const Bookmarks: CollectionConfig = {
       type: "select",
       required: true,
       options: [
-        { label: english.Staff.schema.post, value: "post" },
-        { label: english.Staff.schema.track, value: "track" },
-        { label: english.Staff.schema.album, value: "album" },
-        { label: english.Staff.schema.playlist, value: "playlist" }
+        { label: staffLabel.post, value: "post" },
+        { label: staffLabel.track, value: "track" },
+        { label: staffLabel.album, value: "album" },
+        { label: staffLabel.playlist, value: "playlist" }
       ]
     },
     { name: "targetId", type: "text", required: true, index: true }

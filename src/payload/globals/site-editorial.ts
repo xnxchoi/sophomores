@@ -1,10 +1,10 @@
-import english from "../../../messages/en.json";
 import type { GlobalAfterChangeHook, GlobalAfterReadHook, GlobalConfig, Payload, Where } from "payload";
 import { revalidatePath } from "next/cache";
 import { staffWrite } from "../collections/access";
 import { lockGlobalBeforeUpdate } from "./singleton-lock";
+import { staffLabel } from "@/payload/staff-labels";
 
-const label = english.Staff.schema;
+const label = staffLabel;
 
 const httpsOrEmpty = (value: unknown) =>
   value == null || value === "" || (typeof value === "string" && value.startsWith("https://") && URL.canParse(value)) || "Use a full https:// link";

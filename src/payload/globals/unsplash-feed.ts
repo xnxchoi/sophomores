@@ -1,8 +1,8 @@
-import english from "../../../messages/en.json";
 import type { GlobalConfig } from "payload";
 import { staffWrite } from "../collections/access";
+import { staffLabel } from "@/payload/staff-labels";
 
-const label = english.Staff.schema;
+const label = staffLabel;
 
 /**
  * The Unsplash feed (owner, 2 Dec): one Unsplash collection the owner keeps adding to fills empty event images, product

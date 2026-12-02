@@ -1,8 +1,8 @@
-import english from "../../../../messages/en.json";
 import type { CollectionConfig } from "payload";
 import { isCmsSuperAdmin, isCmsStaff, isCmsTeam } from "@/lib/auth/access";
+import { staffLabel } from "@/payload/staff-labels";
 
-const label = english.Staff.schema;
+const label = staffLabel;
 
 /**
  * Pre-launch sign-ups from the Teaser (owner, 29 Nov: "Lead them sign up email and phone number, and just ask few

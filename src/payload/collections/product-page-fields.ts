@@ -1,13 +1,14 @@
 import english from "../../../messages/en.json";
 import { InlineToolbarFeature, ItalicFeature, LinkFeature, ParagraphFeature, lexicalEditor } from "@payloadcms/richtext-lexical";
-import type { Field } from "payload";
+import type { Field, StaticDescription } from "payload";
 import { PALETTE, type PaletteName } from "../../utils/palette";
+import { staffLabel } from "@/payload/staff-labels";
 
 // Product page content (owner, 23 Nov: stripe.press-style content fields, "1. yes"; spec by UI-Commerce,
 // product-content-fields-spec-20261123.md). Business-supplied content, edited in Payload (owner rule, 19 Nov).
 // Every field is optional, so nothing blocks publishing; a missing field hides its section. Read access is the
 // product's own (published and approved products only); no field here takes part in commerce.
-const label = english.Staff.schema;
+const label = staffLabel;
 
 // Paragraphs, italics and links to an outside page only (no internal-document links).
 const proseEditor = lexicalEditor({ features: [ParagraphFeature(), ItalicFeature(), LinkFeature({ enabledCollections: [] }), InlineToolbarFeature()] });
@@ -25,7 +26,8 @@ const paletteOptions = (Object.keys(PALETTE) as PaletteName[]).map((name) => ({ 
 // Grouped by where each field shows (owner, 29 Nov: "when editing, it needs to be very fucking clear where this thing
 // goes"). The collapsibles are presentational only: every field keeps its page.* path and column. Each description names
 // the spot and what shows when the field is empty.
-const where = (description: string, placeholder?: string) => ({ description, ...(placeholder ? { placeholder } : {}) });
+const where = <P extends Record<string, string> | string | undefined = undefined>(description: StaticDescription, placeholder?: P) =>
+  ({ description, ...(placeholder ? { placeholder } : {}) }) as { description: StaticDescription; placeholder?: P };
 
 export const ProductPageFields: Field[] = [{
   name: "page", type: "group", label: label.productPage, admin: { description: label.productPageHelp },
@@ -136,9 +138,9 @@ export const ProductPageFields: Field[] = [{
           ] },
         { name: "insideMaker", type: "ui", admin: { components: { Field: "@/payload/admin/book-pages/fields#InsidePagesMakerField" } } },
         { name: "draft", type: "group", label: label.productBookDraft,
-          admin: { ...where(label.productBookDraftHelp), condition: (_data: unknown, siblingData: { insideSource?: string } | undefined) => siblingData?.insideSource === "draft" },
+          admin: { condition: (_data: unknown, siblingData: { insideSource?: string } | undefined) => siblingData?.insideSource === "draft" },
           fields: [
-            { name: "pages", type: "array", maxRows: 200, label: label.productBookDraftPages, fields: [
+            { name: "pages", type: "array", maxRows: 200, label: label.productBookDraftPages, labels: { singular: label.productBookPage, plural: label.productBookDraftPages }, fields: [
               { name: "kind", type: "select", required: true, defaultValue: "prose", label: label.productBookDraftKind, options: [
                 { label: label.productBookDraftKindPlain, value: "plain" },
                 { label: label.productBookDraftKindLogo, value: "logo" },
@@ -161,7 +163,7 @@ export const ProductPageFields: Field[] = [{
               { name: "margin", type: "number", defaultValue: 150, min: 40, max: 400, label: label.productBookDraftMargin },
             ] },
           ] },
-        { name: "pages", type: "array", maxRows: 1000, label: label.productBookPages, admin: where(label.productBookPagesHelp), fields: [
+        { name: "pages", type: "array", maxRows: 1000, label: label.productBookPages, labels: { singular: label.productBookPage, plural: label.productBookPages }, admin: where(label.productBookPagesHelp), fields: [
           { name: "image", type: "upload", relationTo: "media", required: true, label: label.productBookPageImage },
         ] },
       ] },

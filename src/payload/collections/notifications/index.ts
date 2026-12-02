@@ -1,7 +1,7 @@
-import english from "../../../../messages/en.json";
 import type { CollectionConfig } from "payload";
 import { isCmsStaff } from "@/lib/auth/access";
 import { type MemberPrincipal, staffField, staffWrite } from "../access";
+import { staffLabel } from "@/payload/staff-labels";
 
 /** Members cannot move a notification onto someone else's account. */
 export function lockNotificationRecipient<T extends { recipient?: unknown }>(
@@ -15,7 +15,7 @@ export function lockNotificationRecipient<T extends { recipient?: unknown }>(
 
 export const Notifications: CollectionConfig = {
   slug: "notifications",
-  admin: { useAsTitle: "title", group: english.Staff.schema.reading },
+  admin: { useAsTitle: "title", group: staffLabel.reading },
   access: {
     read: ({ req }) => {
       if (isCmsStaff(req.user)) return true;

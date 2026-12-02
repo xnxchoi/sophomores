@@ -2,10 +2,11 @@ import english from "../../../../messages/en.json";
 import type { CollectionConfig, TextFieldSingleValidation } from "payload";
 import { text } from "payload/shared";
 import { publishedOrStaff, staffWrite } from "../access";
+import { staffLabel } from "@/payload/staff-labels";
 
 export const Posts: CollectionConfig = {
   slug: "posts",
-  admin: { useAsTitle: "title", group: english.Staff.schema.reading, defaultColumns: ["title", "status", "publishedAt"] },
+  admin: { useAsTitle: "title", group: staffLabel.reading, defaultColumns: ["title", "status", "publishedAt"] },
   access: {
     read: publishedOrStaff,
     create: staffWrite,
@@ -33,8 +34,8 @@ export const Posts: CollectionConfig = {
       required: true,
       defaultValue: "draft",
       options: [
-        { label: english.Staff.schema.draft, value: "draft" },
-        { label: english.Staff.schema.published, value: "published" }
+        { label: staffLabel.draft, value: "draft" },
+        { label: staffLabel.published, value: "published" }
       ]
     },
     { name: "publishedAt", type: "date" },

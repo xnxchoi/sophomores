@@ -1,10 +1,10 @@
-import english from "../../../../messages/en.json";
 import type { CollectionConfig } from "payload";
 import { staffWrite } from "../access";
+import { staffLabel } from "@/payload/staff-labels";
 
 export const Citations: CollectionConfig = {
   slug: "citations",
-  admin: { useAsTitle: "quote", group: english.Staff.schema.reading },
+  admin: { useAsTitle: "quote", group: staffLabel.reading },
   access: {
     read: ({ req }) => Boolean(req.user),
     // Editorial quotes: no member interface writes them, and rows have no owner.

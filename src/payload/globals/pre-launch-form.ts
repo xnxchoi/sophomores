@@ -1,8 +1,8 @@
-import english from "../../../messages/en.json";
 import type { GlobalConfig } from "payload";
 import { staffWrite, teamRead } from "../collections/access";
+import { staffLabel } from "@/payload/staff-labels";
 
-const label = english.Staff.schema;
+const label = staffLabel;
 
 /** Today's questions, the defaults and the placeholders staff see (owner can change all of them here). */
 export const preLaunchDefaultQuestions = [

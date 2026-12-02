@@ -1,18 +1,19 @@
 import english from "../../../../messages/en.json";
-import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, Field, TextFieldSingleValidation } from "payload";
+import type { Access, CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, Field, TextFieldSingleValidation, StaticDescription, StaticLabel } from "payload";
 import { revalidatePath } from "next/cache";
 import { isCmsTeam } from "@/lib/auth/access";
 import { eventCaptionDefaults, eventChapterSlots } from "@/lib/content/event-defaults";
 import { staffWrite } from "../access";
 import { livePreviewAt } from "../../admin/live-preview";
+import { staffLabel } from "@/payload/staff-labels";
 
-const label = english.Staff.schema;
+const label = staffLabel;
 
 /** Visitors read published events only; drafts never reach the site. The team (view only included) reads everything. */
 const publishedOrTeam: Access = ({ req }) => (isCmsTeam(req.user) ? true : { _status: { equals: "published" } });
 
 const validateSlug: TextFieldSingleValidation = (value) =>
-  typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) ? true : label.eventSlugInvalid;
+  typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) ? true : english.Staff.schema.eventSlugInvalid;
 
 /** A saved, published or deleted event shows on the next request wherever it is read (no polling). */
 const revalidateEvents = () => {
@@ -38,7 +39,7 @@ const afterDelete: CollectionAfterDeleteHook = ({ doc, context }) => {
  * defaults) and the placeholder, and the reader falls back to it when the field is emptied.
  */
 type Defaults = (locale: "en" | "ko") => string | undefined;
-function caption(name: string, fieldLabel: string, description: string, fallback?: Defaults, long = false): Field {
+function caption(name: string, fieldLabel: StaticLabel, description: StaticDescription, fallback?: Defaults, long = false): Field {
   const placeholder = fallback?.("en");
   const admin = { description, ...(placeholder ? { placeholder } : {}) };
   const defaultValue = fallback ? ({ locale }: { locale?: string }) => fallback(locale === "ko" ? "ko" : "en") : undefined;

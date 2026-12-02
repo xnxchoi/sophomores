@@ -1,4 +1,3 @@
-import english from "../messages/en.json";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildConfig, type CollectionSlug } from "payload";
@@ -42,6 +41,7 @@ import { teamMemberDeleteContract } from "@/payload/collections/team-members";
 import { serverChosenIDsPlugin } from "@/payload/server-chosen-ids";
 import { restrictDocumentLocks } from "@/payload/admin/document-locks";
 import { atomicMagicLink } from "@/payload/auth/atomic-magic-link";
+import { staffLabel } from "@/payload/staff-labels";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -127,8 +127,8 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
     // so the stored _locales enum doesn't change; defaultLocale decides what admin opens on.
     localization: {
       locales: [
-        { label: english.Staff.schema.englishEN, code: "en", fallbackLocale: "ko" },
-        { label: english.Staff.schema.koreanKO, code: "ko", fallbackLocale: "en" }
+        { label: staffLabel.englishEN, code: "en", fallbackLocale: "ko" },
+        { label: staffLabel.koreanKO, code: "ko", fallbackLocale: "en" }
       ],
       defaultLocale: "ko",
       fallback: true

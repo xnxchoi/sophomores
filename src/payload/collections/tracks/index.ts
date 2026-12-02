@@ -3,6 +3,7 @@ import { ValidationError, type CollectionAfterChangeHook, type CollectionBeforeC
 import { nanoid } from "nanoid";
 import { staffWrite } from "../access";
 import { relationId, slotCreateGrant, slotDeleteGrant, slotUpdateGrant } from "../music-grants";
+import { staffLabel } from "@/payload/staff-labels";
 
 // The dirty flag is server bookkeeping on a readOnly field: it runs inside the
 // caller's request (same transaction) as a trusted system write, and a failure
@@ -80,7 +81,7 @@ export const Tracks: CollectionConfig = {
   slug: "tracks",
   admin: {
     useAsTitle: "title",
-    group: english.Staff.schema.radio,
+    group: staffLabel.radio,
     defaultColumns: ["title", "artist", "setlist", "submittedBy", "syncStatus"]
   },
   // Review-copy CMS editing (admin and REST) retains setlist/track CRUD; an

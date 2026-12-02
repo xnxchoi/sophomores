@@ -1,8 +1,8 @@
-import english from "../../../../messages/en.json";
 import type { CollectionConfig } from "payload";
 import { staffWrite } from "../access";
 import { serverOwnedField } from "@/lib/auth/access";
 import { isAuthorizedCurator } from "@/lib/music/curator";
+import { staffLabel } from "@/payload/staff-labels";
 
 const curatorField = ({ req }: { req: { user?: unknown } }) => isAuthorizedCurator(req.user);
 
@@ -157,8 +157,8 @@ export const Setlists: CollectionConfig = {
       on: "setlist",
       orderable: true,
       defaultLimit: 0,
-      label: english.Staff.schema.runningOrder,
-      admin: { description: english.Staff.schema.runningOrderDescription, defaultColumns: ["track"] }
+      label: staffLabel.runningOrder,
+      admin: { description: staffLabel.runningOrderDescription, defaultColumns: ["track"] }
     },
     {
       name: "tracks",

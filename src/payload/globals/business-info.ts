@@ -1,11 +1,11 @@
-import english from "../../../messages/en.json";
 import type { GlobalConfig, Payload } from "payload";
 import { EXPERIMENTAL_TableFeature, lexicalEditor } from "@payloadcms/richtext-lexical";
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 import { z } from "zod";
 import { staffWrite, teamRead } from "../collections/access";
+import { staffLabel } from "@/payload/staff-labels";
 
-const label = english.Staff.schema;
+const label = staffLabel;
 // Policies can need a table (fees, deadlines, retention periods). Tables are added on these three fields
 // only; every other rich-text field keeps the site's default editor. Payload marks the feature experimental.
 const policyEditor = lexicalEditor({ features: ({ defaultFeatures }) => [...defaultFeatures, EXPERIMENTAL_TableFeature()] });

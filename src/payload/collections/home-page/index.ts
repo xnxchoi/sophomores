@@ -1,8 +1,8 @@
-import english from "../../../../messages/en.json";
 import type { CollectionConfig, Where } from "payload";
 import { APIError } from "payload";
 import { isCmsStaff, isCmsSuperAdmin, isCmsTeam } from "@/lib/auth/access";
 import { teaser, teaserKo } from "@/lib/teaser/content";
+import { staffLabel } from "@/payload/staff-labels";
 
 type BuiltLine = "openingLine" | "problemCaptionA" | "problemCaptionB" | "orbShrinkLine" | "warpReverseLine";
 /**
@@ -14,15 +14,15 @@ const builtCopy = (name: BuiltLine) => ({ locale }: { locale?: string }) => (loc
 export const HomePage: CollectionConfig = {
   slug: "home-page",
   labels: {
-    singular: english.Staff.schema.homepageCopy,
-    plural: english.Staff.schema.homepageCopies,
+    singular: staffLabel.homepageCopy,
+    plural: staffLabel.homepageCopies,
   },
   admin: {
     useAsTitle: "name",
     defaultColumns: ["name", "_status", "isFallback", "updatedAt"],
-    group: english.Staff.schema.websiteCopy,
+    group: staffLabel.websiteCopy,
     description:
-      english.Staff.schema.multiVersionWebpageNarrativeCopiesAnyStaffCan,
+      staffLabel.multiVersionWebpageNarrativeCopiesAnyStaffCan,
     livePreview: {
       url: ({ data, locale }) => {
         const code =
@@ -251,7 +251,7 @@ export const HomePage: CollectionConfig = {
       defaultValue: "Homepage Narrative Copy",
       admin: {
         description:
-          english.Staff.schema.internalNameIdentifyingThisVersionDraftOfThe,
+          staffLabel.internalNameIdentifyingThisVersionDraftOfThe,
       },
     },
     {
@@ -261,7 +261,7 @@ export const HomePage: CollectionConfig = {
       admin: {
         position: "sidebar",
         description:
-          english.Staff.schema.designateThisDraftCopyAsTheEmergencySafety,
+          staffLabel.designateThisDraftCopyAsTheEmergencySafety,
       },
       access: {
         update: ({ req }) => req.user?.role === "admin",
@@ -271,9 +271,9 @@ export const HomePage: CollectionConfig = {
       type: "tabs",
       tabs: [
         {
-          label: english.Staff.schema.act1IntroWarpPrelude,
+          label: staffLabel.act1IntroWarpPrelude,
           description:
-            english.Staff.schema.topOfPageEntryWebGLWarpSequenceNotifications,
+            staffLabel.topOfPageEntryWebGLWarpSequenceNotifications,
           fields: [
             {
               name: "brandWordmark",
@@ -281,42 +281,42 @@ export const HomePage: CollectionConfig = {
               localized: true,
               defaultValue: "sophomores",
               required: true,
-              admin: { description: english.Staff.schema.fixedBrandWordmarkInHeader },
+              admin: { description: staffLabel.fixedBrandWordmarkInHeader },
             },
             {
               name: "openingLine",
               type: "text",
               localized: true,
               defaultValue: builtCopy("openingLine"),
-              admin: { description: english.Staff.schema.openingLineOverTheOrb },
+              admin: { description: staffLabel.openingLineOverTheOrb },
             },
             {
               name: "problemCaptionA",
               type: "textarea",
               localized: true,
               defaultValue: builtCopy("problemCaptionA"),
-              admin: { description: english.Staff.schema.problemCaptionAOverTheOrb },
+              admin: { description: staffLabel.problemCaptionAOverTheOrb },
             },
             {
               name: "problemCaptionB",
               type: "textarea",
               localized: true,
               defaultValue: builtCopy("problemCaptionB"),
-              admin: { description: english.Staff.schema.problemCaptionBOverTheOrb },
+              admin: { description: staffLabel.problemCaptionBOverTheOrb },
             },
             {
               name: "orbShrinkLine",
               type: "text",
               localized: true,
               defaultValue: builtCopy("orbShrinkLine"),
-              admin: { description: english.Staff.schema.lineAsTheOrbShrinksIntoTheWarp },
+              admin: { description: staffLabel.lineAsTheOrbShrinksIntoTheWarp },
             },
             {
               name: "warpReverseLine",
               type: "text",
               localized: true,
               defaultValue: builtCopy("warpReverseLine"),
-              admin: { description: english.Staff.schema.lineAsTheWarpReverses },
+              admin: { description: staffLabel.lineAsTheWarpReverses },
             },
             {
               type: "row",
@@ -328,7 +328,7 @@ export const HomePage: CollectionConfig = {
                   defaultValue: "The best conversations",
                   required: true,
                   admin: {
-                    description: english.Staff.schema.leftHalfOfOpeningSplitHeadline,
+                    description: staffLabel.leftHalfOfOpeningSplitHeadline,
                   },
                 },
                 {
@@ -338,7 +338,7 @@ export const HomePage: CollectionConfig = {
                   defaultValue: "happen outside your circle.",
                   required: true,
                   admin: {
-                    description: english.Staff.schema.rightHalfOfOpeningSplitHeadline,
+                    description: staffLabel.rightHalfOfOpeningSplitHeadline,
                   },
                 },
               ],
@@ -351,7 +351,7 @@ export const HomePage: CollectionConfig = {
                 "Whether it’s a company, a craft, or a new direction, perspective narrows when you stay in your lane.",
               required: true,
               admin: {
-                description: english.Staff.schema.firstPassingLineDuringWarpTravel,
+                description: staffLabel.firstPassingLineDuringWarpTravel,
               },
             },
             {
@@ -405,25 +405,25 @@ export const HomePage: CollectionConfig = {
               required: true,
               admin: {
                 description:
-                  english.Staff.schema.largeCenterSerifStatementRevealedOnScroll,
+                  staffLabel.largeCenterSerifStatementRevealedOnScroll,
               },
             },
           ],
         },
         {
-          label: english.Staff.schema.act2StoryConversation,
+          label: staffLabel.act2StoryConversation,
           description:
-            english.Staff.schema.fourCardOriginSequenceAndThreeCardFirst,
+            staffLabel.fourCardOriginSequenceAndThreeCardFirst,
           fields: [
             {
               name: "stories",
               type: "array",
               minRows: 4,
               maxRows: 4,
-              labels: { singular: english.Staff.schema.storyCard, plural: english.Staff.schema.storyCards },
+              labels: { singular: staffLabel.storyCard, plural: staffLabel.storyCards },
               admin: {
                 condition: () => false,
-                description: english.Staff.schema.retiredCopyDescription,
+                description: staffLabel.retiredCopyDescription,
               },
               fields: [
                 {
@@ -442,10 +442,10 @@ export const HomePage: CollectionConfig = {
                   name: "tone",
                   type: "select",
                   options: [
-                    { label: english.Staff.schema.blue, value: "blue" },
-                    { label: english.Staff.schema.dark, value: "dark" },
-                    { label: english.Staff.schema.green, value: "green" },
-                    { label: english.Staff.schema.portrait, value: "portrait" },
+                    { label: staffLabel.blue, value: "blue" },
+                    { label: staffLabel.dark, value: "dark" },
+                    { label: staffLabel.green, value: "green" },
+                    { label: staffLabel.portrait, value: "portrait" },
                   ],
                   required: true,
                 },
@@ -456,10 +456,10 @@ export const HomePage: CollectionConfig = {
               type: "array",
               minRows: 3,
               maxRows: 3,
-              labels: { singular: english.Staff.schema.chatMessage, plural: english.Staff.schema.chatMessages },
+              labels: { singular: staffLabel.chatMessage, plural: staffLabel.chatMessages },
               admin: {
                 condition: () => false,
-                description: english.Staff.schema.retiredCopyDescription,
+                description: staffLabel.retiredCopyDescription,
               },
               fields: [
                 {
@@ -479,16 +479,16 @@ export const HomePage: CollectionConfig = {
           ],
         },
         {
-          label: english.Staff.schema.teaserStoryTab,
-          description: english.Staff.schema.teaserStoryTabDescription,
+          label: staffLabel.teaserStoryTab,
+          description: staffLabel.teaserStoryTabDescription,
           fields: [
             {
               name: "principles",
               type: "array",
               minRows: 0,
               maxRows: 3,
-              labels: { singular: english.Staff.schema.orbitStage, plural: english.Staff.schema.orbitStages },
-              admin: { description: english.Staff.schema.orbitStagesDescription },
+              labels: { singular: staffLabel.orbitStage, plural: staffLabel.orbitStages },
+              admin: { description: staffLabel.orbitStagesDescription },
               fields: [
                 {
                   name: "title",
@@ -513,7 +513,7 @@ export const HomePage: CollectionConfig = {
               name: "orbitReturn",
               type: "text",
               localized: true,
-              admin: { description: english.Staff.schema.orbitReturnDescription },
+              admin: { description: staffLabel.orbitReturnDescription },
             },
             {
               // Not "texts": its table would be home_page_texts, the name Payload's Postgres adapter reserves for a
@@ -522,8 +522,8 @@ export const HomePage: CollectionConfig = {
               type: "array",
               minRows: 0,
               maxRows: 6,
-              labels: { singular: english.Staff.schema.storyText, plural: english.Staff.schema.storyTexts },
-              admin: { description: english.Staff.schema.storyTextsDescription },
+              labels: { singular: staffLabel.storyText, plural: staffLabel.storyTexts },
+              admin: { description: staffLabel.storyTextsDescription },
               fields: [
                 {
                   name: "text",
@@ -537,50 +537,50 @@ export const HomePage: CollectionConfig = {
               name: "commentaryLine1",
               type: "textarea",
               localized: true,
-              admin: { description: english.Staff.schema.commentaryDescription },
+              admin: { description: staffLabel.commentaryDescription },
             },
             {
               name: "closingHeadline",
               type: "textarea",
               localized: true,
-              admin: { description: english.Staff.schema.closingHeadlineDescription },
+              admin: { description: staffLabel.closingHeadlineDescription },
             },
             {
               name: "lightLine",
               type: "text",
               localized: true,
-              admin: { description: english.Staff.schema.lightLineDescription },
+              admin: { description: staffLabel.lightLineDescription },
             },
             {
               name: "eventPitch",
               type: "textarea",
               localized: true,
-              admin: { description: english.Staff.schema.eventPitchDescription },
+              admin: { description: staffLabel.eventPitchDescription },
             },
             {
               name: "ticketsOpenLabel",
               type: "text",
               localized: true,
-              admin: { description: english.Staff.schema.ticketsOpenLabelDescription },
+              admin: { description: staffLabel.ticketsOpenLabelDescription },
             },
             {
               name: "perksLine",
               type: "text",
               localized: true,
-              admin: { description: english.Staff.schema.perksLineDescription },
+              admin: { description: staffLabel.perksLineDescription },
             },
             {
               name: "preRegisterLabel",
               type: "text",
               localized: true,
-              admin: { description: english.Staff.schema.preRegisterLabelDescription },
+              admin: { description: staffLabel.preRegisterLabelDescription },
             },
           ],
         },
         {
-          label: english.Staff.schema.act3PeopleInvitationModal,
+          label: staffLabel.act3PeopleInvitationModal,
           description:
-            english.Staff.schema.peopleHeadlineInvitationCallToActionFooterMetadata,
+            staffLabel.peopleHeadlineInvitationCallToActionFooterMetadata,
           fields: [
             {
               name: "peopleHeadline",
@@ -589,14 +589,14 @@ export const HomePage: CollectionConfig = {
               defaultValue:
                 "Experienced Enough To Know Better. Curious Enough To Go Anyway.",
               required: true,
-                  admin: { condition: () => false, description: english.Staff.schema.retiredCopyDescription },
+                  admin: { condition: () => false, description: staffLabel.retiredCopyDescription },
             },
             {
               name: "values",
               type: "array",
               minRows: 0,
               maxRows: 3,
-              labels: { singular: english.Staff.schema.valueCard, plural: english.Staff.schema.valueCards },
+              labels: { singular: staffLabel.valueCard, plural: staffLabel.valueCards },
               admin: {
                 condition: () => false,
               },
@@ -615,7 +615,7 @@ export const HomePage: CollectionConfig = {
               localized: true,
               defaultValue: "Go ahead, take a light...",
               required: true,
-                  admin: { condition: () => false, description: english.Staff.schema.retiredCopyDescription },
+                  admin: { condition: () => false, description: staffLabel.retiredCopyDescription },
             },
             {
               type: "row",
@@ -626,7 +626,7 @@ export const HomePage: CollectionConfig = {
                   localized: true,
                   defaultValue: "The first invitation",
                   required: true,
-                  admin: { condition: () => false, description: english.Staff.schema.retiredCopyDescription },
+                  admin: { condition: () => false, description: staffLabel.retiredCopyDescription },
                 },
                 {
                   name: "rsvpButtonSubtext",
@@ -634,7 +634,7 @@ export const HomePage: CollectionConfig = {
                   localized: true,
                   defaultValue: "In ~10 days",
                   required: true,
-                  admin: { condition: () => false, description: english.Staff.schema.retiredCopyDescription },
+                  admin: { condition: () => false, description: staffLabel.retiredCopyDescription },
                 },
               ],
             },

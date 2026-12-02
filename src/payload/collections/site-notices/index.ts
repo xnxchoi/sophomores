@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { isCmsTeam } from "@/lib/auth/access";
 import { staffWrite } from "../access";
 import { normalizeNoticeHref, SITE_NOTICES_LIMIT, toSiteNotices, type SiteNotice } from "@/lib/content/site-notices";
+import { staffLabel } from "@/payload/staff-labels";
 
-const label = english.Staff.schema;
+const label = staffLabel;
 
 /** Visitors read only switched-on notices whose time has come; staff read every row. */
 const activeOrStaff: Access = ({ req }) => {
@@ -15,7 +16,7 @@ const activeOrStaff: Access = ({ req }) => {
 };
 
 export const validateNoticeHref: TextFieldSingleValidation = (value) =>
-  value == null || value.trim() === "" || normalizeNoticeHref(value.trim()) !== null ? true : label.siteNoticeLinkInvalid;
+  value == null || value.trim() === "" || normalizeNoticeHref(value.trim()) !== null ? true : english.Staff.schema.siteNoticeLinkInvalid;
 
 /**
  * Stores a valid link in the parsed, canonical form the site shows (the same policy as the bell's projection). Payload

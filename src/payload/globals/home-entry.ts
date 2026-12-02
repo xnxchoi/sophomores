@@ -2,8 +2,9 @@ import { randomBytes } from "node:crypto";
 import english from "../../../messages/en.json";
 import type { FieldHook, GlobalConfig } from "payload";
 import { staffField, staffWrite, teamRead } from "../collections/access";
+import { staffLabel } from "@/payload/staff-labels";
 
-const label = english.Staff.schema;
+const label = staffLabel;
 const seoul = { defaultTimezone: "Asia/Seoul", supportedTimezones: [{ label: "Seoul", value: "Asia/Seoul" }] };
 
 /** An entry code: 24 base64url characters (144 random bits) made by the server, never typed by a person. */
@@ -43,7 +44,7 @@ export const HomeEntry: GlobalConfig = {
           validate: (value: unknown, { siblingData }: { siblingData: { warpStart?: unknown } }) => {
             const start = siblingData?.warpStart;
             if (!value || !start) return true;
-            return new Date(String(value)).getTime() > new Date(String(start)).getTime() ? true : label.warpWindowOrder;
+            return new Date(String(value)).getTime() > new Date(String(start)).getTime() ? true : english.Staff.schema.warpWindowOrder;
           } }
       ]
     },
@@ -60,7 +61,7 @@ export const HomeEntry: GlobalConfig = {
           // The code opens the Teaser: staff, editors and super admins see it; Team (view only) does not.
           access: { read: staffField },
           hooks: { beforeValidate: [serverCode] },
-          validate: (value: unknown) => value === undefined || value === null || value === "" || (typeof value === "string" && entryCodePattern.test(value)) ? true : label.entryLinkCodeLength },
+          validate: (value: unknown) => value === undefined || value === null || value === "" || (typeof value === "string" && entryCodePattern.test(value)) ? true : english.Staff.schema.entryLinkCodeLength },
         { name: "note", type: "text", label: label.entryLinkNote }
       ]
     }

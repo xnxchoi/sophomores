@@ -3,6 +3,7 @@ import { z } from "zod";
 import english from "../../../messages/en.json";
 import { isCmsSuperAdmin } from "@/lib/auth/access";
 import { lockGlobalBeforeUpdate } from "./singleton-lock";
+import { staffLabel } from "@/payload/staff-labels";
 
 const labels = english.Staff.bankTransfer;
 const deadline = z.int().min(1).max(720);
@@ -10,7 +11,7 @@ const deadline = z.int().min(1).max(720);
 export const BankTransferSettings: GlobalConfig = {
   slug: "bank-transfer-settings",
   label: labels.settings,
-  admin: { group: english.Staff.schema.eCommerceTicketing },
+  admin: { group: staffLabel.eCommerceTicketing },
   access: {
     read: ({ req }) => isCmsSuperAdmin(req.user),
     update: ({ req }) => isCmsSuperAdmin(req.user),

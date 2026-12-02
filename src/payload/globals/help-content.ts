@@ -1,10 +1,10 @@
-import english from "../../../messages/en.json";
 import type { GlobalAfterChangeHook, GlobalConfig, Payload } from "payload";
 import { revalidatePath } from "next/cache";
 import { staffWrite } from "../collections/access";
 import { lockGlobalBeforeUpdate } from "./singleton-lock";
+import { staffLabel } from "@/payload/staff-labels";
 
-const label = english.Staff.schema;
+const label = staffLabel;
 
 /** Help pages render per request; this keeps any cached copy of them current after a save (Payload template). */
 const revalidateHelp: GlobalAfterChangeHook = ({ doc, context }) => {

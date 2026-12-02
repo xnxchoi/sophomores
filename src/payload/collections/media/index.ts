@@ -1,8 +1,8 @@
-import english from "../../../../messages/en.json";
 import { APIError, type CollectionBeforeValidateHook, type CollectionConfig } from "payload";
 import { staffWrite } from "../access";
+import { staffLabel } from "@/payload/staff-labels";
 
-const label = english.Staff.schema;
+const label = staffLabel;
 
 /**
  * An upload needs its file, except an Unsplash photo: the Unsplash feed (lib/content/unsplash.server.ts) stores one record
@@ -19,7 +19,7 @@ const fileOrUnsplash: CollectionBeforeValidateHook = ({ data, operation, req }) 
 
 export const ContentMedia: CollectionConfig = {
   slug: "media",
-  admin: { useAsTitle: "alt", group: english.Staff.schema.reading },
+  admin: { useAsTitle: "alt", group: staffLabel.reading },
   access: { read: () => true, create: staffWrite, update: staffWrite, delete: staffWrite },
   upload: { filesRequiredOnCreate: false },
   hooks: { beforeValidate: [fileOrUnsplash] },

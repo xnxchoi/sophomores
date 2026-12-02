@@ -1,6 +1,6 @@
-import english from "../../../../messages/en.json";
 import type { CollectionConfig } from "payload";
 import { isCmsSuperAdmin } from "@/lib/auth/access";
+import { staffLabel } from "@/payload/staff-labels";
 
 export const AccountRecoveryRequests: CollectionConfig = {
   slug: "account-recovery-requests",
@@ -16,9 +16,9 @@ export const AccountRecoveryRequests: CollectionConfig = {
   disableBulkDelete: true,
   admin: {
     useAsTitle: "id",
-    group: english.Staff.schema.staffAdministration,
+    group: staffLabel.staffAdministration,
     description:
-      english.Staff.schema.uNVERIFIEDLostEmailClaimsIntakeAndReviewMetadata,
+      staffLabel.uNVERIFIEDLostEmailClaimsIntakeAndReviewMetadata,
     defaultColumns: ["createdAt", "status", "claimVerification", "revision"],
     hideAPIURL: true
   },
@@ -30,7 +30,7 @@ export const AccountRecoveryRequests: CollectionConfig = {
       admin: {
         readOnly: true,
         description:
-          english.Staff.schema.unverifiedClaimantProvidedPhoneNeverUseAsEnrollment
+          staffLabel.unverifiedClaimantProvidedPhoneNeverUseAsEnrollment
       }
     },
     {
@@ -39,7 +39,7 @@ export const AccountRecoveryRequests: CollectionConfig = {
       required: true,
       admin: {
         readOnly: true,
-        description: english.Staff.schema.unverifiedContactAddressNotAnAccountEmailChange
+        description: staffLabel.unverifiedContactAddressNotAnAccountEmailChange
       }
     },
     {

@@ -53,7 +53,7 @@ export function SetlistTracklist({
   }, [tracks, filterQuery]);
 
   return (
-    <section className="relative w-full overflow-hidden rounded-2xl border border-blanc/10 bg-gris-900/60 p-6 backdrop-blur-md md:p-8">
+    <section className="relative w-full overflow-hidden rounded-2xl border border-foreground/10 bg-card/60 p-6 backdrop-blur-md md:p-8">
       {/* Subtle top edge highlight */}
       <div
         aria-hidden="true"
@@ -64,7 +64,7 @@ export function SetlistTracklist({
         {/* Header row with search filter */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-0.5">
-            <h2 className="text-base text-blanc">Full setlist</h2>
+            <h2 className="text-base text-foreground">Full setlist</h2>
             <p className="text-xs text-gris-500">
               {t("setlistPreviewIntro", { count: tracks.length })}
             </p>
@@ -78,13 +78,13 @@ export function SetlistTracklist({
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
               placeholder="Filter setlist..."
-              className="mt-0 h-10 w-full rounded-none border-0 border-b border-blanc/15 bg-transparent py-0 pl-8 pr-8 font-sans text-xs font-normal tracking-normal text-blanc placeholder:text-gris-500 focus-visible:outline-none focus-visible:border-blanc/40"
+              className="mt-0 h-10 w-full rounded-none border-0 border-b border-foreground/15 bg-transparent py-0 pl-8 pr-8 font-sans text-xs font-normal tracking-normal text-foreground placeholder:text-gris-500 focus-visible:outline-none focus-visible:border-foreground/40"
             />
             {filterQuery && (
               <Button variant="bare"
                 type="button"
                 onClick={() => setFilterQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gris-500 hover:text-blanc focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gris-500 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
               >
                 <XIcon className="size-3.5" />
                 <span className="sr-only">Clear filter</span>
@@ -94,7 +94,7 @@ export function SetlistTracklist({
         </div>
 
         {/* Tracks: a flat list divided by rules (no box inside the section) */}
-        <div className="divide-y divide-blanc/[0.06] border-y border-blanc/10">
+        <div className="divide-y divide-foreground/[0.06] border-y border-foreground/10">
           {filteredTracks.map((track, idx) => {
             const isPlayingThis =
               audioPreview.activeId === track.id && audioPreview.isPlaying;
@@ -109,8 +109,8 @@ export function SetlistTracklist({
               <div
                 key={track.id || `${track.title}-${idx}`}
                 className={cn(
-                  "group flex flex-col gap-2 py-3 transition-colors hover:bg-blanc/[0.03] md:py-3.5",
-                  isPlayingThis && "bg-blanc/[0.04]"
+                  "group flex flex-col gap-2 py-3 transition-colors hover:bg-foreground/[0.03] md:py-3.5",
+                  isPlayingThis && "bg-foreground/[0.04]"
                 )}
               >
                 <div className="flex items-center justify-between gap-3">
@@ -121,7 +121,7 @@ export function SetlistTracklist({
                     </span>
 
                     {/* Artwork + Play button */}
-                    <div className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-gris-900 border border-blanc/10">
+                    <div className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-card border border-foreground/10">
                       {track.coverUrl ? (
                         <Image
                           src={track.coverUrl}
@@ -146,14 +146,14 @@ export function SetlistTracklist({
                         <span
                           className={cn(
                             "text-sm font-medium truncate",
-                            isPlayingThis ? "text-blanc" : "text-blanc"
+                            isPlayingThis ? "text-foreground" : "text-foreground"
                           )}
                         >
                           {track.title}
                         </span>
 
                         {isContributed ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-sans text-gris-200">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-sans text-muted-foreground">
                             <span>Added by {track.submittedByName}</span>
                             {hasNote && (
                               <Button variant="bare"
@@ -162,7 +162,7 @@ export function SetlistTracklist({
                                   setActiveNoteTrackId(isNoteOpen ? null : track.id)
                                 }
                                 title="View note"
-                                className="text-gris-500 hover:text-blanc ml-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+                                className="text-gris-500 hover:text-foreground ml-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                               >
                                 <ChatCircleTextIcon className="size-3" />
                               </Button>
@@ -198,10 +198,10 @@ export function SetlistTracklist({
                           audioPreview.toggle(track.id, track.previewUrl)
                         }
                         className={cn(
-                          "flex size-11 items-center justify-center rounded-lg border text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc",
+                          "flex size-11 items-center justify-center rounded-lg border text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
                           isPlayingThis
-                            ? "border-blanc bg-blanc text-gris-900"
-                            : "border-blanc/10 bg-blanc/[0.02] text-gris-500 hover:bg-blanc/[0.08] hover:text-blanc"
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-foreground/10 bg-foreground/[0.02] text-gris-500 hover:bg-foreground/[0.08] hover:text-foreground"
                         )}
                         aria-busy={previewLoading || undefined}
                         aria-label={t(previewLoading ? "cancelPreview" : isPlayingThis ? "pausePreview" : previewFailed ? "retryPreview" : "playPreview", { track: track.title })}
@@ -223,7 +223,7 @@ export function SetlistTracklist({
                         href={track.externalUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex size-8 items-center justify-center rounded-lg border border-blanc/10 bg-blanc/[0.02] text-gris-500 transition-colors hover:bg-blanc/[0.08] hover:text-blanc focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+                        className="flex size-8 items-center justify-center rounded-lg border border-foreground/10 bg-foreground/[0.02] text-gris-500 transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                         title="Open track on Apple Music"
                       >
                         <ArrowSquareOutIcon className="size-3.5" />
@@ -234,14 +234,14 @@ export function SetlistTracklist({
                 </div>
 
                 {isActive && (previewLoading || previewFailed) && (
-                  <p className="ml-9 text-xs text-gris-200 sm:ml-12">
+                  <p className="ml-9 text-xs text-muted-foreground sm:ml-12">
                     {t(previewFailed ? "previewError" : "previewLoading")}
                   </p>
                 )}
 
                 {/* Expanded Contributor Note if opened */}
                 {isNoteOpen && track.note && (
-                  <div className="ml-10 sm:ml-14 border-l border-blanc/15 pl-3 text-xs text-gris-200">
+                  <div className="ml-10 sm:ml-14 border-l border-foreground/15 pl-3 text-xs text-muted-foreground">
                     <span className="text-gris-500 font-sans text-[11px] block mb-0.5">
                       Note from {track.submittedByName}:
                     </span>
@@ -254,7 +254,7 @@ export function SetlistTracklist({
 
           {filteredTracks.length === 0 && (
             <div className="flex flex-col items-center justify-center py-12 gap-2 text-center">
-              <span className="text-sm font-medium text-gris-200">No tracks found</span>
+              <span className="text-sm font-medium text-muted-foreground">No tracks found</span>
               <p className="text-xs text-gris-500">
                 No songs match &ldquo;{filterQuery}&rdquo;. Try another search term.
               </p>

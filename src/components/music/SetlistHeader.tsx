@@ -63,7 +63,7 @@ export function SetlistHeader({ setlist, contributedCount, archiveOnly = false }
   const isClosed = Boolean(countdown?.isExpired) || setlist.isPastDeadline || setlist.status !== "active";
 
   return (
-    <header className="relative w-full overflow-hidden rounded-2xl border border-blanc/10 bg-gris-900/60 p-6 backdrop-blur-md shadow-[0_4px_24px_-4px_color-mix(in_oklab,var(--color-shadow)_50%,transparent)] md:p-8">
+    <header className="relative w-full overflow-hidden rounded-2xl border border-foreground/10 bg-card/60 p-6 backdrop-blur-md shadow-[0_4px_24px_-4px_color-mix(in_oklab,var(--color-shadow)_50%,transparent)] md:p-8">
       {/* Subtle top edge specular highlight */}
       <div
         aria-hidden="true"
@@ -73,19 +73,19 @@ export function SetlistHeader({ setlist, contributedCount, archiveOnly = false }
       <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between lg:flex-col lg:items-stretch">
         <div className="flex flex-col gap-3 max-w-2xl">
           <div className="flex items-center gap-2">
-            <span className="flex size-7 items-center justify-center text-blanc">
+            <span className="flex size-7 items-center justify-center text-foreground">
               <MusicNotesIcon className="size-4" />
             </span>
             <span className="text-xs font-sans tracking-tight text-gris-500">
               {archiveOnly ? t("publicArchive") : t("collaborativeSetlist")}
             </span>
-            <span className="text-xs font-sans text-gris-200">
+            <span className="text-xs font-sans text-muted-foreground">
               Apple Music
             </span>
           </div>
 
           <div className="flex flex-col gap-1">
-            <h1 tabIndex={-1} className="text-2xl md:text-3xl tracking-tight text-blanc">
+            <h1 tabIndex={-1} className="text-2xl md:text-3xl tracking-tight text-foreground">
               {/* The logo at the title's cap height, named for the heading's text. */}
               <BrandMark className="mr-2 h-[0.72em] align-baseline" />
               <span className="sr-only">Sophomores</span>
@@ -100,18 +100,18 @@ export function SetlistHeader({ setlist, contributedCount, archiveOnly = false }
 
           {/* Metric badges */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
-            <div className="flex items-center gap-1.5 text-xs text-gris-200">
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span className="text-gris-500">Total tracks:</span>
-              <span className="font-sans text-blanc tabular-nums">{setlist.totalTracks}</span>
+              <span className="font-sans text-foreground tabular-nums">{setlist.totalTracks}</span>
             </div>
             {!archiveOnly && <>
-            <div className="flex items-center gap-1.5 text-xs text-gris-200">
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span className="text-gris-500">Attendee additions:</span>
-              <span className="font-sans text-blanc tabular-nums">{contributedCount}</span>
+              <span className="font-sans text-foreground tabular-nums">{contributedCount}</span>
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-gris-200">
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span className="text-gris-500">Limit:</span>
-              <span className="font-sans text-blanc">2 slots per ticket</span>
+              <span className="font-sans text-foreground">2 slots per ticket</span>
             </div>
             </>}
           </div>
@@ -122,23 +122,23 @@ export function SetlistHeader({ setlist, contributedCount, archiveOnly = false }
           {/* Deadline: a ruled section, not a card inside the header */}
           {!archiveOnly && <div
             className={cn(
-              "flex flex-col gap-1.5 border-t border-blanc/10 pt-4",
-              isClosed ? "text-gris-500" : "text-blanc"
+              "flex flex-col gap-1.5 border-t border-foreground/10 pt-4",
+              isClosed ? "text-gris-500" : "text-foreground"
             )}
           >
             <div className="flex items-center gap-2 text-xs">
               {isClosed ? (
                 <LockKeyIcon className="size-3.5 text-gris-500" />
               ) : (
-                <ClockIcon className="size-3.5 text-gris-200" />
+                <ClockIcon className="size-3.5 text-muted-foreground" />
               )}
-              <span className="font-medium text-gris-200">
+              <span className="font-medium text-muted-foreground">
                 {isClosed ? "Nominations closed" : "Nominations close in"}
               </span>
             </div>
 
             {!isClosed && countdown && (
-              <div className="flex items-baseline gap-2 font-sans text-lg font-medium tabular-nums text-blanc">
+              <div className="flex items-baseline gap-2 font-sans text-lg font-medium tabular-nums text-foreground">
                 <span>{countdown.days}d</span>
                 <span className="text-gris-500">:</span>
                 <span>{String(countdown.hours).padStart(2, "0")}h</span>
@@ -156,7 +156,7 @@ export function SetlistHeader({ setlist, contributedCount, archiveOnly = false }
               href={appleUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-blanc/15 bg-blanc px-4 text-xs font-medium text-gris-900 transition-colors hover:bg-gris-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blanc shrink-0"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-foreground/15 bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground shrink-0"
             >
               <span>Open in Apple Music</span>
               <ArrowSquareOutIcon className="size-4" />
@@ -167,11 +167,11 @@ export function SetlistHeader({ setlist, contributedCount, archiveOnly = false }
                 type="button"
                 onClick={async () => setShowManualCopy(!(await copy(shareUrl)))}
                 aria-label={t("copySetlistLink")}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-blanc/15 bg-gris-900/90 px-4 text-xs font-medium text-blanc transition-colors hover:bg-gris-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blanc shrink-0"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-foreground/15 bg-card/90 px-4 text-xs font-medium text-foreground transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground shrink-0"
               >
                 {copyState === "copied" ? (
                   <>
-                    <Check className="size-4 text-blanc" />
+                    <Check className="size-4 text-foreground" />
                     <span>{copyT("copied")}</span>
                   </>
                 ) : showManualCopy ? (
@@ -193,10 +193,10 @@ export function SetlistHeader({ setlist, contributedCount, archiveOnly = false }
               : showManualCopy ? t("copyLinkFailed") : null}
           </p>
           {showManualCopy && (
-            <label className="grid min-w-0 gap-1 text-sm text-gris-200">
+            <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
               {t("copyLinkManually")}
               <input
-                className="mt-0 min-h-11 w-full rounded-none border-0 border-b border-blanc/15 bg-transparent px-0 py-0 font-normal tracking-normal text-blanc"
+                className="mt-0 min-h-11 w-full rounded-none border-0 border-b border-foreground/15 bg-transparent px-0 py-0 font-normal tracking-normal text-foreground"
                 value={shareUrl}
                 readOnly
                 onFocus={(event) => event.currentTarget.select()}

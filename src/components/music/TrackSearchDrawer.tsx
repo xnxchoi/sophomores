@@ -105,11 +105,11 @@ export function TrackSearchDrawer({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent className="fixed top-1/2 left-1/2 z-50 flex h-auto max-h-[85vh] w-full max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-blanc/10 bg-noir p-0 text-blanc shadow-2xl backdrop-blur-xl">
-        <DialogHeader className="border-b border-blanc/10 p-5 pb-4">
+      <DialogContent className="fixed top-1/2 left-1/2 z-50 flex h-auto max-h-[85vh] w-full max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-foreground/10 bg-background p-0 text-foreground shadow-2xl backdrop-blur-xl">
+        <DialogHeader className="border-b border-foreground/10 p-5 pb-4">
           <div className="flex items-center justify-between">
             <div className="flex flex-col gap-1">
-              <DialogTitle className="text-base font-medium tracking-tight text-blanc">
+              <DialogTitle className="text-base font-medium tracking-tight text-foreground">
                 Nominate track for entry {position}
               </DialogTitle>
               <p className="text-xs text-gris-500">
@@ -119,7 +119,7 @@ export function TrackSearchDrawer({
             <Button variant="bare"
               type="button"
               onClick={handleClose}
-              className="flex size-9 items-center justify-center rounded-lg border border-blanc/10 bg-blanc/[0.04] text-gris-500 transition-colors hover:bg-blanc/[0.08] hover:text-blanc focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+              className="flex size-9 items-center justify-center rounded-lg border border-foreground/10 bg-foreground/[0.04] text-gris-500 transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
             >
               <XIcon className="size-4" />
               <span className="sr-only">Close</span>
@@ -137,7 +137,7 @@ export function TrackSearchDrawer({
                 if (!e.target.value.trim()) setResults([]);
               }}
               placeholder="Search Apple Music..."
-              className="h-11 rounded-xl border-blanc/10 bg-gris-900/80 pl-9 pr-9 text-sm font-sans text-blanc placeholder:font-sans placeholder:text-gris-500 focus-visible:border-blanc/30"
+              className="h-11 rounded-xl border-foreground/10 bg-card/80 pl-9 pr-9 text-sm font-sans text-foreground placeholder:font-sans placeholder:text-gris-500 focus-visible:border-foreground/30"
               autoFocus
             />
             {query && (
@@ -147,7 +147,7 @@ export function TrackSearchDrawer({
                   setQuery("");
                   setResults([]);
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gris-500 hover:text-blanc focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gris-500 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
               >
                 <XIcon className="size-4" />
                 <span className="sr-only">Clear search</span>
@@ -160,7 +160,7 @@ export function TrackSearchDrawer({
         <div className="flex-1 overflow-y-auto p-4 min-h-[300px]">
           {isLoading && (
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-gris-500">
-              <Spinner className="size-5 text-blanc" />
+              <Spinner className="size-5 text-foreground" />
               <span className="text-xs font-sans">Searching Apple Music...</span>
             </div>
           )}
@@ -177,11 +177,11 @@ export function TrackSearchDrawer({
                 return (
                   <li
                     key={track.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-blanc/[0.06] bg-gris-900/40 p-2.5 transition-colors hover:border-blanc/15 hover:bg-gris-900/80"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-foreground/[0.06] bg-card/40 p-2.5 transition-colors hover:border-foreground/15 hover:bg-card/80"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {/* Artwork thumbnail with play button overlay */}
-                      <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-gris-900">
+                      <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-card">
                         {track.coverUrl ? (
                           <Image
                             src={track.coverUrl}
@@ -202,7 +202,7 @@ export function TrackSearchDrawer({
 
                       {/* Track details */}
                       <div className="flex flex-col min-w-0">
-                        <span className="text-sm font-medium text-blanc truncate">
+                        <span className="text-sm font-medium text-foreground truncate">
                           {track.title}
                         </span>
                         <span className="text-xs text-gris-500 truncate">
@@ -210,7 +210,7 @@ export function TrackSearchDrawer({
                           {track.albumTitle && ` • ${track.albumTitle}`}
                         </span>
                         {isActive && (previewLoading || previewFailed) && (
-                          <p role="status" className="text-xs text-gris-200">
+                          <p role="status" className="text-xs text-muted-foreground">
                             {t(previewFailed ? "previewError" : "previewLoading")}
                           </p>
                         )}
@@ -245,10 +245,10 @@ export function TrackSearchDrawer({
                         disabled={isSubmitting || isSelected}
                         onClick={() => handleSelect(track)}
                         className={cn(
-                          "inline-flex h-9 items-center justify-center rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc",
+                          "inline-flex h-9 items-center justify-center rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
                           isSelected
-                            ? "bg-gris-900 text-gris-200"
-                            : "bg-blanc text-gris-900 hover:bg-gris-200"
+                            ? "bg-card text-muted-foreground"
+                            : "bg-primary text-primary-foreground hover:bg-primary/85"
                         )}
                       >
                         {isSelected ? (
@@ -269,7 +269,7 @@ export function TrackSearchDrawer({
 
           {!isLoading && hasQuery && displayedResults.length === 0 && (
             <div className="flex flex-col items-center justify-center py-16 gap-2 text-center">
-              <span className="text-sm font-medium text-blanc">No tracks found</span>
+              <span className="text-sm font-medium text-foreground">No tracks found</span>
               <p className="text-xs text-gris-500 max-w-sm">
                 We couldn&apos;t find any matches for &ldquo;{query}&rdquo;. Check spelling or search with artist name.
               </p>
@@ -279,7 +279,7 @@ export function TrackSearchDrawer({
           {!isLoading && !hasQuery && (
             <div className="flex flex-col items-center justify-center py-16 gap-2 text-center">
               <MusicNotesIcon className="size-8 text-gris-600" />
-              <span className="text-sm font-medium text-gris-200">
+              <span className="text-sm font-medium text-muted-foreground">
                 Explore the Apple Music catalog
               </span>
               <p className="text-xs text-gris-500 max-w-sm">

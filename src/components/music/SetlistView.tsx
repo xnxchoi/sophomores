@@ -146,7 +146,7 @@ export function SetlistView({
   );
 
   return (
-    <div className="relative isolate min-h-screen overflow-x-clip bg-noir text-blanc selection:bg-blanc selection:text-gris-900">
+    <div className="relative isolate min-h-screen overflow-x-clip bg-background text-foreground selection:bg-foreground selection:text-background">
       {/* Atmosphere: subtle radial ambient light */}
       <div
         aria-hidden="true"

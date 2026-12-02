@@ -50,14 +50,14 @@ export function SlotManager({
   // 1. Unauthenticated state
   if (!isAuthenticated) {
     return (
-      <section className="relative w-full overflow-hidden rounded-2xl border border-blanc/10 bg-gris-900/50 p-6 backdrop-blur-md md:p-8">
+      <section className="relative w-full overflow-hidden rounded-2xl border border-foreground/10 bg-card/50 p-6 backdrop-blur-md md:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
-            <div className="flex size-12 shrink-0 items-center justify-center text-blanc">
-              <UserIcon className="size-6 text-gris-200" />
+            <div className="flex size-12 shrink-0 items-center justify-center text-foreground">
+              <UserIcon className="size-6 text-muted-foreground" />
             </div>
             <div className="flex flex-col gap-1">
-              <h2 className="text-base text-blanc">{t("slots.signedOutTitle")}</h2>
+              <h2 className="text-base text-foreground">{t("slots.signedOutTitle")}</h2>
               <p className="text-xs text-gris-500 max-w-lg leading-relaxed">
                 {t("slots.signedOutBody")}
               </p>
@@ -67,7 +67,7 @@ export function SlotManager({
           <Link
             href={signIn.href}
             onClick={signIn.onClick}
-            className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-blanc px-5 text-xs font-medium text-gris-900 transition-colors hover:bg-gris-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+            className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-primary px-5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           >
             {t("slots.signInToNominate")}
           </Link>
@@ -85,13 +85,13 @@ export function SlotManager({
     if (reason !== "ineligible_product" && reason !== "account_unactivated") {
       const closed = reason === "deadline_passed" || reason === "setlist_locked";
       return (
-        <section className="relative w-full overflow-hidden rounded-2xl border border-blanc/10 bg-gris-900/50 p-6 backdrop-blur-md md:p-8">
+        <section className="relative w-full overflow-hidden rounded-2xl border border-foreground/10 bg-card/50 p-6 backdrop-blur-md md:p-8">
           <div className="flex items-start gap-4">
-            <div className="flex size-12 shrink-0 items-center justify-center text-gris-200">
+            <div className="flex size-12 shrink-0 items-center justify-center text-muted-foreground">
               <LockKeyIcon className="size-6" />
             </div>
             <div className="flex flex-col gap-1">
-              <h2 className="text-base text-blanc">{closed ? t("slots.nominationsClosed") : t("slots.unavailable")}</h2>
+              <h2 className="text-base text-foreground">{closed ? t("slots.nominationsClosed") : t("slots.unavailable")}</h2>
             </div>
           </div>
         </section>
@@ -99,14 +99,14 @@ export function SlotManager({
     }
     const isUnactivated = reason === "account_unactivated";
     return (
-      <section className="relative w-full overflow-hidden rounded-2xl border border-blanc/10 bg-gris-900/50 p-6 backdrop-blur-md md:p-8">
+      <section className="relative w-full overflow-hidden rounded-2xl border border-foreground/10 bg-card/50 p-6 backdrop-blur-md md:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
-            <div className="flex size-12 shrink-0 items-center justify-center text-gris-200">
+            <div className="flex size-12 shrink-0 items-center justify-center text-muted-foreground">
               <ShieldWarningIcon className="size-6" />
             </div>
             <div className="flex flex-col gap-1">
-              <h2 className="text-base text-blanc">
+              <h2 className="text-base text-foreground">
                 {isUnactivated ? t("slots.activationRequired") : t("slots.verificationRequired")}
               </h2>
               <p className="text-xs text-gris-500 max-w-xl leading-relaxed">
@@ -119,7 +119,7 @@ export function SlotManager({
 
           <Link
             href={isUnactivated ? "/account" : "/tickets"}
-            className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-blanc/15 bg-blanc/[0.06] px-5 text-xs font-medium text-blanc transition-colors hover:bg-blanc/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+            className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-foreground/15 bg-foreground/[0.06] px-5 text-xs font-medium text-foreground transition-colors hover:bg-foreground/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           >
             {isUnactivated ? t("slots.activateAccount") : t("slots.getTicket")}
           </Link>
@@ -129,7 +129,7 @@ export function SlotManager({
   }
 
   if (!userSlotState) {
-    return <p role="status" className="text-sm text-gris-200">{t("nominationsUnavailable")}</p>;
+    return <p role="status" className="text-sm text-muted-foreground">{t("nominationsUnavailable")}</p>;
   }
 
   // 3. Eligible state: 2 nomination slots
@@ -160,7 +160,7 @@ export function SlotManager({
   };
 
   return (
-    <section className="relative w-full overflow-hidden rounded-2xl border border-blanc/10 bg-gris-900/60 p-6 backdrop-blur-md md:p-8">
+    <section className="relative w-full overflow-hidden rounded-2xl border border-foreground/10 bg-card/60 p-6 backdrop-blur-md md:p-8">
       {/* Top subtle highlight */}
       <div
         aria-hidden="true"
@@ -170,7 +170,7 @@ export function SlotManager({
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-0.5">
-            <h2 className="text-base text-blanc">{t("slots.title")}</h2>
+            <h2 className="text-base text-foreground">{t("slots.title")}</h2>
             <p className="text-xs text-gris-500">
               {isPastDeadline
                 ? t("slots.lockedBody")
@@ -187,7 +187,7 @@ export function SlotManager({
         </div>
 
         {/* Entries: flat rows divided by rules (no cards inside the section) */}
-        <div className="flex flex-col divide-y divide-blanc/10 border-y border-blanc/10">
+        <div className="flex flex-col divide-y divide-foreground/10 border-y border-foreground/10">
           {slots.map((slot) => {
             const hasTrack = !!slot.track;
             const isPlayingThis =
@@ -213,7 +213,7 @@ export function SlotManager({
                     <span className="font-sans text-xs text-gris-500">
                       {t("slots.openEntry", { position: slot.position })}
                     </span>
-                    <span className="text-sm font-medium text-blanc">
+                    <span className="text-sm font-medium text-foreground">
                       {t("slots.nominateTrack")}
                     </span>
                     </div>
@@ -223,7 +223,7 @@ export function SlotManager({
                     <Button variant="bare"
                       type="button"
                       onClick={() => onOpenSearch(slot.position)}
-                      className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-blanc/15 bg-blanc px-5 text-xs font-medium text-gris-900 transition-colors hover:bg-gris-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-foreground/15 bg-primary px-5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                     >
                       <PlusIcon className="size-4" />
                       <span>{t("slots.searchCatalog")}</span>
@@ -246,7 +246,7 @@ export function SlotManager({
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3.5 min-w-0">
                     {/* Artwork with Play/Pause button */}
-                    <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-gris-900 border border-blanc/10">
+                    <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-card border border-foreground/10">
                       {slot.track?.coverUrl ? (
                         <Image
                           src={slot.track.coverUrl}
@@ -271,7 +271,7 @@ export function SlotManager({
                               slot.track?.previewUrl
                             )
                           }
-                          className="absolute inset-0 flex items-center justify-center bg-gris-900/40 text-blanc transition-opacity hover:bg-gris-900/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blanc"
+                          className="absolute inset-0 flex items-center justify-center bg-card/40 text-foreground transition-opacity hover:bg-card/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
                           aria-busy={previewLoading || undefined}
                           aria-label={t(previewLoading ? "cancelPreview" : isPlayingThis ? "pausePreview" : previewFailed ? "retryPreview" : "playPreview", { track: slot.track.title })}
                         >
@@ -289,14 +289,14 @@ export function SlotManager({
                       <span className="font-sans text-[11px] text-gris-500">
                         {t("slots.entry", { position: slot.position })}
                       </span>
-                      <span className="text-sm font-medium text-blanc truncate">
+                      <span className="text-sm font-medium text-foreground truncate">
                         {slot.track?.title}
                       </span>
                       <span className="text-xs text-gris-500 truncate">
                         {slot.track?.artist}
                       </span>
                       {isActive && (previewLoading || previewFailed) && (
-                        <p className="text-xs text-gris-200">{t(previewFailed ? "previewError" : "previewLoading")}</p>
+                        <p className="text-xs text-muted-foreground">{t(previewFailed ? "previewError" : "previewLoading")}</p>
                       )}
                       {slot.track?.albumTitle && (
                         <span className="text-[11px] text-gris-500 truncate">
@@ -313,7 +313,7 @@ export function SlotManager({
                         type="button"
                         onClick={() => onOpenSearch(slot.position)}
                         title={t("slots.replaceTrack")}
-                        className="flex size-9 items-center justify-center rounded-lg border border-blanc/10 bg-blanc/[0.04] text-gris-500 transition-colors hover:bg-blanc/[0.08] hover:text-blanc focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+                        className="flex size-9 items-center justify-center rounded-lg border border-foreground/10 bg-foreground/[0.04] text-gris-500 transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                       >
                         <ArrowsClockwiseIcon className="size-4" />
                         <span className="sr-only">{t("slots.replace")}</span>
@@ -323,7 +323,7 @@ export function SlotManager({
                         disabled={isRemoving}
                         onClick={() => handleRemove(slot.position)}
                         title={t("slots.removeTrack")}
-                        className="flex size-9 items-center justify-center rounded-lg border border-blanc/10 bg-blanc/[0.04] text-gris-500 transition-colors hover:bg-gris-900 hover:text-blanc focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+                        className="flex size-9 items-center justify-center rounded-lg border border-foreground/10 bg-foreground/[0.04] text-gris-500 transition-colors hover:bg-card hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                       >
                         <TrashIcon className="size-4" />
                         <span className="sr-only">{t("slots.remove")}</span>
@@ -342,14 +342,14 @@ export function SlotManager({
                         onChange={(e) => setNoteDraft(e.target.value)}
                         placeholder={t("slots.notePlaceholder")}
                         maxLength={120}
-                        className="mt-0 h-9 w-full rounded-none border-0 border-b border-blanc/15 bg-transparent px-0 py-0 font-sans text-xs font-normal tracking-normal text-blanc placeholder:text-gris-500 focus-visible:outline-none focus-visible:border-blanc/40"
+                        className="mt-0 h-9 w-full rounded-none border-0 border-b border-foreground/15 bg-transparent px-0 py-0 font-sans text-xs font-normal tracking-normal text-foreground placeholder:text-gris-500 focus-visible:outline-none focus-visible:border-foreground/40"
                         autoFocus
                       />
                       <div className="flex items-center justify-end gap-2">
                         <Button variant="bare"
                           type="button"
                           onClick={() => setEditingNoteSlot(null)}
-                          className="h-7 rounded px-2.5 text-xs text-gris-500 hover:text-blanc focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+                          className="h-7 rounded px-2.5 text-xs text-gris-500 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                         >
                           {t("slots.cancel")}
                         </Button>
@@ -373,7 +373,7 @@ export function SlotManager({
                         <Button variant="bare"
                           type="button"
                           onClick={() => handleStartEditNote(slot)}
-                          className="text-gris-500 hover:text-blanc underline underline-offset-2 shrink-0 ml-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blanc"
+                          className="text-gris-500 hover:text-foreground underline underline-offset-2 shrink-0 ml-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                         >
                           {slot.note ? t("slots.editNote") : t("slots.addNote")}
                         </Button>

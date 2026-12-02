@@ -8,7 +8,7 @@ import {
   useMotionValueEvent,
   useTransform
 } from "motion/react";
-import { noticeMotion } from "@/lib/motion-tokens";
+import { heroStepTiming, noticeMotion } from "@/lib/motion-tokens";
 import { SenderText } from "./sender-text";
 import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 import { cn } from "@/lib/utils";
@@ -33,10 +33,7 @@ export function Hero({
   const position = useMotionValue(step);
 
   useEffect(() => {
-    const controls = animate(position, step, {
-      duration: 0.5,
-      ease: [0.25, 1, 0.5, 1]
-    });
+    const controls = animate(position, step, heroStepTiming);
     return () => controls.stop();
   }, [step, position]);
 
@@ -103,6 +100,7 @@ function Notification({
   return (
     <motion.div
       data-notification=""
+      aria-hidden={!shown}
       className={cn(
         "flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] px-5 pt-4 pb-4.5 backdrop-blur-xl md:min-w-(--notification-width)",
         !shown && "pointer-events-none",

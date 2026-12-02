@@ -42,7 +42,6 @@ export const dotVariants = {
   active: { backgroundColor: "var(--orange-600)" }
 };
 
-
 /** Three drawn dots that breathe in turn (Blink typed three periods that blinked). */
 export function TypingDots() {
   return (

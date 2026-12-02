@@ -231,3 +231,6 @@ export const noticeMotion = {
   enter: { duration: 0.5, delay: 0.06, stagger: 0.05, ease: [0, 0, 0.2, 1] as const },
   exit: { duration: 0.2, ease: [0.4, 0, 0.2, 1] as const }
 } as const;
+
+/** The hero's step position tween (teaser/hero.tsx), which the statement's reveal reads; unchanged values. */
+export const heroStepTiming = { duration: 0.5, ease: [0.25, 1, 0.5, 1] as const } as const;

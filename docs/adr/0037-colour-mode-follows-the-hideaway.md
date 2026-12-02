@@ -1,8 +1,8 @@
 # ADR-0037: The colour mode is set the way The Hideaway sets it
 
-**Date**: 2026-11-15, revised 2026-11-16
+**Date**: 2026-11-15, revised 2026-11-16 (amended 2026-12-02: the Teaser holds dark)
 **Status**: accepted
-**Deciders**: the owner (D2 in the design requirements)
+**Deciders**: the owner (D2 in the design requirements); the Teaser hold by the owner, 2 Dec
 
 ## Context
 
@@ -54,7 +54,8 @@ layers, as The Hideaway does (owner, 2026-11-16):
   `html.theme-animating [data-themed]` rule, in the theme layer of `globals.css`, with `data-themed` on `<body>`),
   armed by the provider for the fade's length. The Teaser (`/pre-launch`) holds dark through `pageThemes` (owner,
   2026-12-02: "We will lock the theme to darkmode"); its ground and ink are mode tokens, so no rule pins a black
-  ground in `teaser.css` and other pages take the theme's ground.
+  ground in `teaser.css` and other pages take the theme's ground. Until 2 Dec the home page's black ground was pinned in `teaser.css`
+  (`html:has(.teaser)`, `body:has(.teaser)`); the hold replaced that rule.
 
 ## Alternatives considered
 

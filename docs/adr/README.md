@@ -29,9 +29,9 @@ historical ADRs remain provenance, not automatic merge or ownership instructions
 | [0006](0006-network-base.md) | Keys live on Base, tested on Base Sepolia | live half superseded by 0010 | 2026-11-15 |
 | [0007](0007-door-trusts-our-database.md) | The door checks our admissions list; guests show the QR key Unlock emails them, with an audited staff fallback | door half superseded by 0012 | 2026-11-15 |
 | [0008](0008-signer-custody-and-libraries.md) | A grant-only server signer, a separate cancel authority, and the Safe SDK with viem | accepted | 2026-11-15 |
-| [0009](0009-refund-cancels-key.md) | A manual refund puts the admission on hold at once and cancels the key on chain afterwards | accepted | 2026-11-15 |
+| [0009](0009-refund-cancels-key.md) | A manual refund puts the admission on hold at once and cancels the key on chain afterwards | accepted; PortOne parts superseded by 0047 | 2026-11-15 |
 | [0010](0010-live-on-polygon.md) | Live keys run on Polygon; testing stays on Base Sepolia | accepted | 2026-11-16 |
-| [0011](0011-signet-members-lock.md) | The members token is Signet: one non-expiring, non-transferable key per member | accepted | 2026-11-16 |
+| [0011](0011-signet-members-lock.md) | The members token is Signet: one non-expiring, non-transferable key per member | accepted; PortOne parts superseded by 0047 | 2026-11-16 |
 | [0012](0012-check-in-on-events-by-unlock.md) | Check-in runs on Events by Unlock, with one event lock per event | direction accepted; tickets per 0014 | 2026-11-16 |
 | [0013](0013-wallet-we-control-created-at-payment.md) | Sign-up is social; we control each member's wallet, created when payment is confirmed | accepted | 2026-11-16 |
 | [0014](0014-extra-tickets-bought-by-the-holder.md) | Tickets are separate from Signet; holders get one free Ticket and may buy extras, with every QR sent to them | accepted | 2026-11-16 |
@@ -43,7 +43,7 @@ historical ADRs remain provenance, not automatic merge or ownership instructions
 | [0020](0020-checkout-scaffold-aliases-existing-purchase.md) | Checkout scaffold aliases the existing purchase flow | accepted | 2026-11-18 |
 | [0021](0021-site-route-errors-use-navigation-only-recovery.md) | Site route errors use navigation-only recovery | accepted | 2026-11-18 |
 | [0022](0022-cart-drawer-composes-existing-account-owned-cart.md) | Cart drawer composes the existing account-owned cart | accepted | 2026-11-18 |
-| [0023](0023-native-variants-own-edition-identity.md) | Native variants own edition identity | accepted technical direction; activation not authorized | 2026-11-18 |
+| [0023](0023-native-variants-own-edition-identity.md) | Native variants own edition identity | accepted technical direction; activation not authorized; PortOne parts superseded by 0047 | 2026-11-18 |
 | [0024](0024-book-presentation-consumes-authoritative-editions.md) | Book presentation consumes authoritative editions | accepted for presentation; runtime not verified | 2026-11-18 |
 | [0025](0025-read-only-route-errors-retry-in-place.md) | Read-only site pages offer Try again in place | accepted for source; amends 0021 | 2026-11-18 |
 | [0026](0026-grant-fee-cap-usd-010.md) | Each on-chain grant or recovery transaction is capped at USD 0.10 in fees, paid by us | accepted | 2026-11-22 |
@@ -67,3 +67,4 @@ historical ADRs remain provenance, not automatic merge or ownership instructions
 | [0044](0044-three-layer-colour-tokens.md) | Colour tokens in three layers, under The Hideaway's names (design; was design ADR 0009 on feature/product-production) | accepted | 2026-11-15 |
 | [0045](0045-amber-means-refuse-at-the-door.md) | Amber means refuse at the door | accepted (door procedure and desk check; live verification pending) | 2026-11-25 |
 | [0046](0046-separate-guest-lock-behind-an-off-switch.md) | A separate Guest lock, built behind an off switch | accepted build only; activation off | 2026-11-25 |
+| [0047](0047-payments-through-toss-directly.md) | Payments go through Toss Payments directly, not PortOne | accepted | 2026-12-02 |

@@ -1,6 +1,6 @@
 # Proposed ADR: A native edition is quoted and receipted by the server
 
-Status: proposed source design. Extends the display-only contract in ADR-0023 and ADR-0024; does not enable purchase or approve any product terms.
+Status: proposed source design. Its PortOne evidence checks are superseded by ADR-0047 (Toss Payments directly, 2026-12-02). Extends the display-only contract in ADR-0023 and ADR-0024; does not enable purchase or approve any product terms.
 
 ## Decision
 

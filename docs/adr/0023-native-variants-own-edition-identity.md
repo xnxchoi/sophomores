@@ -1,7 +1,7 @@
 # ADR-0023: Native variants own edition identity
 
 **Date**: 2026-11-18
-**Status**: accepted technical direction for scoped source design; not configuration, schema execution or purchase activation
+**Status**: accepted technical direction for scoped source design; not configuration, schema execution or purchase activation PortOne parts superseded by ADR-0047 (Toss Payments directly, 2026-12-02).
 **Deciders**: Coordinator under ADR-0015 delegated technical discretion; retained Auth source assessment; Main Maintenance ADR custody
 
 ## Context

@@ -154,6 +154,12 @@ identifiers or file references, never key material.
 - **Test-mode payments:** a TEST-mode card payment is never funded by itself (`isFundedPayment`): the order waits for
   staff to record the funds as received. Once staff do, the order settles, and the live tick grants a real key on
   Polygon, paid in real POL. Preview orders are test-mode orders, so every confirmed preview order spends real gas.
+- **Installer:** `deployment/ops/install-key-job.sh` (root, idempotent) does all of the above from a release SHA:
+  `--status` shows what is installed; `--dry-run` prints every action; `--go-live` alone writes `scheduled.env` and
+  enables the timer. It never restarts Docker or edits `daemon.json`; the Docker drop-in only orders the fence restore
+  before the next Docker start. Its egress network uses `172.31.250.0/24`; `docker network create` refuses if that
+  overlaps an existing network. `--read-role` creates the receipt's read role from `deployment/ops/key-grant-read-role.sql`
+  (ops SQL: Payload has no API for Postgres roles); only first runs and `kj-guard receipt` need it.
 - **Wallet catch-up** (`scripts/wallet-catch-up-runner.py`) only attaches wallets to intents recorded before the wallet
   env was set. New settlements attach at settlement, so preview does not need it unless older funded orders exist.
 

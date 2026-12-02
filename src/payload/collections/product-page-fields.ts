@@ -38,7 +38,7 @@ export const ProductPageFields: Field[] = [{
       { name: "stageArt", type: "upload", relationTo: "media", label: label.productStageArt, admin: where(label.productStageArtHelp) },
     ] },
     { type: "collapsible", label: label.productSectionTop, fields: [
-      { name: "kicker", type: "text", localized: true, maxLength: 40, label: label.productKicker, admin: where(label.productKickerHelp, english.Customer.components_commerce_book_offer.book) },
+      { name: "kicker", type: "text", localized: true, maxLength: 40, label: label.productKicker, admin: where(label.productKickerHelp) },
       { name: "byline", type: "text", localized: true, maxLength: 120, label: label.productByline, admin: where(label.productBylineHelp) },
       { name: "longDescription", type: "richText", localized: true, editor: proseEditor, label: label.productLongDescription, admin: where(label.productLongDescriptionHelp) },
     ] },

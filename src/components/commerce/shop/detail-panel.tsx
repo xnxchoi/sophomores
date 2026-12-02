@@ -61,7 +61,7 @@ export function DetailPanel({ product, offer, content, event }: { product: Editi
   return <>
     <div className="in-[[data-detail-panel-index]]:min-h-[100vh]">
       <Rule />
-      <Label>{content.kicker ?? t("book")}</Label>
+      {content.kicker && <Label>{content.kicker}</Label>}
       <h2 className="mt-2.5 mb-2 pl-3.5 font-display text-[length:calc(40px+16*(100vw-375px)/1353)] leading-[1.1] font-normal tracking-[-0.03em] text-balance [overflow-wrap:anywhere]">{product.title}</h2>
       {content.byline
         ? <p className="mb-[60px] pl-3.5 text-[21px] leading-[1.3] font-light tracking-[-0.02em] italic">+ {content.byline} +</p>

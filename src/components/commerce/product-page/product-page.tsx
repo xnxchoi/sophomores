@@ -64,7 +64,7 @@ export function ProductInfo({ product, offer, content, ticketName }: { product: 
   const t = useTranslations("Customer.components_commerce_book_offer");
   return <>
     <header className="border-t border-foreground pt-3">
-      <Label>{content.kicker ?? t("book")}</Label>
+      {content.kicker && <Label>{content.kicker}</Label>}
       <h1 className="mt-4 font-display text-[2.5rem] font-normal leading-[1.06] tracking-[-0.02em] text-balance [overflow-wrap:anywhere]">{product.title}</h1>
       {content.byline && <p className="mt-2 font-display text-lg italic text-muted-foreground">{t("byline", { name: content.byline })}</p>}
     </header>

@@ -210,3 +210,24 @@ export const footerFlameLayers = {
   backdropOpacity: 0.95,
   veilOpacity: 0.05
 } as const;
+
+/**
+ * The texts (teaser/conversation.tsx). `move` is each step's re-pose (unchanged, 0.45 s); the sender dot's colour
+ * hand-over rides the same move, so the orange leaves one text as it reaches the next.
+ */
+export const conversationTiming = {
+  move: { duration: 0.45, ease: [0.25, 1, 0.5, 1] as const },
+  dot: { duration: 0.45, ease: [0.25, 1, 0.5, 1] as const }
+} as const;
+
+/**
+ * How a notice enters and leaves: the site notices' own motion (shell/site-notices.tsx, the stack's cards: in from
+ * -100 % over 0.5 s on [0,0,0.2,1] after 0.06 s, 0.05 s per later card; out to -60 % over 0.2 s on [0.4,0,0.2,1]).
+ * The teaser's hero notices use it so a teaser notice and a real one move as one system.
+ */
+export const noticeMotion = {
+  enterY: "-100%",
+  exitY: "-60%",
+  enter: { duration: 0.5, delay: 0.06, stagger: 0.05, ease: [0, 0, 0.2, 1] as const },
+  exit: { duration: 0.2, ease: [0.4, 0, 0.2, 1] as const }
+} as const;

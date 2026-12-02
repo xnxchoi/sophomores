@@ -22,7 +22,8 @@ import {
 import {
   beatLocks,
   chapterStepTokens,
-  sectionLengths
+  sectionLengths,
+  conversationTiming
 } from "@/lib/motion-tokens";
 import { lockBeat } from "@/components/shell/site-scroll";
 import { useMobile } from "./use-device-flags";
@@ -32,17 +33,15 @@ import {
   serverSnapshot,
 } from "@/utils/browser/visibility";
 
-export const messageVariants = {
-  inactive: { backgroundColor: "var(--card)", color: "var(--foreground)" },
-  first: { backgroundColor: "var(--card)", color: "var(--foreground)" },
-  active: { backgroundColor: "var(--orange-600)", color: "var(--noir)" }
+/**
+ * Every text keeps the dark card and white type; the active one is marked only by its sender dot, the one orange
+ * accent (owner, 2 Dec: "good take on the active message thing"; replaces Blink's full orange card).
+ */
+export const dotVariants = {
+  inactive: { backgroundColor: "var(--muted-foreground)" },
+  active: { backgroundColor: "var(--orange-600)" }
 };
 
-export const metaVariants = {
-  inactive: { color: "var(--muted-foreground)" },
-  first: { color: "var(--muted-foreground)" },
-  active: { color: "var(--prune-800)" }
-};
 
 /** Three drawn dots that breathe in turn (Blink typed three periods that blinked). */
 export function TypingDots() {
@@ -93,29 +92,28 @@ function Message({
   // Blink's word-by-word lift. Array.from keeps each Hangul syllable whole.
   const characters = Array.from(text);
   const active = index === step;
-  const variant = active ? (index === 0 ? "first" : "active") : "inactive";
+  const variant = active ? "active" : "inactive";
   const reveal = active && activeViewport;
   // About 0.9 s for the whole line at most, so it finishes well inside the 1.2 s step clock.
   const perCharacter = Math.min(0.03, 0.9 / Math.max(1, characters.length));
   return (
     <motion.article
-      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-3 rounded-[14px] bg-card px-5 pt-4.5 pb-5 md:w-[396px] short:max-md:gap-2.5 short:max-md:px-4 short:max-md:pt-3.5 short:max-md:pb-4"
-      initial={false}
-      animate={messageVariants[variant]}
-      transition={{ duration: 0.45 }}
+      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-3 rounded-[14px] bg-card text-foreground px-5 pt-4.5 pb-5 md:w-[396px] short:max-md:gap-2.5 short:max-md:px-4 short:max-md:pt-3.5 short:max-md:pb-4"
       style={{ x, y, scale, opacity }}
     >
-      <motion.div
-        className="flex items-center gap-2 font-sans text-sm leading-none text-muted-foreground max-lg:text-xs"
-        initial={false}
-        animate={metaVariants[variant]}
-        transition={{ duration: 0.35 }}
-      >
-        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
+      <div className="flex items-center gap-2 font-sans text-sm leading-none text-muted-foreground max-lg:text-xs">
+        {/* The dot hands over with the move: the arriving text's turns orange as the one before fades to neutral. */}
+        <motion.span
+          aria-hidden="true"
+          className="size-1.5 shrink-0 rounded-full"
+          initial={false}
+          animate={dotVariants[variant]}
+          transition={conversationTiming.dot}
+        />
         <span>
           <SenderText text={sender} />
         </span>
-      </motion.div>
+      </div>
       <p
         className="font-sans text-teaser-body leading-[1.45] tracking-[-0.01em] [text-wrap:pretty] [word-break:keep-all] md:text-[21px] md:leading-[1.4]"
       >
@@ -191,10 +189,7 @@ export function Conversation({
 
   const position = useMotionValue(displayedStep);
   useEffect(() => {
-    const controls = animate(position, displayedStep, {
-      duration: 0.45,
-      ease: [0.25, 1, 0.5, 1]
-    });
+    const controls = animate(position, displayedStep, conversationTiming.move);
     return () => controls.stop();
   }, [displayedStep, position]);
 

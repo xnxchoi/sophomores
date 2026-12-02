@@ -266,7 +266,7 @@ export const conversationTyping = {
 /**
  * The texts' completion hold (see orbitCompletion): the settle is the card's re-pose plus the arriving line's typing,
  * so the last text has typed out before the page moves on (motion audit, 2 Dec: the section left at 2.2 s with text 3
- * of 4 still typing). Once every text has typed (texts never retype), only the re-pose is left to wait for (`moveMs`).
+ * of 4 still typing). A text already typed (texts never retype) waits only for the re-pose (`moveMs`).
  */
 export const textsCompletion = {
   settleMs: Math.round(

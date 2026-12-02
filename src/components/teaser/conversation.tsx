@@ -205,8 +205,8 @@ export function Conversation({
     shown: displayedStep,
     scrollYForStep,
     stepMs: chapterStepTokens.texts,
-    // With every text typed, only the re-pose is left to wait for.
-    settleMs: typedThrough >= steps - 1 ? textsCompletion.moveMs : textsCompletion.settleMs,
+    // A text typing on this arrival (the furthest revealed) waits for its typing; one already typed, only the re-pose.
+    settleMs: displayedStep === typedThrough ? textsCompletion.settleMs : textsCompletion.moveMs,
     gestureGraceMs: textsCompletion.gestureGraceMs,
     wheelGapMs: textsCompletion.wheelGapMs,
     skipWait

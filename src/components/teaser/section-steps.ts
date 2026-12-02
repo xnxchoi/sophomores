@@ -165,6 +165,7 @@ export function useCompletionHold({
   skipWait: () => void;
 }) {
   const shownRef = useRef(shown);
+  const previous = useRef<number | null>(null);
   const hold = useRef<{ target: number; release: () => void; timer: number | null } | null>(null);
   const endHold = useCallback(() => {
     const current = hold.current;
@@ -175,8 +176,17 @@ export function useCompletionHold({
   }, []);
 
   useMotionValueEvent(progressMotion, "change", (value) => {
-    if (hold.current || value <= 0 || value >= 1 || steps < 2) return;
-    const step = Math.min(Math.max(Math.floor(value * steps), 0), steps - 1);
+    const before = previous.current;
+    previous.current = value;
+    if (hold.current || steps < 2) return;
+    // A fast flick can cross the whole end slice between two frames; crossing out of the section counts as reaching
+    // that end step, so the hold still catches it (and snaps back into the slice).
+    const crossedOut =
+      before !== null && ((value >= 1 && before < 1 && before > 0) || (value <= 0 && before > 0 && before < 1));
+    if (!crossedOut && (value <= 0 || value >= 1)) return;
+    const step = crossedOut
+      ? value >= 1 ? steps - 1 : 0
+      : Math.min(Math.max(Math.floor(value * steps), 0), steps - 1);
     const atEnd = step === 0 || step === steps - 1;
     if (!atEnd || shownRef.current === step) return;
     const entry: { target: number; release: () => void; timer: number | null } = {

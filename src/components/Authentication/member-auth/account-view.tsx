@@ -20,6 +20,7 @@ import { normalizeLoginEmail } from "@/lib/passwordless-login";
 import { motionTokens } from "@/lib/motion-tokens";
 import { DrawnField } from "@/components/ui/input";
 import { ActionButton, Button } from "@/components/core/Button";
+import { LoadFailure } from "@/components/core/LoadFailure/LoadFailure";
 
 import {
   AccountButton,
@@ -237,7 +238,7 @@ export function MemberAccountView(props: MemberAccountViewProps) {
     return <Panel ref={capturePanel} data-member-account-check="" className="px-0! pt-0! pb-0!">
       {/* One row: what happened, and the refresh beside it. */}
       <div className="flex min-h-11 flex-wrap items-center gap-x-4">
-        {snapshot.busy ? <p role="status" className="m-0 flex items-center gap-2 text-sm leading-6 text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />  {t("checkingYourAccount")}</p> : (snapshot.error || snapshot.statusUnconfirmed) && <p role="alert" className="m-0 text-sm leading-6 text-foreground">{error || t("weCouldntLoadYourAccountTryAgain")}</p>}
+        {snapshot.busy ? <p role="status" className="m-0 flex items-center gap-2 text-sm leading-6 text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-4 animate-spin" />  {t("checkingYourAccount")}</p> : (snapshot.error || snapshot.statusUnconfirmed) && <LoadFailure size="inline" titleRole="alert" title={error || t("weCouldntLoadYourAccountTryAgain")} />}
         {statusRetry}
       </div>
     </Panel>;

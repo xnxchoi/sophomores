@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { motionTokens } from "@/lib/motion-tokens";
 import { CopyButton } from "@/components/core/Button";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { LoadFailure } from "@/components/core/LoadFailure/LoadFailure";
 
 const walletPassPath = z.string().regex(/^\/api\/commerce\/orders\/[a-f0-9-]{36}\/admissions\/[a-f0-9-]{36}\/wallet-pass\/(ios|android)$/i);
 const admissionSchema = z.object({ admissionID: z.uuid(), unit: z.int().min(1).max(3), name: z.string().max(100).nullable(),
@@ -49,8 +50,9 @@ export function OrderAdmissions({ orderID }: { orderID: string }) {
     </div>
     {passFailed && <p role="status" className="flex min-h-12 items-center text-sm text-foreground">{t('walletPassFailed')}</p>}
     {state.status === "loading" && <p role="status" className="flex min-h-12 items-center text-sm text-muted-foreground">{t('loadingYourAdmissions')}</p>}
-    {state.status === "error" && <div className="space-y-4 rounded-2xl border border-border bg-card p-5 text-card-foreground sm:p-6"><p role="status" className="text-sm leading-6 text-muted-foreground">{t('theseAdmissionsCouldNotBeLoadedCheckThatYou')}</p>
-      <Button variant="outline" type="button" onClick={() => setRetry((value) => value + 1)} className="h-auto min-h-12 w-full rounded-xl px-5 py-3 text-sm whitespace-normal focus-visible:border-foreground focus-visible:ring-foreground/30 sm:w-auto">{t('retryAdmissions')}</Button></div>}
+    {/* Display only: the shared LoadFailure in place of the card and outline button (owner, 2 Dec: "Redesing all"); same copy and retry. */}
+    {state.status === "error" && <LoadFailure title={t('theseAdmissionsCouldNotBeLoadedCheckThatYou')} titleAs="p" titleRole="status"
+      retry={() => setRetry((value) => value + 1)} retryLabel={t('retryAdmissions')} />}
     {state.status === "ready" && state.admissions.length === 0 && <p role="status" className="rounded-2xl border border-border bg-card p-5 text-sm leading-6 text-muted-foreground sm:p-6">{t('noAdmissionsAreAvailableForThisOrder')}</p>}
     {state.status === "ready" && <div className="grid min-w-0 gap-4">{state.admissions.map((admission) => <AdmissionCard key={admission.admissionID} admission={admission} />)}</div>}
   </section>;

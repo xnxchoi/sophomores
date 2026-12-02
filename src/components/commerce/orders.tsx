@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { z } from "zod";
 import { Link } from "@/components/core/Link/Link";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { LoadFailure } from "@/components/core/LoadFailure/LoadFailure";
 
 const orderRecordSchema = z.object({
   id: z.uuid(),
@@ -75,11 +76,10 @@ export function CommerceOrders({ customerID }: { customerID: string }) {
   const ready = state.requestKey === requestKey && state.kind === "ready";
   return <section aria-label={t("history")} aria-busy={loading} className="space-y-8">
     {loading && <p role="status" className="py-8 text-sm text-muted-foreground">{t("loading")}</p>}
-    {!loading && state.kind === "error" && <div className="rounded-xl border border-border p-6">
-      <h2 className="text-2xl">{t("unavailable")}</h2>
-      <p role="status" className="mt-4 text-sm leading-relaxed text-muted-foreground">{state.status === 401 ? t("authenticationRequired") : state.status === 403 ? t("accessUnavailable") : state.status === 429 ? t("rateLimited") : t("readFailed")}</p>
-      {state.status === 401 && <Link href="/account?next=/me/orders" className="group/focus mt-4 inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-4">{t("signIn")}</FocusShape></Link>}
-    </div>}
+    {/* Display only: the shared LoadFailure in place of the boxed card (owner, 2 Dec: "Redesing all"); same copy, conditions and link. */}
+    {!loading && state.kind === "error" && <LoadFailure title={t("unavailable")}
+      detail={<p role="status" className="m-0">{state.status === 401 ? t("authenticationRequired") : state.status === 403 ? t("accessUnavailable") : state.status === 429 ? t("rateLimited") : t("readFailed")}</p>}
+      actions={state.status === 401 && <Link href="/account?next=/me/orders" className="group/focus inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-4">{t("signIn")}</FocusShape></Link>} />}
     {ready && (state.result.docs.length ? <>
         <ul className="divide-y divide-border border-y border-border">
           {state.result.docs.map((order) => <li key={order.id}>

@@ -1,6 +1,7 @@
 import type { CollectionSlug, Payload, TypedUser } from "payload";
 import { z } from "zod";
 import type { ShelfStandIn } from "@/components/commerce/book-offer";
+import { unsplashFallback } from "@/lib/content/unsplash.server";
 
 /**
  * The shelf's stand-ins (owner, 30 Nov: "stripe.press has books after books; we will show something that will stand in
@@ -45,7 +46,12 @@ export async function loadShelfStandIns(payload: Payload, locale: string, viewer
       startsAt: null, href: link, external: link !== null,
       image: parsed.data.image ? { url: parsed.data.image.url, alt: parsed.data.image.alt ?? null } : null }];
   });
-  return [...past, ...pieces];
+  // An event or piece without an image takes a photo from the Unsplash feed (owner, 2 Dec), the same one its event page shows.
+  return Promise.all([...past, ...pieces].map(async (standIn) => {
+    if (standIn.image) return standIn;
+    const photo = await unsplashFallback(payload, standIn.id.replace(/^(event|piece)-/, "$1:"));
+    return photo ? { ...standIn, image: { url: photo.url, alt: photo.alt, credit: photo.credit } } : standIn;
+  }));
 }
 
 /** One stand-in by its scene id, for its cover (shop/covers/[id]); null when it isn't on the shelf now. */

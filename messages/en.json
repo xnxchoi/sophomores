@@ -949,7 +949,7 @@
       "productShelfTitleHelp": "The book's name on its shelf card and spine. Empty: the product title.",
       "productShelfTitleEmpty": "Product title",
       "productShelfOrderHelp": "Its place on the shop shelf, lowest first. Empty: after the numbered books.",
-      "productStageArtHelp": "The picture behind the book on the shop shelf. Empty: the product's first image.",
+      "productStageArtHelp": "The picture behind the book on the shop shelf. Empty: the product's first image, else a photo from the Unsplash feed.",
       "productKickerHelp": "The small bracketed label above the title on the product page. Empty: no label.",
       "productBylineHelp": "The italic line under the title, shown as + byline +. Empty: hidden.",
       "productLongDescriptionHelp": "Under [ Description ] on the product page. Empty: the product's short description.",
@@ -1090,7 +1090,7 @@
       "eventScheduleItem": "What",
       "eventScheduleNote": "Note",
       "eventBody": "Body",
-      "eventHeroImageDescription": "Large image on the event's page, under the brief.",
+      "eventHeroImageDescription": "Large image on the event's page, under the brief. Empty: a photo from the Unsplash feed.",
       "eventTabEventPage": "Event page",
       "eventTabEventPageDescription": "What /events and this event's own page show.",
       "eventTitleDescription": "The event's name on /events, its page and anywhere the site names it.",
@@ -1153,7 +1153,7 @@
       "shopShelfPieceLine": "Short line",
       "shopShelfPieceLineDescription": "On the cover under the title, and on its page. Empty: the title shows alone.",
       "shopShelfPieceImage": "Image",
-      "shopShelfPieceImageDescription": "The art card behind the book while it is in view on the shop. Empty: a plain card.",
+      "shopShelfPieceImageDescription": "The art card behind the book while it is in view on the shop. Empty: a photo from the Unsplash feed.",
       "shopShelfPieceURL": "Link",
       "shopShelfPieceURLDescription": "Opens from its page in a new tab, for example the piece on LOSTINSEOUL's site. Empty: no link.",
       "teaserStoryTab": "Teaser: orbit, texts & light",
@@ -1175,7 +1175,20 @@
       "retiredCopyDescription": "No longer shown on the page.",
       "preLaunchMessageConsent": "Agreed to messages",
       "preLaunchMessageConsentAt": "Agreed to messages at",
-      "preLaunchMessageConsentVersion": "Message consent text version"
+      "preLaunchMessageConsentVersion": "Message consent text version",
+      "unsplashFeed": "Unsplash feed",
+      "unsplashFeedHelp": "Photos from one Unsplash collection fill empty event images, product stage art and shelf piece images. Each photo is stored once and credited where it shows.",
+      "unsplashCollectionID": "Collection ID",
+      "unsplashCollectionIDHelp": "The ID at the end of the collection's address on unsplash.com. Empty: no photos are added.",
+      "unsplashRefreshHours": "Refresh every (hours)",
+      "unsplashRefreshHoursHelp": "The collection is read again, and new photos added, at most this often.",
+      "unsplashSyncedAt": "Last read",
+      "mediaUnsplash": "Unsplash photo",
+      "mediaUnsplashHelp": "Added from the Unsplash feed. The image loads from Unsplash and shows its credit.",
+      "mediaUnsplashPhotoID": "Unsplash photo ID",
+      "mediaUnsplashPhotographer": "Photographer",
+      "mediaUnsplashPhotographerURL": "Photographer's profile",
+      "mediaUnsplashPageURL": "Photo page"
     }
   },
   "Customer": {
@@ -2213,6 +2226,9 @@
       "empty": "No essays yet.",
       "allEssays": "All essays",
       "latest": "Latest"
+    },
+    "unsplash": {
+      "credit": "Photo by <profile>{name}</profile> on <unsplash>Unsplash</unsplash>"
     },
     "events": {
       "title": "Events",

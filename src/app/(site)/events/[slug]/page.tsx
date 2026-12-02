@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { UnsplashCredit } from "@/components/core/UnsplashCredit/UnsplashCredit";
 import Image from "next/image";
 import { connection } from "next/server";
 import { draftMode, headers } from "next/headers";
@@ -73,6 +74,7 @@ export default async function EventPage({ params }: PageProps) {
                 className="mt-10 h-auto w-full rounded-[2px] outline outline-1 -outline-offset-1 outline-current/10"
               />
             ) : null}
+            {event.image?.credit ? <UnsplashCredit credit={event.image.credit} className="mt-2" /> : null}
             {event.body ? (
               <LongFormProse className="mt-10 max-w-prose text-[15px] sm:text-base">
                 <RichText data={event.body} />

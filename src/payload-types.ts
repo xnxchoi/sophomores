@@ -215,6 +215,7 @@ export interface Config {
     'site-editorial': SiteEditorial;
     'home-entry': HomeEntry;
     'pre-launch-form': PreLaunchForm;
+    'unsplash-feed': UnsplashFeed;
   };
   globalsSelect: {
     'commerce-publication': CommercePublicationSelect<false> | CommercePublicationSelect<true>;
@@ -224,6 +225,7 @@ export interface Config {
     'site-editorial': SiteEditorialSelect<false> | SiteEditorialSelect<true>;
     'home-entry': HomeEntrySelect<false> | HomeEntrySelect<true>;
     'pre-launch-form': PreLaunchFormSelect<false> | PreLaunchFormSelect<true>;
+    'unsplash-feed': UnsplashFeedSelect<false> | UnsplashFeedSelect<true>;
   };
   locale: 'en' | 'ko';
   widgets: {
@@ -541,11 +543,11 @@ export interface Product {
      */
     shelfOrder?: number | null;
     /**
-     * The picture behind the book on the shop shelf. Empty: the product's first image.
+     * The picture behind the book on the shop shelf. Empty: the product's first image, else a photo from the Unsplash feed.
      */
     stageArt?: (string | null) | Media;
     /**
-     * The small bracketed label above the title on the product page. Empty: the default below.
+     * The small bracketed label above the title on the product page. Empty: no label.
      */
     kicker?: string | null;
     /**
@@ -720,11 +722,11 @@ export interface Product {
        */
       coverGlitter?: (string | null) | Media;
       /**
-       * Edition I editions only. While this edition is chosen in the shop, the shared cover takes this material. Empty: the edition's default (personnelle paper, privée cloth, Premium and sur mesure gloss).
+       * The material of this product's book cover in the shop. Empty: its kind's default (personnelle paper, privée cloth, Premium and sur mesure gloss), otherwise paper.
        */
       finish?: ('paper' | 'cloth' | 'gloss') | null;
       /**
-       * A round sticker on the front cover while this edition is chosen in the shop. Empty: the edition's default (privée "10", sur mesure "custom", none for the others).
+       * A round sticker on the front of this product's book in the shop. Empty: its kind's default (privée "10", sur mesure "custom"), otherwise none.
        */
       sticker?: {
         /**
@@ -736,7 +738,7 @@ export interface Product {
          */
         image?: (string | null) | Media;
         /**
-         * Shows no sticker, not even the edition's default.
+         * Shows no sticker, not even the default.
          */
         off?: boolean | null;
       };
@@ -913,6 +915,18 @@ export interface Variant {
 export interface Media {
   id: string;
   alt?: string | null;
+  /**
+   * Added from the Unsplash feed. The image loads from Unsplash and shows its credit.
+   */
+  unsplash?: {
+    photoID?: string | null;
+    photographer?: string | null;
+    photographerURL?: string | null;
+    pageURL?: string | null;
+    imageURL?: string | null;
+    downloadLocation?: string | null;
+    usedAt?: string | null;
+  };
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -1618,7 +1632,7 @@ export interface Event {
    */
   ticketEvent?: (string | null) | CommerceEvent;
   /**
-   * Large image on the event's page, under the brief.
+   * Large image on the event's page, under the brief. Empty: a photo from the Unsplash feed.
    */
   heroImage?: (string | null) | Media;
   details: {
@@ -3045,6 +3059,17 @@ export interface CategoriesSelect<T extends boolean = true> {
  */
 export interface MediaSelect<T extends boolean = true> {
   alt?: T;
+  unsplash?:
+    | T
+    | {
+        photoID?: T;
+        photographer?: T;
+        photographerURL?: T;
+        pageURL?: T;
+        imageURL?: T;
+        downloadLocation?: T;
+        usedAt?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -4230,7 +4255,7 @@ export interface SiteEditorial {
          */
         line?: string | null;
         /**
-         * The art card behind the book while it is in view on the shop. Empty: a plain card.
+         * The art card behind the book while it is in view on the shop. Empty: a photo from the Unsplash feed.
          */
         image?: (string | null) | Media;
         /**
@@ -4300,6 +4325,26 @@ export interface PreLaunchForm {
         id?: string | null;
       }[]
     | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * Photos from one Unsplash collection fill empty event images, product stage art and shelf piece images. Each photo is stored once and credited where it shows.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "unsplash-feed".
+ */
+export interface UnsplashFeed {
+  id: string;
+  /**
+   * The ID at the end of the collection's address on unsplash.com. Empty: no photos are added.
+   */
+  collectionID?: string | null;
+  /**
+   * The collection is read again, and new photos added, at most this often.
+   */
+  refreshHours?: number | null;
+  syncedAt?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -4431,6 +4476,18 @@ export interface PreLaunchFormSelect<T extends boolean = true> {
         required?: T;
         id?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "unsplash-feed_select".
+ */
+export interface UnsplashFeedSelect<T extends boolean = true> {
+  collectionID?: T;
+  refreshHours?: T;
+  syncedAt?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

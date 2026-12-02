@@ -109,7 +109,9 @@ export const segmentNamespaces = {
     "Customer.components_commerce_cart",
     "Customer.components_commerce_invitation_claim",
     "Customer.components_commerce_offer",
-    "Customer.components_commerce_order_admissions"
+    "Customer.components_commerce_order_admissions",
+    // The credit on an art card that shows a photo from the Unsplash feed (core/UnsplashCredit).
+    "Customer.unsplash"
   ],
   team: ["Customer.team"],
   terms: ["Customer.policy"],
@@ -122,7 +124,8 @@ export const segmentNamespaces = {
     "Customer.components_commerce_book_offer",
     "Customer.components_commerce_cart",
     "Customer.components_commerce_offer",
-    "Customer.components_tickets_portone_payment_result"
+    "Customer.components_tickets_portone_payment_result",
+    "Customer.unsplash"
   ],
   welcome: ["Customer.components_membership_welcome"]
 } as const satisfies Record<string, readonly string[]>;

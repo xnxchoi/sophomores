@@ -9,7 +9,12 @@ import { PALETTE, type PaletteName } from "@/utils/palette";
  *
  * A pure module here (not .tsx): the route's server reader and the section components both use it, and it renders nothing.
  */
-const media = z.object({ url: z.string().min(1), alt: z.string().nullish(), width: z.number().nullish(), height: z.number().nullish() });
+// `credit`: a photo from the Unsplash feed (lib/content/unsplash.server.ts) carries the credit it must show.
+const media = z.object({ url: z.string().min(1), alt: z.string().nullish(), width: z.number().nullish(), height: z.number().nullish(),
+  credit: z.object({ name: z.string(), profileURL: z.string(), unsplashURL: z.string() }).nullish().catch(null) });
+
+// Recognize the labelled seed assets, including Payload-generated size suffixes, not arbitrary editorial filenames.
+export const labelledSeedArt = /(?:^|\/)(?:edition-cover-placeholder-v\d+|placeholder-stage-art-v\d+|placeholder-cover-v\d+-[a-z\d-]+)(?:-\d+x\d+)?\.png(?:[?#]|$)/i;
 const httpsURL = z.string().url().refine((value) => value.startsWith("https://"));
 const richText = z.custom<SerializedEditorState>((value) => typeof value === "object" && value !== null && "root" in value);
 const optional = <T extends z.ZodType>(schema: T) => schema.nullish().catch(null);

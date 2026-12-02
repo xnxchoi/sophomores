@@ -1,5 +1,7 @@
 "use client";
 
+import { UnsplashCredit } from "@/components/core/UnsplashCredit/UnsplashCredit";
+import type { UnsplashCredit as UnsplashCreditData } from "@/lib/content/unsplash.server";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
@@ -60,7 +62,9 @@ const CARD_GAP = 16, CARD_INSET_BOTTOM = 8;
  * under each rail title (TitleRail: mt-1 + leading-6). */
 const THEIR_HEADER_BOTTOM = 49, REFUND_LINE = 28;
 
-type Item = { id: string; title: string; price: string; href: string; stageArt: { url: string; alt?: string | null } | null;
+type Item = { id: string; title: string; price: string; href: string;
+  /** The art card's photo; a photo from the Unsplash feed carries the credit shown on the card. */
+  stageArt: { url: string; alt?: string | null; credit?: UnsplashCreditData | null } | null;
   /** The book's details column (server-rendered: ProductInfo + ProductExtras), shown when it opens in the scene. */
   details?: ReactNode;
   /** The book's page images for "Open book", in reading order. */
@@ -1198,6 +1202,8 @@ function Cards({ narrow, items, featured, geometry, progressRef, listeners, read
         // eslint-disable-next-line @next/next/no-img-element
         <img ref={(photo) => { photos.current[index] = photo; }} src={entry.stageArt.url} alt={entry.stageArt.alt ?? ""} draggable={false}
           className="absolute inset-0 size-full object-cover will-change-transform" />)}
+      {entry.stageArt?.credit && <UnsplashCredit credit={entry.stageArt.credit}
+        className="pointer-events-auto absolute top-3 left-3 z-1 rounded-full bg-background/75 px-2 text-foreground/80" />}
     </div>)}
   </div>;
 }

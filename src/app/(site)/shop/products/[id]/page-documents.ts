@@ -1,4 +1,6 @@
 import type { CollectionSlug, Payload } from "payload";
+import { labelledSeedArt } from "@/components/commerce/product-page/_shared/content";
+import { unsplashFallback } from "@/lib/content/unsplash.server";
 
 /**
  * The product page's content read (its `page` group, for the product and its shelf), server only.
@@ -14,7 +16,17 @@ export async function loadProductPageDocuments(payload: Payload, ids: readonly s
   // Live Preview (owner, 29 Nov 15:54): only a verified staff viewer in draft mode (`draft`) reads the latest drafts,
   // still of approved products only; everyone else reads the published document.
   const result = await payload.find({ collection: "products" as CollectionSlug, depth: 1, limit: 20, pagination: false,
-    draft, overrideAccess: true, select: { page: true, dispatchSchedule: true }, ...(locale === "en" || locale === "ko" ? { locale } : {}),
+    draft, overrideAccess: true, select: { page: true, dispatchSchedule: true, images: true }, ...(locale === "en" || locale === "ko" ? { locale } : {}),
     where: { and: [{ id: { in: [...new Set(ids)] } }, ...(draft ? [] : [{ _status: { equals: "published" } }]), { publicationApproved: { equals: true } }] } });
-  return result.docs as unknown[];
+  // A product with no stage art and no real image of its own stands on a photo from the Unsplash feed (owner, 2 Dec),
+  // carried as its stage art with the credit it must show. The editor's own stage art or image always wins.
+  return Promise.all((result.docs as ProductDocument[]).map(async (doc) => {
+    const url = (media: unknown) => typeof media === "object" && media && "url" in media && typeof media.url === "string" ? media.url : null;
+    const own = [url(doc.page?.stageArt), ...(doc.images ?? []).map((row) => url(row?.image))].some((art) => art && !labelledSeedArt.test(art));
+    if (own) return doc;
+    const photo = await unsplashFallback(payload, "product:" + doc.id);
+    return photo ? { ...doc, page: { ...doc.page, stageArt: photo } } : doc;
+  }));
 }
+
+type ProductDocument = { id: string | number; page?: { stageArt?: unknown } & Record<string, unknown>; images?: { image?: unknown }[] | null };

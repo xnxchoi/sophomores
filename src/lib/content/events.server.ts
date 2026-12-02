@@ -1,4 +1,5 @@
 import "server-only";
+import { unsplashFallback, type UnsplashCredit } from "./unsplash.server";
 import type { CollectionSlug, Payload, TypedUser } from "payload";
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 import { loadPublishedCommerceEditions } from "@/lib/commerce/editions";
@@ -31,7 +32,8 @@ export type EventView = {
   brief: string;
   venues: { name: string; address: string; mapUrl: string }[];
   schedule: { time: string; item: string; note: string }[];
-  image: { url: string; alt: string; width?: number; height?: number } | null;
+  /** The hero image; when the event has none, a photo from the Unsplash feed, with the credit it must show. */
+  image: { url: string; alt: string; width?: number; height?: number; credit?: UnsplashCredit } | null;
   body: SerializedEditorState | null;
   /** The linked ticketing event's id (commerce-events), or null. */
   ticketEvent: string | null;
@@ -172,7 +174,13 @@ async function readEvents(payload: Payload, locale: "en" | "ko", where: Record<s
     ...(where ? { where: where as never } : {})
   });
   const events = await Promise.all(
-    (docs as EventDoc[]).map(async (doc) => toEventView(doc, await ticketsFor(payload, id(doc.ticketEvent)), locale))
+    (docs as EventDoc[]).map(async (doc) => {
+      const event = toEventView(doc, await ticketsFor(payload, id(doc.ticketEvent)), locale);
+      if (!event || event.image) return event;
+      const photo = await unsplashFallback(payload, "event:" + event.id);
+      return photo ? { ...event, image: { url: photo.url, alt: photo.alt ?? "", ...(photo.width && photo.height ? { width: photo.width, height: photo.height } : {}),
+        credit: photo.credit } } : event;
+    })
   );
   return events.filter((event): event is EventView => event !== null);
 }

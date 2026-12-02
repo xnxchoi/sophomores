@@ -1855,6 +1855,17 @@ export const media = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     alt: varchar("alt"),
+    unsplash_photoID: varchar("unsplash_photo_i_d"),
+    unsplash_photographer: varchar("unsplash_photographer"),
+    unsplash_photographerURL: varchar("unsplash_photographer_u_r_l"),
+    unsplash_pageURL: varchar("unsplash_page_u_r_l"),
+    unsplash_imageURL: varchar("unsplash_image_u_r_l"),
+    unsplash_downloadLocation: varchar("unsplash_download_location"),
+    unsplash_usedAt: timestamp("unsplash_used_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
     updatedAt: timestamp("updated_at", {
       mode: "string",
       withTimezone: true,
@@ -1880,6 +1891,9 @@ export const media = pgTable(
     focalY: numeric("focal_y", { mode: "number" })
   },
   (columns) => [
+    uniqueIndex("media_unsplash_unsplash_photo_i_d_idx").on(
+      columns.unsplash_photoID
+    ),
     index("media_updated_at_idx").on(columns.updatedAt),
     index("media_created_at_idx").on(columns.createdAt),
     uniqueIndex("media_filename_idx").on(columns.filename)
@@ -6695,6 +6709,27 @@ export const pre_launch_form = pgTable("pre_launch_form", {
   })
 });
 
+export const unsplash_feed = pgTable("unsplash_feed", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  collectionID: varchar("collection_i_d").default("ss4mf7XDnBo"),
+  refreshHours: numeric("refresh_hours", { mode: "number" }).default(24),
+  syncedAt: timestamp("synced_at", {
+    mode: "string",
+    withTimezone: true,
+    precision: 3
+  }),
+  updatedAt: timestamp("updated_at", {
+    mode: "string",
+    withTimezone: true,
+    precision: 3
+  }),
+  createdAt: timestamp("created_at", {
+    mode: "string",
+    withTimezone: true,
+    precision: 3
+  })
+});
+
 export const nfc_tap_handoffs = pgTable(
   "nfc_tap_handoffs",
   {
@@ -8934,6 +8969,7 @@ export const relations_pre_launch_form = relations(
     })
   })
 );
+export const relations_unsplash_feed = relations(unsplash_feed, () => ({}));
 
 type DatabaseSchema = {
   enum__locales: typeof enum__locales;
@@ -9191,6 +9227,7 @@ type DatabaseSchema = {
   pre_launch_form_questions: typeof pre_launch_form_questions;
   pre_launch_form_questions_locales: typeof pre_launch_form_questions_locales;
   pre_launch_form: typeof pre_launch_form;
+  unsplash_feed: typeof unsplash_feed;
   nfc_tap_handoffs: typeof nfc_tap_handoffs;
   relations_admins: typeof relations_admins;
   relations_users_role: typeof relations_users_role;
@@ -9358,6 +9395,7 @@ type DatabaseSchema = {
   relations_pre_launch_form_questions_locales: typeof relations_pre_launch_form_questions_locales;
   relations_pre_launch_form_questions: typeof relations_pre_launch_form_questions;
   relations_pre_launch_form: typeof relations_pre_launch_form;
+  relations_unsplash_feed: typeof relations_unsplash_feed;
 };
 
 declare module "@payloadcms/db-postgres" {

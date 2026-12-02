@@ -30,6 +30,7 @@ import { BankTransferSettings } from "@/payload/globals/bank-transfer-settings";
 import { HelpContent } from "@/payload/globals/help-content";
 import { HomeEntry } from "@/payload/globals/home-entry";
 import { SiteEditorial } from "@/payload/globals/site-editorial";
+import { UnsplashFeed } from "@/payload/globals/unsplash-feed";
 import { PreLaunchForm } from "@/payload/globals/pre-launch-form";
 import { PreLaunchSignups } from "@/payload/collections/pre-launch-signups";
 import { importExportPlugin } from "@payloadcms/plugin-import-export";
@@ -106,7 +107,7 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
     },
     collections: tapOnly ? [Admins, Users, ...nfcCollections] :
       [Admins, Users, MemberWallets, MemberWalletCatchUp, HomePage, AccountRecoveryRequests, PreLaunchSignups, ...contentCollections, ...nfcCollections],
-    ...(tapOnly ? {} : { jobs: walletCatchUpJobs, globals: [CommercePublication, BusinessInfo, BankTransferSettings, HelpContent, SiteEditorial, HomeEntry, PreLaunchForm] }),
+    ...(tapOnly ? {} : { jobs: walletCatchUpJobs, globals: [CommercePublication, BusinessInfo, BankTransferSettings, HelpContent, SiteEditorial, HomeEntry, PreLaunchForm, UnsplashFeed] }),
     plugins: [
       betterAuthPlugin({
         ...betterAuthPluginOptions,

@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import type { UnsplashCredit } from "@/lib/content/unsplash.server";
 import { useLocale, useTranslations } from "next-intl";
 import { editionRefundTerms } from "@/lib/commerce/refund-policy";
 import { editionPerks } from "@/lib/commerce/edition-rules";
@@ -23,8 +24,9 @@ export type ShelfStandIn = {
   startsAt: string | null;
   /** The event's page, or the piece's outside link; null when it has none. */
   href: string | null; external: boolean;
-  /** The art card behind it while it is featured: the event's hero image or the piece's image. */
-  image: { url: string; alt: string | null } | null;
+  /** The art card behind it while it is featured: the event's hero image or the piece's image, else a photo from the
+   * Unsplash feed with the credit it must show. */
+  image: { url: string; alt: string | null; credit?: UnsplashCredit } | null;
 };
 
 /**

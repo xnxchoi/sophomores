@@ -1090,7 +1090,7 @@
       "eventScheduleItem": "내용",
       "eventScheduleNote": "메모",
       "eventBody": "본문",
-      "eventHeroImageDescription": "이벤트 페이지에서 요약 아래에 크게 보이는 이미지입니다.",
+      "eventHeroImageDescription": "이벤트 페이지에서 요약 아래에 크게 보이는 이미지입니다. 비워 두면 Unsplash 피드의 사진이 보입니다.",
       "eventTabEventPage": "이벤트 페이지",
       "eventTabEventPageDescription": "/events와 이 이벤트 페이지에 보이는 내용입니다.",
       "eventTitleDescription": "/events, 이벤트 페이지 등 사이트에서 이 이벤트를 부르는 이름입니다.",
@@ -1153,7 +1153,7 @@
       "shopShelfPieceLine": "한 줄 소개",
       "shopShelfPieceLineDescription": "표지의 제목 아래와 펼친 페이지에 보입니다. 비워 두면 제목만 보입니다.",
       "shopShelfPieceImage": "이미지",
-      "shopShelfPieceImageDescription": "샵에서 이 책이 보일 때 뒤에 놓이는 아트 카드입니다. 비워 두면 빈 카드가 보입니다.",
+      "shopShelfPieceImageDescription": "샵에서 이 책이 보일 때 뒤에 놓이는 아트 카드입니다. 비워 두면 Unsplash 피드의 사진이 보입니다.",
       "shopShelfPieceURL": "링크",
       "shopShelfPieceURLDescription": "펼친 페이지에서 새 탭으로 열립니다. 예: LOSTINSEOUL 사이트의 작품 페이지. 비워 두면 링크가 없습니다.",
       "teaserStoryTab": "",
@@ -1175,7 +1175,20 @@
       "retiredCopyDescription": "",
       "preLaunchMessageConsent": "",
       "preLaunchMessageConsentAt": "",
-      "preLaunchMessageConsentVersion": ""
+      "preLaunchMessageConsentVersion": "",
+      "unsplashFeed": "Unsplash 피드",
+      "unsplashFeedHelp": "Unsplash 컬렉션 하나의 사진으로 비어 있는 이벤트 이미지, 상품 스테이지 아트, 선반 조각 이미지를 채웁니다. 사진은 한 번만 저장되고, 보이는 곳마다 출처가 함께 표시됩니다.",
+      "unsplashCollectionID": "컬렉션 ID",
+      "unsplashCollectionIDHelp": "unsplash.com 컬렉션 주소 끝에 있는 ID입니다. 비워 두면 사진을 추가하지 않습니다.",
+      "unsplashRefreshHours": "새로 읽는 간격(시간)",
+      "unsplashRefreshHoursHelp": "이 간격보다 자주 컬렉션을 다시 읽지 않습니다. 다시 읽을 때 새 사진을 추가합니다.",
+      "unsplashSyncedAt": "마지막으로 읽은 시각",
+      "mediaUnsplash": "Unsplash 사진",
+      "mediaUnsplashHelp": "Unsplash 피드에서 추가된 사진입니다. 이미지는 Unsplash에서 불러오고, 출처가 함께 표시됩니다.",
+      "mediaUnsplashPhotoID": "Unsplash 사진 ID",
+      "mediaUnsplashPhotographer": "사진가",
+      "mediaUnsplashPhotographerURL": "사진가 프로필",
+      "mediaUnsplashPageURL": "사진 페이지"
     }
   },
   "Customer": {
@@ -2213,6 +2226,9 @@
       "empty": "",
       "allEssays": "",
       "latest": ""
+    },
+    "unsplash": {
+      "credit": ""
     },
     "events": {
       "title": "이벤트",

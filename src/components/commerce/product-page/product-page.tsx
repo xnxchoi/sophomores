@@ -1,4 +1,5 @@
 import { RichText } from "@payloadcms/richtext-lexical/react";
+import { UnsplashCredit } from "@/components/core/UnsplashCredit/UnsplashCredit";
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 import { ArrowLeftIcon, ArrowUpRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { useLocale, useTranslations } from "next-intl";
@@ -13,7 +14,7 @@ import { RefundTerms } from "../refund-terms";
 import { editionRefundTerms } from "@/lib/commerce/refund-policy";
 import { editionPerks } from "@/lib/commerce/edition-rules";
 import { FormatRow } from "./format-row";
-import type { ProductMedia, ProductPageContent } from "./_shared/content";
+import { labelledSeedArt, type ProductMedia, type ProductPageContent } from "./_shared/content";
 
 export type EditionProduct = Extract<CommerceEditionCatalogue, { status: "displayable" }>["product"];
 export type Translate = ReturnType<typeof useTranslations<"Customer.components_commerce_book_offer">>;
@@ -179,9 +180,12 @@ function ShelfStrip({ shelf, label }: { shelf: readonly ShelfEntry[]; label: str
  * page itself, not in a box (owner, 24 Nov: "the 3D book is NOT inside a boxed container").
  */
 export function StageArt({ art }: { art: ProductMedia | null }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  if (art) return <img src={art.url} alt={art.alt ?? ""} loading="eager" draggable={false} className="absolute inset-0 size-full object-cover" />;
-  return null;
+  if (!art) return null;
+  return <>
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img src={art.url} alt={art.alt ?? ""} loading="eager" draggable={false} className="absolute inset-0 size-full object-cover" />
+    {art.credit && <UnsplashCredit credit={art.credit} className="absolute bottom-2 left-3 z-1 rounded-full bg-background/75 px-2 text-foreground/80" />}
+  </>;
 }
 
 function Label({ children }: { children: ReactNode }) {
@@ -222,9 +226,6 @@ export function physicalDetails(content: ProductPageContent, locale: string, t: 
     d.words ? t("wordsValue", { value: n(d.words) }) : null
   ].filter((item): item is string => item !== null);
 }
-
-// Recognize the labelled seed assets, including Payload-generated size suffixes, not arbitrary editorial filenames.
-const labelledSeedArt = /(?:^|\/)(?:edition-cover-placeholder-v\d+|placeholder-stage-art-v\d+|placeholder-cover-v\d+-[a-z\d-]+)(?:-\d+x\d+)?\.png(?:[?#]|$)/i;
 
 /** Prefer editorial stage art, then the first real product image. A book atlas is not stage photography. */
 export function stagePhoto(product: EditionProduct, stageArt?: ProductMedia | null): ProductMedia | null {

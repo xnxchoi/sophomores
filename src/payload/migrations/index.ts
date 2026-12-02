@@ -44,6 +44,8 @@ import * as migration_20261130_050054_teaser_text_messages from './20261130_0500
 import * as migration_20261130_052826_shop_lineup from './20261130_052826_shop_lineup';
 import * as migration_20261130_120000_book_page_colours from './20261130_120000_book_page_colours';
 import * as migration_20261201_184810_teaser_cms_lines from './20261201_184810_teaser_cms_lines';
+import * as migration_20261202_010718_unsplash_feed from './20261202_010718_unsplash_feed';
+import * as migration_20261202_011945_unsplash_image_url from './20261202_011945_unsplash_image_url';
 
 export const migrations = [
   {
@@ -274,6 +276,16 @@ export const migrations = [
   {
     up: migration_20261201_184810_teaser_cms_lines.up,
     down: migration_20261201_184810_teaser_cms_lines.down,
-    name: '20261201_184810_teaser_cms_lines'
+    name: '20261201_184810_teaser_cms_lines',
+  },
+  {
+    up: migration_20261202_010718_unsplash_feed.up,
+    down: migration_20261202_010718_unsplash_feed.down,
+    name: '20261202_010718_unsplash_feed',
+  },
+  {
+    up: migration_20261202_011945_unsplash_image_url.up,
+    down: migration_20261202_011945_unsplash_image_url.down,
+    name: '20261202_011945_unsplash_image_url'
   },
 ];

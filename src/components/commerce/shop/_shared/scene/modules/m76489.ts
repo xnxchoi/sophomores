@@ -1,6 +1,8 @@
-// @ts-nocheck -- mechanical port of stripe.press module 76489 (BookStack: the canvas and its render driver),
-// unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
-// Plan and status: docs/stripe-port/PLAN.md.
+// @ts-nocheck -- stripe.press module 76489: BookStack, the shop's 3D book scene (its canvas, render driver, camera rig,
+// cart and zine stacks, look-inside and the debug HUDs). Converted by scripts/stripe-press-port/convert-group.js, then
+// renamed by scripts/stripe-press-port/rename.js with every pass checked by normalize.js (behaviour unchanged). The
+// modules it reads through __ns are still their letters (e.g. bookModule.U); they get names, and this file its types,
+// as those modules are rewritten. Plan and status: docs/stripe-port/PLAN.md.
 // lazy-exports: done
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import dynamic from "next/dynamic";
@@ -43,67 +45,67 @@ import { m97967$ } from "./m97967";
 import { m36205$ } from "./m36205";
 import { m68529$ } from "./m68529";
 import { m63862$ } from "./m63862";
-var s = __ns(m91519$);
-var u = __ns(m43261$);
-var c = __ns(m8824$);
-var d = __ns(m41585$);
-var f = __ns(m1364$);
-var m = __ns(m17667$);
-var g = __ns(m79211$);
-var v = __ns(m21344$);
-var y = __ns(m11743$);
-var b = __ns(m99671$);
-var w = __ns(m92209$);
-var M = __ns(m3055$);
-var S = __ns(m7244$);
-var R = __ns(m26221$);
-var k = __ns(m72987$);
-var E = __ns(m92784$);
-var C = __ns(m27166$);
-var P = __ns(m76857$);
-var L = __ns(m23958$);
-var I = __ns(m75015$);
-var _ = __ns(m30239$);
-var F = __ns(m22530$);
-var j = __ns(m19592$);
-var T = __ns(m64691$);
-var A = __ns(m48585$);
-var D = __ns(m75103$);
-var B = __ns(m94086$);
-var z = __ns(m82747$);
-var H = __ns(m10174$);
-var X = __ns(m82587$);
-var W = __ns(m22866$);
-var U = __ns(m50883$);
-var V = __ns(m49254$);
-var $ = __ns(m39710$);
-var G = __ns(m71998$);
-var K = __ns(m4098$);
-var Z = __ns(m69905$);
-var q = __ns(m43137$);
-var Q = __ns(m64284$);
-var J = __ns(m99205$);
-var ee = __ns(m8779$);
-var et = __ns(m64093$);
-var er = __ns(m5288$);
-var en = __ns(m51449$);
-var ea = __ns(m66487$);
-var ei = __ns(m74147$);
-var el = __ns(m84725$);
-var eo = __ns(m75747$);
-var es = __ns(m70218$);
-var eu = __ns(m76246$);
-var ec = __ns(m7603$);
-var ed = __ns(m41524$);
-var ep = __ns(m89978$);
-var eh = __ns(m2449$);
-var ef = __ns(m72889$);
-var em = __ns(m60444$);
-var eg = __ns(m98203$);
-var ex = __ns(m17736$);
-var ev = __ns(m88739$);
-var ey = __ns(m97967$);
-let CART_ZINE_QUATERNION = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (90 - z.k) * Math.PI / 180, 0)).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)));
+var coverDiagnosticsHud = __ns(m91519$);
+var lookInsidePortal = __ns(m43261$);
+var pencilOverlay = __ns(m8824$);
+var bookMaterials = __ns(m41585$);
+var scrollPosition = __ns(m1364$);
+var iosScrollFix = __ns(m17667$);
+var colorTransitions = __ns(m79211$);
+var iosSectionWatch = __ns(m21344$);
+var scrollSection = __ns(m11743$);
+var scrollFilter = __ns(m99671$);
+var deepLink = __ns(m92209$);
+var scrollActivity = __ns(m3055$);
+var zinePagePairs = __ns(m7244$);
+var zineReader = __ns(m26221$);
+var zinePhysicsHud = __ns(m72987$);
+var creasePinHud = __ns(m92784$);
+var lookInsideWarmup = __ns(m27166$);
+var pageTurnBusy = __ns(m76857$);
+var coverMapPreload = __ns(m23958$);
+var lookInsideFlipLimits = __ns(m75015$);
+var pageDrag = __ns(m30239$);
+var pageDragSurface = __ns(m22530$);
+var pageTurnState = __ns(m19592$);
+var pageTextureCache = __ns(m64691$);
+var coverAssets = __ns(m48585$);
+var bookRotation = __ns(m75103$);
+var cartLayoutMath = __ns(m94086$);
+var stackConstants = __ns(m82747$);
+var CanvasContainerModule = __ns(m10174$);
+var bookHitRects = __ns(m82587$);
+var spineAnchor = __ns(m22866$);
+var hitRectState = __ns(m50883$);
+var lightsHud = __ns(m49254$);
+var hatLightsHud = __ns(m39710$);
+var cloudsHud = __ns(m71998$);
+var shadowHud = __ns(m4098$);
+var productionViewerHud = __ns(m69905$);
+var trailEffect = __ns(m43137$);
+var hologramEffect = __ns(m64284$);
+var radioEffect = __ns(m99205$);
+var renderGate = __ns(m8779$);
+var fourUpView = __ns(m64093$);
+var websiteToggleHud = __ns(m5288$);
+var bookExportHud = __ns(m51449$);
+var fourUpWindow = __ns(m66487$);
+var renderGateFlags = __ns(m74147$);
+var magnifierState = __ns(m84725$);
+var lookInsidePhysicsHud = __ns(m75747$);
+var hudPortal = __ns(m70218$);
+var lookInsideBackdrop = __ns(m76246$);
+var shadowCatcher = __ns(m7603$);
+var activeBookShadowPlane = __ns(m41524$);
+var statsPanel = __ns(m89978$);
+var bookModule = __ns(m2449$);
+var texturePair = __ns(m72889$);
+var cartEntryTiming = __ns(m60444$);
+var solitaireBounce = __ns(m98203$);
+var zineGeometry = __ns(m17736$);
+var zineMaterialKit = __ns(m88739$);
+var zineConstants = __ns(m97967$);
+let CART_ZINE_QUATERNION = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (90 - stackConstants.k) * Math.PI / 180, 0)).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)));
 let CART_REVEAL_RATE = 3 / hub.CART_REVEAL_RISE_S;
 let ZineCopies = ({
   geometry,
@@ -130,8 +132,8 @@ let PagedZineCopies = ({
   threadColor,
   copyRefs
 }) => {
-  let [frontTexture, backTexture] = (0, ef.f)([pages[0], pages[pages.length - 1]]);
-  let zineMaterials = useMemo(() => (0, ev.m)({
+  let [frontTexture, backTexture] = (0, texturePair.f)([pages[0], pages[pages.length - 1]]);
+  let zineMaterials = useMemo(() => (0, zineMaterialKit.m)({
     front: frontTexture,
     back: backTexture
   }, stock, threadColor), [frontTexture, backTexture, stock, threadColor]);
@@ -163,10 +165,10 @@ let CartZineStack = ({
 }) => {
   let groupRef = useRef(null);
   let copyRefs = useRef([]);
-  let geometry = useMemo(() => (0, ex.r)((0, ex.t)(bookId)), [bookId]);
-  let stock = useMemo(() => (0, ev.k)(), []);
-  let threadColor = (0, ex.w)(bookId);
-  let fallbackMaterials = useMemo(() => (0, ev.m)({
+  let geometry = useMemo(() => (0, zineGeometry.r)((0, zineGeometry.t)(bookId)), [bookId]);
+  let stock = useMemo(() => (0, zineMaterialKit.k)(), []);
+  let threadColor = (0, zineGeometry.w)(bookId);
+  let fallbackMaterials = useMemo(() => (0, zineMaterialKit.m)({
     color: fallbackColor ?? "#ece6da"
   }, stock, threadColor), [fallbackColor, stock, threadColor]);
   useEffect(() => () => {
@@ -195,7 +197,7 @@ let CartZineStack = ({
   let anchorMatrix = useMemo(() => new THREE.Matrix4(), []);
   let scratchMatrix = useMemo(() => new THREE.Matrix4(), []);
   let targetPose = useMemo(() => makePose(), []);
-  let solitaireRef = useRef((0, eg.f)());
+  let solitaireRef = useRef((0, solitaireBounce.f)());
   let wasSolitaireRef = useRef(false);
   useFrame((state, delta) => {
     let n;
@@ -242,14 +244,14 @@ let CartZineStack = ({
       handoff.active = false;
       wasSolitaireRef.current = true;
       markActivity();
-      if (t < e * eg.B) {
+      if (t < e * solitaireBounce.B) {
         group.visible = false;
         return;
       }
-      let r = (0, eg.q)(solitaireRef.current, e, line.topY + hub.cartPanYLiveRef.current, dt);
-      group.position.set(r.x, r.y, (0, eg.e)(r, hub.BROWSE_PLANE_Z));
-      group.quaternion.setFromEuler(scratchEuler.set(0, -Math.PI / 2 + (0, eg.k)(e), 0, "XYZ"));
-      group.scale.setScalar(eg.m);
+      let r = (0, solitaireBounce.q)(solitaireRef.current, e, line.topY + hub.cartPanYLiveRef.current, dt);
+      group.position.set(r.x, r.y, (0, solitaireBounce.e)(r, hub.BROWSE_PLANE_Z));
+      group.quaternion.setFromEuler(scratchEuler.set(0, -Math.PI / 2 + (0, solitaireBounce.k)(e), 0, "XYZ"));
+      group.scale.setScalar(solitaireBounce.m);
       group.visible = true;
       for (let e = 0; e < 10; e += 1) {
         let t = copyRefs.current[e];
@@ -296,15 +298,15 @@ let CartZineStack = ({
       revealYRef.current = null;
     } else {
       let e = state.viewport.getCurrentViewport(state.camera, scratchVector.set(0, 0, planeZ));
-      let r = state.camera.position.x - e.width / 2 - ey.Z / 2 - 2 - hub.sceneShiftXWorldLiveRef.current;
+      let r = state.camera.position.x - e.width / 2 - zineConstants.Z / 2 - 2 - hub.sceneShiftXWorldLiveRef.current;
       let n = 0;
       if (stackExit != null) {
         n -= Math.max(-r, e.width) * stackExit * layoutEased;
       }
       let a = shownLine.topY + hub.cartPanYLiveRef.current;
-      let i = cartEntry && catalogIndex >= 0 ? (0, em.x)(cartEntry, catalogIndex, cartEntryClockRef?.current ?? null) : null;
+      let i = cartEntry && catalogIndex >= 0 ? (0, cartEntryTiming.x)(cartEntry, catalogIndex, cartEntryClockRef?.current ?? null) : null;
       let l = shownLine.revealSide > 0 ? 1 : -1;
-      let s = Math.min(shownLine.qty, 10) * B.s;
+      let s = Math.min(shownLine.qty, 10) * cartLayoutMath.s;
       let u = l > 0 ? Math.max(a, state.camera.position.y + e.height / 2 + s + 1) : Math.min(a, state.camera.position.y - e.height / 2 - 1);
       if (revealYRef.current == null) {
         let e = !anchoredRef.current && shownLine.revealSide !== 0;
@@ -323,8 +325,8 @@ let CartZineStack = ({
       if (Math.abs(a - revealYRef.current) < 0.002) {
         revealYRef.current = a;
       }
-      let c = state.size.width > 0 ? (0, B.o)(state.size.width) * e.width / state.size.width : 0;
-      let m = layoutEased * (0, B.H)(state.camera.position.x, state.camera.position.z, hub.sceneShiftXWorldLiveRef.current, planeZ, hub.BROWSE_PLANE_Z, c);
+      let c = state.size.width > 0 ? (0, cartLayoutMath.o)(state.size.width) * e.width / state.size.width : 0;
+      let m = layoutEased * (0, cartLayoutMath.H)(state.camera.position.x, state.camera.position.z, hub.sceneShiftXWorldLiveRef.current, planeZ, hub.BROWSE_PLANE_Z, c);
       let g = revealYRef.current + (u - revealYRef.current) * (1 - (i ?? 1) * layoutEased);
       targetPose.position.set(n + hub.sceneShiftXWorldLiveRef.current + m + cartOffsets.x, g + cartOffsets.y, planeZ + cartOffsets.z);
       targetPose.quaternion.copy(CART_ZINE_QUATERNION).premultiply(scratchQuaternion.setFromEuler(scratchEuler.set(cartOffsets.rx * Math.PI / 180, cartOffsets.ry * Math.PI / 180, cartOffsets.rz * Math.PI / 180, "XYZ")));
@@ -365,7 +367,7 @@ let CartZineStack = ({
       if (r <= 0) {
         continue;
       }
-      let n = B.s * r;
+      let n = cartLayoutMath.s * r;
       t.position.set(copyX - n / 2, 0, 0);
       t.scale.setScalar(r);
       copyX -= n;
@@ -390,10 +392,10 @@ let CartZineStack = ({
     })
   });
 };
-var eC = __ns(m36205$);
-var eP = __ns(m68529$);
-var eL = __ns(m45483$);
-var eI = __ns(m63862$);
+var zineIds = __ns(m36205$);
+var balloonTrigger = __ns(m68529$);
+var bookConfigHud = __ns(m45483$);
+var hudPanel = __ns(m63862$);
 let lowPowerDevice = null;
 let CharlieBalloon = dynamic(() => e.A(8689).then(e => e.CharlieBalloon), {
   loadableGenerated: {
@@ -403,7 +405,7 @@ let CharlieBalloon = dynamic(() => e.A(8689).then(e => e.CharlieBalloon), {
 });
 let DEFAULT_SHELF_OFFSET = {
   x: 0,
-  y: -z.M
+  y: -stackConstants.M
 };
 let introPlayingRef = {
   current: true
@@ -455,7 +457,7 @@ let canvasSettings = {
     backgroundEnabledRef.current = false;
   }
   if (flags.colors === false) {
-    (0, g.N)(false);
+    (0, colorTransitions.N)(false);
   }
   if (flags.antialias != null) {
     canvasSettings.antialias = flags.antialias;
@@ -496,7 +498,7 @@ let PerfPanel = ({
   let [shadowMapSize, setShadowMapSize] = useState(canvasSettings.shadowMapSize);
   let [bookLimit, setBookLimit] = useState(bookLimitRef.current);
   let [hitRectDivisor, setHitRectDivisor] = useState(hitRectDivisorRef.current);
-  return jsx(eI.f, {
+  return jsx(hudPanel.f, {
     title: "Perf",
     placement: "top-right",
     panelWidthPx: 260,
@@ -705,8 +707,8 @@ let ScrollRowSmoother = ({
   let snapFramesRef = useRef(0);
   let lastSnapRef = useRef(0);
   let seededRef = useRef(false);
-  let smoothedFilterRef = useRef((0, b.h)());
-  let easedFilterRef = useRef((0, b.h)());
+  let smoothedFilterRef = useRef((0, scrollFilter.h)());
+  let easedFilterRef = useRef((0, scrollFilter.h)());
   let rowSpeedRef = useRef({
     prevY: 0 / 0,
     speed: 0
@@ -720,8 +722,8 @@ let ScrollRowSmoother = ({
       seededRef.current = true;
       smoothed.value = raw;
       eased.value = rawEased;
-      (0, b.F)(smoothedFilterRef.current, raw);
-      (0, b.F)(easedFilterRef.current, rawEased);
+      (0, scrollFilter.F)(smoothedFilterRef.current, raw);
+      (0, scrollFilter.F)(easedFilterRef.current, rawEased);
       smoothedRef.current = raw;
       hub.scrollProgressEasedLiveRef.current = rawEased;
       hub.scrollProgressBridgedLiveRef.current = rawEased;
@@ -733,19 +735,19 @@ let ScrollRowSmoother = ({
       snapFramesRef.current = 6;
     }
     lastSnapRef.current = snap;
-    let filterTime = (0, b.P)(state.clock.elapsedTime);
+    let filterTime = (0, scrollFilter.P)(state.clock.elapsedTime);
     let smoothedTarget = raw;
     let easedTarget = rawEased;
     if (hub.bookRowSeedLiveRef.current > 0 || snap > 0 || snapFramesRef.current > 0) {
-      (0, b.F)(smoothedFilterRef.current, raw);
-      (0, b.F)(easedFilterRef.current, rawEased);
+      (0, scrollFilter.F)(smoothedFilterRef.current, raw);
+      (0, scrollFilter.F)(easedFilterRef.current, rawEased);
     } else {
-      smoothedTarget = (0, b.j)(smoothedFilterRef.current, raw, dt, filterTime);
-      easedTarget = (0, b.j)(easedFilterRef.current, rawEased, dt, filterTime);
+      smoothedTarget = (0, scrollFilter.j)(smoothedFilterRef.current, raw, dt, filterTime);
+      easedTarget = (0, scrollFilter.j)(easedFilterRef.current, rawEased, dt, filterTime);
     }
     hub.scrollProgressBridgedLiveRef.current = easedTarget;
     let rowSpeed = rowSpeedRef.current;
-    let scrollY = (0, f.j)();
+    let scrollY = (0, scrollPosition.j)();
     if (Number.isNaN(rowSpeed.prevY) || hub.bookRowSeedLiveRef.current > 0 || snap > 0 || snapFramesRef.current > 0) {
       rowSpeed.prevY = scrollY;
     } else {
@@ -821,12 +823,12 @@ let ShaderWarmup = () => {
   let camera = useThree(e => e.camera);
   let startedRef = useRef(false);
   useFrame(() => {
-    if (startedRef.current || !firstBookReadyRef.current || introPlayingRef.current || (0, P.f)() || (0, M.N)()) {
+    if (startedRef.current || !firstBookReadyRef.current || introPlayingRef.current || (0, pageTurnBusy.f)() || (0, scrollActivity.N)()) {
       return;
     }
     startedRef.current = true;
     let compile = () => {
-      if ((0, M.N)()) {
+      if ((0, scrollActivity.N)()) {
         startedRef.current = false;
         return;
       }
@@ -952,7 +954,7 @@ let Magnifier = () => {
   }, []);
   let captureRef = useRef(null);
   useEffect(() => {
-    (0, el.E)();
+    (0, magnifierState.E)();
     return () => {
       mat.dispose();
       quadScene.children[0].geometry.dispose();
@@ -961,16 +963,16 @@ let Magnifier = () => {
   }, [mat, quadScene]);
   useFrame(() => {
     let uniforms = mat.uniforms;
-    let pointer = el.A.current;
+    let pointer = magnifierState.A.current;
     uniforms.uMousePosition.value.set(pointer.x, pointer.y);
-    uniforms.uMagnification.value = el.W.magnification;
-    uniforms.uRadius.value = el.W.radius;
-    uniforms.uEdgeFalloff.value = el.W.edgeFalloff;
-    uniforms.uAspectRatio.value = (0, el.d)();
-    uniforms.uBarrelStrength.value = el.W.barrelStrength;
-    uniforms.uRingRadius.value = el.W.ringRadius;
-    uniforms.uRingThickness.value = el.W.ringThickness;
-    uniforms.uRingOpacity.value = el.W.ringOpacity;
+    uniforms.uMagnification.value = magnifierState.W.magnification;
+    uniforms.uRadius.value = magnifierState.W.radius;
+    uniforms.uEdgeFalloff.value = magnifierState.W.edgeFalloff;
+    uniforms.uAspectRatio.value = (0, magnifierState.d)();
+    uniforms.uBarrelStrength.value = magnifierState.W.barrelStrength;
+    uniforms.uRingRadius.value = magnifierState.W.ringRadius;
+    uniforms.uRingThickness.value = magnifierState.W.ringThickness;
+    uniforms.uRingOpacity.value = magnifierState.W.ringOpacity;
     gl.getDrawingBufferSize(dbSize);
     let capture = captureRef.current;
     if (!capture || capture.image.width !== dbSize.x || capture.image.height !== dbSize.y) {
@@ -1042,7 +1044,7 @@ let RenderDriver = ({
       let e = performance.now();
       if (e - lastPointerTick >= 33) {
         lastPointerTick = e;
-        U.d.current += 1;
+        hitRectState.d.current += 1;
       }
     };
     window.addEventListener("scroll", wake, {
@@ -1071,14 +1073,14 @@ let RenderDriver = ({
     // draws from the scroll of this frame. The timestamp stays in requestAnimationFrame's domain (performance.now(),
     // ms); the idle skip below is theirs.
     let tick = now => {
-      (0, f.i)();
-      (0, m.x)();
+      (0, scrollPosition.i)();
+      (0, iosScrollFix.x)();
       let shifting = now < hub.canvasShiftAnimatingUntilRef.current;
       let reading = (lookInsideOpenRef?.current ?? 0) > 0.001 || (detailOpenRef?.current ?? false);
-      if (!canvasInViewRef.current && !reading && !shifting && !hudsOpenRef.current && !ea.o.active) {
+      if (!canvasInViewRef.current && !reading && !shifting && !hudsOpenRef.current && !fourUpWindow.o.active) {
         return;
       }
-      hub.bookTexApplyAllowedRef.current = !introPlayingRef.current && !(0, P.f)() && !hub.pageTurnActiveLiveRef.current && !lookInsideActiveRef.current && !reading && !shifting && now - lastActivityAt > hub.bookTexApplySettleMsLiveRef.current;
+      hub.bookTexApplyAllowedRef.current = !introPlayingRef.current && !(0, pageTurnBusy.f)() && !hub.pageTurnActiveLiveRef.current && !lookInsideActiveRef.current && !reading && !shifting && now - lastActivityAt > hub.bookTexApplySettleMsLiveRef.current;
       let endProbe = (0, debugScroll.e)("books.advance");
       advance(now / 1000, true);
       endProbe();
@@ -1123,7 +1125,7 @@ let PoseStateSync = ({
 let CameraRig = ({
   parallaxDisabled = false,
   skipIntro = false,
-  introDuration = z.s,
+  introDuration = stackConstants.s,
   cartHoveredLine = null
 }) => {
   let camera = useThree(e => e.camera);
@@ -1224,14 +1226,14 @@ let CameraRig = ({
       if (cartHoveredLine) {
         let pivotViewport = state.viewport.getCurrentViewport(camera, scratchVectorRef.current.set(0, pivotY, hub.BROWSE_PLANE_Z));
         let pivotMargin = state.size.height > 0 ? pivotViewport.height * 80 / state.size.height : 0;
-        panY = (0, B.X)(cartHoveredLine, panY, pivotY - pivotViewport.height / 2 + pivotMargin, pivotY + pivotViewport.height / 2 - pivotMargin);
+        panY = (0, cartLayoutMath.X)(cartHoveredLine, panY, pivotY - pivotViewport.height / 2 + pivotMargin, pivotY + pivotViewport.height / 2 - pivotMargin);
       }
     }
     hub.cartPanYLiveRef.current += (panY - hub.cartPanYLiveRef.current) * (1 - Math.exp((delta || 0.016) * -8));
   });
   return null;
 };
-let ts = ({
+let BookStack = ({
   books,
   bookmarkSurface,
   getPencilBookRect,
@@ -1309,114 +1311,114 @@ let ts = ({
   magnifierActive = false,
   orderConfirmationActive = false
 }) => {
-  let tY;
-  let tV;
-  let t$ = useRef({
+  let restoredTarget;
+  let restoredView;
+  let pointerDownRef = useRef({
     x: 0,
     y: 0,
     moved: false
   });
   useEffect(() => {
-    let e = e => {
-      t$.current = {
+    let onPointerDown = e => {
+      pointerDownRef.current = {
         x: e.clientX,
         y: e.clientY,
         moved: false
       };
     };
-    let t = e => {
-      let t = t$.current;
-      if (!t.moved && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 6) {
-        t.moved = true;
+    let onPointerMove = e => {
+      let down = pointerDownRef.current;
+      if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) {
+        down.moved = true;
       }
     };
-    window.addEventListener("pointerdown", e);
-    window.addEventListener("pointermove", t);
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
     return () => {
-      window.removeEventListener("pointerdown", e);
-      window.removeEventListener("pointermove", t);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
     };
   }, []);
-  let tG = useMemo(() => Object.values(cartQuantitiesByBookId).some(e => (e ?? 0) > 0), [cartQuantitiesByBookId]);
-  let tK = useMemo(() => books.map(e => e.material?.palette?.backgroundColor), [books]);
-  let tZ = useMemo(() => {
-    let t = books.map(e => e.material.material.thickness).map(e => (0, B.y)(e, 1, 0));
-    let r = t.reduce((e, t) => e + t, 0) + (books.length - 1) * 0;
-    let n = B.V + r / 2;
-    let a = new Map();
+  let cartHasItems = useMemo(() => Object.values(cartQuantitiesByBookId).some(e => (e ?? 0) > 0), [cartQuantitiesByBookId]);
+  let backgroundColors = useMemo(() => books.map(e => e.material?.palette?.backgroundColor), [books]);
+  let introStackCentersById = useMemo(() => {
+    let thicknesses = books.map(e => e.material.material.thickness).map(e => (0, cartLayoutMath.y)(e, 1, 0));
+    let total = thicknesses.reduce((e, t) => e + t, 0) + (books.length - 1) * 0;
+    let cursor = cartLayoutMath.V + total / 2;
+    let centers = new Map();
     books.forEach((r, i) => {
-      let l = t[i];
-      n -= l / 2;
-      a.set(r.id, n);
-      n -= l / 2;
+      let l = thicknesses[i];
+      cursor -= l / 2;
+      centers.set(r.id, cursor);
+      cursor -= l / 2;
       if (i < books.length - 1) {
-        n -= 0;
+        cursor -= 0;
       }
     });
-    return a;
+    return centers;
   }, [books]);
-  let tq = useMemo(() => {
-    let t = books.map(e => (0, B.y)(e.material.material.thickness, 1, 0)).reduce((e, t) => e + t, 0) + (books.length - 1) * 0;
-    return (0, B.m)(t);
+  let introStackFitZ = useMemo(() => {
+    let t = books.map(e => (0, cartLayoutMath.y)(e.material.material.thickness, 1, 0)).reduce((e, t) => e + t, 0) + (books.length - 1) * 0;
+    return (0, cartLayoutMath.m)(t);
   }, [books]);
-  let [tQ, tJ] = useState(0);
-  let t0 = useRef({
+  let [cartRevealCount, setCartRevealCount] = useState(0);
+  let cartRevealStateRef = useRef({
     done: false,
     seen: new Set(),
     inPlace: new Set()
   });
-  let t1 = useRef([]);
-  let t2 = useRef(new Set());
+  let cartRevealOrderRef = useRef([]);
+  let cartZineOnlyRef = useRef(new Set());
   useEffect(() => {
     if (stackMode !== "cart") {
-      tJ(0);
+      setCartRevealCount(0);
       return;
     }
     if (hub.homeStackIsMobileLiveRef.current) {
-      tJ(t1.current.length || 999);
+      setCartRevealCount(cartRevealOrderRef.current.length || 999);
       return;
     }
-    let e = 0;
-    let t = 0;
-    let r = () => {
-      let n = t1.current;
-      tJ(e => {
-        if (e >= n.length) {
+    let frame = 0;
+    let waitStart = 0;
+    let step = () => {
+      let order = cartRevealOrderRef.current;
+      setCartRevealCount(e => {
+        if (e >= order.length) {
           return e;
         }
-        let r = n[e];
-        let a = hub.coverAppliedLiveRef.current.has(r) || t2.current.has(r);
-        let i = performance.now();
-        if (t === 0) {
-          t = i;
+        let r = order[e];
+        let ready = hub.coverAppliedLiveRef.current.has(r) || cartZineOnlyRef.current.has(r);
+        let now = performance.now();
+        if (waitStart === 0) {
+          waitStart = now;
         }
-        if (a || i - t > hub.CART_REVEAL_MAX_WAIT_MS) {
-          t = 0;
+        if (ready || now - waitStart > hub.CART_REVEAL_MAX_WAIT_MS) {
+          waitStart = 0;
           return e + 1;
         } else {
           return e;
         }
       });
-      e = requestAnimationFrame(r);
+      frame = requestAnimationFrame(step);
     };
-    e = requestAnimationFrame(r);
-    return () => cancelAnimationFrame(e);
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }, [stackMode]);
-  let t5 = useCallback(e => {
+  let onCoverApplied = useCallback(e => {
     hub.coverAppliedLiveRef.current.add(e);
   }, []);
-  let t4 = useCallback(e => {
+  let onCoverLoaded = useCallback(e => {
     hub.coverLoadedLiveRef.current.add(e);
   }, []);
-  let t3 = useRef(new Map());
-  let t8 = e => {
-    let t = t3.current.get(e);
+  let coverCallbacksRef = useRef(new Map());
+  let coverCallbacksFor = e => {
+    let t = coverCallbacksRef.current.get(e);
     if (!t) {
       t = {
-        applied: () => t5(e),
-        loaded: () => t4(e)
+        applied: () => onCoverApplied(e),
+        loaded: () => onCoverLoaded(e)
       };
-      t3.current.set(e, t);
+      coverCallbacksRef.current.set(e, t);
     }
     return t;
   };
@@ -1424,44 +1426,44 @@ let ts = ({
     if (hub.spineRowCoverBatchReleasedLiveRef.current) {
       return;
     }
-    let t = [];
+    let pending = [];
     for (let r = catalogue.m; r < books.length; r += 1) {
-      t.push(r);
+      pending.push(r);
     }
-    if (t.length === 0) {
+    if (pending.length === 0) {
       (0, hub.releaseSpineRowCoverBatch)();
       return;
     }
-    let r = 0;
-    let n = 0;
-    let a = () => {
+    let frame = 0;
+    let waitStart = 0;
+    let step = () => {
       if (hub.deferLoadAllowedLiveRef.current) {
-        let e = performance.now();
-        if (n === 0) {
-          n = e;
+        let now = performance.now();
+        if (waitStart === 0) {
+          waitStart = now;
         }
-        let r = hub.coverLoadedLiveRef.current;
-        if (t.every(e => r.has(e)) || e - n > hub.SPINE_ROW_COVER_BATCH_MAX_WAIT_MS) {
+        let loaded = hub.coverLoadedLiveRef.current;
+        if (pending.every(e => loaded.has(e)) || now - waitStart > hub.SPINE_ROW_COVER_BATCH_MAX_WAIT_MS) {
           (0, hub.releaseSpineRowCoverBatch)();
           return;
         }
       }
-      r = requestAnimationFrame(a);
+      frame = requestAnimationFrame(step);
     };
-    r = requestAnimationFrame(a);
-    return () => cancelAnimationFrame(r);
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }, [books.length]);
-  let t6 = useMemo(() => {
-    let t = new Map();
+  let cartLayout = useMemo(() => {
+    let boundsById = new Map();
     if (stackMode !== "cart") {
-      t0.current = {
+      cartRevealStateRef.current = {
         done: false,
         seen: new Set(),
         inPlace: new Set()
       };
       return {
         centersById: new Map(),
-        boundsById: t,
+        boundsById: boundsById,
         fitZ: 0,
         lineCount: 0,
         extents: null,
@@ -1470,109 +1472,109 @@ let ts = ({
         revealRiseById: new Map()
       };
     }
-    let r = books.map((e, t) => {
+    let lines = books.map((e, t) => {
       let r = cartQuantitiesByBookId[e.id] ?? 0;
-      let n = Math.min(cartQuantitiesByBookId[(0, eC.w)(e.id)] ?? 0, 10);
+      let zineQty = Math.min(cartQuantitiesByBookId[(0, zineIds.w)(e.id)] ?? 0, 10);
       return {
         book: e,
         catalogIndex: t,
         qty: r,
-        zineQty: n,
+        zineQty: zineQty,
         thickness: e.material.material.thickness
       };
     }).filter(e => e.qty > 0 || e.zineQty > 0);
-    let n = t0.current;
-    let a = new Set(r.map(e => e.book.id));
-    for (let e of [...n.seen]) {
-      if (!a.has(e)) {
-        n.seen.delete(e);
-        n.inPlace.delete(e);
+    let revealState = cartRevealStateRef.current;
+    let lineIds = new Set(lines.map(e => e.book.id));
+    for (let e of [...revealState.seen]) {
+      if (!lineIds.has(e)) {
+        revealState.seen.delete(e);
+        revealState.inPlace.delete(e);
       }
     }
-    for (let e of a) {
-      if (!n.seen.has(e)) {
-        n.seen.add(e);
-        if (n.done) {
-          n.inPlace.add(e);
+    for (let e of lineIds) {
+      if (!revealState.seen.has(e)) {
+        revealState.seen.add(e);
+        if (revealState.done) {
+          revealState.inPlace.add(e);
         }
       }
     }
-    if (tQ >= r.length) {
-      n.done = true;
+    if (cartRevealCount >= lines.length) {
+      revealState.done = true;
     }
-    let i = new Set(n.inPlace);
-    let l = r.map(B.M);
-    let o = (0, B.t)(r, tQ, cartEntry?.bookIndex ?? null);
-    let s = o.finalCenters;
-    let u = new Map();
-    let c = [];
-    let d = new Map();
-    r.forEach((e, r) => {
-      let n = (0, B.L)(e, hub.CART_REVEAL_ENTER_BELOW_WORLD);
-      d.set(e.book.id, n);
+    let inPlaceIds = new Set(revealState.inPlace);
+    let heights = lines.map(cartLayoutMath.M);
+    let layout = (0, cartLayoutMath.t)(lines, cartRevealCount, cartEntry?.bookIndex ?? null);
+    let finalCenters = layout.finalCenters;
+    let centersById = new Map();
+    let zineLines = [];
+    let revealRiseById = new Map();
+    lines.forEach((e, r) => {
+      let revealRise = (0, cartLayoutMath.L)(e, hub.CART_REVEAL_ENTER_BELOW_WORLD);
+      revealRiseById.set(e.book.id, revealRise);
       let {
         bookCenterY,
         zineCenterY
-      } = (0, B.f)(o.centers[r], e);
+      } = (0, cartLayoutMath.f)(layout.centers[r], e);
       if (e.qty > 0) {
-        u.set(e.book.id, bookCenterY + (0, B.B)(e.thickness, e.qty));
+        centersById.set(e.book.id, bookCenterY + (0, cartLayoutMath.B)(e.thickness, e.qty));
       }
       if (e.zineQty > 0) {
-        let t = i.has(e.book.id) ? 0 : cartEntry?.bookIndex != null && e.catalogIndex < cartEntry.bookIndex ? 1 : -1;
-        c.push({
+        let revealSide = inPlaceIds.has(e.book.id) ? 0 : cartEntry?.bookIndex != null && e.catalogIndex < cartEntry.bookIndex ? 1 : -1;
+        zineLines.push({
           bookId: e.book.id,
           qty: e.zineQty,
           bookQty: e.qty,
-          topY: zineCenterY + e.zineQty * B.s / 2,
-          revealed: o.revealedIndices.has(r),
-          revealSide: t,
-          revealRise: n
+          topY: zineCenterY + e.zineQty * cartLayoutMath.s / 2,
+          revealed: layout.revealedIndices.has(r),
+          revealSide: revealSide,
+          revealRise: revealRise
         });
       }
-      t.set(e.book.id, {
-        centerY: o.centers[r],
-        halfHeight: l[r] / 2
+      boundsById.set(e.book.id, {
+        centerY: layout.centers[r],
+        halfHeight: heights[r] / 2
       });
     });
-    t1.current = o.revealOrder.map(e => r[e].catalogIndex);
-    t2.current = new Set(r.filter(e => e.qty === 0).map(e => e.catalogIndex));
-    let h = new Set([...o.revealedIndices].map(e => r[e].book.id));
-    let f = s.length ? {
-      topCenterY: s[0],
-      bottomCenterY: s[s.length - 1],
-      topHalf: l[0] / 2,
-      bottomHalf: l[l.length - 1] / 2
+    cartRevealOrderRef.current = layout.revealOrder.map(e => lines[e].catalogIndex);
+    cartZineOnlyRef.current = new Set(lines.filter(e => e.qty === 0).map(e => e.catalogIndex));
+    let revealedIds = new Set([...layout.revealedIndices].map(e => lines[e].book.id));
+    let extents = finalCenters.length ? {
+      topCenterY: finalCenters[0],
+      bottomCenterY: finalCenters[finalCenters.length - 1],
+      topHalf: heights[0] / 2,
+      bottomHalf: heights[heights.length - 1] / 2
     } : null;
     return {
-      centersById: u,
-      boundsById: t,
+      centersById: centersById,
+      boundsById: boundsById,
       fitZ: 0,
-      lineCount: r.length,
-      extents: f,
-      revealedIds: h,
-      zineLines: c,
-      inPlaceIds: i,
-      revealRiseById: d
+      lineCount: lines.length,
+      extents: extents,
+      revealedIds: revealedIds,
+      zineLines: zineLines,
+      inPlaceIds: inPlaceIds,
+      revealRiseById: revealRiseById
     };
-  }, [books, cartQuantitiesByBookId, stackMode, tQ, cartEntry]);
-  let t7 = useRef([]);
-  let t9 = useMemo(() => {
+  }, [books, cartQuantitiesByBookId, stackMode, cartRevealCount, cartEntry]);
+  let cartZineOrderRef = useRef([]);
+  let cartZineOrder = useMemo(() => {
     if (stackMode !== "cart") {
-      return t7.current = [];
+      return cartZineOrderRef.current = [];
     }
-    let e = t6.zineLines.map(e => e.bookId).filter(e => !t7.current.includes(e));
-    if (e.length > 0) {
-      t7.current = [...t7.current, ...e];
+    let newIds = cartLayout.zineLines.map(e => e.bookId).filter(e => !cartZineOrderRef.current.includes(e));
+    if (newIds.length > 0) {
+      cartZineOrderRef.current = [...cartZineOrderRef.current, ...newIds];
     }
-    return t7.current;
-  }, [stackMode, t6.zineLines]);
-  let re = cartHoverHighlightIndex == null ? null : books[cartHoverHighlightIndex];
-  let rt = cartPanelOpen && re ? t6.boundsById.get(re.id) ?? null : null;
+    return cartZineOrderRef.current;
+  }, [stackMode, cartLayout.zineLines]);
+  let cartHoverBook = cartHoverHighlightIndex == null ? null : books[cartHoverHighlightIndex];
+  let cartHoverBounds = cartPanelOpen && cartHoverBook ? cartLayout.boundsById.get(cartHoverBook.id) ?? null : null;
   useEffect(() => {
-    let e = t6.extents;
-    hub.cartPanExtentsLiveRef.current = e ? {
+    let extents = cartLayout.extents;
+    hub.cartPanExtentsLiveRef.current = extents ? {
       active: stackMode === "cart",
-      ...e
+      ...extents
     } : {
       active: false,
       topCenterY: 0,
@@ -1580,232 +1582,232 @@ let ts = ({
       topHalf: 0,
       bottomHalf: 0
     };
-  }, [t6, stackMode]);
-  let rr = detailBookIndex != null && detailBookIndex >= 0 && detailBookIndex < books.length;
-  let [rn, ra] = useState(null);
+  }, [cartLayout, stackMode]);
+  let hasDetailBook = detailBookIndex != null && detailBookIndex >= 0 && detailBookIndex < books.length;
+  let [lastDetailIndex, setLastDetailIndex] = useState(null);
   useEffect(() => {
-    if (rr) {
-      ra(detailBookIndex);
+    if (hasDetailBook) {
+      setLastDetailIndex(detailBookIndex);
     }
-  }, [detailBookIndex, rr]);
-  let ri = rr ? detailBookIndex : rn;
-  let rl = useRef(null);
-  let ro = useRef(null);
-  if (ri != null) {
-    books[ri];
+  }, [detailBookIndex, hasDetailBook]);
+  let shownDetailIndex = hasDetailBook ? detailBookIndex : lastDetailIndex;
+  let pageFrameProbeRef = useRef(null);
+  let spineAnchorRef = useRef(null);
+  if (shownDetailIndex != null) {
+    books[shownDetailIndex];
   }
-  let rs = useMemo(() => {
-    if (ri != null && !(ri < 0) && !(ri >= books.length)) {
-      return books[ri].material.material;
+  let detailMaterial = useMemo(() => {
+    if (shownDetailIndex != null && !(shownDetailIndex < 0) && !(shownDetailIndex >= books.length)) {
+      return books[shownDetailIndex].material.material;
     }
-  }, [books, ri]);
-  let ru = useMemo(() => {
-    if (ri == null || ri < 0 || ri >= books.length) {
+  }, [books, shownDetailIndex]);
+  let detailPages = useMemo(() => {
+    if (shownDetailIndex == null || shownDetailIndex < 0 || shownDetailIndex >= books.length) {
       return null;
     }
-    let t = books[ri];
-    if (t.pageImages && t.pageImages.length !== 0) {
+    let book = books[shownDetailIndex];
+    if (book.pageImages && book.pageImages.length !== 0) {
       return {
-        pageCount: t.pageCount ?? t.pageImages.length,
-        images: t.pageImages
+        pageCount: book.pageCount ?? book.pageImages.length,
+        images: book.pageImages
       };
     } else {
       return null;
     }
-  }, [books, ri]);
+  }, [books, shownDetailIndex]);
   useEffect(() => {
     if (!coverPeekHovered) {
       return;
     }
-    let t = ri != null ? books[ri] : undefined;
-    if (!ru || !t) {
+    let book = shownDetailIndex != null ? books[shownDetailIndex] : undefined;
+    if (!detailPages || !book) {
       return;
     }
-    let r = (0, j.d)(ru.images);
-    let n = r.length;
-    if (n <= 1) {
+    let leaves = (0, pageTurnState.d)(detailPages.images);
+    let leafCount = leaves.length;
+    if (leafCount <= 1) {
       return;
     }
-    let a = Math.floor((n - 1) / 2);
-    let i = (0, hub.getSavedLookInsidePage)(t.id);
-    let l = i != null ? Math.min(Math.max(0, i), n) : a;
-    let o = Math.min(j.w, n);
-    let s = Math.max(0, Math.min(Math.max(0, n - o), l - 2));
-    let u = [];
-    for (let e = s; e < s + o; e++) {
-      let t = r[e];
-      if (t) {
-        if (t.front && !t.front.startsWith("#")) {
-          u.push(t.front);
+    let middle = Math.floor((leafCount - 1) / 2);
+    let savedPage = (0, hub.getSavedLookInsidePage)(book.id);
+    let page = savedPage != null ? Math.min(Math.max(0, savedPage), leafCount) : middle;
+    let windowSize = Math.min(pageTurnState.w, leafCount);
+    let start = Math.max(0, Math.min(Math.max(0, leafCount - windowSize), page - 2));
+    let urls = [];
+    for (let e = start; e < start + windowSize; e++) {
+      let leaf = leaves[e];
+      if (leaf) {
+        if (leaf.front && !leaf.front.startsWith("#")) {
+          urls.push(leaf.front);
         }
-        if (t.back && !t.back.startsWith("#")) {
-          u.push(t.back);
+        if (leaf.back && !leaf.back.startsWith("#")) {
+          urls.push(leaf.back);
         }
       }
     }
-    if (u.length) {
-      u.forEach(e => (0, T.l)(e, () => {}));
+    if (urls.length) {
+      urls.forEach(e => (0, pageTextureCache.l)(e, () => {}));
     }
-  }, [coverPeekHovered, ri, books, ru]);
-  let rc = useMemo(() => {
-    if (ri == null || ri < 0 || ri >= books.length) {
+  }, [coverPeekHovered, shownDetailIndex, books, detailPages]);
+  let detailThicknessScale = useMemo(() => {
+    if (shownDetailIndex == null || shownDetailIndex < 0 || shownDetailIndex >= books.length) {
       return 1;
     }
-    let t = books[ri].material.material.thickness;
-    if (t) {
-      return t / d.O;
+    let thickness = books[shownDetailIndex].material.material.thickness;
+    if (thickness) {
+      return thickness / bookMaterials.O;
     } else {
       return 1;
     }
-  }, [books, ri]);
-  let rd = useMemo(() => rs ? {
-    diffuseMapBase: (0, A.K)("shared_diffuse_overlay"),
-    diffuseMapCustom: (0, A.K)(rs.diffuseMapCustom),
-    bumpMapBase: (0, A.K)(rs.bumpMapBase),
-    bumpMapCustom: (0, A.K)(rs.bumpMapCustom),
-    bumpScaleBase: rs.bumpScaleBase,
-    bumpScaleCustom: rs.bumpScaleCustom
-  } : null, [rs]);
+  }, [books, shownDetailIndex]);
+  let detailCoverMaps = useMemo(() => detailMaterial ? {
+    diffuseMapBase: (0, coverAssets.K)("shared_diffuse_overlay"),
+    diffuseMapCustom: (0, coverAssets.K)(detailMaterial.diffuseMapCustom),
+    bumpMapBase: (0, coverAssets.K)(detailMaterial.bumpMapBase),
+    bumpMapCustom: (0, coverAssets.K)(detailMaterial.bumpMapCustom),
+    bumpScaleBase: detailMaterial.bumpScaleBase,
+    bumpScaleCustom: detailMaterial.bumpScaleCustom
+  } : null, [detailMaterial]);
   useEffect(() => {
     if (lookInsidePageInteractionOpen || lookInsidePeekOpen) {
-      (0, L.f)(rd);
+      (0, coverMapPreload.f)(detailCoverMaps);
     }
-  }, [rd, lookInsidePageInteractionOpen, lookInsidePeekOpen]);
-  let rp = useRef(false);
-  let rh = useCallback(() => {
-    if (!rp.current) {
-      rp.current = true;
+  }, [detailCoverMaps, lookInsidePageInteractionOpen, lookInsidePeekOpen]);
+  let firstReadyCalledRef = useRef(false);
+  let onFirstBookRendered = useCallback(() => {
+    if (!firstReadyCalledRef.current) {
+      firstReadyCalledRef.current = true;
       firstBookReadyRef.current = true;
       onFirstBookReady?.();
     }
   }, [onFirstBookReady]);
-  let rf = useRef(null);
+  let tunedDetailIndexRef = useRef(null);
   if (detailBookIndex == null) {
-    rf.current = null;
-  } else if (rs && detailBookIndex !== rf.current) {
-    rf.current = detailBookIndex;
+    tunedDetailIndexRef.current = null;
+  } else if (detailMaterial && detailBookIndex !== tunedDetailIndexRef.current) {
+    tunedDetailIndexRef.current = detailBookIndex;
     hub.lookInsidePhysicsShaderTuningLiveRef.current = {
       ...hub.lookInsidePhysicsShaderTuningLiveRef.current,
       shininess: 0.5,
-      reflectiveness: rs.reflectiveness
+      reflectiveness: detailMaterial.reflectiveness
     };
   }
-  let rm = useRef(null);
+  let canvasWrapperRef = useRef(null);
   useEffect(() => {
-    let e = rm.current;
-    if (!e || typeof IntersectionObserver === "undefined") {
+    let element = canvasWrapperRef.current;
+    if (!element || typeof IntersectionObserver === "undefined") {
       return;
     }
-    let t = new IntersectionObserver(([e]) => {
+    let observer = new IntersectionObserver(([e]) => {
       canvasInViewRef.current = e.isIntersecting;
     }, {
       rootMargin: "200px"
     });
-    t.observe(e);
-    return () => t.disconnect();
+    observer.observe(element);
+    return () => observer.disconnect();
   }, []);
-  let rg = useRef(null);
-  let [rx, rv] = useState(false);
-  let ry = useRef({
+  let canvasElementRef = useRef(null);
+  let [debugOverlay, setDebugOverlay] = useState(false);
+  let coverBoneLagRef = useRef({
     front: 0,
     back: 0
   });
-  let rb = useRef({
+  let visibleVelocityRef = useRef({
     x: 0,
     y: 0
   });
-  let rw = useRef(false);
-  let rM = useRef(scrollProgress);
-  rM.current = scrollProgress;
-  let rS = scrollProgressLiveRef ?? rM;
-  let rR = useRef(scrollProgress);
-  let rk = useRef(activeBookIndex);
-  let rE = useRef((tY = (0, w.v)(), tY?.kind === "book" ? tY.index : activeBookIndex));
-  let rC = useRef((tV = (0, w.v)(), tV?.kind !== "book" || tV.zine || tV.page == null ? z.s : z.e));
+  let coverFlapCoupleRef = useRef(false);
+  let scrollProgressPropRef = useRef(scrollProgress);
+  scrollProgressPropRef.current = scrollProgress;
+  let scrollProgressSource = scrollProgressLiveRef ?? scrollProgressPropRef;
+  let smoothedScrollRef = useRef(scrollProgress);
+  let lastActiveIndexRef = useRef(activeBookIndex);
+  let restoreIndexRef = useRef((restoredTarget = (0, deepLink.v)(), restoredTarget?.kind === "book" ? restoredTarget.index : activeBookIndex));
+  let introDurationRef = useRef((restoredView = (0, deepLink.v)(), restoredView?.kind !== "book" || restoredView.zine || restoredView.page == null ? stackConstants.s : stackConstants.e));
   useEffect(() => {
-    (0, d.$)(detailBookIndex ?? activeBookIndex);
+    (0, bookMaterials.$)(detailBookIndex ?? activeBookIndex);
   }, [detailBookIndex, activeBookIndex]);
   useEffect(() => {
-    let e = 0;
-    let t = () => {
+    let frame = 0;
+    let step = () => {
       if ((!introPlayingRef.current || stackMode === "cart") && (firstBookReadyRef.current || stackMode === "cart")) {
         (0, hub.allowDeferLoad)();
       } else {
-        e = requestAnimationFrame(t);
+        frame = requestAnimationFrame(step);
       }
     };
-    e = requestAnimationFrame(t);
-    return () => cancelAnimationFrame(e);
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }, [stackMode]);
-  let [rP, rL] = useState(false);
-  let [rI, r_] = useState(null);
+  let [bookHovered, setBookHovered] = useState(false);
+  let [hoverIndex, setHoverIndex] = useState(null);
   useEffect(() => {
-    hub.bookHoverIndexLiveRef.current = rI ?? -1;
-  }, [rI]);
+    hub.bookHoverIndexLiveRef.current = hoverIndex ?? -1;
+  }, [hoverIndex]);
   useEffect(() => {
-    onBookHoverChange?.(rP);
-  }, [rP, onBookHoverChange]);
-  let [rF, rj] = useState(false);
+    onBookHoverChange?.(bookHovered);
+  }, [bookHovered, onBookHoverChange]);
+  let [detailBookHovered, setDetailBookHovered] = useState(false);
   useEffect(() => {
-    onDetailBookHoverChange?.(rF);
-  }, [rF, onDetailBookHoverChange]);
-  let [rT, rA] = useState(false);
-  let [rO, rD] = useState(1);
-  let rB = useRef(null);
-  let rz = useRef(null);
+    onDetailBookHoverChange?.(detailBookHovered);
+  }, [detailBookHovered, onDetailBookHoverChange]);
+  let [isScrolling, setIsScrolling] = useState(false);
+  let [introStackBlend, setIntroStackBlend] = useState(1);
+  let introStackTimerRef = useRef(null);
+  let introStackFrameRef = useRef(null);
   useEffect(() => {
-    rB.current = setTimeout(() => {
-      let e = performance.now();
-      let t = r => {
-        let n = Math.min(1, (r - e) / 1500);
-        rD(1 - (n < 0.5 ? n * 2 * n : 1 - (n * -2 + 2) ** 2 / 2));
+    introStackTimerRef.current = setTimeout(() => {
+      let start = performance.now();
+      let step = r => {
+        let progress = Math.min(1, (r - start) / 1500);
+        setIntroStackBlend(1 - (progress < 0.5 ? progress * 2 * progress : 1 - (progress * -2 + 2) ** 2 / 2));
         markActivity();
-        if (n < 1) {
-          rz.current = requestAnimationFrame(t);
+        if (progress < 1) {
+          introStackFrameRef.current = requestAnimationFrame(step);
         } else {
-          rz.current = null;
+          introStackFrameRef.current = null;
         }
       };
-      rz.current = requestAnimationFrame(t);
+      introStackFrameRef.current = requestAnimationFrame(step);
     }, 2000);
     return () => {
-      if (rB.current) {
-        clearTimeout(rB.current);
+      if (introStackTimerRef.current) {
+        clearTimeout(introStackTimerRef.current);
       }
-      if (rz.current) {
-        cancelAnimationFrame(rz.current);
+      if (introStackFrameRef.current) {
+        cancelAnimationFrame(introStackFrameRef.current);
       }
     };
   }, []);
   useEffect(() => {
-    if (scrollProgress > 0.01 && rO > 0) {
-      if (rB.current) {
-        clearTimeout(rB.current);
-        rB.current = null;
+    if (scrollProgress > 0.01 && introStackBlend > 0) {
+      if (introStackTimerRef.current) {
+        clearTimeout(introStackTimerRef.current);
+        introStackTimerRef.current = null;
       }
-      if (rz.current) {
-        cancelAnimationFrame(rz.current);
-        rz.current = null;
+      if (introStackFrameRef.current) {
+        cancelAnimationFrame(introStackFrameRef.current);
+        introStackFrameRef.current = null;
       }
-      rD(0);
+      setIntroStackBlend(0);
     }
-  }, [scrollProgress, rO]);
-  let [rN, rH] = useState(false);
+  }, [scrollProgress, introStackBlend]);
+  let [solitaireDebug, setSolitaireDebug] = useState(false);
   useEffect(() => {
-    let e = "";
-    let t = t => {
-      let r = t.target;
-      if ((!r || r.tagName !== "INPUT" && r.tagName !== "TEXTAREA" && !r.isContentEditable) && !(t.key < "0") && !(t.key > "9")) {
-        if ((e = (e + t.key).slice(-4)) === "4242") {
-          rH(e => !e);
-          e = "";
+    let typed = "";
+    let onKeyDown = t => {
+      let target = t.target;
+      if ((!target || target.tagName !== "INPUT" && target.tagName !== "TEXTAREA" && !target.isContentEditable) && !(t.key < "0") && !(t.key > "9")) {
+        if ((typed = (typed + t.key).slice(-4)) === "4242") {
+          setSolitaireDebug(e => !e);
+          typed = "";
         }
       }
     };
-    window.addEventListener("keydown", t);
-    return () => window.removeEventListener("keydown", t);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-  let rX = orderConfirmationActive || rN;
+  let solitaireActive = orderConfirmationActive || solitaireDebug;
   useEffect(() => {
     hub.solitaireCartModeLiveRef.current = orderConfirmationActive;
     if (orderConfirmationActive) {
@@ -1814,68 +1816,68 @@ let ts = ({
   }, [orderConfirmationActive]);
   useEffect(() => {
     markActivity();
-  }, [rX, orderConfirmationActive]);
-  let [rW, rU] = useState(false);
-  let [rY, rV] = useState(false);
-  let [r$, rG] = useState(false);
-  let rK = useSyncExternalStore(ea.n, ea.Z, () => false);
-  hudsOpenRef.current = r$;
-  let [rZ, rq] = useState(0);
-  let rQ = useCallback(() => rq(e => e + 1), []);
-  let [rJ, r0] = useState(true);
-  let [r1, r2] = useState(true);
-  let r5 = useCallback(e => {
-    r2(e);
+  }, [solitaireActive, orderConfirmationActive]);
+  let [hologramForced, setHologramForced] = useState(false);
+  let [radioForced, setRadioForced] = useState(false);
+  let [hudsOpen, setHudsOpen] = useState(false);
+  let effectSuspended = useSyncExternalStore(fourUpWindow.n, fourUpWindow.Z, () => false);
+  hudsOpenRef.current = hudsOpen;
+  let [canvasKey, setCanvasKey] = useState(0);
+  let remountCanvas = useCallback(() => setCanvasKey(e => e + 1), []);
+  let [r3fEnabled, setR3fEnabled] = useState(true);
+  let [backgroundEnabled, setBackgroundEnabledState] = useState(true);
+  let setBackgroundEnabled = useCallback(e => {
+    setBackgroundEnabledState(e);
     backgroundEnabledRef.current = e;
   }, []);
-  let r4 = useCallback(() => hudsOpenRef.current ? "huds" : hub.pageTurnActiveLiveRef.current || lookInsideActiveRef.current ? "reading" : Math.max(lookInsideCoverProgressRef?.current ?? 0, lookInsideOpenProgressRef?.current ?? 0) > 0.001 ? "lookInside" : Q.e.intensity > 0.001 || J.l.intensity > 0.001 ? "effect" : hub.bookOpenTransitionLiveRef.current.active ? "openTransition" : null, [lookInsideCoverProgressRef, lookInsideOpenProgressRef]);
-  let r3 = useRef(-1);
-  let r8 = useCallback(() => {
-    let e = renderRequestedRef.current;
+  let activeReason = useCallback(() => hudsOpenRef.current ? "huds" : hub.pageTurnActiveLiveRef.current || lookInsideActiveRef.current ? "reading" : Math.max(lookInsideCoverProgressRef?.current ?? 0, lookInsideOpenProgressRef?.current ?? 0) > 0.001 ? "lookInside" : hologramEffect.e.intensity > 0.001 || radioEffect.l.intensity > 0.001 ? "effect" : hub.bookOpenTransitionLiveRef.current.active ? "openTransition" : null, [lookInsideCoverProgressRef, lookInsideOpenProgressRef]);
+  let lastTexNonceRef = useRef(-1);
+  let consumeRenderRequest = useCallback(() => {
+    let requested = renderRequestedRef.current;
     renderRequestedRef.current = false;
-    if (hub.bookTexAppliedNonceRef.current !== r3.current) {
-      r3.current = hub.bookTexAppliedNonceRef.current;
-      e = true;
+    if (hub.bookTexAppliedNonceRef.current !== lastTexNonceRef.current) {
+      lastTexNonceRef.current = hub.bookTexAppliedNonceRef.current;
+      requested = true;
     }
-    return e;
+    return requested;
   }, []);
-  let r6 = useMemo(() => (0, ei.R)(), []);
-  let r7 = useCallback(e => e.startsWith("uHologram") && Q.e.intensity <= 0.001 || e.startsWith("uRadio") && J.l.intensity <= 0.001, []);
-  let r9 = useRef(null);
-  let [ne, nt] = useState(false);
+  let renderGateConfig = useMemo(() => (0, renderGateFlags.R)(), []);
+  let isIdleEffectUniform = useCallback(e => e.startsWith("uHologram") && hologramEffect.e.intensity <= 0.001 || e.startsWith("uRadio") && radioEffect.l.intensity <= 0.001, []);
+  let coverDiagnosticsSnapshotRef = useRef(null);
+  let [coverHudToggled, setCoverHudToggled] = useState(false);
   useEffect(() => {
-    let e = "";
-    let t = null;
-    let r = r => {
-      let n = r.target;
-      if ((!n || n.tagName !== "INPUT" && n.tagName !== "TEXTAREA" && !n.isContentEditable) && r.key.length === 1 && /[a-zA-Z]/.test(r.key)) {
-        e = (e + r.key.toLowerCase()).slice(-8);
-        if (t) {
-          clearTimeout(t);
+    let typed = "";
+    let resetTimer = null;
+    let onKeyDown = r => {
+      let target = r.target;
+      if ((!target || target.tagName !== "INPUT" && target.tagName !== "TEXTAREA" && !target.isContentEditable) && r.key.length === 1 && /[a-zA-Z]/.test(r.key)) {
+        typed = (typed + r.key.toLowerCase()).slice(-8);
+        if (resetTimer) {
+          clearTimeout(resetTimer);
         }
-        t = setTimeout(() => {
-          e = "";
-          t = null;
+        resetTimer = setTimeout(() => {
+          typed = "";
+          resetTimer = null;
         }, 1200);
-        if (e.endsWith("hud")) {
-          e = "";
-          if (t) {
-            clearTimeout(t);
+        if (typed.endsWith("hud")) {
+          typed = "";
+          if (resetTimer) {
+            clearTimeout(resetTimer);
           }
-          t = null;
-          nt(e => !e);
+          resetTimer = null;
+          setCoverHudToggled(e => !e);
         }
       }
     };
-    window.addEventListener("keydown", r);
+    window.addEventListener("keydown", onKeyDown);
     return () => {
-      window.removeEventListener("keydown", r);
-      if (t) {
-        clearTimeout(t);
+      window.removeEventListener("keydown", onKeyDown);
+      if (resetTimer) {
+        clearTimeout(resetTimer);
       }
     };
   }, []);
-  let nr = useMemo(() => books.some((e, t) => t === activeBookIndex || isDetailOpen && detailBookIndex != null && detailBookIndex === t), [books, activeBookIndex, isDetailOpen, detailBookIndex]) && (hub.SHOW_BOOK_COVER_DIAGNOSTICS_HUD || ne);
+  let showCoverDiagnostics = useMemo(() => books.some((e, t) => t === activeBookIndex || isDetailOpen && detailBookIndex != null && detailBookIndex === t), [books, activeBookIndex, isDetailOpen, detailBookIndex]) && (hub.SHOW_BOOK_COVER_DIAGNOSTICS_HUD || coverHudToggled);
   useEffect(() => {
     hub.productionViewerActiveLiveRef.current = !!productionViewerActive;
     return () => {
@@ -1889,113 +1891,113 @@ let ts = ({
   }, []);
   useEffect(() => {}, []);
   useEffect(() => {
-    let e = e => {
+    let onKeyDown = e => {
       if (e.key !== "L" || e.metaKey || e.ctrlKey || e.altKey) {
         return;
       }
-      let t = e.target;
-      let r = t?.tagName;
-      if (r !== "INPUT" && r !== "TEXTAREA" && r !== "SELECT" && !t.isContentEditable) {
-        rv(e => {
-          U.o.current = !e;
+      let target = e.target;
+      let tag = target?.tagName;
+      if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT" && !target.isContentEditable) {
+        setDebugOverlay(e => {
+          hitRectState.o.current = !e;
           return !e;
         });
       }
     };
-    window.addEventListener("keydown", e);
-    return () => window.removeEventListener("keydown", e);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-  let [nn, na] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_BEND);
-  let [ni, nl] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_GRAVITY_MUL);
-  let [no, ns] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_BEND_FALLOFF);
-  let [nu, nc] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_STRETCH);
-  let [nd, np] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_SPINE_ROT_DEG);
-  let [nh, nf] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_DAMPING);
-  let [nm, ng] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_CURL_STRENGTH);
-  let [nx, nv] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_CURL_FALLOFF);
-  let [ny, nb] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_GROUND_OPEN_DEG);
-  let [nw, nM] = useState(false);
-  let [nS, nR] = useState(hub.ZINE_PHYSICS_DEFAULTS.stiffness);
-  let [nk, nE] = useState(hub.ZINE_PHYSICS_DEFAULTS.gravity);
-  let [nC, nP] = useState(hub.ZINE_PHYSICS_DEFAULTS.damping);
-  let [nL, nI] = useState(hub.ZINE_PHYSICS_DEFAULTS.bendFalloff);
-  let [n_, nF] = useState(hub.ZINE_PHYSICS_DEFAULTS.curlStrength);
-  let [nj, nT] = useState(hub.ZINE_PHYSICS_DEFAULTS.curlFalloff);
-  let [nA, nO] = useState(hub.ZINE_PHYSICS_DEFAULTS.tipFoldStrength);
-  let [nD, nB] = useState(hub.ZINE_PHYSICS_DEFAULTS.tipFoldFalloff);
-  let [nz, nN] = useState(hub.ZINE_PHYSICS_DEFAULTS.groundOpenDeg);
-  let [nH, nX] = useState(false);
-  let nW = useRef(null);
-  let nU = useRef(false);
-  let nY = useCallback(() => {
-    rA(true);
-    if (nW.current) {
-      clearTimeout(nW.current);
+  let [portalBend, setPortalBend] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_BEND);
+  let [portalGravityMul, setPortalGravityMul] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_GRAVITY_MUL);
+  let [portalBendFalloff, setPortalBendFalloff] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_BEND_FALLOFF);
+  let [portalStretch, setPortalStretch] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_STRETCH);
+  let [portalSpineRotDeg, setPortalSpineRotDeg] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_SPINE_ROT_DEG);
+  let [portalDamping, setPortalDamping] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_DAMPING);
+  let [portalCurlStrength, setPortalCurlStrength] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_CURL_STRENGTH);
+  let [portalCurlFalloff, setPortalCurlFalloff] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_CURL_FALLOFF);
+  let [portalGroundOpenDeg, setPortalGroundOpenDeg] = useState(hub.LOOK_INSIDE_PHYSICS_PORTAL_GROUND_OPEN_DEG);
+  let [bookWireframe, setBookWireframe] = useState(false);
+  let [zineStiffness, setZineStiffness] = useState(hub.ZINE_PHYSICS_DEFAULTS.stiffness);
+  let [zineGravity, setZineGravity] = useState(hub.ZINE_PHYSICS_DEFAULTS.gravity);
+  let [zineDamping, setZineDamping] = useState(hub.ZINE_PHYSICS_DEFAULTS.damping);
+  let [zineBendFalloff, setZineBendFalloff] = useState(hub.ZINE_PHYSICS_DEFAULTS.bendFalloff);
+  let [zineCurlStrength, setZineCurlStrength] = useState(hub.ZINE_PHYSICS_DEFAULTS.curlStrength);
+  let [zineCurlFalloff, setZineCurlFalloff] = useState(hub.ZINE_PHYSICS_DEFAULTS.curlFalloff);
+  let [zineTipFoldStrength, setZineTipFoldStrength] = useState(hub.ZINE_PHYSICS_DEFAULTS.tipFoldStrength);
+  let [zineTipFoldFalloff, setZineTipFoldFalloff] = useState(hub.ZINE_PHYSICS_DEFAULTS.tipFoldFalloff);
+  let [zineGroundOpenDeg, setZineGroundOpenDeg] = useState(hub.ZINE_PHYSICS_DEFAULTS.groundOpenDeg);
+  let [zineWireframe, setZineWireframe] = useState(false);
+  let scrollIdleTimerRef = useRef(null);
+  let scrollSeenRef = useRef(false);
+  let onScrollActivity = useCallback(() => {
+    setIsScrolling(true);
+    if (scrollIdleTimerRef.current) {
+      clearTimeout(scrollIdleTimerRef.current);
     }
-    nW.current = setTimeout(() => {
-      rA(false);
-      nW.current = null;
+    scrollIdleTimerRef.current = setTimeout(() => {
+      setIsScrolling(false);
+      scrollIdleTimerRef.current = null;
     }, 150);
   }, []);
   useEffect(() => {
-    if (nU.current) {
-      nY();
+    if (scrollSeenRef.current) {
+      onScrollActivity();
     } else {
-      nU.current = true;
+      scrollSeenRef.current = true;
     }
     return () => {
-      if (nW.current) {
-        clearTimeout(nW.current);
+      if (scrollIdleTimerRef.current) {
+        clearTimeout(scrollIdleTimerRef.current);
       }
     };
-  }, [scrollProgress, nY]);
+  }, [scrollProgress, onScrollActivity]);
   useEffect(() => {
     if (stackMode !== "cart") {
-      window.addEventListener("scroll", nY, {
+      window.addEventListener("scroll", onScrollActivity, {
         passive: true
       });
-      return () => window.removeEventListener("scroll", nY);
+      return () => window.removeEventListener("scroll", onScrollActivity);
     }
-  }, [stackMode, nY]);
+  }, [stackMode, onScrollActivity]);
   useEffect(() => {
     if (cartFlyTrigger !== undefined && cartFlyTrigger !== 0) {
-      rA(false);
-      if (nW.current) {
-        clearTimeout(nW.current);
-        nW.current = null;
+      setIsScrolling(false);
+      if (scrollIdleTimerRef.current) {
+        clearTimeout(scrollIdleTimerRef.current);
+        scrollIdleTimerRef.current = null;
       }
     }
   }, [cartFlyTrigger]);
-  let nV = useRef(new Map());
-  let [n$, nG] = useState(new Map(books.map(e => [e.id, 0])));
+  let rotationByIdRef = useRef(new Map());
+  let [activeBlendById, setActiveBlendById] = useState(new Map(books.map(e => [e.id, 0])));
   useEffect(() => {
-    let t = books[rk.current];
-    if (t && rk.current !== activeBookIndex) {
-      nV.current.delete(t.id);
+    let previous = books[lastActiveIndexRef.current];
+    if (previous && lastActiveIndexRef.current !== activeBookIndex) {
+      rotationByIdRef.current.delete(previous.id);
     }
-    rk.current = activeBookIndex;
+    lastActiveIndexRef.current = activeBookIndex;
   }, [activeBookIndex, books]);
-  let nK = useCallback(e => nV.current.get(e) || DEFAULT_SHELF_OFFSET, []);
-  let nZ = useCallback(t => {
-    let r = books[activeBookIndex];
-    if (r) {
-      nV.current.set(r.id, t);
+  let rotationFor = useCallback(e => rotationByIdRef.current.get(e) || DEFAULT_SHELF_OFFSET, []);
+  let onActiveRotationChange = useCallback(t => {
+    let active = books[activeBookIndex];
+    if (active) {
+      rotationByIdRef.current.set(active.id, t);
       onRotationChange?.(t);
     }
   }, [activeBookIndex, books, onRotationChange]);
-  let nq = useRef(stackMode);
+  let lastStackModeRef = useRef(stackMode);
   useEffect(() => {
-    if (nq.current === "cart" && stackMode === "browse") {
-      nV.current.clear();
+    if (lastStackModeRef.current === "cart" && stackMode === "browse") {
+      rotationByIdRef.current.clear();
     }
-    nq.current = stackMode;
+    lastStackModeRef.current = stackMode;
   }, [stackMode]);
-  let nQ = books[activeBookIndex]?.id || "";
-  let nJ = stackMode !== "cart";
-  let n0 = invertBackCoverOpenDirection ?? hub.BACK_COVER_OPEN_DIRECTION_INVERT;
-  let n1 = invertBackCoverFlapLimit ?? hub.BACK_COVER_FLAP_LIMIT_INVERT;
-  let n2 = backCoverFlapBackMaxRad !== undefined ? backCoverFlapBackMaxRad : hub.BACK_COVER_FLAP_BACK_MAX_RAD;
-  let n5 = useMemo(() => n2, [n2]);
+  let activeBookId = books[activeBookIndex]?.id || "";
+  let dragEnabled = stackMode !== "cart";
+  let invertBackCoverOpen = invertBackCoverOpenDirection ?? hub.BACK_COVER_OPEN_DIRECTION_INVERT;
+  let invertFlapLimit = invertBackCoverFlapLimit ?? hub.BACK_COVER_FLAP_LIMIT_INVERT;
+  let flapBackMaxRad = backCoverFlapBackMaxRad !== undefined ? backCoverFlapBackMaxRad : hub.BACK_COVER_FLAP_BACK_MAX_RAD;
+  let flapBackMaxRadMemo = useMemo(() => flapBackMaxRad, [flapBackMaxRad]);
   let {
     rotation,
     isDragging,
@@ -2003,514 +2005,514 @@ let ts = ({
     handlers,
     commitBookRotation,
     spinTargetRef
-  } = (0, D.f)({
-    isActive: nJ,
-    bookId: nQ,
-    initialRotation: nK(nQ),
-    onRotationChange: nZ,
+  } = (0, bookRotation.f)({
+    isActive: dragEnabled,
+    bookId: activeBookId,
+    initialRotation: rotationFor(activeBookId),
+    onRotationChange: onActiveRotationChange,
     velocityRef: rotationVelocityRef,
-    visibleVelocityRef: rb,
-    coverBoneLagRadRef: ry,
-    invertBackCoverFlapLimit: n1,
-    backCoverFlapBackMaxRad: n5,
-    coverFlapStackCoupleRef: rw,
-    containerRef: rm
+    visibleVelocityRef: visibleVelocityRef,
+    coverBoneLagRadRef: coverBoneLagRef,
+    invertBackCoverFlapLimit: invertFlapLimit,
+    backCoverFlapBackMaxRad: flapBackMaxRadMemo,
+    coverFlapStackCoupleRef: coverFlapCoupleRef,
+    containerRef: canvasWrapperRef
   });
   useEffect(() => {
-    let t;
-    let r = performance.now();
-    let n = () => {
-      let a = performance.now();
-      let i = (a - r) / 300;
-      r = a;
-      let l = true;
-      nG(t => {
-        let r = new Map(t);
-        let n = false;
+    let frame;
+    let last = performance.now();
+    let step = () => {
+      let now = performance.now();
+      let dt = (now - last) / 300;
+      last = now;
+      let settled = true;
+      setActiveBlendById(t => {
+        let next = new Map(t);
+        let changed = false;
         books.forEach((e, a) => {
-          let o = t.get(e.id) || 0;
-          let s = +(a === activeBookIndex);
-          if (Math.abs(o - s) > 0.01) {
-            let t = o + (s - o) * Math.min(i * 3, 1);
-            r.set(e.id, t);
-            n = true;
-            l = false;
-          } else if (o !== s) {
-            r.set(e.id, s);
-            n = true;
+          let current = t.get(e.id) || 0;
+          let target = +(a === activeBookIndex);
+          if (Math.abs(current - target) > 0.01) {
+            let blended = current + (target - current) * Math.min(dt * 3, 1);
+            next.set(e.id, blended);
+            changed = true;
+            settled = false;
+          } else if (current !== target) {
+            next.set(e.id, target);
+            changed = true;
           }
         });
-        if (n) {
-          return r;
+        if (changed) {
+          return next;
         } else {
           return t;
         }
       });
-      if (l) {
-        t = 0;
+      if (settled) {
+        frame = 0;
         return;
       }
-      t = requestAnimationFrame(n);
+      frame = requestAnimationFrame(step);
     };
-    t = requestAnimationFrame(n);
+    frame = requestAnimationFrame(step);
     return () => {
-      if (t) {
-        cancelAnimationFrame(t);
+      if (frame) {
+        cancelAnimationFrame(frame);
       }
     };
   }, [activeBookIndex, books]);
-  let ae = useCallback(e => {
+  let onCommitRotation = useCallback(e => {
     commitBookRotation(e);
   }, [commitBookRotation]);
   useEffect(() => {
     if (isDetailOpen) {
-      rL(false);
+      setBookHovered(false);
     }
   }, [isDetailOpen]);
-  let [at, ar] = useState(false);
-  let [an, aa] = useState(false);
+  let [bookPointerHeld, setBookPointerHeld] = useState(false);
+  let [pagePointerHeld, setPagePointerHeld] = useState(false);
   useEffect(() => {
-    let e = () => ar(false);
-    window.addEventListener("pointerup", e);
-    window.addEventListener("pointercancel", e);
+    let release = () => setBookPointerHeld(false);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
     return () => {
-      window.removeEventListener("pointerup", e);
-      window.removeEventListener("pointercancel", e);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
     };
   }, []);
-  let ai = useRef(false);
+  let wasDraggingRef = useRef(false);
   useEffect(() => {
-    if (!ai.current && isDragging) {
+    if (!wasDraggingRef.current && isDragging) {
       onBookDragStart?.();
-    } else if (ai.current && !isDragging) {
+    } else if (wasDraggingRef.current && !isDragging) {
       onBookDragEnd?.();
     }
-    ai.current = isDragging;
+    wasDraggingRef.current = isDragging;
   }, [isDragging, onBookDragStart, onBookDragEnd]);
   useEffect(() => {
     if (typeof window.matchMedia == "function" && window.matchMedia("(hover: none)").matches) {
       return;
     }
-    let e = isDragging || at || an;
-    let t = document.body.style;
-    t.userSelect = e ? "none" : "";
-    t.webkitUserSelect = e ? "none" : "";
-    t.cursor = e ? "grabbing" : "";
+    let grabbing = isDragging || bookPointerHeld || pagePointerHeld;
+    let bodyStyle = document.body.style;
+    bodyStyle.userSelect = grabbing ? "none" : "";
+    bodyStyle.webkitUserSelect = grabbing ? "none" : "";
+    bodyStyle.cursor = grabbing ? "grabbing" : "";
     return () => {
-      t.userSelect = "";
-      t.webkitUserSelect = "";
-      t.cursor = "";
+      bodyStyle.userSelect = "";
+      bodyStyle.webkitUserSelect = "";
+      bodyStyle.cursor = "";
     };
-  }, [isDragging, at, an]);
-  let al = useRef(isDetailOpen);
+  }, [isDragging, bookPointerHeld, pagePointerHeld]);
+  let detailOpenRef = useRef(isDetailOpen);
   useEffect(() => {
-    al.current = isDetailOpen;
+    detailOpenRef.current = isDetailOpen;
   }, [isDetailOpen]);
-  let ao = useRef(0);
-  let as = useSyncExternalStore(eP.y, () => eP.$.current.nonce, () => 0);
-  let [au, ac] = useState(false);
-  let ad = useRef(isDetailOpen);
-  let ap = useRef(false);
+  let portalHoldFramesRef = useRef(0);
+  let balloonNonce = useSyncExternalStore(balloonTrigger.y, () => balloonTrigger.$.current.nonce, () => 0);
+  let [lookInsideVisible, setLookInsideVisible] = useState(false);
+  let lastDetailOpenRef = useRef(isDetailOpen);
+  let lookInsideUsedRef = useRef(false);
   useEffect(() => {
-    if (lookInsidePageInteractionOpen || au) {
-      ap.current = true;
+    if (lookInsidePageInteractionOpen || lookInsideVisible) {
+      lookInsideUsedRef.current = true;
     }
-  }, [lookInsidePageInteractionOpen, au]);
+  }, [lookInsidePageInteractionOpen, lookInsideVisible]);
   useMemo(() => {
     if (isDetailOpen) {
-      ao.current = 0;
-    } else if (ad.current) {
-      ao.current = ap.current ? hub.LOOK_INSIDE_PHYSICS_PORTAL_CLOSE_HOLD_FRAMES : 0;
-      ap.current = false;
+      portalHoldFramesRef.current = 0;
+    } else if (lastDetailOpenRef.current) {
+      portalHoldFramesRef.current = lookInsideUsedRef.current ? hub.LOOK_INSIDE_PHYSICS_PORTAL_CLOSE_HOLD_FRAMES : 0;
+      lookInsideUsedRef.current = false;
     }
-    ad.current = isDetailOpen;
+    lastDetailOpenRef.current = isDetailOpen;
     return 0;
   }, [isDetailOpen]);
-  let [ah, af] = useState(null);
-  let [am, ag] = useState(false);
-  let ax = useRef(isDetailOpen);
-  ax.current = isDetailOpen;
-  let av = useCallback(() => {
-    af(null);
+  let [pagesHost, setPagesHost] = useState(null);
+  let [portalDrawn, setPortalDrawn] = useState(false);
+  let detailOpenNowRef = useRef(isDetailOpen);
+  detailOpenNowRef.current = isDetailOpen;
+  let clearPagesHost = useCallback(() => {
+    setPagesHost(null);
   }, []);
-  let ay = useCallback(e => {
-    if (e !== null || !ax.current && !(ao.current > 0)) {
-      af(e);
+  let offerPagesHost = useCallback(e => {
+    if (e !== null || !detailOpenNowRef.current && !(portalHoldFramesRef.current > 0)) {
+      setPagesHost(e);
     }
   }, []);
-  let [ab, aw] = useState(false);
-  let [aM, aS] = useState(false);
-  let aR = useRef(null);
-  let ak = useRef(null);
+  let [lookInsideMounted, setLookInsideMounted] = useState(false);
+  let [pageTurnReady, setPageTurnReady] = useState(false);
+  let mountTimerRef = useRef(null);
+  let turnReadyTimerRef = useRef(null);
   useEffect(() => {
     if (lookInsidePageInteractionOpen) {
-      aR.current = setTimeout(() => {
-        aw(true);
+      mountTimerRef.current = setTimeout(() => {
+        setLookInsideMounted(true);
       }, 300);
-      ak.current = setTimeout(() => {
-        aS(true);
+      turnReadyTimerRef.current = setTimeout(() => {
+        setPageTurnReady(true);
       }, 700);
     } else {
-      aS(false);
-      if (ak.current) {
-        clearTimeout(ak.current);
-        ak.current = null;
+      setPageTurnReady(false);
+      if (turnReadyTimerRef.current) {
+        clearTimeout(turnReadyTimerRef.current);
+        turnReadyTimerRef.current = null;
       }
-      if (aR.current) {
-        clearTimeout(aR.current);
-        aR.current = null;
+      if (mountTimerRef.current) {
+        clearTimeout(mountTimerRef.current);
+        mountTimerRef.current = null;
       }
-      let e = 0;
-      let t = () => {
+      let frame = 0;
+      let step = () => {
         if (Math.max(lookInsideCoverProgressRef?.current ?? 0, lookInsideOpenProgressRef?.current ?? 0) <= 0.001) {
-          aw(false);
+          setLookInsideMounted(false);
         } else {
-          e = requestAnimationFrame(t);
+          frame = requestAnimationFrame(step);
         }
       };
-      t();
-      return () => cancelAnimationFrame(e);
+      step();
+      return () => cancelAnimationFrame(frame);
     }
     return () => {
-      if (aR.current) {
-        clearTimeout(aR.current);
+      if (mountTimerRef.current) {
+        clearTimeout(mountTimerRef.current);
       }
     };
   }, [lookInsidePageInteractionOpen, lookInsideCoverProgressRef, lookInsideOpenProgressRef]);
-  let aE = useRef(lookInsidePageIndex);
+  let lookInsidePageIndexRef = useRef(lookInsidePageIndex);
   useEffect(() => {
-    aE.current = lookInsidePageIndex;
+    lookInsidePageIndexRef.current = lookInsidePageIndex;
   }, [lookInsidePageIndex]);
-  let aC = useRef(0.5);
-  let aP = useRef(0.5);
-  let aL = useRef(0);
+  let pageProgressRef = useRef(0.5);
+  let pageProgressTargetRef = useRef(0.5);
+  let pageProgressFrameRef = useRef(0);
   useEffect(() => {
-    let t = detailBookIndex != null ? books[detailBookIndex] : undefined;
-    let r = t?.pageCount ? Math.ceil(t.pageCount / 2) : 0;
-    aP.current = r > 0 ? Math.min(1, Math.max(0, lookInsidePageIndex / r)) : 0.5;
-    if (!aL.current) {
-      let e = () => {
-        let t = aC.current;
-        let r = aP.current;
-        let n = t + (r - t) * 0.14;
-        if (Math.abs(r - n) < 0.0004) {
-          aC.current = r;
-          aL.current = 0;
+    let book = detailBookIndex != null ? books[detailBookIndex] : undefined;
+    let leafCount = book?.pageCount ? Math.ceil(book.pageCount / 2) : 0;
+    pageProgressTargetRef.current = leafCount > 0 ? Math.min(1, Math.max(0, lookInsidePageIndex / leafCount)) : 0.5;
+    if (!pageProgressFrameRef.current) {
+      let step = () => {
+        let current = pageProgressRef.current;
+        let target = pageProgressTargetRef.current;
+        let next = current + (target - current) * 0.14;
+        if (Math.abs(target - next) < 0.0004) {
+          pageProgressRef.current = target;
+          pageProgressFrameRef.current = 0;
           return;
         }
-        aC.current = n;
-        aL.current = requestAnimationFrame(e);
+        pageProgressRef.current = next;
+        pageProgressFrameRef.current = requestAnimationFrame(step);
       };
-      aL.current = requestAnimationFrame(e);
+      pageProgressFrameRef.current = requestAnimationFrame(step);
     }
   }, [lookInsidePageIndex, detailBookIndex, books]);
   useEffect(() => () => {
-    if (aL.current) {
-      cancelAnimationFrame(aL.current);
+    if (pageProgressFrameRef.current) {
+      cancelAnimationFrame(pageProgressFrameRef.current);
     }
   }, []);
-  let aI = useRef(0);
-  let a_ = useRef(0);
+  let debugYawRef = useRef(0);
+  let debugPitchRef = useRef(0);
   useEffect(() => {
-    let e = e => {
+    let onKeyDown = e => {
       if (e.key === "]") {
-        aI.current += Math.PI / 2;
+        debugYawRef.current += Math.PI / 2;
       } else {
         if (e.key !== "[") {
           return;
         }
-        aI.current -= Math.PI / 2;
+        debugYawRef.current -= Math.PI / 2;
       }
-      console.log("[book rot] yaw =", Math.round(aI.current * 180 / Math.PI), "  pitch =", Math.round(a_.current * 180 / Math.PI), "deg");
+      console.log("[book rot] yaw =", Math.round(debugYawRef.current * 180 / Math.PI), "  pitch =", Math.round(debugPitchRef.current * 180 / Math.PI), "deg");
       markActivity();
     };
-    window.addEventListener("keydown", e);
-    return () => window.removeEventListener("keydown", e);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-  let aF = useRef([]);
-  let aj = useRef((0, j.Y)());
-  let aT = useRef(null);
-  let [aA, aO] = useState([]);
+  let lookInsidePageStatesRef = useRef([]);
+  let chunkGestureRef = useRef((0, pageTurnState.Y)());
+  let lookInsideBookRef = useRef(null);
+  let [zineLeaves, setZineLeaves] = useState([]);
   useEffect(() => {
-    let e = zinePages ?? [];
-    if (e.length !== 0 && zineOpen) {
-      aO((0, S.S)(e));
+    let pages = zinePages ?? [];
+    if (pages.length !== 0 && zineOpen) {
+      setZineLeaves((0, zinePagePairs.S)(pages));
       setZinePageIndex(0);
-      az.current = 0;
+      zinePageIndexRef.current = 0;
     } else {
-      aO([]);
+      setZineLeaves([]);
     }
   }, [zinePages, zineOpen, setZinePageIndex]);
-  let aD = isDetailOpen && zineOpen && aA.length > 0;
+  let zineReading = isDetailOpen && zineOpen && zineLeaves.length > 0;
   useEffect(() => {
     markActivity();
   }, [zineHovered, zineOpen]);
-  let aB = useRef([]);
-  let az = useRef(0);
-  az.current = zinePageIndex;
-  let aN = useRef(0);
-  aN.current = aA.length;
-  let aH = useRef(null);
-  let aX = useRef(null);
-  let [aW, aU] = useState(null);
-  let aY = ri != null && books[ri] ? `${books[ri].id}:zine` : undefined;
-  let aV = useCallback(() => {
-    let e = U.n.current;
-    if (e) {
+  let zinePageStatesRef = useRef([]);
+  let zinePageIndexRef = useRef(0);
+  zinePageIndexRef.current = zinePageIndex;
+  let zineLeafCountRef = useRef(0);
+  zineLeafCountRef.current = zineLeaves.length;
+  let zineRectElementRef = useRef(null);
+  let zinePressRef = useRef(null);
+  let [zineMarkerHost, setZineMarkerHost] = useState(null);
+  let zineKey = shownDetailIndex != null && books[shownDetailIndex] ? `${books[shownDetailIndex].id}:zine` : undefined;
+  let zineRect = useCallback(() => {
+    let rect = hitRectState.n.current;
+    if (rect) {
       return {
-        left: e.leftPx,
-        top: e.topPx,
-        width: e.widthPx,
-        height: e.heightPx
+        left: rect.leftPx,
+        top: rect.topPx,
+        width: rect.widthPx,
+        height: rect.heightPx
       };
     } else {
       return null;
     }
   }, []);
-  let a$ = useCallback((e, t) => {
-    let r = aN.current;
-    if (e === "forward" && az.current < r) {
+  let onZineTurnComplete = useCallback((e, t) => {
+    let lastLeaf = zineLeafCountRef.current;
+    if (e === "forward" && zinePageIndexRef.current < lastLeaf) {
       (0, soundBridge.z)("forward", t);
-      setZinePageIndex(e => Math.min(r, e + 1));
-    } else if (e === "backward" && az.current > 0) {
+      setZinePageIndex(e => Math.min(lastLeaf, e + 1));
+    } else if (e === "backward" && zinePageIndexRef.current > 0) {
       (0, soundBridge.z)("backward", t);
       setZinePageIndex(e => Math.max(0, e - 1));
     }
   }, []);
-  let aG = (0, _.f)({
-    pageWidth: j.c,
-    dragCanvasElRef: aH,
-    spineScreenXRef: U.j
-  }, aB, a$);
-  (0, F.l)({
-    active: aD,
-    pageTurnReady: aD,
-    dragController: aG,
-    bookRectElRef: aH,
-    canvasContainerRef: rm,
+  let zineDrag = (0, pageDrag.f)({
+    pageWidth: pageTurnState.c,
+    dragCanvasElRef: zineRectElementRef,
+    spineScreenXRef: hitRectState.j
+  }, zinePageStatesRef, onZineTurnComplete);
+  (0, pageDragSurface.l)({
+    active: zineReading,
+    pageTurnReady: zineReading,
+    dragController: zineDrag,
+    bookRectElRef: zineRectElementRef,
+    canvasContainerRef: canvasWrapperRef,
     markDirty: markActivity,
-    surface: F.o
+    surface: pageDragSurface.o
   });
   useEffect(() => {
-    let e = e => {
+    let onPointerUp = e => {
       if (!e.type.startsWith("touch") && e.pointerType !== "touch") {
-        if (aG.isDragging) {
-          aG.onPointerUp(e);
+        if (zineDrag.isDragging) {
+          zineDrag.onPointerUp(e);
         }
-        aa(false);
+        setPagePointerHeld(false);
       }
     };
-    let t = e => {
+    let onPointerMove = e => {
       if (e.pointerType !== "touch") {
-        if (aG.isDragging) {
-          aG.onPointerMove(e);
+        if (zineDrag.isDragging) {
+          zineDrag.onPointerMove(e);
         } else if (zineOpen) {
-          aG.onHover(e);
+          zineDrag.onHover(e);
         }
       }
     };
-    window.addEventListener("pointerup", e);
-    window.addEventListener("mouseup", e);
-    window.addEventListener("pointermove", t);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("mouseup", onPointerUp);
+    window.addEventListener("pointermove", onPointerMove);
     return () => {
-      window.removeEventListener("pointerup", e);
-      window.removeEventListener("mouseup", e);
-      window.removeEventListener("pointermove", t);
-      aG.onHoverEnd();
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("mouseup", onPointerUp);
+      window.removeEventListener("pointermove", onPointerMove);
+      zineDrag.onHoverEnd();
     };
-  }, [aG, zineOpen]);
+  }, [zineDrag, zineOpen]);
   useEffect(() => {
     if (!zineOpen) {
       return;
     }
-    let e = e => {
+    let onKeyDown = e => {
       if (e.key === "ArrowRight") {
         e.preventDefault();
-        if (az.current < aN.current) {
+        if (zinePageIndexRef.current < zineLeafCountRef.current) {
           (0, soundBridge.z)("forward", 0);
-          setZinePageIndex(e => Math.min(aN.current, e + 1));
+          setZinePageIndex(e => Math.min(zineLeafCountRef.current, e + 1));
         }
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        if (az.current > 0) {
+        if (zinePageIndexRef.current > 0) {
           (0, soundBridge.z)("backward", 0);
           setZinePageIndex(e => Math.max(0, e - 1));
         }
       }
     };
-    window.addEventListener("keydown", e);
-    return () => window.removeEventListener("keydown", e);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [zineOpen]);
   useEffect(() => {
-    let e = 0;
-    let t = () => {
-      let r = aH.current;
-      if (r) {
-        let e = U.n.current;
-        if (e && zineOpen) {
-          r.style.display = "block";
-          r.style.transform = `translate(${e.leftPx}px, ${e.topPx}px)`;
-          r.style.width = `${Math.max(0, e.widthPx)}px`;
-          r.style.height = `${Math.max(0, e.heightPx)}px`;
+    let frame = 0;
+    let step = () => {
+      let element = zineRectElementRef.current;
+      if (element) {
+        let rect = hitRectState.n.current;
+        if (rect && zineOpen) {
+          element.style.display = "block";
+          element.style.transform = `translate(${rect.leftPx}px, ${rect.topPx}px)`;
+          element.style.width = `${Math.max(0, rect.widthPx)}px`;
+          element.style.height = `${Math.max(0, rect.heightPx)}px`;
         } else {
-          r.style.display = "none";
+          element.style.display = "none";
         }
       }
-      e = requestAnimationFrame(t);
+      frame = requestAnimationFrame(step);
     };
-    e = requestAnimationFrame(t);
-    return () => cancelAnimationFrame(e);
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }, [zineOpen]);
-  let [aK, aZ] = useState(0);
-  let aq = useCallback(() => {
-    aZ(e => e + 1);
+  let [physicsResetNonce, setPhysicsResetNonce] = useState(0);
+  let resetPhysics = useCallback(() => {
+    setPhysicsResetNonce(e => e + 1);
   }, []);
-  let aQ = useRef(false);
+  let wasPageInteractionOpenRef = useRef(false);
   useEffect(() => {
-    if (lookInsidePageInteractionOpen && !aQ.current) {
-      aZ(e => e + 1);
+    if (lookInsidePageInteractionOpen && !wasPageInteractionOpenRef.current) {
+      setPhysicsResetNonce(e => e + 1);
     }
-    aQ.current = lookInsidePageInteractionOpen;
+    wasPageInteractionOpenRef.current = lookInsidePageInteractionOpen;
   }, [lookInsidePageInteractionOpen]);
-  let aJ = useCallback((t, r) => {
-    let n = detailBookIndex != null ? books[detailBookIndex] : undefined;
-    let a = n?.pageCount ? Math.ceil(n.pageCount / 2) : 0;
-    if (t === "forward" && aE.current < a) {
-      console.log(`[PGDBG] handleLookInsideTurnComplete forward: index ${aE.current}→${aE.current + 1} (lastLeaf=${a})`);
-      (0, soundBridge.z)("forward", r);
+  let onLookInsideTurnComplete = useCallback((direction, velocity) => {
+    let book = detailBookIndex != null ? books[detailBookIndex] : undefined;
+    let lastLeaf = book?.pageCount ? Math.ceil(book.pageCount / 2) : 0;
+    if (direction === "forward" && lookInsidePageIndexRef.current < lastLeaf) {
+      console.log(`[PGDBG] handleLookInsideTurnComplete forward: index ${lookInsidePageIndexRef.current}→${lookInsidePageIndexRef.current + 1} (lastLeaf=${lastLeaf})`);
+      (0, soundBridge.z)("forward", velocity);
       setLookInsidePageIndex(e => e + 1);
-    } else if (t === "backward" && aE.current > 0) {
-      console.log(`[PGDBG] handleLookInsideTurnComplete backward: index ${aE.current}→${aE.current - 1}`);
-      (0, soundBridge.z)("backward", r);
+    } else if (direction === "backward" && lookInsidePageIndexRef.current > 0) {
+      console.log(`[PGDBG] handleLookInsideTurnComplete backward: index ${lookInsidePageIndexRef.current}→${lookInsidePageIndexRef.current - 1}`);
+      (0, soundBridge.z)("backward", velocity);
       setLookInsidePageIndex(e => e - 1);
     } else {
-      console.log(`[PGDBG] handleLookInsideTurnComplete BLOCKED dir=${t} index=${aE.current} lastLeaf=${a}`);
+      console.log(`[PGDBG] handleLookInsideTurnComplete BLOCKED dir=${direction} index=${lookInsidePageIndexRef.current} lastLeaf=${lastLeaf}`);
     }
   }, [setLookInsidePageIndex, detailBookIndex, books]);
-  let a0 = useCallback((t, r) => {
-    let n = detailBookIndex != null ? books[detailBookIndex] : undefined;
-    let a = n?.pageCount ? Math.ceil(n.pageCount / 2) : 0;
-    if (r <= I.f) {
-      (0, soundBridge.z)(t, 1);
+  let onLookInsideFlip = useCallback((direction, count) => {
+    let book = detailBookIndex != null ? books[detailBookIndex] : undefined;
+    let lastLeaf = book?.pageCount ? Math.ceil(book.pageCount / 2) : 0;
+    if (count <= lookInsideFlipLimits.f) {
+      (0, soundBridge.z)(direction, 1);
     }
-    setLookInsidePageIndex(e => Math.max(0, Math.min(a, e + (t === "forward" ? r : -r))));
+    setLookInsidePageIndex(e => Math.max(0, Math.min(lastLeaf, e + (direction === "forward" ? count : -count))));
   }, [setLookInsidePageIndex, detailBookIndex, books]);
-  let a1 = (0, _.f)({
-    pageWidth: j.c,
-    dragCanvasElRef: rg,
-    spineScreenXRef: U.c,
-    chunkGestureRef: aj
-  }, aF, aJ);
-  let a2 = useRef(lookInsidePageInteractionOpen);
+  let lookInsideDrag = (0, pageDrag.f)({
+    pageWidth: pageTurnState.c,
+    dragCanvasElRef: canvasElementRef,
+    spineScreenXRef: hitRectState.c,
+    chunkGestureRef: chunkGestureRef
+  }, lookInsidePageStatesRef, onLookInsideTurnComplete);
+  let pageInteractionOpenRef = useRef(lookInsidePageInteractionOpen);
   useEffect(() => {
-    a2.current = lookInsidePageInteractionOpen;
+    pageInteractionOpenRef.current = lookInsidePageInteractionOpen;
   }, [lookInsidePageInteractionOpen]);
-  let a5 = useCallback(t => {
-    let r = U.c.current;
-    if (r == null) {
+  let onLookInsideTap = useCallback(x => {
+    let spineX = hitRectState.c.current;
+    if (spineX == null) {
       return false;
     }
-    let n = detailBookIndex != null ? books[detailBookIndex] : undefined;
-    let a = n?.pageCount ? Math.ceil(n.pageCount / 2) : 0;
-    let i = aE.current;
-    return !!(t < r ? i <= 0 : a > 0 && i >= a) && (onLookInsideDragClose?.(), true);
+    let book = detailBookIndex != null ? books[detailBookIndex] : undefined;
+    let lastLeaf = book?.pageCount ? Math.ceil(book.pageCount / 2) : 0;
+    let index = lookInsidePageIndexRef.current;
+    return !!(x < spineX ? index <= 0 : lastLeaf > 0 && index >= lastLeaf) && (onLookInsideDragClose?.(), true);
   }, [detailBookIndex, books, onLookInsideDragClose]);
-  (0, F.l)({
+  (0, pageDragSurface.l)({
     active: lookInsidePageInteractionOpen,
-    pageTurnReady: aM && ah != null,
-    dragController: a1,
-    bookRectElRef: rg,
-    canvasContainerRef: rm,
+    pageTurnReady: pageTurnReady && pagesHost != null,
+    dragController: lookInsideDrag,
+    bookRectElRef: canvasElementRef,
+    canvasContainerRef: canvasWrapperRef,
     markDirty: markActivity,
-    onTap: a5
+    onTap: onLookInsideTap
   });
   useEffect(() => {
     if (lookInsidePageInteractionOpen) {
-      let t = detailBookIndex != null ? books[detailBookIndex] : undefined;
-      let r = t?.pageCount ? Math.ceil(t.pageCount / 2) : 0;
-      let n = Math.max(0, t?.startPage ?? catalogue.S);
-      let a = t ? (0, hub.getSavedLookInsidePage)(t.id) : null;
-      setLookInsidePageIndex(r > 0 ? Math.min(a != null ? Math.max(0, a) : n, r) : a != null ? Math.max(0, a) : n);
+      let book = detailBookIndex != null ? books[detailBookIndex] : undefined;
+      let leafCount = book?.pageCount ? Math.ceil(book.pageCount / 2) : 0;
+      let startPage = Math.max(0, book?.startPage ?? catalogue.S);
+      let savedPage = book ? (0, hub.getSavedLookInsidePage)(book.id) : null;
+      setLookInsidePageIndex(leafCount > 0 ? Math.min(savedPage != null ? Math.max(0, savedPage) : startPage, leafCount) : savedPage != null ? Math.max(0, savedPage) : startPage);
     }
   }, [lookInsidePageInteractionOpen, detailBookIndex, books, setLookInsidePageIndex]);
   useEffect(() => {
     if (!lookInsidePageInteractionOpen || detailBookIndex == null) {
       return;
     }
-    let t = books[detailBookIndex];
-    if (t) {
-      (0, hub.setSavedLookInsidePage)(t.id, lookInsidePageIndex);
+    let book = books[detailBookIndex];
+    if (book) {
+      (0, hub.setSavedLookInsidePage)(book.id, lookInsidePageIndex);
     }
   }, [lookInsidePageIndex, lookInsidePageInteractionOpen, detailBookIndex, books]);
   useEffect(() => {
     if (!lookInsidePageInteractionOpen) {
       return;
     }
-    let e = requestAnimationFrame(() => a1.refreshHoverToTop());
-    return () => cancelAnimationFrame(e);
-  }, [lookInsidePageIndex, lookInsidePageInteractionOpen, a1]);
-  let a4 = useCallback(e => {
-    if (nJ && !lookInsidePageInteractionOpen) {
+    let frame = requestAnimationFrame(() => lookInsideDrag.refreshHoverToTop());
+    return () => cancelAnimationFrame(frame);
+  }, [lookInsidePageIndex, lookInsidePageInteractionOpen, lookInsideDrag]);
+  let onCanvasMouseDown = useCallback(e => {
+    if (dragEnabled && !lookInsidePageInteractionOpen) {
       handlers.onMouseDown(e);
     }
-  }, [nJ, lookInsidePageInteractionOpen, handlers]);
-  let a3 = useCallback(e => !!lookInsidePageInteractionOpen && !!aM && !!ah && (a1.onPointerDown(e, undefined, {
+  }, [dragEnabled, lookInsidePageInteractionOpen, handlers]);
+  let onLookInsidePointerDown = useCallback(e => !!lookInsidePageInteractionOpen && !!pageTurnReady && !!pagesHost && (lookInsideDrag.onPointerDown(e, undefined, {
     allowGather: e.pointerType !== "touch"
-  }), a1.isDragging), [lookInsidePageInteractionOpen, aM, ah, a1]);
+  }), lookInsideDrag.isDragging), [lookInsidePageInteractionOpen, pageTurnReady, pagesHost, lookInsideDrag]);
   useEffect(() => {
-    let e = e => {
-      if (!e.type.startsWith("touch") && e.pointerType !== "touch" && a1.isDragging) {
-        a1.onPointerUp(e);
+    let onPointerUp = e => {
+      if (!e.type.startsWith("touch") && e.pointerType !== "touch" && lookInsideDrag.isDragging) {
+        lookInsideDrag.onPointerUp(e);
       }
     };
-    let t = e => {
+    let onPointerMove = e => {
       if (e.pointerType !== "touch") {
-        if (a1.isDragging) {
-          a1.onPointerMove(e);
-        } else if (lookInsidePageInteractionOpen && aM && ah) {
-          a1.onHover(e);
+        if (lookInsideDrag.isDragging) {
+          lookInsideDrag.onPointerMove(e);
+        } else if (lookInsidePageInteractionOpen && pageTurnReady && pagesHost) {
+          lookInsideDrag.onHover(e);
         }
       }
     };
-    window.addEventListener("pointerup", e);
-    window.addEventListener("mouseup", e);
-    window.addEventListener("pointercancel", e);
-    window.addEventListener("touchend", e);
-    window.addEventListener("touchcancel", e);
-    window.addEventListener("pointermove", t);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("mouseup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("touchend", onPointerUp);
+    window.addEventListener("touchcancel", onPointerUp);
+    window.addEventListener("pointermove", onPointerMove);
     return () => {
-      window.removeEventListener("pointerup", e);
-      window.removeEventListener("mouseup", e);
-      window.removeEventListener("pointercancel", e);
-      window.removeEventListener("touchend", e);
-      window.removeEventListener("touchcancel", e);
-      window.removeEventListener("pointermove", t);
-      a1.onHoverEnd();
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("mouseup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("touchend", onPointerUp);
+      window.removeEventListener("touchcancel", onPointerUp);
+      window.removeEventListener("pointermove", onPointerMove);
+      lookInsideDrag.onHoverEnd();
     };
-  }, [a1, lookInsidePageInteractionOpen, aM, ah]);
+  }, [lookInsideDrag, lookInsidePageInteractionOpen, pageTurnReady, pagesHost]);
   useEffect(() => {
-    let e = 0;
-    let t = 0;
-    let r = false;
-    let n = false;
-    let a = 0;
-    let i = 0;
-    let l = (0, velocityTracker.f)();
-    let o = hub.spineTouchGestureLiveRef.current;
-    let s = () => {
-      o.tracking = r;
-      o.horizontal = n;
-      o.startX = e;
-      o.startY = t;
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+    let horizontal = false;
+    let lastX = 0;
+    let lastY = 0;
+    let tracker = (0, velocityTracker.f)();
+    let gesture = hub.spineTouchGestureLiveRef.current;
+    let publish = () => {
+      gesture.tracking = tracking;
+      gesture.horizontal = horizontal;
+      gesture.startX = startX;
+      gesture.startY = startY;
     };
-    let u = (0, v.x)(() => (0, y.n)() === "shelf");
-    let c = l => {
-      if (l.touches.length !== 1 && r && n) {
+    let stopShelfWatch = (0, iosSectionWatch.x)(() => (0, scrollSection.n)() === "shelf");
+    let onTouchStart = event => {
+      if (event.touches.length !== 1 && tracking && horizontal) {
         (0, hub.endSpineDrag)(0);
       }
-      r = false;
-      s();
-      if (l.touches.length !== 1) {
+      tracking = false;
+      publish();
+      if (event.touches.length !== 1) {
         return;
       }
       if ((0, hub.spineViewProgressFor)(hub.scrollProgressDirectLiveRef.current) <= 0) {
@@ -2521,204 +2523,204 @@ let ts = ({
         (0, debugScroll.T)("books.touchGate", "artifacts");
         return;
       }
-      if (a2.current) {
+      if (pageInteractionOpenRef.current) {
         (0, debugScroll.T)("books.touchGate", "look-inside");
         return;
       }
-      let o = rm?.current;
-      if (o) {
-        let e = o.getBoundingClientRect();
-        if (e.bottom < 0 || e.top > window.innerHeight) {
+      let wrapper = canvasWrapperRef?.current;
+      if (wrapper) {
+        let rect = wrapper.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) {
           (0, debugScroll.T)("books.touchGate", "canvas-offscreen");
           return;
         }
       }
-      let u = l.touches[0];
-      if (!u) {
+      let touch = event.touches[0];
+      if (!touch) {
         return;
       }
-      if ((0, el.r)(u.clientX, u.clientY)) {
+      if ((0, magnifierState.r)(touch.clientX, touch.clientY)) {
         (0, debugScroll.T)("books.touchGate", "magnifier");
         return;
       }
-      let c = hub.spineRowTouchBandLiveRef.current;
-      if (u.clientY < c.top || u.clientY > c.bottom) {
-        (0, debugScroll.T)("books.touchGate", `off-band y=${Math.round(u.clientY)} band=${Math.round(c.top)}..${Math.round(c.bottom)}`);
+      let band = hub.spineRowTouchBandLiveRef.current;
+      if (touch.clientY < band.top || touch.clientY > band.bottom) {
+        (0, debugScroll.T)("books.touchGate", `off-band y=${Math.round(touch.clientY)} band=${Math.round(band.top)}..${Math.round(band.bottom)}`);
       } else if ((0, hub.spineRowTakesSwipe)()) {
         (0, debugScroll.T)("books.touchGate", `took assemble=${hub.spineRowAssembleLiveRef.current.toFixed(2)}`);
-        e = u.clientX;
-        t = u.clientY;
-        a = u.clientX;
-        i = u.clientY;
-        r = true;
-        n = false;
-        s();
+        startX = touch.clientX;
+        startY = touch.clientY;
+        lastX = touch.clientX;
+        lastY = touch.clientY;
+        tracking = true;
+        horizontal = false;
+        publish();
       } else {
         (0, debugScroll.T)("books.touchGate", `row-held assemble=${hub.spineRowAssembleLiveRef.current.toFixed(2)}`);
       }
     };
-    let d = o => {
-      if (!r) {
+    let onTouchMove = event => {
+      if (!tracking) {
         return;
       }
-      let u = o.touches[0];
-      if (!u) {
+      let touch = event.touches[0];
+      if (!touch) {
         return;
       }
-      let c = u.clientX - e;
-      let d = u.clientY - t;
-      if (!n) {
-        if (Math.hypot(c, d) < 8) {
+      let dx = touch.clientX - startX;
+      let dy = touch.clientY - startY;
+      if (!horizontal) {
+        if (Math.hypot(dx, dy) < 8) {
           return;
         }
-        n = Math.abs(c) > Math.abs(d);
-        (0, debugScroll.T)("books.touchAxis", n ? "horizontal" : `vertical dx=${Math.round(c)} dy=${Math.round(d)}`);
-        if (!n) {
-          r = false;
-          s();
+        horizontal = Math.abs(dx) > Math.abs(dy);
+        (0, debugScroll.T)("books.touchAxis", horizontal ? "horizontal" : `vertical dx=${Math.round(dx)} dy=${Math.round(dy)}`);
+        if (!horizontal) {
+          tracking = false;
+          publish();
           return;
         }
-        s();
+        publish();
         (0, hub.beginSpineDrag)();
-        l.reset(u.clientX, performance.now());
-        a = u.clientX;
+        tracker.reset(touch.clientX, performance.now());
+        lastX = touch.clientX;
       }
-      (0, hub.moveSpineDrag)(u.clientX - a);
-      l.add(u.clientX, performance.now());
+      (0, hub.moveSpineDrag)(touch.clientX - lastX);
+      tracker.add(touch.clientX, performance.now());
       if (rotationVelocityRef?.current) {
-        let e = u.clientY - i;
-        rotationVelocityRef.current.y += e * 0.003;
+        let rowDy = touch.clientY - lastY;
+        rotationVelocityRef.current.y += rowDy * 0.003;
       }
-      a = u.clientX;
-      i = u.clientY;
+      lastX = touch.clientX;
+      lastY = touch.clientY;
     };
-    let h = e => {
-      if (r) {
-        r = false;
-        s();
-        if (n) {
-          (0, hub.endSpineDrag)(e.type === "touchcancel" ? 0 : l.release(performance.now()));
+    let onTouchEnd = e => {
+      if (tracking) {
+        tracking = false;
+        publish();
+        if (horizontal) {
+          (0, hub.endSpineDrag)(e.type === "touchcancel" ? 0 : tracker.release(performance.now()));
         }
       }
     };
-    window.addEventListener("touchstart", c, {
+    window.addEventListener("touchstart", onTouchStart, {
       passive: true
     });
-    window.addEventListener("touchmove", d, {
+    window.addEventListener("touchmove", onTouchMove, {
       passive: true
     });
-    window.addEventListener("touchend", h);
-    window.addEventListener("touchcancel", h);
+    window.addEventListener("touchend", onTouchEnd);
+    window.addEventListener("touchcancel", onTouchEnd);
     return () => {
-      u();
-      window.removeEventListener("touchstart", c);
-      window.removeEventListener("touchmove", d);
-      window.removeEventListener("touchend", h);
-      window.removeEventListener("touchcancel", h);
-      if (r && n) {
+      stopShelfWatch();
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
+      if (tracking && horizontal) {
         (0, hub.endSpineDrag)(0);
       }
     };
   }, [books.length]);
-  let a8 = !!lookInsideOpenProgressRef && ah != null && (isDetailOpen && detailBookIndex != null && lookInsidePageInteractionOpen || ao.current > 0 || detailBookIndex != null && au);
+  let lookInsidePortalActive = !!lookInsideOpenProgressRef && pagesHost != null && (isDetailOpen && detailBookIndex != null && lookInsidePageInteractionOpen || portalHoldFramesRef.current > 0 || detailBookIndex != null && lookInsideVisible);
   useEffect(() => {
-    lookInsideActiveRef.current = a8;
-    if (a8) {
+    lookInsideActiveRef.current = lookInsidePortalActive;
+    if (lookInsidePortalActive) {
       markActivity();
     }
-  }, [a8]);
+  }, [lookInsidePortalActive]);
   return jsxs(Fragment, {
-    children: [r$ ? jsxs(es.f, {
+    children: [hudsOpen ? jsxs(hudPortal.f, {
       children: [jsx(PerfPanel, {
         bookCount: books.length,
-        onCanvasRemount: rQ,
-        r3fEnabled: rJ,
-        bgEnabled: r1,
-        onR3fToggle: r0,
-        onBgToggle: r5
-      }), jsx(eL.x, {
+        onCanvasRemount: remountCanvas,
+        r3fEnabled: r3fEnabled,
+        bgEnabled: backgroundEnabled,
+        onR3fToggle: setR3fEnabled,
+        onBgToggle: setBackgroundEnabled
+      }), jsx(bookConfigHud.x, {
         bookConfig: books[activeBookIndex]
-      }), hub.SHOW_HOME_STACK_LIGHTS_HUD && jsx(V.f, {
+      }), hub.SHOW_HOME_STACK_LIGHTS_HUD && jsx(lightsHud.f, {
         inline: true
-      }), jsx($.f, {
+      }), jsx(hatLightsHud.f, {
         inline: true
-      }), jsx(G.f, {
+      }), jsx(cloudsHud.f, {
         inline: true
-      }), jsx(K.f, {
+      }), jsx(shadowHud.f, {
         inline: true
-      }), productionViewerActive && jsx(Z.f, {
+      }), productionViewerActive && jsx(productionViewerHud.f, {
         inline: true,
         currentView: productionViewerView
-      }), jsx(eo.f, {
+      }), jsx(lookInsidePhysicsHud.f, {
         inline: true,
-        activeBookId: nQ,
+        activeBookId: activeBookId,
         activeBookTitle: books[activeBookIndex]?.title,
         ebookHover,
-        hologramForceOn: rW,
-        onHologramForceToggle: rU,
+        hologramForceOn: hologramForced,
+        onHologramForceToggle: setHologramForced,
         audiobookHover,
-        radioForceOn: rY,
-        onRadioForceToggle: rV,
-        bend: nn,
-        gravityMul: ni,
-        bendFalloff: no,
-        stretch: nu,
-        spineRotDeg: nd,
-        damping: nh,
-        curlStrength: nm,
-        curlFalloff: nx,
-        groundOpenDeg: ny,
-        wireframe: nw,
-        onBendChange: na,
-        onGravityMulChange: nl,
-        onBendFalloffChange: ns,
-        onStretchChange: nc,
-        onSpineRotDegChange: np,
-        onDampingChange: nf,
-        onCurlStrengthChange: ng,
-        onCurlFalloffChange: nv,
-        onGroundOpenDegChange: nb,
-        onWireframeChange: nM
-      }), jsx(k.f, {
+        radioForceOn: radioForced,
+        onRadioForceToggle: setRadioForced,
+        bend: portalBend,
+        gravityMul: portalGravityMul,
+        bendFalloff: portalBendFalloff,
+        stretch: portalStretch,
+        spineRotDeg: portalSpineRotDeg,
+        damping: portalDamping,
+        curlStrength: portalCurlStrength,
+        curlFalloff: portalCurlFalloff,
+        groundOpenDeg: portalGroundOpenDeg,
+        wireframe: bookWireframe,
+        onBendChange: setPortalBend,
+        onGravityMulChange: setPortalGravityMul,
+        onBendFalloffChange: setPortalBendFalloff,
+        onStretchChange: setPortalStretch,
+        onSpineRotDegChange: setPortalSpineRotDeg,
+        onDampingChange: setPortalDamping,
+        onCurlStrengthChange: setPortalCurlStrength,
+        onCurlFalloffChange: setPortalCurlFalloff,
+        onGroundOpenDegChange: setPortalGroundOpenDeg,
+        onWireframeChange: setBookWireframe
+      }), jsx(zinePhysicsHud.f, {
         inline: true,
-        stiffness: nS,
-        gravity: nk,
-        damping: nC,
-        bendFalloff: nL,
-        curlStrength: n_,
-        curlFalloff: nj,
-        tipFoldStrength: nA,
-        tipFoldFalloff: nD,
-        groundOpenDeg: nz,
-        wireframe: nH,
-        onStiffnessChange: nR,
-        onGravityChange: nE,
-        onDampingChange: nP,
-        onBendFalloffChange: nI,
-        onCurlStrengthChange: nF,
-        onCurlFalloffChange: nT,
-        onTipFoldStrengthChange: nO,
-        onTipFoldFalloffChange: nB,
-        onGroundOpenDegChange: nN,
-        onWireframeChange: nX
-      }), jsx(E.f, {
+        stiffness: zineStiffness,
+        gravity: zineGravity,
+        damping: zineDamping,
+        bendFalloff: zineBendFalloff,
+        curlStrength: zineCurlStrength,
+        curlFalloff: zineCurlFalloff,
+        tipFoldStrength: zineTipFoldStrength,
+        tipFoldFalloff: zineTipFoldFalloff,
+        groundOpenDeg: zineGroundOpenDeg,
+        wireframe: zineWireframe,
+        onStiffnessChange: setZineStiffness,
+        onGravityChange: setZineGravity,
+        onDampingChange: setZineDamping,
+        onBendFalloffChange: setZineBendFalloff,
+        onCurlStrengthChange: setZineCurlStrength,
+        onCurlFalloffChange: setZineCurlFalloff,
+        onTipFoldStrengthChange: setZineTipFoldStrength,
+        onTipFoldFalloffChange: setZineTipFoldFalloff,
+        onGroundOpenDegChange: setZineGroundOpenDeg,
+        onWireframeChange: setZineWireframe
+      }), jsx(creasePinHud.f, {
         inline: true
-      }), nr && jsx(s.f, {
-        snapshotRef: r9,
+      }), showCoverDiagnostics && jsx(coverDiagnosticsHud.f, {
+        snapshotRef: coverDiagnosticsSnapshotRef,
         inline: true
       })]
-    }) : null, jsx(X.f, {
+    }) : null, jsx(bookHitRects.f, {
       bookCount: books.length,
-      debug: rx,
+      debug: debugOverlay,
       lookInsidePageInteractionOpen: !!lookInsidePageInteractionOpen,
       lookInsidePeekOpen,
       isDragging,
-      startBookRotate: a4,
-      lookInsideOnPointerDown: a3,
-      onLookInsideCoverClick: a5,
-      onDetailHover: e => {
-        if (e != null || !isDragging && !a1.isDragging) {
-          rj(e != null && e === detailBookIndex);
+      startBookRotate: onCanvasMouseDown,
+      lookInsideOnPointerDown: onLookInsidePointerDown,
+      onLookInsideCoverClick: onLookInsideTap,
+      onDetailHover: index => {
+        if (index != null || !isDragging && !lookInsideDrag.isDragging) {
+          setDetailBookHovered(index != null && index === detailBookIndex);
         }
       },
       onBookOpen,
@@ -2726,28 +2728,28 @@ let ts = ({
       onDetailBookClick,
       onCartHover: onCartStackBookHover,
       onCartClick: onCartStackBookClick,
-      onBrowseHover: r_,
+      onBrowseHover: setHoverIndex,
       onBookPointerDown: () => {
         if (!hub.homeStackIsMobileLiveRef.current) {
-          ar(true);
+          setBookPointerHeld(true);
         }
       },
-      setBookHovered: rL,
-      detailRectElRef: rg,
-      canvasContainerRef: rm,
+      setBookHovered: setBookHovered,
+      detailRectElRef: canvasElementRef,
+      canvasContainerRef: canvasWrapperRef,
       cartOpen: stackMode === "cart",
-      isScrolling: rT
-    }), jsx(H.f, {
-      ref: rm,
+      isScrolling: isScrolling
+    }), jsx(CanvasContainerModule.f, {
+      ref: canvasWrapperRef,
       style: {
-        display: rJ ? undefined : "none",
+        display: r3fEnabled ? undefined : "none",
         clipPath: cartTransitioning && !orderConfirmationActive ? "none" : undefined,
         "--cart-scene-clip-blend": stackMode === "cart" ? Math.max(0, Math.min(1, cartLayoutBlend)) : 0
       },
       $receiptCard: orderConfirmationActive,
       $isDetailOpen: isDetailOpen,
       $stackAboveCartBackdrop: stackMode === "cart" && cartPanelOpen && !cartTransitioning && cartLayoutBlend >= 1,
-      $hologramActive: ebookHover || audiobookHover || rW,
+      $hologramActive: ebookHover || audiobookHover || hologramForced,
       $productionViewer: false,
       $footerInView: footerInView,
       children: jsxs(Canvas, {
@@ -2763,7 +2765,7 @@ let ts = ({
         onPointerMissed: () => {
           if (stackMode === "cart" && cartPanelOpen) {
             onCartCanvasPointerMissed?.();
-          } else if (!t$.current.moved && Math.max(lookInsideCoverProgressRef?.current ?? 0, lookInsideOpenProgressRef?.current ?? 0) > 0.001) {
+          } else if (!pointerDownRef.current.moved && Math.max(lookInsideCoverProgressRef?.current ?? 0, lookInsideOpenProgressRef?.current ?? 0) > 0.001) {
             onLookInsideCanvasPointerMissed?.();
           }
         },
@@ -2780,34 +2782,34 @@ let ts = ({
           powerPreference: "high-performance",
           preserveDrawingBuffer: canvasSettings.preserveDrawingBuffer
         },
-        onCreated: e => {
-          let t = e.gl;
-          t.shadowMap.enabled = true;
-          t.shadowMap.type = THREE.PCFShadowMap;
+        onCreated: state => {
+          let gl = state.gl;
+          gl.shadowMap.enabled = true;
+          gl.shadowMap.type = THREE.PCFShadowMap;
         },
         children: [jsx(GLDebugProbe, {
           name: "bookstack"
         }), !frameloopPaused && jsx(RenderDriver, {
           lookInsideOpenRef: lookInsideCoverProgressRef ?? lookInsideOpenProgressRef,
-          detailOpenRef: al
-        }), r6.enabled && jsx(ee.f, {
-          leased: r4,
-          takeDirty: r8,
-          suspended: magnifierActive || rK,
-          debug: r6.debug,
-          ignoreUniform: r7
+          detailOpenRef: detailOpenRef
+        }), renderGateConfig.enabled && jsx(renderGate.f, {
+          leased: activeReason,
+          takeDirty: consumeRenderRequest,
+          suspended: magnifierActive || effectSuspended,
+          debug: renderGateConfig.debug,
+          ignoreUniform: isIdleEffectUniform
         }), jsx(ScrollRowSmoother, {
-          rawRef: rS,
-          smoothedRef: rR
+          rawRef: scrollProgressSource,
+          smoothedRef: smoothedScrollRef
         }), jsx(CartClipBlendDriver, {
           motionRef: cartMotionRef,
-          containerRef: rm,
+          containerRef: canvasWrapperRef,
           cartMode: stackMode === "cart",
           layoutBlend: cartLayoutBlend,
           onRest: onCartMotionRest
-        }), jsx(ShadowMapSync, {}), r$ && jsx(ep.f, {}), jsx(PoseStateSync, {
+        }), jsx(ShadowMapSync, {}), hudsOpen && jsx(statsPanel.f, {}), jsx(PoseStateSync, {
           stackMode,
-          detailOpenRef: al,
+          detailOpenRef: detailOpenRef,
           lookInsideRefs: [lookInsideCoverProgressRef, lookInsideOpenProgressRef],
           zineOpen: !!zineOpen,
           activeBookIndex,
@@ -2815,78 +2817,78 @@ let ts = ({
         }), jsx(CameraRig, {
           parallaxDisabled: productionViewerActive || stackMode === "cart",
           skipIntro,
-          introDuration: rC.current,
-          cartHoveredLine: rt
-        }), jsx(q.f, {
-          cartSmearAllowed: !tG,
+          introDuration: introDurationRef.current,
+          cartHoveredLine: cartHoverBounds
+        }), jsx(trailEffect.f, {
+          cartSmearAllowed: !cartHasItems,
           activeBookInCart: activeBookInCart && stackMode !== "cart",
-          trailMode: rX,
-          isScrolling: rT,
+          trailMode: solitaireActive,
+          isScrolling: isScrolling,
           clearDrawingBufferNonce
-        }), jsx(eu.f, {
+        }), jsx(lookInsideBackdrop.f, {
           lookInsideOpenProgressRef,
           lookInsideCoverProgressRef,
           bookBackgroundColor: books[detailBookIndex ?? activeBookIndex]?.material.palette.backgroundColor,
-          bookPaletteColors: tK,
+          bookPaletteColors: backgroundColors,
           zineOpen
         }), jsx(HoldoutCountdown, {
-          holdoutFramesRef: ao,
-          onHoldoutComplete: av,
+          holdoutFramesRef: portalHoldFramesRef,
+          onHoldoutComplete: clearPagesHost,
           lookInsideCoverProgressRef,
           lookInsideOpenProgressRef
         }), jsx(LookInsideActivityWatcher, {
           lipRef: lookInsideOpenProgressRef,
           coverRef: lookInsideCoverProgressRef,
-          onChange: ac
-        }), as > 0 && jsx(Suspense, {
+          onChange: setLookInsideVisible
+        }), balloonNonce > 0 && jsx(Suspense, {
           fallback: null,
           children: jsx(CharlieBalloon, {})
-        }), jsx(ShaderWarmup, {}), jsx(C.f, {
-          active: a8,
-          warmKey: rd?.diffuseMapCustom
-        }), jsx(ed.f, {}), !productionViewerActive && !productionViewerCanvasRaised && !rX && jsx(ec.f, {
+        }), jsx(ShaderWarmup, {}), jsx(lookInsideWarmup.f, {
+          active: lookInsidePortalActive,
+          warmKey: detailCoverMaps?.diffuseMapCustom
+        }), jsx(activeBookShadowPlane.f, {}), !productionViewerActive && !productionViewerCanvasRaised && !solitaireActive && jsx(shadowCatcher.f, {
           isDetailOpen,
           lookInsideProgressRef: lookInsideOpenProgressRef
         }), jsxs(Suspense, {
           fallback: jsx(EmptyFallback, {}),
-          children: [books.map((n, a) => {
-            let i = stackMode === "cart" && cartShelfSlideProgress != null ? "browse" : stackMode;
-            let o = n$.get(n.id) || 0;
-            let s = a === activeBookIndex;
-            let u = s ? rotation : nK(n.id);
-            let c = cartQuantitiesByBookId[n.id] ?? 0;
-            let d = isDetailOpen && detailBookIndex != null && detailBookIndex === a;
-            let h = (d || aT.current === a) && ab || productionViewerActive && d || d && homeLookInside;
-            let f = i === "cart" || isDetailOpen ? i : (0, catalogue.R)(a, rR.current) ? "spine" : i;
-            let x = a === catalogue.J && c > 1 && !h && !isDetailOpen && scrollProgress - a > 0;
-            let v = (h || f === "spine") && !x ? 1 : Math.min(Math.max(c, 1), 10);
-            let y = rO > 0.001 && stackMode !== "cart";
-            let w = i === "cart" && c > 0 || y;
-            let S = y ? tZ.get(n.id) ?? B.V : t6.centersById.get(n.id) ?? B.V;
-            let R = Math.max(lookInsideCoverProgressRef?.current ?? 0, lookInsideOpenProgressRef?.current ?? 0);
-            if (d && R > 0.01 && aT.current === null) {
-              aT.current = a;
+          children: [books.map((book, index) => {
+            let mode = stackMode === "cart" && cartShelfSlideProgress != null ? "browse" : stackMode;
+            let blend = activeBlendById.get(book.id) || 0;
+            let isActive = index === activeBookIndex;
+            let userRotation = isActive ? rotation : rotationFor(book.id);
+            let cartQty = cartQuantitiesByBookId[book.id] ?? 0;
+            let isDetailBook = isDetailOpen && detailBookIndex != null && detailBookIndex === index;
+            let showsLookInside = (isDetailBook || lookInsideBookRef.current === index) && lookInsideMounted || productionViewerActive && isDetailBook || isDetailBook && homeLookInside;
+            let shelfMode = mode === "cart" || isDetailOpen ? mode : (0, catalogue.R)(index, smoothedScrollRef.current) ? "spine" : mode;
+            let keepOneCopy = index === catalogue.J && cartQty > 1 && !showsLookInside && !isDetailOpen && scrollProgress - index > 0;
+            let stackedCount = (showsLookInside || shelfMode === "spine") && !keepOneCopy ? 1 : Math.min(Math.max(cartQty, 1), 10);
+            let inIntroStack = introStackBlend > 0.001 && stackMode !== "cart";
+            let inCartShelf = mode === "cart" && cartQty > 0 || inIntroStack;
+            let lineCenterY = inIntroStack ? introStackCentersById.get(book.id) ?? cartLayoutMath.V : cartLayout.centersById.get(book.id) ?? cartLayoutMath.V;
+            let lookInsideProgress = Math.max(lookInsideCoverProgressRef?.current ?? 0, lookInsideOpenProgressRef?.current ?? 0);
+            if (isDetailBook && lookInsideProgress > 0.01 && lookInsideBookRef.current === null) {
+              lookInsideBookRef.current = index;
             }
-            let k = aT.current === a && R > 0.000001;
-            let E = d || k;
-            if (R <= 0.000001) {
-              aT.current = null;
+            let lookInsideLingers = lookInsideBookRef.current === index && lookInsideProgress > 0.000001;
+            let isLookInsideBook = isDetailBook || lookInsideLingers;
+            if (lookInsideProgress <= 0.000001) {
+              lookInsideBookRef.current = null;
             }
             return jsx(Suspense, {
               fallback: null,
-              children: jsx(eh.U, {
-                config: n,
-                index: a,
-                onReady: a === rE.current ? rh : undefined,
-                deferTextures: a !== rE.current,
-                bookTexPriority: a,
-                scrollProgressRef: rR,
-                isActive: s,
-                userRotation: u,
-                blendFactor: o,
-                lookInsidePortalMounted: a8 && am && ri === a,
-                lookInsideWireframe: hub.FORCE_ALL_BOOKS_WIREFRAME || nw && d,
-                detailHovered: rF || coverPeekHovered,
+              children: jsx(bookModule.U, {
+                config: book,
+                index: index,
+                onReady: index === restoreIndexRef.current ? onFirstBookRendered : undefined,
+                deferTextures: index !== restoreIndexRef.current,
+                bookTexPriority: index,
+                scrollProgressRef: smoothedScrollRef,
+                isActive: isActive,
+                userRotation: userRotation,
+                blendFactor: blend,
+                lookInsidePortalMounted: lookInsidePortalActive && portalDrawn && shownDetailIndex === index,
+                lookInsideWireframe: hub.FORCE_ALL_BOOKS_WIREFRAME || bookWireframe && isDetailBook,
+                detailHovered: detailBookHovered || coverPeekHovered,
                 coverflowPeekHovered,
                 isDetailOpen,
                 homeLookInside,
@@ -2896,19 +2898,19 @@ let ts = ({
                 productionViewerActive,
                 productionViewerCanvasRaised,
                 productionViewerView,
-                introBookIndex: rE.current,
-                introDuration: rC.current,
+                introBookIndex: restoreIndexRef.current,
+                introDuration: introDurationRef.current,
                 skipIntro,
-                stackedMeshCount: v,
+                stackedMeshCount: stackedCount,
                 cartFlyTrigger,
                 cartFlyBookIndex,
                 cartRemoveTrigger,
                 cartRemoveBookIndex,
-                stackMode: i === "cart" || isDetailOpen && !homeLookInside ? i : (0, catalogue.R)(a, rR.current) ? "spine" : i,
-                zineOpen: zineOpen && d,
-                cartLineCount: i === "cart" ? t6.lineCount : y ? books.length : 0,
-                catalogShelfIndex: a,
-                cartLayoutBlend: cartShelfSlideProgress != null ? 0 : Math.max(cartLayoutBlend, y ? rO : 0),
+                stackMode: mode === "cart" || isDetailOpen && !homeLookInside ? mode : (0, catalogue.R)(index, smoothedScrollRef.current) ? "spine" : mode,
+                zineOpen: zineOpen && isDetailBook,
+                cartLineCount: mode === "cart" ? cartLayout.lineCount : inIntroStack ? books.length : 0,
+                catalogShelfIndex: index,
+                cartLayoutBlend: cartShelfSlideProgress != null ? 0 : Math.max(cartLayoutBlend, inIntroStack ? introStackBlend : 0),
                 cartNonCartSlideBlend: cartShelfSlideProgress != null ? 0 : cartNonCartSlideBlend,
                 cartStackExitProgress,
                 cartShelfSlideProgress,
@@ -2916,137 +2918,137 @@ let ts = ({
                 cartEntry,
                 cartEntryClockRef,
                 cartMotionRef,
-                cartInShelf: w,
-                veiled: veilNonCartBooks && c === 0,
-                cartLineCenterY: S,
-                cartRevealed: i !== "cart" || (cartEntry?.visibleBookIndices.includes(a) ?? false) || (t6.revealedIds?.has(n.id) ?? false),
-                cartRevealInPlace: t6.inPlaceIds.has(n.id),
-                cartRevealRiseWorld: t6.revealRiseById.get(n.id),
-                onCoverApplied: t8(a).applied,
-                onCoverLoaded: t8(a).loaded,
-                cartStackFitZ: y ? tq : t6.fitZ,
+                cartInShelf: inCartShelf,
+                veiled: veilNonCartBooks && cartQty === 0,
+                cartLineCenterY: lineCenterY,
+                cartRevealed: mode !== "cart" || (cartEntry?.visibleBookIndices.includes(index) ?? false) || (cartLayout.revealedIds?.has(book.id) ?? false),
+                cartRevealInPlace: cartLayout.inPlaceIds.has(book.id),
+                cartRevealRiseWorld: cartLayout.revealRiseById.get(book.id),
+                onCoverApplied: coverCallbacksFor(index).applied,
+                onCoverLoaded: coverCallbacksFor(index).loaded,
+                cartStackFitZ: inIntroStack ? introStackFitZ : cartLayout.fitZ,
                 cartHoverHighlightIndex,
-                browseHoverIndex: rI,
-                activeStackHovered: rP,
-                coverBoneLagRadRef: ry,
-                visibleRotVelRef: s ? rb : undefined,
-                spinTargetRef: s ? spinTargetRef : undefined,
-                invertBackCoverOpenDirection: n0,
-                lookInsideCollapseStack: d && !!lookInsidePageInteractionOpen,
-                lookInsideOpenProgressRef: E ? lookInsideCoverProgressRef : undefined,
-                lookInsidePageProgressRef: E ? lookInsideOpenProgressRef : undefined,
-                lookInsideReadProgressRef: E ? aC : undefined,
-                lookInsideExtraYawRadRef: E ? aI : undefined,
-                lookInsideExtraPitchRadRef: E ? a_ : undefined,
-                onLookInsideRotationSettled: E ? ae : undefined,
-                onPages2HostForLookInside: E ? ay : undefined,
+                browseHoverIndex: hoverIndex,
+                activeStackHovered: bookHovered,
+                coverBoneLagRadRef: coverBoneLagRef,
+                visibleRotVelRef: isActive ? visibleVelocityRef : undefined,
+                spinTargetRef: isActive ? spinTargetRef : undefined,
+                invertBackCoverOpenDirection: invertBackCoverOpen,
+                lookInsideCollapseStack: isDetailBook && !!lookInsidePageInteractionOpen,
+                lookInsideOpenProgressRef: isLookInsideBook ? lookInsideCoverProgressRef : undefined,
+                lookInsidePageProgressRef: isLookInsideBook ? lookInsideOpenProgressRef : undefined,
+                lookInsideReadProgressRef: isLookInsideBook ? pageProgressRef : undefined,
+                lookInsideExtraYawRadRef: isLookInsideBook ? debugYawRef : undefined,
+                lookInsideExtraPitchRadRef: isLookInsideBook ? debugPitchRef : undefined,
+                onLookInsideRotationSettled: isLookInsideBook ? onCommitRotation : undefined,
+                onPages2HostForLookInside: isLookInsideBook ? offerPagesHost : undefined,
                 shelfPointerDown: isBookDrag,
-                dragLiftActive: (s || d || stackMode === "spine" && rI === a) && at,
-                coverFlapStackCoupleRef: rw,
-                coverDiagHudKb: ne,
-                coverDiagnosticsSnapshotOutRef: r9
+                dragLiftActive: (isActive || isDetailBook || stackMode === "spine" && hoverIndex === index) && bookPointerHeld,
+                coverFlapStackCoupleRef: coverFlapCoupleRef,
+                coverDiagHudKb: coverHudToggled,
+                coverDiagnosticsSnapshotOutRef: coverDiagnosticsSnapshotRef
               })
-            }, n.id);
-          }), t9.map(r => {
-            let n = books.find(e => e.id === r);
+            }, book.id);
+          }), cartZineOrder.map(bookId => {
+            let book = books.find(e => e.id === bookId);
             return jsx(CartZineStack, {
-              bookId: r,
-              pages: (0, zineAssets.f)(r),
-              fallbackColor: n?.backgroundColor,
-              line: t6.zineLines.find(e => e.bookId === r) ?? null,
+              bookId: bookId,
+              pages: (0, zineAssets.f)(bookId),
+              fallbackColor: book?.backgroundColor,
+              line: cartLayout.zineLines.find(e => e.bookId === bookId) ?? null,
               cartLayoutBlend: cartShelfSlideProgress != null ? 0 : cartLayoutBlend,
               cartStackExitProgress,
               cartMotionRef,
-              catalogIndex: n ? books.indexOf(n) : -1,
+              catalogIndex: book ? books.indexOf(book) : -1,
               cartEntry,
               cartEntryClockRef
-            }, `zine:${r}`);
-          }), a8 ? jsxs(Suspense, {
+            }, `zine:${bookId}`);
+          }), lookInsidePortalActive ? jsxs(Suspense, {
             fallback: null,
-            children: [jsx(u.f, {
-              host: ah,
+            children: [jsx(lookInsidePortal.f, {
+              host: pagesHost,
               lookInsideOpenProgressRef,
               lookInsideCoverProgressRef,
               lookInsidePageInteractionOpen,
-              onPhysicsPortalAfterClose: aq,
-              onDrawnChange: ag,
-              physicsResetNonce: aK,
+              onPhysicsPortalAfterClose: resetPhysics,
+              onDrawnChange: setPortalDrawn,
+              physicsResetNonce: physicsResetNonce,
               currentPage: lookInsidePageIndex,
               onTopTexturesReady: onLookInsideTopTexturesReady,
               onPageSettled: onLookInsidePageSettled,
               preparePages: lookInsidePreparePages,
-              markerBookId: ri != null ? books[ri]?.id : undefined,
-              onTurnComplete: aJ,
-              chunkGestureRef: aj,
-              onChunkTurnComplete: a0,
-              allPageStatesRef: aF,
-              stiffness: nn * ni,
-              gravity: nd,
-              damping: nh,
-              bendFalloff: no,
-              curlStrength: nm,
-              curlFalloff: nx,
-              stretch: nu,
-              wireframe: nw,
-              groundOpenDeg: ny,
-              interiorShadingFromBook: rd,
-              useBookMatchedInteriorShading: rd != null,
-              pageAssets: ru,
-              bookThicknessRatio: rc,
-              stackThicknessPct: ri != null ? books[ri]?.stackThicknessPct : undefined,
-              pageColor: ri != null ? books[ri]?.pageColor : undefined,
-              pageFrameProbeRef: rl,
-              spineAnchorRef: ro
-            }), jsx(W.f, {
-              targetRef: ro
+              markerBookId: shownDetailIndex != null ? books[shownDetailIndex]?.id : undefined,
+              onTurnComplete: onLookInsideTurnComplete,
+              chunkGestureRef: chunkGestureRef,
+              onChunkTurnComplete: onLookInsideFlip,
+              allPageStatesRef: lookInsidePageStatesRef,
+              stiffness: portalBend * portalGravityMul,
+              gravity: portalSpineRotDeg,
+              damping: portalDamping,
+              bendFalloff: portalBendFalloff,
+              curlStrength: portalCurlStrength,
+              curlFalloff: portalCurlFalloff,
+              stretch: portalStretch,
+              wireframe: bookWireframe,
+              groundOpenDeg: portalGroundOpenDeg,
+              interiorShadingFromBook: detailCoverMaps,
+              useBookMatchedInteriorShading: detailCoverMaps != null,
+              pageAssets: detailPages,
+              bookThicknessRatio: detailThicknessScale,
+              stackThicknessPct: shownDetailIndex != null ? books[shownDetailIndex]?.stackThicknessPct : undefined,
+              pageColor: shownDetailIndex != null ? books[shownDetailIndex]?.pageColor : undefined,
+              pageFrameProbeRef: pageFrameProbeRef,
+              spineAnchorRef: spineAnchorRef
+            }), jsx(spineAnchor.f, {
+              targetRef: spineAnchorRef
             })]
-          }) : null, getPencilBookRect && lookInsidePageInteractionOpen && ah && ri != null ? jsx(c.f, {
+          }) : null, getPencilBookRect && lookInsidePageInteractionOpen && pagesHost && shownDetailIndex != null ? jsx(pencilOverlay.f, {
             visible: true,
             tool: "highlighter",
-            host: ah,
-            bookId: books[ri]?.id ?? null,
+            host: pagesHost,
+            bookId: books[shownDetailIndex]?.id ?? null,
             getBookRect: getPencilBookRect
-          }) : null, aD ? jsx(Suspense, {
+          }) : null, zineReading ? jsx(Suspense, {
             fallback: null,
-            children: jsx(R.f, {
+            children: jsx(zineReader.f, {
               hovered: zineHovered,
               zoomed: zineOpen,
-              pageTexturePairs: aA,
-              allPageStatesRef: aB,
+              pageTexturePairs: zineLeaves,
+              allPageStatesRef: zinePageStatesRef,
               currentPage: zinePageIndex,
               setCurrentPage: setZinePageIndex,
-              onTurnComplete: a$,
-              stiffness: nS,
-              gravity: nk,
-              damping: nC,
-              bendFalloff: nL,
-              curlStrength: n_,
-              curlFalloff: nj,
-              tipFoldStrength: nA,
-              tipFoldFalloff: nD,
-              groundOpenDeg: nz,
-              wireframe: nH,
-              markerBookId: aY,
-              onMarkerHost: aU
-            }, aA.length)
-          }) : null, aD && aW && aY ? jsx(c.f, {
+              onTurnComplete: onZineTurnComplete,
+              stiffness: zineStiffness,
+              gravity: zineGravity,
+              damping: zineDamping,
+              bendFalloff: zineBendFalloff,
+              curlStrength: zineCurlStrength,
+              curlFalloff: zineCurlFalloff,
+              tipFoldStrength: zineTipFoldStrength,
+              tipFoldFalloff: zineTipFoldFalloff,
+              groundOpenDeg: zineGroundOpenDeg,
+              wireframe: zineWireframe,
+              markerBookId: zineKey,
+              onMarkerHost: setZineMarkerHost
+            }, zineLeaves.length)
+          }) : null, zineReading && zineMarkerHost && zineKey ? jsx(pencilOverlay.f, {
             visible: true,
             tool: "highlighter",
-            host: aW,
-            bookId: aY,
-            getBookRect: aV
+            host: zineMarkerHost,
+            bookId: zineKey,
+            getBookRect: zineRect
           }) : null]
-        }), jsx(Q.U, {
-          active: ebookHover || audiobookHover || rW
-        }), jsx(J.U, {
-          active: audiobookHover || rY
-        }), magnifierActive && !rK && jsx(Magnifier, {}), jsx(et.j, {}), rK && jsx(et.G, {})]
-      }, `gl-${rZ}`)
-    }), jsx(er.f, {}), jsx(en.f, {
+        }), jsx(hologramEffect.U, {
+          active: ebookHover || audiobookHover || hologramForced
+        }), jsx(radioEffect.U, {
+          active: audiobookHover || radioForced
+        }), magnifierActive && !effectSuspended && jsx(Magnifier, {}), jsx(fourUpView.j, {}), effectSuspended && jsx(fourUpView.G, {})]
+      }, `gl-${canvasKey}`)
+    }), jsx(websiteToggleHud.f, {}), jsx(bookExportHud.f, {
       books,
-      bookIndex: rr ? detailBookIndex : activeBookIndex
-    }), aD ? jsx("div", {
-      ref: aH,
+      bookIndex: hasDetailBook ? detailBookIndex : activeBookIndex
+    }), zineReading ? jsx("div", {
+      ref: zineRectElementRef,
       className: "zine-hit-rect",
       style: {
         position: "fixed",
@@ -3061,29 +3063,29 @@ let ts = ({
         e.stopPropagation();
         if (e.pointerType !== "touch") {
           e.preventDefault();
-          aa(true);
-          if (az.current <= 0 || az.current >= aN.current) {
-            aX.current = {
+          setPagePointerHeld(true);
+          if (zinePageIndexRef.current <= 0 || zinePageIndexRef.current >= zineLeafCountRef.current) {
+            zinePressRef.current = {
               x: e.clientX,
               y: e.clientY,
               t: performance.now()
             };
-            if (az.current <= 0) {
-              a4(e);
+            if (zinePageIndexRef.current <= 0) {
+              onCanvasMouseDown(e);
             }
             return;
           }
-          aG.onPointerDown(e);
+          zineDrag.onPointerDown(e);
         }
       },
       onPointerUp: e => {
-        let t = aX.current;
-        aX.current = null;
+        let t = zinePressRef.current;
+        zinePressRef.current = null;
         if (t && e.pointerType !== "touch" && !(performance.now() - t.t > 500) && !(Math.hypot(e.clientX - t.x, e.clientY - t.y) > hub.POINTER_OPEN_DETAIL_MAX_PX)) {
-          if (az.current <= 0) {
+          if (zinePageIndexRef.current <= 0) {
             (0, soundBridge.z)("forward", 0);
-            setZinePageIndex(e => Math.min(aN.current, e + 1));
-          } else if (az.current >= aN.current) {
+            setZinePageIndex(e => Math.min(zineLeafCountRef.current, e + 1));
+          } else if (zinePageIndexRef.current >= zineLeafCountRef.current) {
             (0, soundBridge.z)("backward", 0);
             setZinePageIndex(e => Math.max(0, e - 1));
           }
@@ -3095,7 +3097,7 @@ let ts = ({
 export function m76489$(name) {
   switch (name) {
     case "I":
-      return ts;
+      return BookStack;
     case "J":
       return markActivity;
     case "G":

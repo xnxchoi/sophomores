@@ -116,6 +116,11 @@ one is deleted.
   five edition pages draw on our code at 1280 and 390, no page errors, the book redirect walks 307/307/200. Left:
   delete public/vendor/stripe-press and scripts/stripe-press-vendor/patch.py (make-textures, render-fallback,
   chunks.json and VENDOR-CHANGES.md stay: ours, or read by the port's tools and notes).
+- 2 Dec: readable modules, step 1. BookStack (76489) has real names: props, imports (React, fiber, THREE, the scene's
+  own modules), its helpers, BookStack's state and handlers, and the modules it reads by role. Done by script
+  (rename.js: props | imports | map), every pass checked with normalize.js, whose canonical print of the module (imports
+  read through to the export they reach, locals renamed $1…) must not change. Types and the other modules' letters come
+  with steps 2 (the book group, 10174, with the shaders) and 3 (the scene group, 91519).
 ## Stage 2 map: what BookStack (76489) pulls in
 
 BookStack reaches 144 module ids in 81 factories. Each factory was classed as theirs or a library by fingerprint (its long

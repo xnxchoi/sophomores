@@ -29,11 +29,12 @@ import { accountAllowanceAdmits, settleReservation } from "./reservations";
 import { grantOrderAdmissions } from "./guests";
 import { assertGuestSponsorMembership, grantMembershipOnPayment } from "./membership";
 import { recordSettlementWalletGrants } from "./keys/wallet-attachment";
-import { adapterConfig, assertPrincipalUnchanged, attemptReadStop, confirmTestCardTransfer, portonePaymentAdapter } from "./payments/adapter";
+import { adapterConfig, assertPrincipalUnchanged, attemptReadStop, confirmTestCardTransfer, tossPaymentAdapter, wasRetiredCheckoutIntent, type AdapterDependencies } from "./payments/adapter";
 import { isVerifiedCommerceWebhook } from "./payments/endpoints";
 import { isVerifiedPaymentCancellation } from "./payments/review";
 import { isVerifiedOrderRefund, refundableOrderStatuses } from "./order-refund";
-import { runReconciliation, settleIfProviderPaid } from "./payments/admission";
+import { runReconciliation, settleIfProviderPaid, withBrowserReturn } from "./payments/admission";
+import { tossPaymentKey } from "./toss/browser";
 import { sweepExpiredTransfers } from "./bank-transfer";
 
 const deny = () => false;
@@ -187,7 +188,7 @@ const commerceOrderFields: Field[] = [
     { name: "shippedAt", type: "date" }, { name: "deliveredAt", type: "date" },
     { name: "returnDisposition", type: "select", options: [{ label: english.Staff.schema.pendingInspection, value: "pending-inspection" }, { label: english.Staff.schema.restock, value: "restock" }, { label: english.Staff.schema.doNotRestock, value: "do-not-restock" }] },
   ] },
-  // Written once, only by recordOrderRefund (order-refund.ts) when PortOne confirms a full cancellation.
+  // Written once, only by recordOrderRefund (order-refund.ts) when Toss confirms a full cancellation.
   { name: "commerceRefund", type: "group", admin: { description: english.Staff.schema.orderRefundRecord }, fields: [
     { name: "refundedAt", type: "date", admin: { date: { pickerAppearance: "dayAndTime" } } },
     { name: "source", type: "select", options: [{ label: english.Staff.schema.refundSourceProvider, value: "provider" }, { label: english.Staff.schema.refundSourceAdmin, value: "admin" }] },
@@ -243,8 +244,22 @@ function ordersOverride(defaultCollection: CollectionConfig): CollectionConfig {
 }
 
 function transactionsOverride(defaultCollection: CollectionConfig): CollectionConfig {
+  // Keep the historical fields in the schema, without registering a PortOne payment adapter or routes.
+  const fields = withNativeSKU(defaultCollection.fields).map((field): Field => field.type === "tabs" ? {
+    ...field, tabs: field.tabs.map((tab) => ({ ...tab, fields: tab.fields.map((child): Field =>
+      child.type === "select" && child.name === "paymentMethod"
+        ? { ...child, options: [{ label: "PortOne", value: "portone" }, ...child.options] } : child) })),
+  } : field);
   return { ...defaultCollection, access: { admin: commerceAdmin, create: commerceAttemptCreate, update: deny, delete: deny, read: commerceOwnerRead },
-    fields: immutableFields([...withNativeSKU(defaultCollection.fields), { name: "checkoutMethod", type: "select", options: ["card", "bank-transfer"] }, { name: "commerceReviewHold", type: "checkbox", defaultValue: false, admin: { description: english.Staff.schema.verifiedPaymentRiskQuarantineNeverResetAutomatically } },
+    fields: immutableFields([...fields, { name: "portone", type: "group", admin: { hidden: true },
+      fields: [
+        { name: "paymentID", type: "text", unique: true, index: true },
+        { name: "prepareKey", type: "text", unique: true, index: true },
+        { name: "snapshot", type: "json" }, { name: "snapshotHash", type: "text" },
+        { name: "paymentMode", type: "select", options: ["test", "live", "manual"] },
+        { name: "storeID", type: "text" }, { name: "channelKey", type: "text" },
+      ],
+    }, { name: "checkoutMethod", type: "select", options: ["card", "bank-transfer"] }, { name: "commerceReviewHold", type: "checkbox", defaultValue: false, admin: { description: english.Staff.schema.verifiedPaymentRiskQuarantineNeverResetAutomatically } },
       { name: "commerceResolutionConflict", type: "checkbox", defaultValue: false, admin: { description: english.Staff.schema.authoritativePaymentConflictsWithARetiredAttemptOr } }]), hooks: { ...defaultCollection.hooks,
       beforeChange: [...(defaultCollection.hooks?.beforeChange ?? []), ({ data, req, operation, originalDoc }) => {
         if (!commerceServerWrite(req)) throw new APIError("Transaction is server owned", 403);
@@ -361,14 +376,18 @@ const paymentBase = { cartID: z.uuid(), currency: z.literal("KRW").optional(), s
 const initiateInput = z.strictObject({ ...paymentBase, attemptID: z.uuid(), shippingAddress: shippingAddressSchema, guestQuote: guestCheckoutQuoteSchema.optional(),
   nativeQuote: nativeCheckoutQuoteSchema.optional(), checkoutMethod: z.enum(["card", "bank-transfer"]).optional(), ticketEmailConsent: ticketEmailConsentSchema })
   .refine((input) => !(input.guestQuote && input.nativeQuote));
-const confirmInput = z.strictObject({ ...paymentBase, transactionID: z.uuid(), paymentID: z.string().regex(/^[a-f0-9]{32}$/) });
+// The return from the Toss payment window carries paymentKey and amount (successUrl); a webhook dispatch carries neither.
+const confirmInput = z.strictObject({ ...paymentBase, transactionID: z.uuid(), paymentID: z.string().regex(/^[a-f0-9]{32}$/),
+  paymentKey: tossPaymentKey.optional(), amount: z.int().positive().optional() })
+  .refine((input) => (input.paymentKey === undefined) === (input.amount === undefined));
 
 /** Wrap generated browser endpoints without replacing official cart/payment operations. */
 /** The browser mutation wrapper; the authorizer is a seam for tests, never a caller override. */
-export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (req: PayloadRequest) => Promise<string> = assertCommerceBrowserMutation): Endpoint => ({ ...endpoint, handler: async (req) => {
+export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (req: PayloadRequest) => Promise<string> = assertCommerceBrowserMutation,
+  deps: AdapterDependencies = {}): Endpoint => ({ ...endpoint, handler: async (req) => {
   const denied = denyReviewCustomerOperation();
   if (denied) return denied;
-  if (endpoint.path.endsWith("/webhooks") || endpoint.path.endsWith("/pending") || (endpoint.path === "/payments/portone/result" && endpoint.method === "get")) return endpoint.handler(req);
+  if (endpoint.path.endsWith("/webhooks") || endpoint.path.endsWith("/pending") || (endpoint.path === "/payments/toss/result" && endpoint.method === "get")) return endpoint.handler(req);
   const originalText = req.text;
   let confirmation: z.infer<typeof confirmInput> | undefined;
   let principal: string | undefined;
@@ -388,13 +407,19 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
     }
     const execute = async () => {
       if (endpoint.path.endsWith("/initiate")) {
+        const { attemptID, cartID } = initiateInput.parse(req.data);
+        if (await wasRetiredCheckoutIntent(req, attemptID, cartID)) {
+          assertPrincipalUnchanged(req, principal);
+          return Response.json({ message: "Inspection attempt retired", outcome: "inspection-retired" },
+            { headers: { "Cache-Control": "private, no-store" } });
+        }
         await sweepExpiredTransfers(req);
         assertPrincipalUnchanged(req, principal);
         return inPaymentEndpoint(req, (ownedRequest) =>
           preserveNativeCheckoutHold(ownedRequest, () => endpoint.handler(ownedRequest)));
       }
       if (endpoint.path.endsWith("/confirm-order")) return inPaymentEndpoint(req, (ownedRequest) => {
-        const config = adapterConfig({});
+        const config = adapterConfig(deps);
         // The plugin finalizer consumes stock and marks funds received. TEST
         // proof buys only a reservation, never permission to invoke it.
         return config.mode === "test"
@@ -411,8 +436,12 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
     // before the work runs and when any response, early or final, is returned.
     assertPrincipalUnchanged(req, principal);
     const input = confirmation;
-    const response = input ? await runReconciliation(req, input, 'confirm',
-      () => settleIfProviderPaid(req, input.paymentID, execute), {}, { boundedRecheck: true, principal }) : await execute();
+    const webhook = isVerifiedCommerceWebhook(req);
+    const settle = (value: NonNullable<typeof input>) => settleIfProviderPaid(req, value.paymentID, execute, deps, webhook);
+    const response = input && !webhook ? await runReconciliation(req, input, 'confirm',
+      () => input.paymentKey !== undefined && input.amount !== undefined
+        ? withBrowserReturn(req, { paymentKey: input.paymentKey, amount: input.amount }, () => settle(input)) : settle(input),
+      deps, { boundedRecheck: true, principal, widgetApproval: true }) : await execute();
     assertPrincipalUnchanged(req, principal);
     return response;
   } catch (error) {
@@ -479,7 +508,7 @@ export const commercePlugin: Plugin = async (config) => {
       hooks: { ...defaultCollection.hooks, beforeChange: [createSecureCart()] } }) },
     orders: { ordersCollectionOverride: ({ defaultCollection }) => ordersOverride(defaultCollection) },
     transactions: { transactionsCollectionOverride: ({ defaultCollection }) => transactionsOverride(defaultCollection) },
-    payments: { paymentMethods: [portonePaymentAdapter] },
+    payments: { paymentMethods: [tossPaymentAdapter] },
   });
   const result = await plugin({ ...config, collections: [...(config.collections ?? [])], endpoints: [...(config.endpoints ?? [])] });
   return { ...result, collections: [...(result.collections ?? []).map(withMemberCartJoin), ...CommerceEditionCollections],

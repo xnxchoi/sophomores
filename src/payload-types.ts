@@ -2004,7 +2004,7 @@ export interface Order {
    * Total in integer minor units (e.g. 50000 for ₩50,000 KRW, or 5000 for $50.00 USD).
    */
   totalAmount?: number | null;
-  paymentProvider?: ('portone' | 'stripe' | 'bank-transfer' | 'complimentary') | null;
+  paymentProvider?: ('portone' | 'stripe' | 'bank-transfer' | 'complimentary' | 'toss') | null;
   /**
    * Transaction ID, payment gateway receipt number, or approval token.
    */
@@ -2073,23 +2073,23 @@ export interface Transaction {
         id?: string | null;
       }[]
     | null;
-  paymentMethod?: 'portone' | null;
-  portone: {
-    paymentID: string;
-    prepareKey: string;
-    snapshot:
-      | {
-          [k: string]: unknown;
-        }
-      | unknown[]
-      | string
-      | number
-      | boolean
-      | null;
-    snapshotHash: string;
+  paymentMethod?: ('portone' | 'toss') | null;
+  portone?: {
+    paymentID?: string | null;
+    prepareKey?: string | null;
+    snapshot?: { [k: string]: unknown } | unknown[] | string | number | boolean | null;
+    snapshotHash?: string | null;
     paymentMode?: ('test' | 'live' | 'manual') | null;
-    storeID: string;
-    channelKey: string;
+    storeID?: string | null;
+    channelKey?: string | null;
+  };
+  toss?: {
+    paymentID?: string | null;
+    prepareKey?: string | null;
+    snapshot?: { [k: string]: unknown } | unknown[] | string | number | boolean | null;
+    snapshotHash?: string | null;
+    paymentMode?: ('test' | 'live' | 'manual') | null;
+    clientKey?: string | null;
   };
   billingAddress?: {
     title?: string | null;
@@ -3729,6 +3729,16 @@ export interface TransactionsSelect<T extends boolean = true> {
         paymentMode?: T;
         storeID?: T;
         channelKey?: T;
+      };
+  toss?:
+    | T
+    | {
+        paymentID?: T;
+        prepareKey?: T;
+        snapshot?: T;
+        snapshotHash?: T;
+        paymentMode?: T;
+        clientKey?: T;
       };
   billingAddress?:
     | T

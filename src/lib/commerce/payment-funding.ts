@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { CommerceDocument } from "./_shared/transaction";
-import { reviewedTestChannel } from "../tickets/portone/config";
 
 const staffReceiptTime = z.iso.datetime({ offset: true });
 
@@ -9,7 +8,10 @@ export function isFundedOrder(order: CommerceDocument): boolean {
   if ((order.status !== "processing" && order.status !== "completed") ||
     typeof order.paymentChannel !== "string" || !order.paymentChannel.trim()) return false;
   if (order.paymentMethod === "card" && order.paymentMode === "live") {
-    return order.paymentChannel !== "bank-transfer" && order.paymentChannel !== reviewedTestChannel?.channelKey &&
+    if (order.paymentProvider !== "portone") return order.paymentChannel.startsWith("live_gck_");
+    // The original reviewed TEST channel remains disqualified from historical LIVE proof.
+    return order.paymentChannel !== "bank-transfer" &&
+      order.paymentChannel !== "channel-key-23c1cd59-1efd-42b7-b3ec-192f1c7bd221" &&
       order.paymentChannel !== process.env.PORTONE_SANDBOX_TEST_CHANNEL_KEY;
   }
   const needsTransfer = (order.paymentMethod === "card" && order.paymentMode === "test" && order.paymentChannel !== "bank-transfer") ||
@@ -19,9 +21,14 @@ export function isFundedOrder(order: CommerceDocument): boolean {
 }
 
 export function isFundedPayment(order: CommerceDocument, payment: CommerceDocument): boolean {
-  const channel = payment.portone;
-  return isFundedOrder(order) && payment.status === "succeeded" && payment.paymentMethod === "portone" &&
+  const historical = payment.paymentMethod === "portone";
+  const channel = historical ? payment.portone : payment.toss;
+  const key = historical ? "channelKey" : "clientKey";
+  const provider = order.paymentMethod === "bank-transfer" ? "bank-transfer" : payment.paymentMethod;
+  return isFundedOrder(order) && payment.status === "succeeded" &&
+    (historical || payment.paymentMethod === "toss") &&
+    (order.paymentProvider === provider || (order.paymentProvider == null && !historical)) &&
     payment.checkoutMethod === order.paymentMethod && !!channel && typeof channel === "object" &&
     "paymentMode" in channel && channel.paymentMode === order.paymentMode &&
-    "channelKey" in channel && channel.channelKey === order.paymentChannel;
+    Reflect.get(channel, key) === order.paymentChannel;
 }

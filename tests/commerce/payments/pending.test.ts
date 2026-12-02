@@ -9,11 +9,11 @@ const otherID = '91b6495b-479b-4306-98f1-83b729807aeb'
 const productID = '91b6495b-479b-4306-98f1-83b729807aec'
 const cartID = '91b6495b-479b-4306-98f1-83b729807aed'
 const row = (id = '91b6495b-479b-4306-98f1-83b729807aee') => ({ id, customer: customerID, cart: cartID,
-  amount: 12345, currency: 'KRW', status: 'pending', commerceReviewHold: false, commerceResolutionConflict: false, paymentMethod: 'portone',
-  items: [{ product: productID, quantity: 1 }], portone: { paymentID: id.replaceAll('-', ''), snapshotHash: 'a'.repeat(64),
+  amount: 12345, currency: 'KRW', status: 'pending', commerceReviewHold: false, commerceResolutionConflict: false, paymentMethod: 'toss',
+  items: [{ product: productID, quantity: 1 }], toss: { paymentID: id.replaceAll('-', ''), snapshotHash: 'a'.repeat(64),
     prepareKey: 'private-attempt-key', snapshot: { orderName: 'PREVIEW Premium edition', shippingAddress: { addressLine1: 'private address' } } },
   customerEmail: 'private@example.com' })
-function fixture(url = 'http://localhost:3000/api/payments/portone/pending', docs = [row()]) {
+function fixture(url = 'http://localhost:3000/api/payments/toss/pending', docs = [row()]) {
   let finds = 0
   let query: unknown
   const req = Object.assign(new Request(url, { headers: { 'sec-fetch-site': 'same-origin' } }), {
@@ -27,11 +27,25 @@ function fixture(url = 'http://localhost:3000/api/payments/portone/pending', doc
   return { req, finds: () => finds, query: () => query }
 }
 
+test('a historical pending attempt remains visible as review-only, without exposing provider internals', async () => {
+  const { toss, ...existing } = row()
+  const legacy = { ...existing, paymentMethod: 'portone', portone: { ...toss, channelKey: 'private-old-channel' } }
+  const f = fixture(undefined, [legacy as unknown as ReturnType<typeof row>])
+  const result = await createPendingEndpoint(async () => customerID).handler(f.req)
+  assert.equal(result.status, 200)
+  const { attempts } = await result.json()
+  assert.equal(attempts.length, 1)
+  assert.equal(attempts[0].legacyProvider, true)
+  assert.equal(attempts[0].reviewHold, true)
+  assert.equal(attempts[0].paymentID, toss.paymentID)
+  assert.equal(JSON.stringify(attempts).includes('private-old-channel'), false)
+})
+
 test('discovery returns every bounded own pending/processing/held attempt with an explicit non-PII projection', async () => {
   const second = { ...row('91b6495b-479b-4306-98f1-83b729807aef'), status: 'processing' }
   const held = { ...row('91b6495b-479b-4306-98f1-83b729807af0'), status: 'succeeded', commerceReviewHold: true }
   const foreign = { ...row('91b6495b-479b-4306-98f1-83b729807af1'), customer: otherID }
-  const f = fixture(`http://localhost:3000/api/payments/portone/pending?productID=${productID}`, [row(), second, held, foreign])
+  const f = fixture(`http://localhost:3000/api/payments/toss/pending?productID=${productID}`, [row(), second, held, foreign])
   const result = await createPendingEndpoint(async () => customerID).handler(f.req)
   assert.equal(result.status, 200)
   const data = await result.json()
@@ -80,14 +94,14 @@ test('anonymous and mismatched canonical users cannot read the ledger', async ()
 test('unknown, duplicate, malformed and foreign lookup query input never reaches storage', async () => {
   for (const query of ['customerID=' + otherID, 'paymentID=abc', 'productID=bad', 'productID=',
     `productID=${productID}&productID=${productID}`, `productID=${productID}&secret=leak`]) {
-    const f = fixture('http://localhost:3000/api/payments/portone/pending?' + query)
+    const f = fixture('http://localhost:3000/api/payments/toss/pending?' + query)
     assert.equal((await createPendingEndpoint(async () => customerID).handler(f.req)).status, 400)
     assert.equal(f.finds(), 0)
   }
 })
 
 
-test('fresh browser discovery retains an exact retired attempt with a signed Paid review case', async () => {
+test('fresh browser discovery retains an exact retired attempt with an authenticated Paid review case', async () => {
   const f = fixture()
   const terminal = { ...row(), status: 'failed' }
   const snapshot = { version: 1 as const, customerID, cartID, productID, releaseID: "membership" as const, accountLimit: 1, eventID: 'event', quantity: 1,
@@ -98,13 +112,13 @@ test('fresh browser discovery retains an exact retired attempt with a signed Pai
   const snapshotHash = commerceSnapshotHash(snapshot)
   const caseScope = 'reconciliation-paid-review:' + terminal.id
   const ledger = { scope: caseScope, state: { identity: {
-    transactionID: terminal.id, paymentID: terminal.portone.paymentID, customerID, cartID, snapshotHash, startedAt: 1,
+    transactionID: terminal.id, paymentID: terminal.toss.paymentID, customerID, cartID, snapshotHash, startedAt: 1,
   }, eventID: 'signed-event', reason: 'budget-stop', recordedAt: 2 } }
   const payload = f.req.payload
   payload.find = (async (args: Parameters<typeof payload.find>[0]) => {
     // Only the case list matches; this attempt has no verified-cancellation disposition.
     const docs = args.collection === 'commerce-reconciliations' ? JSON.stringify(args.where).includes('reconciliation-paid-review:') ? [ledger] : []
-      : JSON.stringify(args.where).includes(terminal.id) ? [{ ...terminal, portone: { ...terminal.portone, prepareKey: 'a'.repeat(64), snapshot, snapshotHash, storeID: 'test', channelKey: 'test' } }] : []
+      : JSON.stringify(args.where).includes(terminal.id) ? [{ ...terminal, toss: { ...terminal.toss, prepareKey: 'a'.repeat(64), snapshot, snapshotHash, clientKey: 'test_gck_FAKEONLY001', paymentMode: 'test' } }] : []
     return { docs, totalDocs: docs.length }
   }) as typeof payload.find
   const result = await createPendingEndpoint(async () => customerID).handler(f.req)
@@ -117,7 +131,7 @@ test('fresh browser discovery retains an exact retired attempt with a signed Pai
   assert.equal(JSON.stringify(data).includes('signed-event'), false)
   assert.equal(JSON.stringify(data).includes('private address'), false)
 
-  Object.defineProperty(f.req, 'url', { value: `http://localhost:3000/api/payments/portone/pending?productID=${otherID}` })
+  Object.defineProperty(f.req, 'url', { value: `http://localhost:3000/api/payments/toss/pending?productID=${otherID}` })
   const otherProduct = await createPendingEndpoint(async () => customerID).handler(f.req)
   assert.equal(otherProduct.status, 200)
   // One membership allowance per account: the case blocks every product, so it stays visible.
@@ -131,7 +145,7 @@ test('fresh browser discovery retains an exact retired attempt with a signed Pai
 test('each attempt carries the refund terms of its frozen snapshot; a guest ticket reads its event once, open or closed', async () => {
   const eventID = '91b6495b-479b-4306-98f1-83b729807b00'
   const day = 24 * 60 * 60 * 1000
-  const snapshotted = (id: string, snapshot: Record<string, unknown>) => { const value = row(id); return { ...value, portone: { ...value.portone, snapshot: { orderName: 'PREVIEW', ...snapshot } } } }
+  const snapshotted = (id: string, snapshot: Record<string, unknown>) => { const value = row(id); return { ...value, toss: { ...value.toss, snapshot: { orderName: 'PREVIEW', ...snapshot } } } }
   const docs = [
     snapshotted('91b6495b-479b-4306-98f1-83b729807b01', { version: 3, kind: 'guest-ticket-v1', eventID }),
     snapshotted('91b6495b-479b-4306-98f1-83b729807b02', { version: 3, kind: 'guest-ticket-v1', eventID }),
@@ -141,7 +155,7 @@ test('each attempt carries the refund terms of its frozen snapshot; a guest tick
   for (const [startsIn, expected] of [[4 * day, 'until'], [2 * day, 'closed']] as const) {
     const partIStartsAt = new Date(Date.now() + startsIn).toISOString()
     let eventReads = 0
-    const req = Object.assign(new Request('http://localhost:3000/api/payments/portone/pending', { headers: { 'sec-fetch-site': 'same-origin' } }), {
+    const req = Object.assign(new Request('http://localhost:3000/api/payments/toss/pending', { headers: { 'sec-fetch-site': 'same-origin' } }), {
       user: { id: customerID, collection: 'users' }, payload: {
         find: async (input: { collection: string }) => input.collection === 'commerce-reconciliations' ? { docs: [], totalDocs: 0 } : { docs },
         findByID: async (input: { collection: string; id: string; select?: unknown }) => {

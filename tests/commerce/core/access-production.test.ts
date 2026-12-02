@@ -10,27 +10,27 @@ const request = (url: string, headers: Record<string, string> = {}, method = "GE
   new Request(url, { method, headers: { host: new URL(url).host, ...headers } });
 
 test("commerce browser authority accepts the configured https origin for reads and mutations", () => {
-  assert.doesNotThrow(() => assertCommerceBrowserAuthority(request(`${production}/api/payments/portone/pending?productID=p`), production, "read"));
-  assert.doesNotThrow(() => assertCommerceBrowserAuthority(request(`${production}/api/payments/portone/prepare`, { origin: production }, "POST"), production, "mutation"));
-  assert.doesNotThrow(() => assertCommerceBrowserAuthority(request(`${local}/api/payments/portone/prepare`, { origin: local }, "POST"), local, "mutation"));
+  assert.doesNotThrow(() => assertCommerceBrowserAuthority(request(`${production}/api/payments/toss/pending?productID=p`), production, "read"));
+  assert.doesNotThrow(() => assertCommerceBrowserAuthority(request(`${production}/api/payments/toss/prepare`, { origin: production }, "POST"), production, "mutation"));
+  assert.doesNotThrow(() => assertCommerceBrowserAuthority(request(`${local}/api/payments/toss/prepare`, { origin: local }, "POST"), local, "mutation"));
 });
 
 test("commerce browser authority rejects foreign origins and localhost while the configured origin is https", () => {
   const post = (url: string, headers: Record<string, string> = {}) => request(url, headers, "POST");
   for (const req of [
-    post("https://evil.example/api/payments/portone/prepare", { origin: "https://evil.example" }),
-    post(`${production}/api/payments/portone/prepare`, { origin: "https://evil.example" }),
-    post(`${production}/api/payments/portone/prepare`, { origin: local }),
-    post(`${production}/api/payments/portone/prepare`),
-    post(`${production}/api/payments/portone/prepare`, { origin: production, host: "evil.example" }),
-    post(`${production}/api/payments/portone/prepare`, { origin: production, "sec-fetch-site": "cross-site" }),
-    post(`${production}/api/payments/portone/prepare?x=1`, { origin: production }),
-    post(`${local}/api/payments/portone/prepare`, { origin: local }),
-    post("http://sophomores.co/api/payments/portone/prepare", { origin: production }),
+    post("https://evil.example/api/payments/toss/prepare", { origin: "https://evil.example" }),
+    post(`${production}/api/payments/toss/prepare`, { origin: "https://evil.example" }),
+    post(`${production}/api/payments/toss/prepare`, { origin: local }),
+    post(`${production}/api/payments/toss/prepare`),
+    post(`${production}/api/payments/toss/prepare`, { origin: production, host: "evil.example" }),
+    post(`${production}/api/payments/toss/prepare`, { origin: production, "sec-fetch-site": "cross-site" }),
+    post(`${production}/api/payments/toss/prepare?x=1`, { origin: production }),
+    post(`${local}/api/payments/toss/prepare`, { origin: local }),
+    post("http://sophomores.co/api/payments/toss/prepare", { origin: production }),
   ]) assert.throws(() => assertCommerceBrowserAuthority(req, production, "mutation"), /Commerce request rejected/);
-  assert.throws(() => assertCommerceBrowserAuthority(request(`${production}/api/payments/portone/pending`, { origin: local }), production, "read"));
+  assert.throws(() => assertCommerceBrowserAuthority(request(`${production}/api/payments/toss/pending`, { origin: local }), production, "read"));
   // A local origin still rejects the production host.
-  assert.throws(() => assertCommerceBrowserAuthority(post(`${production}/api/payments/portone/prepare`, { origin: production }), local, "mutation"));
+  assert.throws(() => assertCommerceBrowserAuthority(post(`${production}/api/payments/toss/prepare`, { origin: production }), local, "mutation"));
 });
 
 function guestRequest(url: string, headers: Record<string, string>) {

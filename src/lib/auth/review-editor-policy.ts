@@ -1,7 +1,7 @@
 import { APIError } from "better-auth/api";
 import { isMemberMailAddress } from "@/lib/member-auth/mail-config";
 import { hasConfiguredRequestAuthority } from "@/lib/phone-verification/server/local-request";
-import { isPinnedSandboxChannel, loadPaymentMode } from "@/lib/tickets/portone/config";
+import { isPinnedSandboxClient, loadPaymentMode } from "@/lib/commerce/toss/config";
 import { cmsAdminCallbackPath } from "./cms-login";
 import { isStaffEmail } from "./staff-email";
 
@@ -16,9 +16,9 @@ export function staffAuthOrigin(env: Env = process.env): string {
 
 /**
  * The explicit sandbox runtime: the preview host (behind its password gate) runs customer
- * operations as production does, against the PortOne test channel, with the normal staff rules.
+ * operations as production does, against the Toss test widget, with the normal staff rules.
  * Fails closed: only the exact value "sandbox", with no review owner (even an empty one), the
- * PortOne test mode and the store and channel equal to the pinned TEST pair; anything else leaves
+ * Toss test mode and the client key equal to the pinned TEST widget; anything else leaves
  * the runtime as the review copy.
  * Boot validation (src/payload/configuration.ts) refuses the same combinations.
  */
@@ -26,7 +26,7 @@ export function isSandboxRuntime(env: Env = process.env): boolean {
   if (env.PREVIEW_RUNTIME !== "sandbox" || env.REVIEW_OWNER_EMAIL !== undefined) return false;
   try {
     return loadPaymentMode(env) === "test" &&
-      isPinnedSandboxChannel({ storeId: env.PORTONE_STORE_ID, channelKey: env.PORTONE_CHANNEL_KEY }, env);
+      isPinnedSandboxClient({ clientKey: env.TOSS_CLIENT_KEY }, env);
   } catch {
     return false;
   }

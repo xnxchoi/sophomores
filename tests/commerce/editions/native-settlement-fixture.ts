@@ -73,7 +73,7 @@ export async function seedNativeCart(payload: Payload, user: TypedUser, edition:
   }
   assert.deepEqual([offer.productID, offer.title, offer.edition.variantID, offer.priceKRW, offer.maximumQuantity,
     offer.editionEntitlements], [productID, edition.title, variantID, edition.price, 1,
-    { membershipSignet: edition.bundle, freeLaunchTicket: edition.bundle }]);
+    { membershipSignet: edition.bundle, freeLaunchTicket: edition.bundle, privateBlend: false, cardCustomization: false }]);
   return { user, customerID: String(user.id), productID, eventID, cartID, variantID, optionID, edition, offer,
     total: edition.price + shippingAmount };
 }
@@ -108,7 +108,7 @@ export async function settleOne(payload: Payload, f: PaymentAttempt) {
 }
 
 export async function readResult(payload: Payload, f: NativeAttempt) {
-  const url = new URL("http://127.0.0.1/api/payments/portone/result");
+  const url = new URL("http://127.0.0.1/api/payments/toss/result");
   url.search = new URLSearchParams({ transactionID: f.transactionID, paymentID: f.paymentID, cartID: f.cartID }).toString();
   const req = await createLocalReq({ user: f.user, req: { url: url.href, method: "GET" } }, payload);
   const response = await createResultEndpoint(async () => f.customerID).handler(req);
@@ -155,7 +155,7 @@ export async function corruptVersion(control: Pool, f: NativeAttempt, snapshot: 
   try {
     await client.query("BEGIN");
     for (const sql of [
-      "UPDATE transactions SET portone_snapshot = $1, portone_snapshot_hash = $2 WHERE id = $3",
+      "UPDATE transactions SET toss_snapshot = $1, toss_snapshot_hash = $2 WHERE id = $3",
       "UPDATE orders SET commerce_snapshot = $1 WHERE commerce_attempt_i_d = $3 AND length($2) = 64",
       "UPDATE commerce_reservations SET snapshot_hash = $2 WHERE attempt_i_d = $3 AND $1::jsonb IS NOT NULL",
     ]) assert.equal((await client.query(sql, [JSON.stringify(changed), digest, f.transactionID])).rowCount, 1);

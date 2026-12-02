@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { classifyReconciliationPayment } from '../../../src/lib/commerce/payments/proof'
 import { projectPaymentObservation } from '../../../src/lib/commerce/payments/outcome'
 
-const expected = { mode: 'test' as const, paymentID: '91b6495b479b430698f183b729807aea', customerID: 'buyer', storeID: 'store', channelKey: 'channel', totalAmount: 100, currency: 'KRW' as const }
-const payment = (status: string) => ({ id: expected.paymentID, storeId: expected.storeID, channel: { key: expected.channelKey, type: 'TEST' },
+const expected = { paymentID: '91b6495b479b430698f183b729807aea', customerID: 'buyer', totalAmount: 100, currency: 'KRW' as const }
+const payment = (status: string) => ({ id: expected.paymentID, method: 'CARD',
   customer: { id: expected.customerID }, status, currency: 'KRW', amount: { total: 100, paid: status === 'PAID' ? 100 : 0, cancelled: 0 }, disputes: [] })
 
 test('exact PAID is provider evidence, not a local order or permission to retry', () => {
@@ -15,7 +15,7 @@ test('exact PAID is provider evidence, not a local order or permission to retry'
 test('FAILED is verified only against exact identity and absent contradictory local evidence', () => {
   assert.deepEqual(classifyReconciliationPayment(payment('FAILED'), expected, 'unresolved'), { kind: 'verified-failure' })
   for (const state of ['succeeded', 'terminal', 'held'] as const) assert.deepEqual(classifyReconciliationPayment(payment('FAILED'), expected, state), { kind: 'review-required' })
-  for (const change of [{ id: '00000000000000000000000000000000' }, { storeId: 'other' }, { channel: { key: 'other', type: 'TEST' } },
+  for (const change of [{ id: '00000000000000000000000000000000' },
     { customer: { id: 'other' } }, { currency: 'USD' }, { amount: { total: 200, paid: 0, cancelled: 0 } }, { amount: { total: 100, paid: 1, cancelled: 0 } }]) {
     assert.deepEqual(classifyReconciliationPayment({ ...payment('FAILED'), ...change }, expected, 'unresolved'), { kind: 'integrity-stop' })
   }

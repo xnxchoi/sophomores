@@ -2,14 +2,23 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { admissionFixture } from './admission-fixture'
-import { admitReconciliation, debitProviderGet, endReconciliation, assertReconciliationFence, accountedProviderGet } from '../../../src/lib/commerce/payments/accounting'
+import { admitProviderRoutingRead, admitReconciliation, debitProviderGet, endReconciliation, assertReconciliationFence, accountedProviderGet } from '../../../src/lib/commerce/payments/accounting'
 import { reconciliationPolicy } from '../../../src/lib/commerce/payments/policy'
 
 test('server policy exposes the exact approved limits without browser overrides', () => {
   assert.deepEqual(reconciliationPolicy, { providerDeadlineMs: 10000, foregroundWaitMs: 30000,
-    recheckDelaysMs: [2000, 5000, 15000, 60000, 300000, 1800000], ordinaryGets: 12, riskGets: 4,
+    recheckDelaysMs: [2000, 5000, 15000, 60000, 300000, 1800000], ordinaryGets: 12, widgetApprovalOperations: 4, riskGets: 4,
     lifetimeMs: 86400000, globalGetsPerSecond: 5, escalationMs: 1800000 })
   assert.equal(Object.isFrozen(reconciliationPolicy), true)
+})
+
+test('routing reads consume the durable global window and cannot take slots reserved for settlement', async () => {
+  const f = await admissionFixture()
+  assert.equal((await admitReconciliation(f.req, f.identity, 'confirm', f.req.payload, { widgetApproval: true })).decision, 'started')
+  assert.equal(await admitProviderRoutingRead(f.other()), true)
+  assert.equal(await admitProviderRoutingRead(f.other()), false)
+  await debitProviderGet(f.req, f.identity.paymentID)
+  assert.equal(await admitProviderRoutingRead(f.other()), false)
 })
 
 test('one exact attempt joins; both GETs are reserved and durably debited before use', async () => {

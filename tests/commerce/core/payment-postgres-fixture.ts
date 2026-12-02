@@ -8,14 +8,14 @@ import { postgresAdapter, sql, type PostgresAdapter } from "@payloadcms/db-postg
 import { buildConfig, createLocalReq, getPayload, type CollectionConfig, type CollectionSlug, type Endpoint, type JobsConfig, type Payload, type PayloadRequest, type TypedUser } from "payload";
 import { Pool } from "pg";
 import type { TestContext } from "node:test";
-import { commercePlugin, createSecureCart } from "../../../src/lib/commerce/ecommerce";
+import { commercePlugin, createSecureCart, secureCommerceEndpoint } from "../../../src/lib/commerce/ecommerce";
 import { commerceDomainPlugin } from "../../../src/lib/commerce/domain";
 import { CommercePublication } from "../../../src/lib/commerce/catalogue";
 import { inPaymentEndpoint, inPaymentTransaction } from "../../../src/lib/commerce/_shared/transaction";
 import { withCommerceWrite } from "../../../src/lib/commerce/access";
 import { reservePurchase } from "../../../src/lib/commerce/reservations";
 import { commerceSnapshotHash } from "../../../src/lib/commerce/snapshot-hash";
-import { createPortOneAdapter } from "../../../src/lib/commerce/payments/adapter";
+import { createTossAdapter, type AdapterDependencies } from "../../../src/lib/commerce/payments/adapter";
 import { runReconciliation, settleIfProviderPaid } from "../../../src/lib/commerce/payments/admission";
 import { closeReconciliationPool } from "../../../src/lib/commerce/payments/ledger-transaction";
 import { flushDeferredPaymentRisk } from "../../../src/lib/commerce/payments/review";
@@ -38,9 +38,12 @@ const targetURL = (target: ProofTarget) => `postgres://postgres@127.0.0.1:${targ
 /** Mirrors the real users.membershipStatus select so settlement can grant membership. */
 export const membershipStatus = { name: "membershipStatus", type: "select" as const, defaultValue: "applicant", required: true,
   options: ["applicant", "invited", "approved", "staff", "waitlist", "suspended"] };
-export const providerConfig = { mode: "test" as const, origin: `http://127.0.0.1:${proofTargets.paymentDurability.port}`, storeId: "fixture-store", channelKey: "fixture-channel",
-  apiSecret: "unused-fixture-value", webhookSecret: "unused-fixture-value", localKpnTestCheckout: false };
+export const providerConfig = { mode: "live" as const, origin: `http://127.0.0.1:${proofTargets.paymentDurability.port}`, storeId: "fixture-store", channelKey: "fixture-channel",
+  apiSecret: "unused-fixture-value", webhookSecret: "unused-fixture-value",
+  clientKey: "live_gck_FAKEONLY001", secretKey: "live_gsk_FAKEONLY002", localTestCheckout: false };
 type ProofOptions = {
+  providerConfig?: import("@/lib/commerce/toss/config").TossConfig;
+  provider?: Pick<AdapterDependencies, "getPayment" | "confirmPayment">;
   expectedAmount?: number;
   risk?: boolean;
   beforeConfirm?: (req: PayloadRequest) => Promise<void>;
@@ -174,8 +177,9 @@ export async function seedConfiguredAttempt(payload: Payload, startedAt?: string
       saleStartsAt: new Date(Date.now() - 60000).toISOString(), saleEndsAt: new Date(Date.now() + 3600000).toISOString() } },
     { collection: "carts", id: cartID, data: { customer: customerID, currency: "KRW", subtotal: snapshot.unitAmount * snapshot.quantity, items: [{ id: randomUUID(), product: productID, quantity: snapshot.quantity }] } },
     { collection: "transactions", id: transactionID, data: { customer: customerID, cart: cartID, currency: "KRW", amount: snapshot.totalAmount, status: "pending",
-      paymentMethod: "portone", items: [{ id: randomUUID(), product: productID, quantity: snapshot.quantity }], portone: { paymentID: transactionID.replaceAll("-", ""),
-        prepareKey: prepareKey ?? commerceSnapshotHash(snapshot), snapshotHash: commerceSnapshotHash(snapshot), snapshot, storeID: providerConfig.storeId, channelKey: providerConfig.channelKey } } },
+      paymentMethod: "toss", checkoutMethod: "card", items: [{ id: randomUUID(), product: productID, quantity: snapshot.quantity }], toss: { paymentID: transactionID.replaceAll("-", ""),
+        prepareKey: prepareKey ?? commerceSnapshotHash(snapshot), snapshotHash: commerceSnapshotHash(snapshot), snapshot,
+        paymentMode: providerConfig.mode, clientKey: providerConfig.clientKey } } },
   ];
   // Only fixture preparation bypasses business hooks; settlement uses unmodified Local API/hooks.
   for (const row of rows) await payload.db.create({ collection: row.collection as CollectionSlug, customID: row.id, data: { ...row.data, createdAt: now, updatedAt: now } });
@@ -212,13 +216,14 @@ export async function publishFixtureCatalogue(payload: Payload) {
  * Unlike seedAttempt, nothing about the transaction or reservation is hand-written.
  */
 /**
- * Production shape: /payments/portone/initiate is a Payload REST endpoint, so its
+ * Production shape: /payments/toss/initiate is a Payload REST endpoint, so its
  * req carries payloadAPI "REST" into the adapter. This drives the plugin's own
  * initiate handler inside the owned payment transaction, as secureEndpoint does.
  * Returns the parsed body, or throws with the status and a bounded message.
  */
 export async function initiateThroughEndpoint(payload: Payload, user: TypedUser, body: Record<string, unknown>,
-  afterPrepare?: (req: PayloadRequest) => Promise<void>, allowNativeEditions = false): Promise<unknown> {
+  afterPrepare?: (req: PayloadRequest) => Promise<void>, allowNativeEditions = false,
+  config: import("@/lib/commerce/toss/config").TossConfig = providerConfig): Promise<unknown> {
   const req = await createLocalReq({ user }, payload);
   req.payloadAPI = "REST";
   req.data = { attemptID: randomUUID(), ...body };
@@ -226,7 +231,7 @@ export async function initiateThroughEndpoint(payload: Payload, user: TypedUser,
   const { initiatePaymentHandler } = await import(new URL("./endpoints/initiatePayment.js", pathToFileURL(entry)).href) as {
     initiatePaymentHandler: (args: Record<string, unknown>) => Endpoint["handler"];
   };
-  const handler = initiatePaymentHandler({ paymentMethod: createPortOneAdapter({ config: providerConfig, allowNativeEditions }),
+  const handler = initiatePaymentHandler({ paymentMethod: createTossAdapter({ config, allowNativeEditions }),
     currenciesConfig: { defaultCurrency: "KRW", supportedCurrencies: [{ code: "KRW", decimals: 0, label: "Won", symbol: "KRW" }] } });
   const response = await inPaymentEndpoint(req, async (owned) => {
     try {
@@ -275,26 +280,26 @@ export async function confirmation(payload: Payload, f: Pick<Attempt, "user" | "
   const amount = options.expectedAmount ?? f.snapshot?.totalAmount;
   assert.ok(amount);
   const req = await createLocalReq({ user: f.user }, payload);
-  // Production shape: /payments/portone/confirm-order is a Payload REST endpoint.
+  // Production shape: /payments/toss/confirm-order is a Payload REST endpoint.
   req.payloadAPI = "REST";
   if (options.afterEffect) effectHooks.set(req, options.afterEffect);
   const input = { cartID: f.cartID, transactionID: f.transactionID, paymentID: f.transactionID.replaceAll("-", "") };
   req.data = input;
   let reads = 0;
-  const deps = { config: providerConfig,
+  const deps = { config: options.providerConfig ?? providerConfig,
     getPayment: async () => {
       const read = ++reads;
       await options.beforeEvidence?.(req, read);
-      return { id: input.paymentID, storeId: providerConfig.storeId, status: "PAID",
+      return { id: input.paymentID, storeId: providerConfig.storeId, status: "PAID", method: "CARD",
       channel: { key: providerConfig.channelKey, type: "TEST" }, customer: { id: f.customerID }, currency: "KRW",
       amount: { total: amount, paid: amount, cancelled: 0 },
-      disputes: options.risk || options.disputeOnSecondRead && read === 2 ? [true] : [] };
-    } };
+      disputes: options.risk || options.disputeOnSecondRead && read === 3 ? [true] : [] };
+    }, ...options.provider } satisfies AdapterDependencies;
   const entry = createRequire(import.meta.url).resolve("@payloadcms/plugin-ecommerce");
   const { confirmOrderHandler } = await import(new URL("./endpoints/confirmOrder.js", pathToFileURL(entry)).href) as {
     confirmOrderHandler: (args: Record<string, unknown>) => Endpoint["handler"];
   };
-  const handler = confirmOrderHandler({ paymentMethod: createPortOneAdapter(deps),
+  const handler = confirmOrderHandler({ paymentMethod: createTossAdapter(deps),
     currenciesConfig: { defaultCurrency: "KRW", supportedCurrencies: [{ code: "KRW", decimals: 0, label: "Won", symbol: "KRW" }] } });
   const run = async () => {
     try {
@@ -308,11 +313,21 @@ export async function confirmation(payload: Payload, f: Pick<Attempt, "user" | "
     }
   };
   return {
-    req, deps, run, reads: () => reads,
+    req, deps, run, officialHandler: handler, reads: () => reads,
+    runBrowser: async (paymentKey: string) => {
+      const endpoint = secureCommerceEndpoint({ method: "post", path: "/payments/toss/confirm-order", handler },
+        async () => f.customerID, deps);
+      const request = new Request("http://localhost:3000/api/payments/toss/confirm-order", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...input, paymentKey, amount }),
+      });
+      return endpoint.handler(await createLocalReq({ user: f.user,
+        req: Object.assign(request, { payloadAPI: "REST" as const }) }, payload));
+    },
     runAdmitted: async () => {
       try {
         return await runReconciliation(req, input, "confirm",
-          () => settleIfProviderPaid(req, input.paymentID, run, deps), deps, { boundedRecheck: true });
+          () => settleIfProviderPaid(req, input.paymentID, run, deps), deps, { boundedRecheck: true, widgetApproval: true });
       } finally { effectHooks.delete(req); }
     },
   };

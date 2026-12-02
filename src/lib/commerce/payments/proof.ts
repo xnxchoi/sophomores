@@ -1,13 +1,16 @@
 import { z } from 'zod'
 import { providerPaymentId } from './payment-id'
 import type { PaymentObservation } from './outcome'
-import type { PaymentMode } from '../../tickets/portone/config'
 
+/*
+ * Provider evidence in the ledger's neutral shape (toss/api.ts normalizeTossPayment). The provider read is authenticated
+ * with the secret key of the configured mode, so the environment (test or live) is the key's own; identity is checked
+ * by our payment ID (Toss orderId), the customer recorded in the payment's metadata, the exact total and the currency.
+ */
 const amount = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 const identity = z.string().trim().min(1).max(128)
 const riskPaymentSchema = z.object({
-  id: providerPaymentId, storeId: identity, status: z.enum(['PAID', 'CANCELLED', 'PARTIAL_CANCELLED']),
-  channel: z.object({ key: identity, type: z.enum(['TEST', 'LIVE']) }),
+  id: providerPaymentId, status: z.enum(['PAID', 'CANCELLED', 'PARTIAL_CANCELLED']),
   customer: z.object({ id: identity }), currency: z.literal('KRW'),
   amount: z.object({ total: amount.positive(), paid: amount, cancelled: amount }),
   // Retained proof records only absence/emptiness/risk, never dispute payloads.
@@ -15,35 +18,54 @@ const riskPaymentSchema = z.object({
     : Array.isArray(value) && value.length === 0 ? [] : [true]),
 })
 const paymentSchema = riskPaymentSchema.extend({ status: z.literal('PAID'),
+  method: z.enum(['CARD', '카드']),
   amount: z.object({ total: amount.positive(), paid: amount.positive(), cancelled: z.literal(0) }),
   disputes: z.array(z.unknown()).length(0) })
-type ExpectedPayment = { mode: PaymentMode; paymentID: string; customerID: string; storeID: string; channelKey: string; totalAmount: number; currency: 'KRW' }
-/** A proof must come from a channel of the configured mode. */
-export const channelType = (mode: PaymentMode) => mode === 'live' ? 'LIVE' : 'TEST'
+export type ExpectedPayment = { paymentID: string; customerID: string; totalAmount: number; currency: 'KRW' }
 
-/** Zod's nested object projection strips cards, custom data and all extra fields. */
+/** Zod's nested object projection strips the paymentKey, card data and every extra field. */
 export const minimalPaymentRiskProof = (value: unknown) => riskPaymentSchema.parse(value)
 
-/** Provider evidence only; browser redirect and signed event bodies are not payment proof. */
+// This order is the predecessor's JSON hash contract, not the PostgreSQL JSONB key order.
+const legacyRiskSchema = z.object({
+  id: riskPaymentSchema.shape.id, storeId: identity, status: riskPaymentSchema.shape.status,
+  channel: z.object({ key: identity, type: z.enum(['TEST', 'LIVE']) }),
+  customer: riskPaymentSchema.shape.customer, currency: riskPaymentSchema.shape.currency,
+  amount: riskPaymentSchema.shape.amount, disputes: riskPaymentSchema.shape.disputes,
+})
+export function retainedPaymentRiskProof(value: unknown) {
+  return typeof value === 'object' && value !== null && ('storeId' in value || 'channel' in value)
+    ? legacyRiskSchema.parse(value) : minimalPaymentRiskProof(value)
+}
+
+const sameIdentity = (payment: { id: string; customer: { id: string }; amount: { total: number }; currency: string }, expected: ExpectedPayment) =>
+  payment.id === expected.paymentID && payment.customer.id === expected.customerID &&
+  payment.amount.total === expected.totalAmount && payment.currency === expected.currency
+
+/** Provider evidence only; browser redirect and webhook bodies are not payment proof. */
 export function validatePaidPayment(value: unknown, expected: ExpectedPayment): void {
   const payment = paymentSchema.parse(value)
-  if (payment.id !== expected.paymentID || payment.storeId !== expected.storeID
-    || payment.channel.key !== expected.channelKey || payment.channel.type !== channelType(expected.mode) || payment.customer.id !== expected.customerID
-    || payment.amount.total !== expected.totalAmount || payment.amount.paid !== expected.totalAmount
-    || payment.currency !== expected.currency) throw new Error('Payment could not be confirmed')
+  if (!sameIdentity(payment, expected) || payment.amount.paid !== expected.totalAmount) throw new Error('Payment could not be confirmed')
 }
 
 /** Only exact provider identity/total proof may cause any local quarantine write. */
 export function classifyPaymentRisk(value: unknown, expected: ExpectedPayment): 'clear' | 'hold' | 'full-cancel' {
   const payment = minimalPaymentRiskProof(value)
-  if (payment.id !== expected.paymentID || payment.storeId !== expected.storeID
-    || payment.channel.key !== expected.channelKey || payment.channel.type !== channelType(expected.mode) || payment.customer.id !== expected.customerID
-    || payment.amount.total !== expected.totalAmount || payment.currency !== expected.currency) throw new Error('Payment identity mismatch')
+  if (!sameIdentity(payment, expected)) throw new Error('Payment identity mismatch')
   const noDisputes = Array.isArray(payment.disputes) && payment.disputes.length === 0
   if (payment.status === 'CANCELLED' && payment.amount.cancelled === expected.totalAmount && payment.amount.paid <= expected.totalAmount
     && (payment.disputes === undefined || noDisputes)) return 'full-cancel'
   if (payment.status === 'PAID' && payment.amount.paid === expected.totalAmount && payment.amount.cancelled === 0 && noDisputes) return 'clear'
   return 'hold'
+}
+
+export function verifiesPartialCancellation(value: unknown, expected: ExpectedPayment): boolean {
+  const parsed = riskPaymentSchema.safeParse(value)
+  if (!parsed.success) return false
+  const payment = parsed.data
+  return sameIdentity(payment, expected) && payment.status === 'PARTIAL_CANCELLED' &&
+    payment.amount.paid === expected.totalAmount && payment.amount.cancelled > 0 &&
+    payment.amount.cancelled < expected.totalAmount
 }
 
 const observationSchema = riskPaymentSchema.extend({ status: z.string().min(1).max(80) })
@@ -52,8 +74,7 @@ const missingSchema = z.strictObject({ type: z.literal('PAYMENT_NOT_FOUND') })
 /** Exact authoritative GET evidence only, never redirects or events. A generic
  * provider 404 must be supplied explicitly by its transport, not inferred from a
  * payment-shaped body; it is not typed PAYMENT_NOT_FOUND or proof of no charge.
- * Does not settle, retire, clear a hold or grant eligibility. The stricter
- * channel-mode/identity contract deliberately rejects incomplete FAILED evidence.
+ * Does not settle, retire, clear a hold or grant eligibility.
  */
 export function classifyReconciliationPayment(value: unknown, expected: ExpectedPayment,
   local: 'unresolved' | 'succeeded' | 'terminal' | 'held',
@@ -63,9 +84,7 @@ export function classifyReconciliationPayment(value: unknown, expected: Expected
   const parsed = observationSchema.safeParse(value)
   if (!parsed.success) return { kind: 'integrity-stop' }
   const payment = parsed.data
-  if (payment.id !== expected.paymentID || payment.storeId !== expected.storeID
-    || payment.channel.key !== expected.channelKey || payment.channel.type !== channelType(expected.mode) || payment.customer.id !== expected.customerID
-    || payment.amount.total !== expected.totalAmount || payment.currency !== expected.currency) return { kind: 'integrity-stop' }
+  if (!sameIdentity(payment, expected)) return { kind: 'integrity-stop' }
   if (local === 'held' || local === 'terminal' || payment.status === 'CANCELLED' || payment.status === 'PARTIAL_CANCELLED'
     || payment.amount.cancelled > 0 || payment.disputes?.length) return { kind: 'review-required' }
   if (payment.status === 'PAID') {

@@ -37,21 +37,23 @@ export async function readOrderDetail({ payload, user }: Principal, id: string, 
   if (!staff && owner !== user.id) return null;
   const receipt = projectOrderReceipt(order, id);
   if (!receipt) return { kind: "record" as const, record: projectOrderRecord(order) };
-  if (order.paymentMode === "manual" || order.paymentMode === "test") {
+  if ((order.status === "processing" || order.status === "completed") && !order.paymentMode)
+    return { kind: "record" as const, record: projectOrderRecord(order) };
+  if (order.paymentMode === "manual" || order.paymentMode === "test" ||
+    order.paymentMode === "live" && (order.status === "processing" || order.status === "completed")) {
     // Only after owner access. The staff identifier is needed to verify the receipt, never returned to the buyer.
-    const attemptID = order.commerceAttemptID;
-    if (!attemptID || order.transactions?.length !== 1 || order.transactions[0] !== attemptID)
-      return { kind: "record" as const, record: projectOrderRecord(order) };
-    const [proof, payment] = await Promise.all([
-      payload.findByID({ collection: "orders", id, depth: 0, overrideAccess: true, disableErrors: true,
-        select: { status: true, customer: true, paymentMode: true, paymentChannel: true, paymentMethod: true, transferConfirmedAt: true, transferConfirmedBy: true } }),
-      payload.findByID({ collection: "transactions", id: attemptID, user, depth: 0, overrideAccess: false, disableErrors: true,
-        select: { status: true, order: true, customer: true, amount: true, currency: true, paymentMethod: true,
-          checkoutMethod: true, portone: { channelKey: true, paymentMode: true } } }),
-    ]);
+    const proof = await payload.findByID({ collection: "orders", id, depth: 0, overrideAccess: true, disableErrors: true,
+      select: { status: true, customer: true, commerceAttemptID: true, transactions: true, paymentProvider: true,
+        paymentMode: true, paymentChannel: true, paymentMethod: true, transferConfirmedAt: true, transferConfirmedBy: true } });
+    const attemptID = proof?.commerceAttemptID;
     if (!proof || proof.id !== id || proof.customer !== owner || proof.status !== order.status ||
-      !payment || payment.id !== attemptID || payment.order !== id || payment.customer !== owner || payment.amount !== order.amount ||
-      payment.currency !== order.currency || !isFundedPayment(proof, payment))
+      !attemptID || proof.transactions?.length !== 1 || proof.transactions[0] !== attemptID)
+      return { kind: "record" as const, record: projectOrderRecord(order) };
+    const payment = await payload.findByID({ collection: "transactions", id: attemptID, user, depth: 0, overrideAccess: false, disableErrors: true,
+        select: { status: true, order: true, customer: true, amount: true, currency: true, paymentMethod: true,
+          checkoutMethod: true, portone: { channelKey: true, paymentMode: true }, toss: { clientKey: true, paymentMode: true } } });
+    if (!payment || payment.id !== attemptID || payment.order !== id || payment.customer !== owner || payment.amount !== order.amount ||
+      payment.currency !== order.currency || !isFundedPayment({ ...proof }, { ...payment }))
       return { kind: "record" as const, record: projectOrderRecord(order) };
   }
   let guestTickets: ReceiptGuestTickets = "hidden";

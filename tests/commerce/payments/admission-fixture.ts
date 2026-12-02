@@ -63,12 +63,12 @@ export async function admissionFixture(overrides: Partial<ReconciliationIdentity
 }
 
 /** Existing focused business tests get an independent inert ledger, not a budget bypass. */
-export async function installAccounting(req: PayloadRequest, identity: Omit<ReconciliationIdentity, 'startedAt'>) {
+export async function installAccounting(req: PayloadRequest, identity: Omit<ReconciliationIdentity, 'startedAt'>, widgetApproval = false) {
   const now = Date.now()
   const f = await admissionFixture({ ...identity, startedAt: now }, now)
   const find = req.payload.find
   req.payload.find = ((args: Parameters<typeof find>[0]) => args.collection === 'commerce-reconciliations'
     ? f.req.payload.find(args) : find(args)) as typeof find
-  await admitReconciliation(req, f.identity, 'confirm', f.req.payload)
+  await admitReconciliation(req, f.identity, 'confirm', f.req.payload, { widgetApproval })
   return f
 }

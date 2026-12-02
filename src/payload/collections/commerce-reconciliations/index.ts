@@ -1,7 +1,8 @@
 import { ledgerCollection } from '@/lib/commerce/_shared/collection'
 import { commerceServerWrite } from '@/lib/commerce/access'
 import { attemptAccountingSchema, gateSchema, reconciliationEventSchema, reconciliationCatchupSchema, settlementObservationSchema, reconciliationEventScope, paidReviewCaseSchema, paidReviewScope, paidDispositionSchema, paidDispositionScope, paymentContradictionSchema, paymentContradictionScope } from '@/lib/commerce/payments/accounting'
-import { isVerifiedPaymentCancellation } from '@/lib/commerce/payments/review'
+import { isAppliedPartialReversal, isVerifiedPaymentCancellation } from '@/lib/commerce/payments/review'
+import { partialReceiptSchema, partialReceiptScope } from '@/lib/commerce/payments/accounting'
 import { refundRequestSchema, refundRequestScope } from '@/lib/commerce/payments/refund'
 import { seatSweepSchema, seatSweepScope } from '@/lib/commerce/seat-release'
 import { isTransferDispositionDecision, isTransferReceiptDecision, transferDispositionSchema, transferDispositionScope, transferReceiptSchema, transferReceiptScope } from '@/lib/commerce/bank-transfer'
@@ -50,6 +51,13 @@ export const CommerceReconciliations: CollectionConfig = {
       if (scope !== paidDispositionScope(disposition.identity.transactionID, disposition.sequence)) throw new Error('Payment disposition scope mismatch')
       // Only the verified-cancellation write itself may record its disposition.
       if (!isVerifiedPaymentCancellation(req, disposition.identity.transactionID)) throw new Error('Verified cancellation required')
+    }
+    else if (scope.startsWith('reconciliation-partial-receipt:')) {
+      const receipt = partialReceiptSchema.parse(data.state)
+      if (operation !== 'create' || scope !== partialReceiptScope(receipt.identity, receipt.transactionKey) ||
+        !isAppliedPartialReversal(req, receipt.identity.transactionID, receipt.transactionKey)) {
+        throw new Error('Verified partial cancellation required')
+      }
     }
     else if (scope.startsWith('reconciliation-paid-contradiction:')) {
       if (operation !== 'create') throw new Error('Payment contradiction is immutable')

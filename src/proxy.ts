@@ -93,15 +93,13 @@ function isAppleCallback(request: NextRequest): boolean {
 }
 
 /**
- * PortOne's server-to-server webhook (the commerce plugin's endpoint `/payments/portone/webhooks` under Payload's
- * `/api`). PortOne sends no preview cookie, so behind the gate payments would never settle or refund. Exactly this
- * POST is let through, with no query, no other method and no prefix: the handler proves it came from PortOne by
- * verifying the signature over the raw body (createAdapterEndpoints, `/webhooks`) and answers 409 otherwise.
+ * The Toss server-to-server webhook has no preview cookie. Only the exact POST can reach the handler,
+ * which uses the notification as a hint and reads the payment with the server key before any disposition.
  */
-function isPortOneWebhook(request: NextRequest): boolean {
+function isTossWebhook(request: NextRequest): boolean {
   return (
     request.method === "POST" &&
-    request.nextUrl.pathname === "/api/payments/portone/webhooks" &&
+    request.nextUrl.pathname === "/api/payments/toss/webhooks" &&
     !request.nextUrl.search &&
     !isRsc(request)
   );
@@ -178,7 +176,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
     }
     if (isCompiledStylesheet(request))
       return privateResponse(NextResponse.next());
-    if (isPortOneWebhook(request)) return privateResponse(NextResponse.next());
+    if (isTossWebhook(request)) return privateResponse(NextResponse.next());
     if (isAppleCallback(request)) return privateResponse(NextResponse.next());
     if (isHealthProbe(request)) return privateResponse(NextResponse.next());
     if (isMailImage(request)) return NextResponse.next();

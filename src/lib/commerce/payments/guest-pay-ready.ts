@@ -1,13 +1,13 @@
 import { isReviewCopyRequest, isSandboxRuntime, staffAuthOrigin } from "../../auth/review-editor-policy";
 import { getPayloadMemberRuntime } from "../../member-auth/payload-runtime";
-import type { PortOneConfig } from "../../tickets/portone/config";
+import type { TossConfig } from "../toss/config";
 import { adapterConfig } from "./adapter";
 import { canRecordTestCard } from "./native-live";
 
 /** The parts of the server a readiness answer reads; tests stand them in, production uses the defaults. */
 export type GuestPayReadinessSources = {
   /** The mounted adapter's own configuration read: throws when payments are disabled, a preview isn't the pinned sandbox, or it is invalid. */
-  config?: () => PortOneConfig;
+  config?: () => TossConfig;
   /** The origin browser commerce mutations are checked against (assertCommerceBrowserMutation). */
   memberOrigin?: () => string | null | undefined;
   siteOrigin?: () => string;
@@ -15,7 +15,7 @@ export type GuestPayReadinessSources = {
   previewRuntime?: () => string | undefined;
   sandbox?: () => boolean;
   /** Whether a TEST channel may record a guest card attempt here (native-live canRecordTestCard). */
-  testCard?: (channel: PortOneConfig) => boolean;
+  testCard?: (channel: TossConfig) => boolean;
 };
 
 /** A new Guest payment must have a valid completion path. TEST can record a transfer, never settle as paid.
@@ -41,7 +41,7 @@ export function guestPayState(sources: GuestPayReadinessSources = {}): GuestPayS
     if (!authority || authority !== site || adapter !== site) return "unavailable";
     if (channel.mode === "test" && !testCard(channel)) return "unavailable";
     const origin = new URL(adapter);
-    if (["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)) return channel.mode === "test" && channel.localKpnTestCheckout ? "ready" : "closed";
+    if (["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)) return channel.mode === "test" && channel.localTestCheckout ? "ready" : "closed";
     return origin.protocol === "https:" ? "ready" : "closed";
   } catch { return "unavailable"; }
 }

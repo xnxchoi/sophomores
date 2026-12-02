@@ -6,16 +6,18 @@ import { refundableOrderStatuses } from '../order-refund'
 import { refundCutoff, refundPolicy } from '../refund-policy'
 export { REFUND_CUTOFF_DAYS, refundCutoff } from '../refund-policy'
 import { createCommerce, findCommerce, inCommerceTransaction, lockCommerce, readCommerce, relationshipID } from '../_shared/transaction'
-import { adapterConfig, parsePortOneTransaction, type AdapterDependencies } from './adapter'
-import type { PortOneConfig } from '../../tickets/portone/config'
-import { acceptsPortOneAttempt } from './native-live'
+import { adapterConfig, parsePaymentTransaction, type AdapterDependencies } from './adapter'
+import type { TossConfig } from '../toss/config'
+import { cancelTossPayment, getTossPayment } from '../toss/api'
+import { acceptsProviderAttempt } from './native-live'
 
 /**
- * Staff full refund (refunds S2). The owner starts it from the admin; PortOne does the money. This module only:
- * 1. records the request ahead of the call (a create-only ledger row, committed before PortOne is asked), and
- * 2. asks PortOne for a full cancel that goes through only while the whole amount is still cancellable.
- * The order becomes refunded only when PortOne's signed cancellation webhook is verified (S1, portone/review.ts), which
- * then records the source as `admin` because this row exists.
+ * Staff full refund (refunds S2, ADR-0047). The owner starts it from the admin; Toss does the money. This module only:
+ * 1. records the request ahead of the call (a create-only ledger row, committed before Toss is asked), and
+ * 2. asks Toss for a full cancel, with the request's own Idempotency-Key, so asking again cancels once.
+ * The order becomes refunded only when an authenticated read of the payment shows the cancellation
+ * (reconcileProviderPayment, payments/endpoints.ts: run right after Toss accepts, and again by Toss's webhook), which
+ * then records the source as `admin` because this row exists. That is what cancels the dependent key once (ADR-0009).
  */
 export const refundRequestScope = (transactionID: string) => `reconciliation-refund-request:${transactionID}`
 export const refundRequestSchema = z.strictObject({
@@ -34,32 +36,32 @@ type RefundRequest = z.infer<typeof refundRequestSchema>
 type Recorded = null | { closed: string | null } | { refused: RefusalReason } | { request: RefundRequest; cutoff: number | null }
 const cutoffAt = (cutoff: number | null) => cutoff === null ? null : new Date(cutoff).toISOString()
 
-/** PortOne's cancel request: the transport only, so a test passes a stand-in. */
-export type ProviderCancel = (input: { paymentId: string; storeId: string; reason: string; currentCancellableAmount: number; idempotencyKey: string })
+/** Toss's cancel request: the transport only, so a test passes a stand-in. */
+export type ProviderCancel = (input: { paymentId: string; reason: string; amount: number; idempotencyKey: string })
   => Promise<{ ok: true } | { ok: false; type: string }>
 
-export type RefundDependencies = AdapterDependencies & { cancelPayment?: ProviderCancel; now?: () => number }
+export type RefundDependencies = AdapterDependencies & { cancelPayment?: ProviderCancel; now?: () => number;
+  /** The authenticated read-back after an accepted cancel (reconcileProviderPayment); replaced by tests. */
+  reconcile?: (req: PayloadRequest, paymentID: string) => Promise<unknown> }
 
-const providerError = z.object({ type: z.string().min(1).max(100) })
-
-/** POST /payments/{paymentId}/cancel with a deadline, like the existing GET transport; the API secret is never logged. */
-function portOneCancel(config: PortOneConfig): ProviderCancel {
-  return async ({ paymentId, storeId, reason, currentCancellableAmount, idempotencyKey }) => {
-    const response = await fetch(`https://api.portone.io/payments/${encodeURIComponent(paymentId)}/cancel`, {
-      method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10_000),
-      headers: { Authorization: `PortOne ${config.apiSecret}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-      body: JSON.stringify({ storeId, reason, requester: 'ADMIN', currentCancellableAmount }),
-    })
-    if (response.ok) return { ok: true }
-    const parsed = providerError.safeParse(await response.json().catch(() => null))
-    // Without a typed refusal the result is unknown, not a failure.
-    if (!parsed.success || response.status >= 500) throw new Error('Provider cancel result unknown')
-    return { ok: false, type: parsed.data.type }
+/**
+ * Toss cancels by paymentKey, which only Toss holds: read the payment by our payment ID (its orderId) with the secret
+ * key, check it is this payment and the whole amount is still refundable, then request that exact amount.
+ */
+function tossCancel(config: TossConfig): ProviderCancel {
+  return async ({ paymentId, reason, amount, idempotencyKey }) => {
+    const payment = await getTossPayment(config, paymentId)
+    if ('type' in payment) return { ok: false, type: 'NOT_FOUND_PAYMENT' }
+    if (payment.id !== paymentId || payment.amount.total !== amount) throw new Error('Provider cancel result unknown')
+    if (payment.status === 'CANCELLED') return { ok: false, type: 'ALREADY_CANCELED_PAYMENT' }
+    if (payment.status !== 'PAID' || payment.amount.cancelled !== 0 || payment.balanceAmount !== amount || payment.currency !== 'KRW')
+      return { ok: false, type: 'PAYMENT_NOT_FULLY_REFUNDABLE' }
+    return cancelTossPayment(config, { paymentKey: payment.paymentKey, reason, cancelAmount: amount }, idempotencyKey)
   }
 }
 
 /** The ledger row, written once per payment inside its own committed transaction; a repeat request reuses it. */
-async function recordRefundRequest(req: PayloadRequest, orderID: string, reason: string, config: PortOneConfig, clock: () => number): Promise<Recorded> {
+async function recordRefundRequest(req: PayloadRequest, orderID: string, reason: string, config: TossConfig, clock: () => number): Promise<Recorded> {
   return inCommerceTransaction(req, () => withCommerceWrite(req, async (): Promise<Recorded> => {
     await lockCommerce(req, [`order-benefits:${orderID}`])
     const order = await readCommerce(req, 'orders', orderID)
@@ -69,20 +71,21 @@ async function recordRefundRequest(req: PayloadRequest, orderID: string, reason:
     if (!Array.isArray(order.transactions) || order.transactions.length !== 1) throw new APIError('Order payment unavailable', 409, undefined, true)
     const transactionID = relationshipID(order.transactions[0])
     const document = await readCommerce(req, 'transactions', transactionID)
-    const paymentID = z.object({ portone: z.object({ paymentID: z.string() }) }).parse(document).portone.paymentID
-    const transaction = parsePortOneTransaction(document, paymentID)
+    if (document.paymentMethod === 'portone') return { refused: 'other-payment-channel' }
+    const paymentID = z.object({ toss: z.object({ paymentID: z.string() }) }).parse(document).toss.paymentID
+    const transaction = parsePaymentTransaction(document, paymentID)
     if (transaction.status !== 'succeeded' || transaction.order == null || relationshipID(transaction.order) !== orderID) {
       throw new APIError('Only a settled payment can be refunded', 409, undefined, true)
     }
-    // The cancel goes to the store and channel configured now; it may only be the one this payment was taken on.
-    if (config.mode !== 'live' || !acceptsPortOneAttempt(config, transaction) || order.transferConfirmedAt ||
+    // The cancel goes to the Toss keys configured now; they may only be the ones this payment was taken with.
+    if (config.mode !== 'live' || !acceptsProviderAttempt(config, transaction) || order.transferConfirmedAt ||
         order.paymentMethod === 'bank-transfer') return { refused: 'other-payment-channel' }
     // What may be refunded, then the cutoff, both before anything is written or sent.
-    const policy = refundPolicy(transaction.portone.snapshot)
+    const policy = refundPolicy(transaction.toss.snapshot)
     if (!policy.refundable) return { refused: policy.reason }
     let cutoff: number | null = null
     if (policy.cutoff === 'event') {
-      const eventID = transaction.portone.snapshot.eventID
+      const eventID = transaction.toss.snapshot.eventID
       if (eventID == null) throw new APIError('Event unavailable', 409, undefined, true)
       cutoff = refundCutoff((await readCommerce(req, 'commerce-events', eventID)).partIStartsAt)
       if (cutoff === null) return { closed: null }
@@ -108,8 +111,7 @@ export async function hasRefundRequest(req: PayloadRequest, transactionID: strin
 
 /**
  * SYSTEM entry for the admin's "Refund in full". Super admin only; it runs outside any caller transaction so the
- * request row commits before PortOne is asked. Asking again is safe: PortOne refuses a second full cancel because the
- * cancellable amount no longer matches.
+ * request row commits before Toss is asked. Replays reuse the same key, and a completed cancellation needs only read-back.
  */
 export async function requestOrderRefund({ req, orderID, reason, deps = {} }: {
   req: PayloadRequest; orderID: string; reason: string; deps?: RefundDependencies
@@ -123,19 +125,29 @@ export async function requestOrderRefund({ req, orderID, reason, deps = {} }: {
   if ('closed' in recorded) return { outcome: 'closed', cutoffAt: recorded.closed }
   if ('refused' in recorded) return { outcome: 'refused', reason: recorded.refused }
   const { request, cutoff } = recorded
-  // Checked again just before PortOne is asked: the write may have waited on locks across the cutoff.
+  // Checked again just before Toss is asked: the write may have waited on locks across the cutoff.
   if (cutoff !== null && clock() >= cutoff) return { outcome: 'closed', cutoffAt: cutoffAt(cutoff) }
-  const cancel = deps.cancelPayment ?? portOneCancel(config)
+  const cancel = deps.cancelPayment ?? tossCancel(config)
   let result: Awaited<ReturnType<ProviderCancel>>
   try {
-    result = await cancel({ paymentId: request.paymentID, storeId: config.storeId, reason: request.reason,
-      currentCancellableAmount: request.amount, idempotencyKey: `refund:${request.transactionID}` })
+    result = await cancel({ paymentId: request.paymentID, reason: request.reason, amount: request.amount,
+      idempotencyKey: `refund:${request.transactionID}` })
   } catch {
-    req.payload.logger.warn({ msg: 'PortOne refund result unknown', orderID })
+    req.payload.logger.warn({ msg: 'Toss refund result unknown', orderID })
     return { outcome: 'unknown' }
   }
-  if (result.ok) return { outcome: 'requested' }
-  if (result.type === 'PAYMENT_ALREADY_CANCELLED') return { outcome: 'already-cancelled' }
-  req.payload.logger.warn({ msg: 'PortOne refused the refund', orderID, providerType: result.type })
-  return { outcome: 'refused', providerType: result.type }
+  if (!result.ok && result.type !== 'ALREADY_CANCELED_PAYMENT') {
+    req.payload.logger.warn({ msg: 'Toss refused the refund', orderID, providerType: result.type })
+    return { outcome: 'refused', providerType: result.type }
+  }
+  // Read the cancellation back now rather than wait for the webhook: it marks the order refunded and cancels its key
+  // once. A failure here changes nothing; the webhook or a later refund press reads it again.
+  try {
+    await (deps.reconcile ?? ((local, paymentID) => import('./endpoints').then(({ reconcileProviderPayment }) =>
+      reconcileProviderPayment(local, paymentID, deps))))(req, request.paymentID)
+    if ((await readCommerce(req, 'orders', orderID)).status === 'refunded') return { outcome: 'refunded' }
+  } catch {
+    req.payload.logger.warn({ msg: 'Toss refund recorded; its confirmation is pending', orderID })
+  }
+  return { outcome: result.ok ? 'requested' : 'already-cancelled' }
 }

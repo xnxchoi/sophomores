@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guestPayReady, guestPayState, type GuestPayReadinessSources } from "../../../src/lib/commerce/payments/guest-pay-ready";
-import type { PortOneConfig } from "../../../src/lib/tickets/portone/config";
+import type { TossConfig } from "../../../src/lib/tickets/portone/config";
 
 // Guest Pay readiness (Wave 2, Auth msg_031db119ff7a): the mounted adapter's own configuration read, served from the
 // origin commerce mutations are held to; every other answer fails closed.
 const site = "https://sophomores.example";
-const live: PortOneConfig = Object.freeze({ mode: "live", origin: site, storeId: "store-fixture", channelKey: "channel-fixture",
-  apiSecret: "fixture-api", webhookSecret: "fixture-webhook", localKpnTestCheckout: false });
+const live: TossConfig = Object.freeze({ mode: "live", origin: site, storeId: "store-fixture", channelKey: "channel-fixture",
+  apiSecret: "fixture-api", webhookSecret: "fixture-webhook", localTestCheckout: false });
 const open: GuestPayReadinessSources = { config: () => live, memberOrigin: () => site, siteOrigin: () => site,
   reviewCopy: () => false, previewRuntime: () => undefined, sandbox: () => false, testCard: () => true };
 const ready = (over: GuestPayReadinessSources = {}) => guestPayReady({ ...open, ...over });
@@ -39,11 +39,11 @@ test("an origin that isn't both the member mutation origin and the site origin f
 
 test("localhost is ready only for the local KPN test checkout", () => {
   const local = "http://localhost:3000";
-  const at = (over: Partial<PortOneConfig>) => ready({ config: () => ({ ...live, origin: local, mode: "test", ...over }),
+  const at = (over: Partial<TossConfig>) => ready({ config: () => ({ ...live, origin: local, mode: "test", ...over }),
     memberOrigin: () => local, siteOrigin: () => local });
-  assert.equal(at({ localKpnTestCheckout: true }), true);
-  assert.equal(at({ localKpnTestCheckout: false }), false);
-  assert.equal(at({ mode: "live", localKpnTestCheckout: true }), false);
+  assert.equal(at({ localTestCheckout: true }), true);
+  assert.equal(at({ localTestCheckout: false }), false);
+  assert.equal(at({ mode: "live", localTestCheckout: true }), false);
 });
 
 test("the state separates closed sales from an unreachable adapter", () => {
@@ -51,10 +51,10 @@ test("the state separates closed sales from an unreachable adapter", () => {
   assert.equal(state(), "ready");
   // A genuinely fresh-only restriction with every recovery authority on this origin: local http without the KPN test
   // checkout can't start a payment, but Check, Resume and Retire still reach a same-origin adapter.
-  const local = { config: () => ({ ...live, mode: "test" as const, origin: "http://localhost:3007", localKpnTestCheckout: false }),
+  const local = { config: () => ({ ...live, mode: "test" as const, origin: "http://localhost:3007", localTestCheckout: false }),
     memberOrigin: () => "http://localhost:3007", siteOrigin: () => "http://localhost:3007" };
   assert.equal(state(local), "closed");
-  assert.equal(state({ ...local, config: () => ({ ...live, mode: "test" as const, origin: "http://localhost:3007", localKpnTestCheckout: true }) }), "ready");
+  assert.equal(state({ ...local, config: () => ({ ...live, mode: "test" as const, origin: "http://localhost:3007", localTestCheckout: true }) }), "ready");
   // The review copy: secureCommerceEndpoint denies its payment actions before the adapter.
   assert.equal(state({ reviewCopy: () => true }), "unavailable");
   // A preview that isn't the pinned sandbox.

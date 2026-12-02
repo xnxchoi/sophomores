@@ -1,6 +1,7 @@
 import { clearGuestCartAfterSignOut, LEGACY_GUEST_CART_STORAGE_KEY } from "@/lib/commerce/browser-cart";
 import { TICKET_SELECTION_DRAFT_KEY } from "@/lib/tickets/selection-draft";
-import { checkoutIntentKey } from "@/components/tickets/_shared/checkout-intent";
+// Keep removing the retired checkout's browser copy on sign-out.
+export const retiredCheckoutIntentKey = "sphmrs.portone-checkout.v1";
 
 /** A member's pending store payment, kept for the tab (components/commerce/payment.tsx), one key per member. */
 export const commercePaymentIntentPrefix = "sphmrs:commerce-payment:";
@@ -30,7 +31,7 @@ function remove(store: Store | undefined, match: (key: string) => boolean) {
  * records are keyed per member, and the server answers a ticket checkout record only to the member who owns it.
  */
 export async function clearMemberBrowserCopies(stores: Stores = browserStores()): Promise<void> {
-  remove(stores.session, (key) => key.startsWith(commercePaymentIntentPrefix) || key === checkoutIntentKey);
+  remove(stores.session, (key) => key.startsWith(commercePaymentIntentPrefix) || key === retiredCheckoutIntentKey);
   remove(stores.local, (key) => key === TICKET_SELECTION_DRAFT_KEY || key === LEGACY_GUEST_CART_STORAGE_KEY);
   await clearGuestCartAfterSignOut(stores.local);
 }

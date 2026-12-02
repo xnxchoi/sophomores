@@ -1,0 +1,515 @@
+// Opt-in fixture driver; launched only by the guarded disposable PostgreSQL supervisor.
+import assert from 'node:assert/strict'
+import { Socket } from 'node:net'
+import { randomUUID } from 'node:crypto'
+import { readFile, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+import type { Endpoint } from 'payload'
+
+const [phase, root] = process.argv.slice(2)
+assert.match(root ?? '', /^\/(?:private\/)?tmp\/toss-db-[A-Za-z0-9_]+$/)
+assert.equal(process.env.TOSS_MIGRATION_REHEARSAL, 'synthetic-disposable')
+const socket = resolve(root, 's', '.s.PGSQL.58329')
+const uri = new URL(process.env.DATABASE_URI!)
+assert.equal(uri.hostname, '127.0.0.1')
+assert.equal(uri.username, 'toss_fixture_owner')
+assert.equal(uri.pathname, '/toss_chain')
+assert.deepEqual([...uri.searchParams], [['host', resolve(root, 's')], ['port', '58329']])
+assert.equal(process.env.PAYLOAD_SECRET, 'isolated-toss-migration-proof-not-a-real-secret')
+assert.ok(['legacy-baseline', 'upgrade', 'legacy-upgraded', 'down', 'legacy-rolledback', 'settle'].includes(phase))
+const connect = Socket.prototype.connect
+Socket.prototype.connect = function (this: Socket, ...args: Parameters<Socket['connect']>) {
+  const input = args[0] as unknown
+  const first = Array.isArray(input) ? input[0] : input
+  const path = typeof first === 'string' ? first : typeof first === 'object' && first !== null ? Reflect.get(first, 'path') : null
+  if (path !== socket) throw new Error('Only the owned Unix socket is permitted')
+  return Reflect.apply(connect, this, args)
+} as Socket['connect']
+globalThis.fetch = async () => { throw new Error('External transport forbidden') }
+
+const { createLocalReq, getPayload } = await import('payload')
+const { default: config } = await import('../../../src/payload.config')
+const { migrations } = await import('../../../src/payload/migrations')
+const { seedAttempt } = await import('../core/payment-postgres-fixture')
+const { readOrderDetail } = await import('../../../src/lib/commerce/receipt/http')
+const payload = await getPayload({ config, key: randomUUID(), disableOnInit: true })
+// Payload's generic migration interface does not expose the PostgreSQL argument type.
+const registered = migrations as unknown as NonNullable<NonNullable<Parameters<typeof payload.db.migrate>[0]>['migrations']>
+const state = resolve(root, 'legacy-fixture.json')
+type Baseline = { user: Awaited<ReturnType<typeof seedAttempt>>['user']; orderID: string; transactionID: string;
+  row: unknown; receipt: unknown; reservations: unknown; reconciliation: unknown; cartID: string;
+  held: { user: Baseline["user"]; transactionID: string; cartID: string; records: unknown };
+  transfer: { user: Awaited<ReturnType<typeof seedAttempt>>['user']; orderID: string; transactionID: string; cartID: string;
+    before: unknown } }
+
+const rowsFor = async (transactionID: string) => ({
+  reservations: (await payload.find({ collection: 'commerce-reservations', depth: 0, where: { attemptID: { equals: transactionID } } })).docs,
+  reconciliation: (await payload.find({ collection: 'commerce-reconciliations', depth: 0,
+    where: { scope: { equals: `reconciliation-attempt:${transactionID}` } } })).docs,
+})
+
+async function localResult(user: Baseline['user'], transactionID: string, cartID: string) {
+  const { createResultEndpoint } = await import('../../../src/lib/commerce/payments/result')
+  const url = new URL('http://localhost:3000/api/payments/toss/result')
+  url.search = new URLSearchParams({ transactionID, cartID, paymentID: transactionID.replaceAll('-', '') }).toString()
+  const req = await createLocalReq({ req: { url: url.href, method: 'GET' }, user }, payload)
+  const result = await createResultEndpoint(async () => String(user.id)).handler(req)
+  assert.equal(result.status, 200)
+  return result.json()
+}
+
+try {
+  const target = await payload.db.pool.query("SELECT current_database() AS name, current_setting('data_directory') AS directory, inet_server_addr() IS NULL AS socket")
+  assert.deepEqual(target.rows[0], { name: 'toss_chain', directory: resolve(root, 'data'), socket: true })
+  if (phase === 'legacy-baseline') {
+    assert.equal(migrations.some(entry => entry.name.endsWith('_toss_additive')), false)
+    await payload.db.migrate({ migrations: registered })
+    const fixture = await seedAttempt(payload)
+    const held = await seedAttempt(payload)
+    const { admitReconciliation, retainReconciliationRisk, endReconciliation } =
+      await import('../../../src/lib/commerce/payments/accounting')
+    const { commerceSnapshotHash } = await import('../../../src/lib/commerce/snapshot-hash')
+    const req = await createLocalReq({ user: held.user }, payload)
+    const paymentID = held.transactionID.replaceAll('-', '')
+    const identity = { transactionID: held.transactionID, paymentID, customerID: held.customerID,
+      cartID: held.cartID, snapshotHash: commerceSnapshotHash(held.snapshot), startedAt: Date.now() }
+    assert.equal((await admitReconciliation(req, identity, 'confirm')).decision, 'started')
+    await retainReconciliationRisk(req, { id: paymentID, storeId: 'fixture-store', status: 'PAID',
+      channel: { key: 'fixture-channel', type: 'TEST' }, customer: { id: held.customerID }, currency: 'KRW',
+      amount: { total: held.snapshot.totalAmount, paid: held.snapshot.totalAmount, cancelled: 0 }, disputes: [true] }, true)
+    assert.equal(await endReconciliation(req, 'review'), 'review')
+
+    const entry = createRequire(import.meta.url).resolve('@payloadcms/plugin-ecommerce')
+    const { confirmOrderHandler } = await import(new URL('./endpoints/confirmOrder.js', pathToFileURL(entry)).href) as {
+      confirmOrderHandler(args: Record<string, unknown>): Endpoint['handler']
+    }
+    const prior = await import('../../../src/lib/commerce/payments/adapter') as Record<string, unknown>
+    const createPortOneAdapter = prior.createPortOneAdapter as (options: object) => unknown
+    const input = { transactionID: fixture.transactionID, paymentID: fixture.transactionID.replaceAll('-', ''), cartID: fixture.cartID }
+    const deps = { config: { mode: 'live', origin: 'http://localhost:3000', storeId: 'fixture-store', channelKey: 'fixture-channel',
+      apiSecret: 'fixture-not-a-secret', webhookSecret: 'fixture-not-a-secret', localKpnTestCheckout: false },
+      getPayment: async () => ({ id: input.paymentID, storeId: 'fixture-store', status: 'PAID',
+        channel: { key: 'fixture-channel', type: 'LIVE' }, customer: { id: fixture.customerID }, currency: 'KRW',
+        amount: { total: fixture.snapshot.totalAmount, paid: fixture.snapshot.totalAmount, cancelled: 0 }, disputes: [] }) }
+    const handler = confirmOrderHandler({ paymentMethod: createPortOneAdapter(deps),
+      currenciesConfig: { defaultCurrency: 'KRW', supportedCurrencies: [{ code: 'KRW', decimals: 0, label: 'Won', symbol: 'KRW' }] } })
+    await payload.db.updateOne({ collection: 'transactions', id: fixture.transactionID, data: {
+      checkoutMethod: 'card', portone: { paymentMode: 'live' },
+    } as never })
+    const buyer = await createLocalReq({ user: fixture.user }, payload)
+    buyer.payloadAPI = 'REST'
+    buyer.data = input
+    const priorAdmission = await import('../../../src/lib/commerce/payments/admission')
+    const { inPaymentEndpoint } = await import('../../../src/lib/commerce/_shared/transaction')
+    const outcome = await priorAdmission.runReconciliation(buyer, input, 'confirm', () =>
+      priorAdmission.settleIfProviderPaid(buyer, input.paymentID,
+        () => inPaymentEndpoint(buyer, async (owned) => handler(owned)), deps as never), deps as never)
+    assert.equal(outcome.status, 200)
+    const { orderID } = await outcome.json()
+    const fundedOrder = await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })
+    const fundedPayment = await payload.findByID({ collection: 'transactions', id: fixture.transactionID, depth: 0 })
+    assert.equal(fundedOrder.paymentProvider, 'portone')
+    assert.equal(fundedPayment.status, 'succeeded')
+    assert.equal(fundedPayment.order, orderID)
+    assert.equal((await localResult(fixture.user, fixture.transactionID, fixture.cartID)).outcome, 'confirmed')
+    assert.equal((await localResult(held.user, held.transactionID, held.cartID)).outcome, 'review-required')
+    const now = new Date().toISOString()
+    const row = await payload.findByID({ collection: 'transactions', id: fixture.transactionID, depth: 0, overrideAccess: true })
+    const receipt = await readOrderDetail({ payload, user: fixture.user }, orderID)
+    assert.equal(receipt?.kind, 'receipt')
+    const ledgers = await rowsFor(fixture.transactionID)
+    assert.equal(ledgers.reservations.length, 1)
+    assert.equal(ledgers.reconciliation.length, 1)
+    const transfer = await seedAttempt(payload)
+    const transferOrderID = randomUUID()
+    const transferReservation = (await rowsFor(transfer.transactionID)).reservations[0]
+    assert.ok(transferReservation)
+    await payload.db.create({ collection: 'orders', customID: transferOrderID, data: {
+      customer: transfer.customerID, commerceVersion: 'commerce-v1', commerceAttemptID: transfer.transactionID,
+      commerceSnapshot: transfer.snapshot, transactions: [transfer.transactionID], amount: transfer.snapshot.totalAmount,
+      currency: 'KRW', status: 'awaiting-transfer', paymentProvider: 'portone', paymentMethod: 'card', paymentMode: 'test',
+      paymentChannel: 'fixture-channel', transferDeadline: new Date(Date.now() + 3_600_000).toISOString(),
+      items: [{ id: randomUUID(), product: transfer.productID, quantity: 1 }], shippingAddress: transfer.snapshot.shippingAddress,
+      createdAt: now, updatedAt: now,
+    } })
+    await payload.db.updateOne({ collection: 'transactions', id: transfer.transactionID, data: {
+      order: transferOrderID, status: 'processing', checkoutMethod: 'card', portone: { paymentMode: 'test' },
+    } as never })
+    await payload.db.updateOne({ collection: 'commerce-reservations', id: transferReservation.id, data: { order: transferOrderID } })
+    const before = await rowsFor(transfer.transactionID)
+    await writeFile(state, JSON.stringify({ user: fixture.user, orderID, transactionID: fixture.transactionID, row, receipt, ...ledgers, cartID: fixture.cartID,
+      held: { user: held.user, transactionID: held.transactionID, cartID: held.cartID, records: await rowsFor(held.transactionID) },
+      transfer: { user: transfer.user, orderID: transferOrderID, transactionID: transfer.transactionID, cartID: transfer.cartID, before } }))
+  } else {
+    const baseline = JSON.parse(await readFile(state, 'utf8')) as Baseline
+    const readLegacy = async () => {
+      const document = await payload.findByID({ collection: 'transactions', id: baseline.transactionID, depth: 0, overrideAccess: true })
+      const { toss: _newFields, ...historical } = document as typeof document & { toss?: unknown }
+      assert.deepEqual(JSON.parse(JSON.stringify(historical)), baseline.row)
+      const checkOrder = await payload.findByID({ collection: 'orders', id: baseline.orderID, depth: 0,
+        select: { customer: true, amount: true, status: true, currency: true, transactions: true,
+          commerceAttemptID: true, paymentProvider: true, paymentMode: true, paymentMethod: true, paymentChannel: true } })
+      const checkPayment = await payload.findByID({ collection: 'transactions', id: baseline.transactionID, depth: 0,
+        user: baseline.user, overrideAccess: false,
+        select: { order: true, customer: true, status: true, amount: true, currency: true, paymentMethod: true, checkoutMethod: true,
+          portone: { channelKey: true, paymentMode: true } } })
+      assert.equal(checkOrder.commerceAttemptID, baseline.transactionID)
+      assert.deepEqual(checkOrder.transactions, [baseline.transactionID])
+      assert.equal(checkPayment.order, baseline.orderID)
+      assert.equal(checkPayment.customer, checkOrder.customer)
+      assert.equal(checkPayment.amount, checkOrder.amount)
+      assert.equal(checkPayment.currency, checkOrder.currency)
+      assert.equal(checkPayment.status, 'succeeded')
+      assert.equal(checkOrder.paymentProvider, 'portone')
+      assert.equal(checkPayment.portone?.channelKey, checkOrder.paymentChannel)
+      assert.equal(checkPayment.portone?.paymentMode, checkOrder.paymentMode)
+      assert.equal(checkPayment.checkoutMethod, checkOrder.paymentMethod)
+      const { isFundedPayment } = await import('../../../src/lib/commerce/payment-funding')
+      assert.equal(isFundedPayment({ ...checkOrder }, { ...checkPayment }), true)
+      assert.deepEqual(JSON.parse(JSON.stringify(await readOrderDetail({ payload, user: baseline.user }, baseline.orderID))), baseline.receipt)
+      assert.deepEqual(JSON.parse(JSON.stringify(await rowsFor(baseline.transactionID))),
+        { reservations: baseline.reservations, reconciliation: baseline.reconciliation })
+      assert.equal((await localResult(baseline.user, baseline.transactionID, baseline.cartID)).outcome, 'confirmed')
+      assert.equal((await localResult(baseline.held.user, baseline.held.transactionID, baseline.held.cartID)).outcome, 'review-required')
+      assert.deepEqual(JSON.parse(JSON.stringify(await rowsFor(baseline.held.transactionID))), baseline.held.records)
+      if (phase !== 'settle') {
+        assert.deepEqual(JSON.parse(JSON.stringify(await rowsFor(baseline.transfer.transactionID))), baseline.transfer.before)
+        const order = await payload.findByID({ collection: 'orders', id: baseline.transfer.orderID, depth: 0 })
+        assert.equal(order.status, 'awaiting-transfer')
+      }
+    }
+    if (phase === 'down') {
+      await readLegacy()
+      await payload.db.migrateDown()
+    } else if (phase === 'upgrade') {
+      assert.equal(migrations.at(-1)?.name, '20261203_000100_toss_additive')
+      await payload.db.migrate({ migrations: registered })
+      await readLegacy()
+    } else if (phase === 'settle') {
+      const { confirmation, initiateThroughEndpoint, publishFixtureCatalogue } = await import('../core/payment-postgres-fixture')
+      const { editions, seedEvent, seedMember, seedNativeCart } = await import('../editions/native-settlement-fixture')
+      const { readNativeCheckout } = await import('../../../src/lib/commerce/native-checkout-quote')
+      const { closeReconciliationPool } = await import('../../../src/lib/commerce/payments/ledger-transaction')
+      try {
+        const { createResultEndpoint } = await import('../../../src/lib/commerce/payments/result')
+        const transfer = baseline.transfer
+        const readTransfer = async () => {
+          const url = new URL('http://localhost:3000/api/payments/toss/result')
+          url.search = new URLSearchParams({ transactionID: transfer.transactionID, cartID: transfer.cartID,
+            paymentID: transfer.transactionID.replaceAll('-', '') }).toString()
+          const req = await createLocalReq({ req: { url: url.href, method: 'GET' }, user: transfer.user }, payload)
+          const response = await createResultEndpoint(async () => String(transfer.user.id)).handler(req)
+          assert.equal(response.status, 200)
+          return response.json()
+        }
+        assert.equal((await readTransfer()).orderID, transfer.orderID)
+        // Fixture clock shift only; production expiry does the state and inventory writes.
+        await payload.db.updateOne({ collection: 'orders', id: transfer.orderID,
+          data: { transferDeadline: new Date(Date.now() - 5_000).toISOString() } })
+        assert.deepEqual(await readTransfer(), { outcome: 'local-terminal', status: 'cancelled' })
+        assert.equal((await rowsFor(transfer.transactionID)).reservations[0].state, 'released')
+        await publishFixtureCatalogue(payload)
+        const customer = await seedNativeCart(payload, await seedMember(payload), editions[0], null)
+        const checkout = await readNativeCheckout(await createLocalReq({ user: customer.user }, payload))
+        assert.ok(checkout, 'Synthetic published edition must be sale-eligible')
+        const proof = { mode: 'live' as const, origin: 'http://localhost:3000',
+          clientKey: 'live_gck_FAKEONLY001', secretKey: 'live_gsk_FAKEONLY002', localTestCheckout: false }
+        const prepared = await initiateThroughEndpoint(payload, customer.user, { cartID: customer.cartID,
+          nativeQuote: checkout.quote, shippingAddress: { country: 'KR', recipientName: 'Fixture',
+            phone: '01012345678', postalCode: '12345', addressLine1: 'Fixture only' } }, undefined, true, proof) as
+          { transactionID: ReturnType<typeof randomUUID>; paymentRequest: { amount: { value: number } } }
+        const reservation = await payload.find({ collection: 'commerce-reservations', where: { attemptID: { equals: prepared.transactionID } } })
+        assert.equal(reservation.docs.length, 1)
+        assert.equal(reservation.docs[0].state, 'reserved')
+        const confirm = await confirmation(payload, { ...customer, transactionID: prepared.transactionID },
+          { providerConfig: proof, expectedAmount: prepared.paymentRequest.amount.value })
+        const response = await confirm.runAdmitted()
+        assert.equal(response.status, 200)
+        const result = await response.json()
+        assert.equal((await readOrderDetail({ payload, user: customer.user }, result.orderID))?.kind, 'receipt')
+        const replay = await confirm.runAdmitted()
+        assert.equal((await replay.json()).orderID, result.orderID)
+        const settled = await payload.findByID({ collection: 'commerce-reservations', id: reservation.docs[0].id, depth: 0 })
+        assert.equal(settled.state, 'settled')
+        const { reconcileProviderPayment } = await import('../../../src/lib/commerce/payments/endpoints')
+        const { runReconciliation, settleIfProviderPaid } = await import('../../../src/lib/commerce/payments/admission')
+        const { inPaymentEndpoint, inPaymentTransaction, updateCommerce } = await import('../../../src/lib/commerce/_shared/transaction')
+        const { withCommerceWrite } = await import('../../../src/lib/commerce/access')
+        const { releaseReservation } = await import('../../../src/lib/commerce/reservations')
+        const { normalizeTossPayment } = await import('../../../src/lib/commerce/toss/api')
+        // Move both persisted clocks together, as if this funded order had been
+        // bought days ago; do not alter the sale or the reconciliation policy.
+        await payload.db.pool.query("UPDATE transactions SET created_at=created_at-interval '3 days' WHERE id=$1", [prepared.transactionID])
+        await payload.db.pool.query("UPDATE commerce_reconciliations SET state=jsonb_set(state, '{identity,startedAt}', to_jsonb((state#>>'{identity,startedAt}')::bigint-259200000), false) WHERE scope=$1",
+          [`reconciliation-attempt:${prepared.transactionID}`])
+        await delay(2200)
+        const { requestOrderRefund } = await import('../../../src/lib/commerce/payments/refund')
+        const { createAdapterEndpoints } = await import('../../../src/lib/commerce/payments/endpoints')
+        const refundPaymentID = prepared.transactionID.replaceAll('-', '')
+        const captured = { orderId: refundPaymentID, paymentKey: 'fixture-refund-key', status: 'DONE',
+          method: 'CARD', currency: 'KRW', totalAmount: checkout.quote.totalAmount, balanceAmount: checkout.quote.totalAmount,
+          metadata: { customerID: customer.customerID }, lastTransactionKey: 'capture-before-cancel' }
+        const cancelled = normalizeTossPayment({ ...captured, status: 'CANCELED', balanceAmount: 0, lastTransactionKey: 'refund-after-capture',
+          cancels: [{ cancelAmount: captured.totalAmount, cancelStatus: 'DONE' }] })
+        const settledRead = normalizeTossPayment(captured)
+        let cancelCalls = 0
+        const staff = { collection: 'admins', id: randomUUID(), role: 'admin', _strategy: 'staff-better-auth' } as never
+        const eventRequest = () => Object.assign(new Request('http://localhost:3000/api/payments/toss/webhooks', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ eventType: 'PAYMENT_STATUS_CHANGED', data: { orderId: refundPaymentID } }),
+        }), { payload, user: null, context: {} }) as unknown as Parameters<Endpoint['handler']>[0]
+        const notify = async (getPayment: () => Promise<unknown>) => createAdapterEndpoints({ config: proof, getPayment })
+          .find(endpoint => endpoint.path === '/webhooks')!.handler(eventRequest())
+        assert.equal((await (await notify(async () => settledRead)).json()).outcome, 'already-confirmed')
+        const { attemptAccountingSchema } = await import('../../../src/lib/commerce/payments/accounting')
+        const ledger = async (transactionID: string) => attemptAccountingSchema.parse(
+          (await rowsFor(transactionID)).reconciliation[0]?.state)
+        // Force the cancellation to commit while another Paid notification's
+        // provider read is open. The identical Toss capture must not reuse the old event.
+        const paidAfterRefund = await notify(async () => {
+          const refundReq = await createLocalReq({ user: staff }, payload)
+          let refundReads = 0
+          const refund = await requestOrderRefund({ req: refundReq, orderID: result.orderID, reason: 'Synthetic full refund',
+            deps: { config: proof, getPayment: async () => {
+              if (++refundReads === 1) return cancelled
+              // The admitted read-back (the second GET) hits the real ledger deadline.
+              return new Promise<never>(() => {})
+            }, cancelPayment: async (input) => {
+              assert.equal(input.amount, captured.totalAmount)
+              assert.equal(input.idempotencyKey, `refund:${prepared.transactionID}`)
+              cancelCalls++
+              return { ok: true }
+            } } })
+          assert.equal(refund.outcome, 'requested')
+          assert.equal(refundReads, 2)
+          const unknown = await ledger(prepared.transactionID)
+          assert.equal(unknown.active?.state, 'unknown')
+          assert.notEqual((await payload.findByID({ collection: 'orders', id: result.orderID, depth: 0 })).status, 'refunded')
+          const recovered = await notify(async () => cancelled)
+          assert.equal((await recovered.json()).outcome, 'cancellation-verified')
+          const resolved = await ledger(prepared.transactionID)
+          assert.equal(resolved.active, undefined)
+          assert.equal(resolved.generation, unknown.generation + 1)
+          assert.equal(resolved.cancellationRecoveryUsed, 2)
+          assert.equal((await (await notify(async () => cancelled)).json()).outcome, 'already-cancelled')
+          return settledRead
+        })
+        assert.equal(cancelCalls, 1)
+        assert.equal((await payload.findByID({ collection: 'orders', id: result.orderID, depth: 0 })).status, 'refunded')
+        assert.equal((await payload.findByID({ collection: 'transactions', id: prepared.transactionID, depth: 0 })).status, 'cancelled')
+        assert.notEqual((await paidAfterRefund.json()).outcome, 'already-cancelled')
+        assert.equal((await localResult(customer.user, prepared.transactionID, customer.cartID)).outcome, 'review-required')
+        console.log('PASS: old funded refund with timed-out second GET; exact webhook closes once and Paid overlap remains contradictory')
+        const ship = { country: 'KR' as const, recipientName: 'Fixture', phone: '01012345678',
+          postalCode: '12345', addressLine1: 'Fixture only' }
+        const prepare = async (member: typeof customer) => {
+          const quote = await readNativeCheckout(await createLocalReq({ user: member.user }, payload))
+          assert.ok(quote)
+          const attempt = await initiateThroughEndpoint(payload, member.user, { cartID: member.cartID,
+            nativeQuote: quote.quote, shippingAddress: ship }, undefined, true, proof) as
+            { transactionID: ReturnType<typeof randomUUID>; paymentID: string }
+          return { ...member, ...attempt, expectedAmount: quote.quote.totalAmount }
+        }
+        const providerState = (attempt: Awaited<ReturnType<typeof prepare>>, status: string, reversed = 0) => normalizeTossPayment({
+          orderId: attempt.paymentID, paymentKey: 'fixture-card-recovery', status, method: 'CARD', currency: 'KRW',
+          totalAmount: attempt.expectedAmount, balanceAmount: attempt.expectedAmount - reversed,
+          metadata: { customerID: attempt.customerID }, lastTransactionKey: `fixture-${status}-${reversed}`,
+          cancels: reversed ? [{ cancelAmount: reversed, cancelStatus: 'DONE' }] : [],
+        })
+        const webhook = (attempt: Awaited<ReturnType<typeof prepare>>, getPayment: () => Promise<unknown>,
+          notification?: { status: string; lastTransactionKey: string }) =>
+          createAdapterEndpoints({ config: proof, getPayment }).find(e => e.path === '/webhooks')!.handler(
+            Object.assign(new Request('http://localhost:3000/api/payments/toss/webhooks', {
+              method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ eventType: 'PAYMENT_STATUS_CHANGED', data: { orderId: attempt.paymentID, ...notification } }),
+            }), { payload, user: null, context: {} }) as unknown as Parameters<Endpoint['handler']>[0])
+        await delay(1100)
+        const lost = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        let captures = 0
+        const lostProvider = {
+          getPayment: async () => providerState(lost, captures ? 'DONE' : 'IN_PROGRESS'),
+          confirmPayment: async () => { captures++; throw new Error('Fixture: captured, then response lost') },
+        }
+        const lostConfirm = await confirmation(payload, lost, { providerConfig: proof,
+          expectedAmount: lost.expectedAmount, provider: lostProvider })
+        const configuredConfirm = payload.config.endpoints?.find(endpoint => endpoint.path === '/payments/toss/confirm-order')
+        assert.ok(configuredConfirm)
+        const originalHandler = configuredConfirm.handler
+        configuredConfirm.handler = async (req) => inPaymentEndpoint(req, async (owned) => lostConfirm.officialHandler(owned))
+        try {
+          assert.equal((await lostConfirm.runBrowser('fixture-card-recovery')).status, 503)
+          const unknown = await ledger(lost.transactionID)
+          assert.equal(unknown.active?.state, 'unknown')
+          assert.equal(captures, 1)
+          assert.equal((await (await lostConfirm.runBrowser('fixture-card-recovery')).json()).outcome, 'ownership-unknown')
+          const mismatched = await webhook(lost, async () => ({ ...providerState(lost, 'DONE'), customer: { id: 'wrong' } }))
+          assert.equal(mismatched.status, 409)
+          assert.equal((await ledger(lost.transactionID)).active?.token, unknown.active?.token)
+          await delay(1100)
+          const recovered = await webhook(lost, lostProvider.getPayment)
+          assert.equal(recovered.status, 200)
+          assert.equal(captures, 1)
+          const recoveredRow = await payload.findByID({ collection: 'transactions', id: lost.transactionID, depth: 0 })
+          assert.equal(recoveredRow.status, 'succeeded')
+          assert.equal((await ledger(lost.transactionID)).paidRecoveryUsed, 2)
+          assert.equal((await (await webhook(lost, lostProvider.getPayment)).json()).outcome, 'already-confirmed')
+          console.log('PASS: browser approval captured with lost response; only fresh exact Paid webhook settles on a new generation')
+        } finally { configuredConfirm.handler = originalHandler }
+        await delay(1100)
+        const partialEvent = await seedEvent(payload, 'Fixture partial-cancellation admissions')
+        const partial = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[1], partialEvent))
+        const partialConfirm = await confirmation(payload, partial, { providerConfig: proof, expectedAmount: partial.expectedAmount })
+        const partialResult = await partialConfirm.runAdmitted()
+        assert.equal(partialResult.status, 200)
+        const partialOrderID = (await partialResult.json()).orderID
+        await payload.db.pool.query("UPDATE transactions SET created_at=created_at-interval '3 days' WHERE id=$1", [partial.transactionID])
+        await payload.db.pool.query("UPDATE commerce_reconciliations SET state=jsonb_set(state, '{identity,startedAt}', to_jsonb((state#>>'{identity,startedAt}')::bigint-259200000), false) WHERE scope=$1",
+          [`reconciliation-attempt:${partial.transactionID}`])
+        await delay(2200)
+        const partialNotice = (amount: number) => ({ status: 'PARTIAL_CANCELED', lastTransactionKey: `fixture-PARTIAL_CANCELED-${amount}` })
+        const deliverPartial = (amount: number) => webhook(partial, async () => providerState(partial, 'PARTIAL_CANCELED', amount), partialNotice(amount))
+        const first = await deliverPartial(1_000)
+        assert.equal(first.status, 200)
+        assert.equal((await first.json()).outcome, 'risk-reviewed')
+        const beforeRepeat = await ledger(partial.transactionID)
+        for (let duplicate = 0; duplicate < 5; duplicate++) {
+          const replay = await webhook(partial, async () => assert.fail('Applied partial replay must not read Toss'), partialNotice(1_000))
+          assert.equal(replay.status, 200)
+          assert.equal((await replay.json()).outcome, 'already-reviewed')
+        }
+        assert.deepEqual(await ledger(partial.transactionID), beforeRepeat)
+        const admissions = await payload.find({ collection: 'commerce-admissions', where: { order: { equals: partialOrderID } } })
+        assert.equal(admissions.docs.length, 1)
+        assert.equal(admissions.docs[0].benefitReview, true)
+        assert.notEqual(admissions.docs[0].status, 'revoked')
+        assert.equal((await payload.findByID({ collection: 'transactions', id: partial.transactionID })).status, 'succeeded')
+        for (const amount of [2_000, 3_000]) {
+          await delay(1100)
+          const delivered = await deliverPartial(amount)
+          assert.equal(delivered.status, 200)
+          assert.equal((await delivered.json()).outcome, 'risk-reviewed')
+        }
+        await delay(1100)
+        assert.equal((await ledger(partial.transactionID)).partialRecoveryUsed, 3)
+        let reads = 0
+        const refused = await webhook(partial, async () => providerState(partial, ++reads === 1 ? 'PARTIAL_CANCELED' : 'DONE',
+          reads === 1 ? 4_000 : 0), partialNotice(4_000))
+        assert.equal(refused.status, 409)
+        assert.equal(reads, 2)
+        assert.equal((await ledger(partial.transactionID)).partialRecoveryUsed, 3)
+        await delay(1100)
+        reads = 0
+        const advanced = await webhook(partial, async () => providerState(partial, 'PARTIAL_CANCELED', ++reads === 1 ? 4_000 : 4_500),
+          partialNotice(4_000))
+        assert.equal(advanced.status, 200)
+        assert.equal((await advanced.json()).outcome, 'risk-reviewed')
+        assert.equal(reads, 2)
+        const advancedReplay = await webhook(partial, async () => assert.fail('Actual applied proof must replay without a GET'), partialNotice(4_500))
+        assert.equal((await advancedReplay.json()).outcome, 'already-reviewed')
+        reads = 0
+        const routedOnly = await webhook(partial, async () => { reads++; return providerState(partial, 'PARTIAL_CANCELED', 4_500) }, partialNotice(4_000))
+        assert.equal((await routedOnly.json()).outcome, 'already-reviewed')
+        assert.equal(reads, 1, 'Routing-only key must not have its own receipt')
+        await delay(1100)
+        const capped = await deliverPartial(5_000)
+        assert.equal(capped.status, 409)
+        assert.equal((await capped.json()).outcome, 'budget-stop')
+        const beforeFull = await ledger(partial.transactionID)
+        assert.equal(beforeFull.partialRecoveryUsed, 4)
+        assert.equal(beforeFull.cancellationRecoveryUsed, undefined)
+        const full = await webhook(partial, async () => providerState(partial, 'CANCELED', partial.expectedAmount))
+        assert.equal(full.status, 200)
+        assert.equal((await full.json()).outcome, 'cancellation-verified')
+        assert.equal((await ledger(partial.transactionID)).cancellationRecoveryUsed, 1)
+        assert.equal((await payload.findByID({ collection: 'orders', id: partialOrderID })).status, 'refunded')
+        assert.equal((await payload.findByID({ collection: 'commerce-admissions', id: admissions.docs[0].id })).status, 'revoked')
+        console.log('PASS: five partial replays use no GET, separate partial budget exhausts, and exact full cancellation refunds and revokes benefits')
+
+        const { EDITION_I_EVENT_ID, POLYGON_EDITION_I_LOCK, POLYGON_MEMBER_SAFE_OWNER, POLYGON_SIGNET_LOCK } =
+          await import('../../../src/lib/commerce/keys/unlock/edition-i')
+        const ticketSwitch = 'UNLOCK_SHARED_TICKET_EVENT_ID'
+        Object.assign(process.env, { [ticketSwitch]: EDITION_I_EVENT_ID, MEMBER_WALLET_CHAIN_ID: '137',
+          MEMBER_WALLET_OWNER_ADDRESS: POLYGON_MEMBER_SAFE_OWNER, MEMBER_WALLET_LOCK_ADDRESS: POLYGON_SIGNET_LOCK })
+        const at = Date.now()
+        const ticket = { version: 1, mode: 'shared', chainID: 137, eventLock: POLYGON_EDITION_I_LOCK }
+        await payload.db.create({ collection: 'commerce-events', customID: EDITION_I_EVENT_ID, data: {
+          name: 'Fixture Edition I', publicationApproved: true, capacity: 10, transportCapacity: 10,
+          reservedQuantity: 0, committedQuantity: 0, checkInAuthority: 'unlock-events', unlockTicketConfiguration: ticket,
+          partIStartsAt: new Date(at + 3_600_000).toISOString(), partIEndsAt: new Date(at + 7_200_000).toISOString(),
+          claimCutoffAt: new Date(at + 1_800_000).toISOString(), createdAt: new Date(at).toISOString(), updatedAt: new Date(at).toISOString(),
+        } })
+        const bundle = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[1], EDITION_I_EVENT_ID))
+        const bundleConfirm = await confirmation(payload, bundle, { providerConfig: proof, expectedAmount: bundle.expectedAmount,
+          provider: { getPayment: async () => providerState(bundle, 'IN_PROGRESS'),
+            confirmPayment: async () => assert.fail('Ineligible bundle must not reach Toss approval') } })
+        await delay(1100) // Keep the prior partial-cancellation GETs out of the approval window.
+        delete process.env[ticketSwitch]
+        assert.equal((await (await bundleConfirm.runBrowser('fixture-card-recovery')).json()).outcome, 'review-required')
+        process.env[ticketSwitch] = EDITION_I_EVENT_ID
+        await payload.db.updateOne({ collection: 'commerce-events', id: EDITION_I_EVENT_ID,
+          data: { unlockTicketConfiguration: { ...ticket, eventLock: '0x' + 'a'.repeat(40) } } })
+        await delay(2200)
+        assert.equal((await (await bundleConfirm.runBrowser('fixture-card-recovery')).json()).outcome, 'review-required')
+        assert.equal((await payload.findByID({ collection: 'transactions', id: bundle.transactionID })).status, 'pending')
+        delete process.env[ticketSwitch]
+        delete process.env.MEMBER_WALLET_CHAIN_ID
+        delete process.env.MEMBER_WALLET_OWNER_ADDRESS
+        delete process.env.MEMBER_WALLET_LOCK_ADDRESS
+        console.log('PASS: prepared Edition I bundle with disabled opt-in or changed target never reaches Toss approval')
+        for (const scenario of ['late', 'backlink-paid', 'backlink-authorized']) {
+          const late = scenario === 'late'
+          const authorized = scenario === 'backlink-authorized'
+          await delay(1100)
+          const member = await seedNativeCart(payload, await seedMember(payload), editions[0], null)
+          const quote = await readNativeCheckout(await createLocalReq({ user: member.user }, payload))
+          assert.ok(quote)
+          const attempt = await initiateThroughEndpoint(payload, member.user, { cartID: member.cartID, nativeQuote: quote.quote,
+            shippingAddress: { country: 'KR', recipientName: 'Fixture', phone: '01012345678', postalCode: '12345',
+              addressLine1: 'Fixture only' } }, undefined, true, proof) as { transactionID: string; paymentID: string }
+          const input = { ...attempt, cartID: member.cartID }
+          const request = await createLocalReq({ user: member.user }, payload)
+          const deps = { config: proof, getPayment: async () => normalizeTossPayment({
+            orderId: attempt.paymentID, paymentKey: 'fixture-card', status: authorized ? 'IN_PROGRESS' : 'DONE',
+            method: '카드', currency: 'KRW',
+            totalAmount: quote.quote.totalAmount, balanceAmount: quote.quote.totalAmount,
+            lastTransactionKey: 'fixture-capture', metadata: { customerID: member.customerID },
+          }), confirmPayment: async () => assert.fail('A quarantined authorization must not be charged') }
+          if (late) {
+            await inPaymentTransaction(request, () => withCommerceWrite(request, async () => {
+              await releaseReservation({ req: request, attemptID: attempt.transactionID,
+                verifiedReason: 'confirmed-cancel', providerEventID: 'fixture-local-release' })
+              await updateCommerce(request, 'transactions', attempt.transactionID, { status: 'failed' })
+            }))
+            assert.equal((await (await reconcileProviderPayment(request, attempt.paymentID, deps)).json()).outcome, 'late-paid-quarantined')
+          } else {
+            const row = await payload.findByID({ collection: 'transactions', id: attempt.transactionID, depth: 0 })
+            // Persist the unexpected order backlink without invoking the normal finalizer.
+            await payload.db.create({ collection: 'orders', customID: randomUUID(), data: {
+              customer: member.customerID, commerceVersion: 'commerce-v1', commerceAttemptID: attempt.transactionID,
+              commerceSnapshot: row.toss?.snapshot, transactions: [attempt.transactionID], amount: quote.quote.totalAmount,
+              currency: 'KRW', status: 'processing', paymentProvider: 'toss', paymentMode: 'live', paymentMethod: 'card',
+              paymentChannel: proof.clientKey, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+            } })
+            const result = await runReconciliation(request, input, 'confirm', () =>
+              settleIfProviderPaid(request, attempt.paymentID, async () => assert.fail('Unexpected order must not finalize'), deps),
+            deps, { widgetApproval: true })
+            assert.equal((await result.json()).outcome, 'review-required')
+          }
+          const checked = await payload.findByID({ collection: 'transactions', id: attempt.transactionID, depth: 0 })
+          assert.equal(checked.commerceReviewHold, !authorized)
+          if (late) assert.equal(checked.commerceResolutionConflict, true)
+        }
+        await readLegacy()
+      } finally { await closeReconciliationPool(payload) }
+    } else await readLegacy()
+  }
+  console.log('PASS: registered Toss chain phase', phase)
+} finally {
+  const { closeReconciliationPool } = await import('../../../src/lib/commerce/payments/ledger-transaction')
+  await closeReconciliationPool(payload)
+  await payload.destroy()
+  await payload.db.pool.end()
+}

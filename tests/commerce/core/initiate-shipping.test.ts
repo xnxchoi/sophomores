@@ -47,10 +47,10 @@ test("physical checkout rejects missing shipping before handing work to the offi
   }));
   const { commercePlugin } = await import("@/lib/commerce/ecommerce");
   const config = await commercePlugin({ collections: [], endpoints: [], secret: randomUUID(), db: postgresAdapter({ pool: {} }) });
-  const endpoint = config.endpoints?.find(({ path }) => path === "/payments/portone/initiate");
+  const endpoint = config.endpoints?.find(({ path }) => path === "/payments/toss/initiate");
   assert.ok(endpoint);
   const input = { cartID: randomUUID(), attemptID: randomUUID() };
-  const request = (data: object) => Object.assign(new Request(origin + "/api/payments/portone/initiate", {
+  const request = (data: object) => Object.assign(new Request(origin + "/api/payments/toss/initiate", {
     method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(data),
   }), { user, payload: { db: {}, logger: { error() {} } } }) as unknown as PayloadRequest;
 

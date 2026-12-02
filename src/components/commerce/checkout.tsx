@@ -104,7 +104,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   // prop is typed as a collection slug; the provider only joins it into a REST path.
   return <EcommerceProvider customersSlug="users" addressesSlug={NO_ADDRESS_BOOK_PATH as CollectionSlug} debug={false} enableVariants={false} syncLocalStorage={false}
     currenciesConfig={{ defaultCurrency: "KRW", supportedCurrencies: [{ code: "KRW", decimals: 0, label: "Korean Won", symbol: "₩" }] }}
-    paymentMethods={[{ name: "portone", label: "Card", initiatePayment: true, confirmOrder: true }]}>
+    paymentMethods={[{ name: "toss", label: "Card", initiatePayment: true, confirmOrder: true }]}>
     {children}
   </EcommerceProvider>;
 }

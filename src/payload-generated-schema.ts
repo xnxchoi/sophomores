@@ -22,7 +22,8 @@ import {
   jsonb,
   type PgTableExtraConfigValue,
   text,
-  pgEnum
+  pgEnum,
+  check
 } from "@payloadcms/db-postgres/drizzle/pg-core";
 import { sql, relations } from "@payloadcms/db-postgres/drizzle";
 export const enum__locales = pgEnum("enum__locales", ["en", "ko"]);
@@ -394,7 +395,7 @@ export const enum_orders_currency = pgEnum("enum_orders_currency", [
 ]);
 export const enum_orders_payment_provider = pgEnum(
   "enum_orders_payment_provider",
-  ["portone", "stripe", "bank-transfer", "complimentary"]
+  ["portone", "stripe", "bank-transfer", "complimentary", "toss"]
 );
 export const enum_orders_payment_mode = pgEnum("enum_orders_payment_mode", [
   "test",
@@ -423,10 +424,14 @@ export const enum_orders_commerce_refund_source = pgEnum(
 );
 export const enum_transactions_payment_method = pgEnum(
   "enum_transactions_payment_method",
-  ["portone"]
+  ["portone","toss"]
 );
 export const enum_transactions_portone_payment_mode = pgEnum(
   "enum_transactions_portone_payment_mode",
+  ["test", "live", "manual"]
+);
+export const enum_transactions_toss_payment_mode = pgEnum(
+  "enum_transactions_toss_payment_mode",
   ["test", "live", "manual"]
 );
 export const enum_transactions_status = pgEnum("enum_transactions_status", [
@@ -4710,15 +4715,21 @@ export const transactions = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     paymentMethod: enum_transactions_payment_method("payment_method"),
-    portone_paymentID: varchar("portone_payment_i_d").notNull(),
-    portone_prepareKey: varchar("portone_prepare_key").notNull(),
-    portone_snapshot: jsonb("portone_snapshot").notNull(),
-    portone_snapshotHash: varchar("portone_snapshot_hash").notNull(),
+    portone_paymentID: varchar("portone_payment_i_d"),
+    portone_prepareKey: varchar("portone_prepare_key"),
+    portone_snapshot: jsonb("portone_snapshot"),
+    portone_snapshotHash: varchar("portone_snapshot_hash"),
     portone_paymentMode: enum_transactions_portone_payment_mode(
       "portone_payment_mode"
     ),
-    portone_storeID: varchar("portone_store_i_d").notNull(),
-    portone_channelKey: varchar("portone_channel_key").notNull(),
+    portone_storeID: varchar("portone_store_i_d"),
+    portone_channelKey: varchar("portone_channel_key"),
+    toss_paymentID: varchar("toss_payment_i_d"),
+    toss_prepareKey: varchar("toss_prepare_key"),
+    toss_snapshot: jsonb("toss_snapshot"),
+    toss_snapshotHash: varchar("toss_snapshot_hash"),
+    toss_paymentMode: enum_transactions_toss_payment_mode("toss_payment_mode"),
+    toss_clientKey: varchar("toss_client_key"),
     billingAddress_title: varchar("billing_address_title"),
     billingAddress_firstName: varchar("billing_address_first_name"),
     billingAddress_lastName: varchar("billing_address_last_name"),
@@ -4770,6 +4781,21 @@ export const transactions = pgTable(
     uniqueIndex("transactions_portone_portone_prepare_key_idx").on(
       columns.portone_prepareKey
     ),
+    uniqueIndex("transactions_toss_toss_payment_i_d_idx").on(columns.toss_paymentID),
+    uniqueIndex("transactions_toss_toss_prepare_key_idx").on(columns.toss_prepareKey),
+    check("transactions_provider_data_check", sql`CASE WHEN ${columns.paymentMethod}::text = 'toss' THEN
+          ${columns.toss_paymentID} IS NOT NULL AND ${columns.toss_prepareKey} IS NOT NULL
+          AND ${columns.toss_snapshot} IS NOT NULL AND ${columns.toss_snapshotHash} IS NOT NULL
+          AND ${columns.toss_paymentMode} IS NOT NULL AND ${columns.toss_clientKey} IS NOT NULL
+          AND num_nonnulls(${columns.portone_paymentID}, ${columns.portone_prepareKey}, ${columns.portone_snapshot},
+            ${columns.portone_snapshotHash}, ${columns.portone_paymentMode}, ${columns.portone_storeID}, ${columns.portone_channelKey}) = 0
+        ELSE
+          ${columns.portone_paymentID} IS NOT NULL AND ${columns.portone_prepareKey} IS NOT NULL
+          AND ${columns.portone_snapshot} IS NOT NULL AND ${columns.portone_snapshotHash} IS NOT NULL
+          AND ${columns.portone_storeID} IS NOT NULL AND ${columns.portone_channelKey} IS NOT NULL
+          AND num_nonnulls(${columns.toss_paymentID}, ${columns.toss_prepareKey}, ${columns.toss_snapshot},
+            ${columns.toss_snapshotHash}, ${columns.toss_paymentMode}, ${columns.toss_clientKey}) = 0
+        END`),
     index("transactions_customer_idx").on(columns.customer),
     index("transactions_order_idx").on(columns.order),
     index("transactions_cart_idx").on(columns.cart),
@@ -9031,6 +9057,7 @@ type DatabaseSchema = {
   enum_orders_commerce_refund_source: typeof enum_orders_commerce_refund_source;
   enum_transactions_payment_method: typeof enum_transactions_payment_method;
   enum_transactions_portone_payment_mode: typeof enum_transactions_portone_payment_mode;
+  enum_transactions_toss_payment_mode: typeof enum_transactions_toss_payment_mode;
   enum_transactions_status: typeof enum_transactions_status;
   enum_transactions_currency: typeof enum_transactions_currency;
   enum_transactions_checkout_method: typeof enum_transactions_checkout_method;

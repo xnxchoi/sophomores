@@ -25,11 +25,11 @@ test("commerce administrative authority cannot be inferred from customer role", 
 
 test("pending reads permit native same-origin GET without Origin but reject cross-site authority", () => {
   const origin = "http://localhost:3077";
-  const request = (url = `${origin}/api/payments/portone/pending?productID=product`, headers?: HeadersInit, method = "GET") => new Request(url, { method, headers });
+  const request = (url = `${origin}/api/payments/toss/pending?productID=product`, headers?: HeadersInit, method = "GET") => new Request(url, { method, headers });
   assert.doesNotThrow(() => assertCommerceBrowserAuthority(request(), origin, "read"));
   assert.doesNotThrow(() => assertCommerceBrowserAuthority(request(undefined, { origin }), origin, "read"));
   for (const req of [request(undefined, { origin: "https://attacker.example" }), request(undefined, { "sec-fetch-site": "cross-site" }), request(undefined, { "sec-fetch-site": "same-site" }),
-    request("http://localhost:9999/api/payments/portone/pending"), request(undefined, { host: "attacker.example" }), request(undefined, undefined, "POST")]) {
+    request("http://localhost:9999/api/payments/toss/pending"), request(undefined, { host: "attacker.example" }), request(undefined, undefined, "POST")]) {
     assert.throws(() => assertCommerceBrowserAuthority(req, origin, "read"));
   }
   assert.throws(() => assertCommerceBrowserAuthority(request(), origin, "mutation"));

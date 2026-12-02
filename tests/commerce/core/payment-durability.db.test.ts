@@ -32,7 +32,7 @@ test("I0 isolated PostgreSQL payment durability", {
   const { sql } = await import("@payloadcms/db-postgres");
   const { createLocalReq } = await import("payload");
   const { projectLocalResult } = await import("../../../src/lib/commerce/payments/result");
-  const { readPortOneTransaction } = await import("../../../src/lib/commerce/payments/adapter");
+  const { readPaymentTransaction } = await import("../../../src/lib/commerce/payments/adapter");
   const { attemptAccountingSchema, settlementObservationSchema } = await import("../../../src/lib/commerce/payments/accounting");
   const { commerceSnapshotHash } = await import("../../../src/lib/commerce/snapshot-hash");
   isolateTransport(t);
@@ -57,7 +57,7 @@ test("I0 isolated PostgreSQL payment durability", {
     const start = db.sqlTrace.length;
     const attempt = await confirmation(db.payload, f);
     assert.equal((await attempt.runAdmitted()).status, 200);
-    assert.equal(attempt.reads(), 2);
+    assert.equal(attempt.reads(), 3);
     assert.deepEqual(db.sqlTrace.slice(start), ["begin", "commit"]);
     assert.deepEqual(await effects(db.control, f), settled);
     const retry = await confirmation(db.payload, f);
@@ -105,7 +105,7 @@ test("I0 isolated PostgreSQL payment durability", {
       await (await nativeSession(req)).execute(sql`INSERT INTO i0_commit_child (id) VALUES (1)`);
     } });
     await assert.rejects(attempt.runAdmitted(), /Reconciliation completion unknown/);
-    assert.equal(attempt.reads(), 2);
+    assert.equal(attempt.reads(), 3);
     assert.deepEqual(db.sqlTrace.slice(start), ["begin", "commit", "rollback"]);
     const driver = rejection("commit");
     assert.ok("code" in driver && "constraint" in driver);
@@ -134,7 +134,7 @@ test("I0 isolated PostgreSQL payment durability", {
       } });
       await assert.rejects(attempt.runAdmitted(), /Reconciliation completion unknown/);
       assert.equal(killed, true);
-      assert.equal(attempt.reads(), 2);
+      assert.equal(attempt.reads(), 3);
       assert.equal(db.sqlTrace.slice(start).includes("rollback"), true, "Native rollback attempted on terminated connection");
       assert.deepEqual(await effects(db.control, f), pending);
       await assertUnknownOnRetry(f);
@@ -148,14 +148,14 @@ test("I0 isolated PostgreSQL payment durability", {
     const rejection = captureFinancialRejection(st);
     let killed = false;
     const attempt = await confirmation(db.payload, f, { disputeOnSecondRead: true, beforeEvidence: async (req, read) => {
-      if (read !== 2) return;
+      if (read !== 3) return;
       const { pid } = await nativeProgress(req, f);
       assert.equal((await db.control.query("SELECT pg_terminate_backend($1) AS killed", [pid])).rows[0].killed, true);
       killed = true;
     } });
     await assert.rejects(attempt.runAdmitted(), /Reconciliation completion unknown/);
     assert.equal(killed, true);
-    assert.equal(attempt.reads(), 2);
+    assert.equal(attempt.reads(), 3);
     assert.deepEqual(db.sqlTrace.slice(start), ["begin", "rollback"]);
     const driver = rejection("rollback");
     assert.ok(("code" in driver && driver.code === "57P01") ||
@@ -172,28 +172,27 @@ test("I0 isolated PostgreSQL payment durability", {
     const { startedAt: _startedAt, ...identity } = state.identity;
     assert.deepEqual(identity, { transactionID: f.transactionID, paymentID, customerID: f.customerID,
       cartID: f.cartID, snapshotHash: commerceSnapshotHash(f.snapshot) });
-    const proof = { id: paymentID, storeId: providerConfig.storeId, status: "PAID",
-      channel: { key: providerConfig.channelKey, type: "TEST" }, customer: { id: f.customerID }, currency: "KRW",
+    const proof = { id: paymentID, status: "PAID", customer: { id: f.customerID }, currency: "KRW",
       amount: { total: f.snapshot.totalAmount, paid: f.snapshot.totalAmount, cancelled: 0 }, disputes: [true] };
     const hash = createHash("sha256").update(JSON.stringify([proof, "hold-only"])).digest("hex");
     assert.deepEqual(state.riskProofs, [{ hash, proof, holdOnly: true }]);
-    assert.equal(state.ordinaryUsed, 2);
+    assert.equal(state.ordinaryUsed, 3);
     const active = state.active;
     assert.ok(active);
     assert.equal(active.state, "unknown");
-    assert.equal(active.dispatched, 2);
-    const observations = await db.control.query("SELECT state FROM commerce_reconciliations WHERE scope IN ($1, $2)", [1, 2].map(
+    assert.equal(active.dispatched, 3);
+    const observations = await db.control.query("SELECT state FROM commerce_reconciliations WHERE scope IN ($1, $2)", [2, 3].map(
       sequence => `reconciliation-observation:${f.transactionID}:${active.token}:${sequence}`,
     ));
     const receipts = observations.rows.map(({ state }) => settlementObservationSchema.parse(state)).sort((a, b) => a.sequence - b.sequence);
-    assert.deepEqual(receipts.map(({ sequence, observation }) => [sequence, observation]), [[1, "provider-paid"], [2, "review-required"]]);
+    assert.deepEqual(receipts.map(({ sequence, observation }) => [sequence, observation]), [[2, "provider-paid"], [3, "review-required"]]);
     for (const receipt of receipts) {
       assert.deepEqual(receipt.identity, state.identity);
       assert.equal(receipt.token, active.token);
       assert.equal(receipt.generation, state.generation);
     }
     const fresh = await createLocalReq({ user: f.user }, db.payload);
-    const row = await readPortOneTransaction(fresh, paymentID);
+    const row = await readPaymentTransaction(fresh, paymentID);
     assert.equal((await projectLocalResult(fresh, row)).outcome, "review-required");
     await assertUnknownOnRetry(f);
     st.diagnostic("retained second-read dispute remains visible without another GET or a financial write");
@@ -230,7 +229,7 @@ test("I0 isolated PostgreSQL payment durability", {
     const repeated = await replay.runAdmitted();
     assert.equal(repeated.status, 200);
     assert.equal((await repeated.json()).orderID, (await result.json()).orderID);
-    assert.equal(first.reads(), 2);
+    assert.equal(first.reads(), 3);
     assert.equal(replay.reads(), 0);
     assert.deepEqual(await effects(db.control, f), settled);
     st.diagnostic("one financial owner; a concurrent request joins without transport; replay returns the same order");

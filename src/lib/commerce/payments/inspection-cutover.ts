@@ -1,26 +1,26 @@
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 import { z } from 'zod'
 import { isCmsSuperAdmin } from '../../auth/access'
-import { loadPortOneConfig } from '../../tickets/portone/config'
+import { loadTossConfig } from '../toss/config'
 import { paymentIdFromOrderId } from './payment-id'
 import { assertCommerceBrowserAuthority, withCommerceWrite } from '../access'
 import { inPaymentTransaction, lockCommerce, relationshipID, updateCommerce } from '../_shared/transaction'
 import { readCommerceJSON } from '../_shared/request-body'
 import { lockReservationContext, releaseReservation } from '../reservations'
 import { paidReviewCustomerLock } from './accounting'
-import { readPortOneTransaction } from './adapter'
+import { readPaymentTransaction } from './adapter'
 import { hasInspectionOrderEvidence, hasInspectionRetirementEvidence, inspectionRetirementEvidence, isPinnedInspectionAttempt, matchesInspectionReservation } from './inspection-retirement'
 import { nativeProductionCheckoutState } from './native-live'
 
-async function retirePreOrderTestAttempt(req: PayloadRequest, first: Awaited<ReturnType<typeof readPortOneTransaction>>, staff: PayloadRequest['user'], evidenceID: string) {
-  const { id, portone: { paymentID } } = first
+async function retirePreOrderTestAttempt(req: PayloadRequest, first: Awaited<ReturnType<typeof readPaymentTransaction>>, staff: PayloadRequest['user'], evidenceID: string) {
+  const { id, toss: { paymentID } } = first
   return inPaymentTransaction(req, async () => {
-    await lockCommerce(req, [paidReviewCustomerLock(first.portone.snapshot.customerID)])
-    await lockCommerce(req, [`cart:${first.portone.snapshot.cartID}`])
+    await lockCommerce(req, [paidReviewCustomerLock(first.toss.snapshot.customerID)])
+    await lockCommerce(req, [`cart:${first.toss.snapshot.cartID}`])
     const { reservation } = await lockReservationContext(req, id)
-    const row = await readPortOneTransaction(req, paymentID)
+    const row = await readPaymentTransaction(req, paymentID)
     if (req.user !== staff || !isCmsSuperAdmin(req.user) || !isPinnedInspectionAttempt(row) ||
-      row.portone.snapshotHash !== first.portone.snapshotHash) throw new Error('Attempt authority changed')
+      row.toss.snapshotHash !== first.toss.snapshotHash) throw new Error('Attempt authority changed')
     if (row.order != null) {
       if (reservation.order == null || relationshipID(row.order) !== relationshipID(reservation.order) ||
         !matchesInspectionReservation(row, reservation)) throw new Error('Order linkage requires review')
@@ -52,7 +52,7 @@ export const inspectionCutoverEndpoint: Endpoint = {
     try {
       const staff = req.user
       if (!isCmsSuperAdmin(staff) || !staff) return reply(403, { outcome: 'forbidden' })
-      const config = loadPortOneConfig()
+      const config = loadTossConfig()
       if (!config || config.origin !== 'https://sophomores.co' || nativeProductionCheckoutState(config) !== 'live') {
         return reply(409, { outcome: 'live-runtime-required' })
       }
@@ -63,8 +63,8 @@ export const inspectionCutoverEndpoint: Endpoint = {
       if (req.user !== staff || !hasInspectionRetirementEvidence(evidenceID)) return reply(403, { outcome: 'forbidden' })
       const found = await req.payload.find({ collection: 'transactions', req, overrideAccess: true, depth: 0, limit: 16,
         sort: 'id', where: { and: [
-          { status: { in: ['pending', 'processing'] } }, { paymentMethod: { equals: 'portone' } },
-          { or: [{ 'portone.paymentMode': { equals: 'test' } }, { 'portone.paymentMode': { exists: false } }] },
+          { status: { in: ['pending', 'processing'] } }, { paymentMethod: { equals: 'toss' } },
+          { or: [{ 'toss.paymentMode': { equals: 'test' } }, { 'toss.paymentMode': { exists: false } }] },
           ...(parsed.data.after ? [{ id: { greater_than: parsed.data.after } }] : []),
         ] } })
       const retired: string[] = []
@@ -73,9 +73,9 @@ export const inspectionCutoverEndpoint: Endpoint = {
       for (const { id } of found.docs) {
         if (req.user !== staff) throw new APIError('Staff principal changed', 403)
         try {
-          const row = await readPortOneTransaction(req, paymentIdFromOrderId(id))
+          const row = await readPaymentTransaction(req, paymentIdFromOrderId(id))
           if (!isPinnedInspectionAttempt(row)) {
-            if (row.portone.paymentMode == null && row.portone.storeID === config.storeId && row.portone.channelKey === config.channelKey) continue
+            if (row.toss.paymentMode == null && row.toss.clientKey === config.clientKey) continue
             review.push(id)
             continue
           }

@@ -46,6 +46,7 @@ import * as migration_20261130_120000_book_page_colours from './20261130_120000_
 import * as migration_20261201_184810_teaser_cms_lines from './20261201_184810_teaser_cms_lines';
 import * as migration_20261202_010718_unsplash_feed from './20261202_010718_unsplash_feed';
 import * as migration_20261202_011945_unsplash_image_url from './20261202_011945_unsplash_image_url';
+import * as migration_20261203_000100_toss_additive from './20261203_000100_toss_additive';
 
 export const migrations = [
   {
@@ -287,5 +288,10 @@ export const migrations = [
     up: migration_20261202_011945_unsplash_image_url.up,
     down: migration_20261202_011945_unsplash_image_url.down,
     name: '20261202_011945_unsplash_image_url'
+  },
+  {
+    up: migration_20261203_000100_toss_additive.up,
+    down: migration_20261203_000100_toss_additive.down,
+    name: '20261203_000100_toss_additive'
   },
 ];

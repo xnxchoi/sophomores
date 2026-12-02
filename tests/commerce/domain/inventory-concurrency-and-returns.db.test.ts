@@ -123,7 +123,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
       { collection: "commerce-events", id: eventID, data: { name: "Owned event fixture", publicationApproved: true, capacity: 10, transportCapacity: 10, reservedQuantity: 0, committedQuantity: 0, partIStartsAt: new Date(Date.now() - 60000).toISOString(), partIEndsAt: new Date(Date.now() + 3600000).toISOString(), claimCutoffAt: new Date(Date.now() + 1800000).toISOString() } },
       { collection: "products", id: productID, data: { title: "Published fixture", description: "Owned fixture, never offered", _status: "published", publicationApproved: true, event: eventID, inventory: 10, reservedQuantity: 0, priceInKRWEnabled: true, priceInKRW: productPrice, shippingFeeKRW: 3000, dispatchSchedule: "Fixture only", saleStartsAt: new Date(Date.now() - 60000).toISOString(), saleEndsAt: new Date(Date.now() + 3600000).toISOString() } },
       { collection: "carts", id: cartID, data: { customer: customerID, currency: "KRW", subtotal: quantity * productPrice, items: [{ id: randomUUID(), product: productID, quantity }] } },
-      { collection: "transactions", id: transactionID, data: { customer: customerID, cart: cartID, currency: "KRW", amount: snapshot.totalAmount, status: "pending", paymentMethod: "portone", items: [{ id: randomUUID(), product: productID, quantity }], portone: { paymentID: transactionID.replaceAll("-", ""), prepareKey: commerceSnapshotHash(snapshot), snapshotHash: commerceSnapshotHash(snapshot), snapshot, storeID: "fixture-store", channelKey: "fixture-channel" } } },
+      { collection: "transactions", id: transactionID, data: { customer: customerID, cart: cartID, currency: "KRW", amount: snapshot.totalAmount, status: "pending", paymentMethod: "toss", checkoutMethod: "card", items: [{ id: randomUUID(), product: productID, quantity }], toss: { paymentID: transactionID.replaceAll("-", ""), prepareKey: commerceSnapshotHash(snapshot), snapshotHash: commerceSnapshotHash(snapshot), snapshot, paymentMode: providerConfig.mode, clientKey: providerConfig.clientKey } } },
     ];
     const req = await request();
     const tx = await begin(req);
@@ -240,7 +240,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     await commitReservation(f);
     const attempt = await confirmation(payload, f);
     const orderID = await receipt(await attempt.runAdmitted());
-    assert.equal(attempt.reads(), 2);
+    assert.equal(attempt.reads(), 3);
     await assertSettledOnce(f, orderID);
     const replay = await confirmation(payload, f);
     assert.equal(await receipt(await replay.runAdmitted()), orderID);
@@ -259,7 +259,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
       assert.equal(owned.data?.paymentID, input(f).paymentID);
     } });
     const orderID = await receipt(await first.runAdmitted());
-    assert.equal(first.reads(), 2);
+    assert.equal(first.reads(), 3);
     assert.equal((await canonical("commerce-reservations", reservationID)).state, "settled");
     await assertSettledOnce(f, orderID);
     const replay = await confirmation(payload, f);
@@ -275,11 +275,10 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     const original = input(f);
     let status: "FAILED" | "PAID" = "FAILED";
     const reads: string[] = [];
-    const deps = { config: providerConfig, getPayment: async ({ paymentId, storeId }: { paymentId: string; storeId: string }) => {
+    const deps = { config: providerConfig, getPayment: async ({ paymentId }: { paymentId: string }) => {
       assert.equal(paymentId, original.paymentID);
-      assert.equal(storeId, providerConfig.storeId);
       reads.push(status);
-      return { id: paymentId, status, storeId, channel: { key: providerConfig.channelKey, type: "TEST" },
+      return { id: paymentId, status, method: "CARD", lastTransactionKey: "fixture-late-paid",
         customer: { id: f.customerID }, currency: "KRW",
         amount: { total: f.snapshot.totalAmount, paid: status === "PAID" ? f.snapshot.totalAmount : 0, cancelled: 0 }, disputes: [] };
     } };
@@ -309,36 +308,31 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
       }, req: replacementReq });
       await payload.db.create({ collection: "transactions", customID: replacement.transactionID, data: {
         customer: f.customerID, cart: replacement.cartID, currency: "KRW", amount: snapshot.totalAmount,
-        status: "pending", paymentMethod: "portone", items,
-        portone: { paymentID: input(replacement).paymentID, prepareKey: hash, snapshotHash: hash, snapshot,
-          storeID: providerConfig.storeId, channelKey: providerConfig.channelKey }, createdAt: now, updatedAt: now,
+        status: "pending", paymentMethod: "toss", checkoutMethod: "card", items,
+        toss: { paymentID: input(replacement).paymentID, prepareKey: hash, snapshotHash: hash, snapshot,
+          paymentMode: providerConfig.mode, clientKey: providerConfig.clientKey }, createdAt: now, updatedAt: now,
       }, req: replacementReq });
       replacementReservation = (await reserve({ ...replacement, snapshot }, replacementReq)).id;
       await payload.db.commitTransaction(replacementTx);
     } catch (error) { await payload.db.rollbackTransaction(replacementTx); throw error; }
     status = "PAID";
-    const event = { type: "Transaction.Paid", data: { paymentId: original.paymentID, storeId: providerConfig.storeId } };
-    const webhookID = `returns-fixture-${randomUUID()}`;
-    let verified = false;
-    const endpoint = createAdapterEndpoints({ ...deps, verifyWebhook: async () => { verified = true; return event; } })
-      .find(entry => entry.path === "/webhooks");
+    const event = { eventType: "PAYMENT_STATUS_CHANGED", data: { orderId: original.paymentID } };
+    const endpoint = createAdapterEndpoints(deps).find(entry => entry.path === "/webhooks");
     assert.ok(endpoint);
-    const webhook = Object.assign(new Request(providerConfig.origin + "/api/payments/portone/webhooks", {
-      method: "POST", body: JSON.stringify(event), headers: {
-        "content-type": "application/json", "webhook-id": webhookID,
-        "webhook-timestamp": "1", "webhook-signature": "synthetic-fixture-signature",
-      },
+    const webhook = Object.assign(new Request(providerConfig.origin + "/api/payments/toss/webhooks", {
+      method: "POST", body: JSON.stringify(event), headers: { "content-type": "application/json" },
     }), { payload, user: null, context: {} }) as unknown as PayloadRequest;
     const result = await endpoint.handler(webhook);
-    assert.equal(verified, true);
     assert.equal(result.status, 200);
     assert.equal((await result.json() as { outcome?: string }).outcome, "late-paid-quarantined");
-    assert.deepEqual(reads, ["FAILED", "PAID"]);
-    const records = await related("commerce-reconciliations", "scope", reconciliationEventScope(f.transactionID, webhookID));
+    assert.deepEqual(reads, ["FAILED", "PAID", "PAID"]);
+    const records = await related("commerce-reconciliations", "scope",
+      reconciliationEventScope(f.transactionID, "toss:" + createHash("sha256").update(
+        JSON.stringify([original.paymentID, "PAID", "fixture-late-paid", 0, 0])).digest("hex")));
     assert.equal(records.totalDocs, 1, "Verified late Paid must have a durable event receipt");
     const record = await canonical("commerce-reconciliations", String(records.docs[0].id));
-    const state = record.state as { event: { id: string; type: string }; identity: { transactionID: string } };
-    assert.deepEqual(state.event, { id: webhookID, type: "Transaction.Paid" });
+    const state = record.state as { event: { type: string }; identity: { transactionID: string } };
+    assert.equal(state.event.type, "Transaction.Paid");
     assert.equal(state.identity.transactionID, f.transactionID);
     const originalRow = await canonical("transactions", f.transactionID);
     assert.equal(originalRow.status, "failed");
@@ -365,7 +359,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     await commitReservation(f);
     const first = await confirmation(payload, f);
     const orderID = await receipt(await first.runAdmitted());
-    assert.equal(first.reads(), 2);
+    assert.equal(first.reads(), 3);
     const replay = await confirmation(payload, f);
     assert.equal(await receipt(await replay.runAdmitted()), orderID);
     assert.equal(replay.reads(), 0);

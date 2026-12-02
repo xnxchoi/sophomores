@@ -1,15 +1,19 @@
 import { APIError, type PayloadRequest } from 'payload'
-import { relationshipID, paymentTransactionOutcome } from '../_shared/transaction'
-import { adapterConfig, assertPrincipalUnchanged, readOwnedPortOneTransaction, readPortOneTransaction, readSettlementProof, type AdapterDependencies } from './adapter'
+import { inCommerceTransaction, relationshipID, paymentTransactionOutcome } from '../_shared/transaction'
+import { adapterConfig, assertPrincipalUnchanged, assertReservedCardCanSettle, hasOrderBacklink, providerPayment, readOwnedPaymentTransaction, readPaymentTransaction, readSettlementProof, type AdapterDependencies } from './adapter'
 import { admitReconciliation, endReconciliation, hasReconciliationOwner, recordReconciliationEvent, readReconciliationStart, recordPaidReviewCase, hasPaidReviewCase, isPaidReplayBeforeCancellation, isClosedByVerifiedCancellation, type ReconciliationKind } from './accounting'
 import { isVerifiedCommerceWebhook, verifiedCommerceEvent } from './endpoints'
 import { assertPaymentRiskReviewed, flushDeferredPaymentRisk, PaymentReviewRequired } from './review'
 import { projectLocalResult } from './result'
 import { reconciliationPolicy } from './policy'
 import { optionalRelationshipID } from '../purchase-snapshot'
-import { acceptsPortOneAttempt } from './native-live'
+import { acceptsProviderAttempt } from './native-live'
+import { accountedProviderGet, assertReconciliationFence, hasRetainedSettlementRisk } from './accounting'
+import { confirmTossPayment } from '../toss/api'
+import { tossPaymentKey } from '../toss/browser'
+import { z } from 'zod'
 
-/** The financial outcome may have committed but its completion is unrecorded: PortOne must redeliver (503, never 409). */
+/** The financial outcome may have committed but its completion is unrecorded: Toss must redeliver (503, never 409). */
 export class ReconciliationCompletionUnknown extends APIError {
   constructor() { super('Reconciliation completion unknown', 503) }
 }
@@ -19,6 +23,9 @@ const reply = (outcome: string, status = 202, extra = {}) => Response.json({ out
 type ReconciliationInput = { transactionID: string; paymentID: string; cartID?: string }
 type ReconciliationOptions = {
   boundedRecheck?: boolean
+  widgetApproval?: boolean
+  /** Only the provider dispatcher sets this after validating authenticated card evidence. */
+  exactPaid?: boolean
   /** The member authorized at a browser entry point. Every read, the work and every reply stay pinned to it. */
   principal?: string
 }
@@ -47,11 +54,11 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   const config = adapterConfig(deps)
   // Browser entry: owner access before parsing, so foreign and missing attempts look the same.
   // The verified webhook resolves its attempt as SYSTEM after signature and store checks.
-  const row = isVerifiedCommerceWebhook(req) ? await readPortOneTransaction(req, input.paymentID)
-    : await readOwnedPortOneTransaction(req, input.paymentID, options.principal)
-  const snapshot = row.portone.snapshot
+  const row = isVerifiedCommerceWebhook(req) ? await readPaymentTransaction(req, input.paymentID)
+    : await readOwnedPaymentTransaction(req, input.paymentID, options.principal)
+  const snapshot = row.toss.snapshot
   if (row.id !== input.transactionID || input.cartID && input.cartID !== snapshot.cartID
-    || !acceptsPortOneAttempt(config, row)
+    || !acceptsProviderAttempt(config, row)
     || req.user?.collection !== 'users' || String(req.user.id) !== snapshot.customerID) throw new Error('Attempt mismatch')
   // Once a test card has produced its order, the bank ledger alone owns
   // cancellation, expiry and settlement. Even signed TEST events can't undo a wire.
@@ -59,14 +66,14 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   if (!isVerifiedCommerceWebhook(req)) {
     if ((kind === 'resume' || kind === 'retire') && row.status !== 'succeeded' &&
         await hasPaidReviewCase(req, { transactionID: row.id, paymentID: input.paymentID, customerID: snapshot.customerID,
-          cartID: snapshot.cartID, snapshotHash: row.portone.snapshotHash })) return reply('review-required', 409)
+          cartID: snapshot.cartID, snapshotHash: row.toss.snapshotHash })) return reply('review-required', 409)
     if (row.commerceReviewHold || row.commerceResolutionConflict) return reply('review-required', 409)
     if (row.status === 'succeeded') return kind === 'confirm' ? replaySettlement(req, row, false) : reply('local-read-required')
     if (['failed', 'cancelled', 'refunded'].includes(row.status)) return reply('local-terminal', 409)
   }
   const event = verifiedCommerceEvent(req)
   const tuple = { transactionID: row.id, paymentID: input.paymentID, customerID: snapshot.customerID,
-    cartID: snapshot.cartID, snapshotHash: row.portone.snapshotHash }
+    cartID: snapshot.cartID, snapshotHash: row.toss.snapshotHash }
   const paid = event?.type === 'Transaction.Paid'
   // A redelivered Paid that predates the verified full cancellation is stale and
   // cannot reopen the closed case. A Paid with a new event id is still reviewed.
@@ -78,7 +85,7 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
     limit: 2, where: { attemptID: { equals: row.id } } })
   if (reservations.docs.length !== 1) throw new Error('Reservation integrity')
   const reservation = reservations.docs[0]
-  if (reservation.attemptID !== row.id || reservation.snapshotHash !== row.portone.snapshotHash
+  if (reservation.attemptID !== row.id || reservation.snapshotHash !== row.toss.snapshotHash
     || relationshipID(reservation.customer) !== snapshot.customerID || relationshipID(reservation.product) !== snapshot.productID
     || optionalRelationshipID(reservation.event) !== snapshot.eventID || reservation.releaseID !== snapshot.releaseID || reservation.quantity !== snapshot.quantity
     || (!isVerifiedCommerceWebhook(req) && (reservation.state !== 'reserved' || reservation.order || row.order))) throw new Error('Reservation integrity')
@@ -97,8 +104,8 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   }
   const unavailableForSettlement = row.status !== 'pending' || row.order != null || reservation.state !== 'reserved' || reservation.order != null
   const decision = await admitReconciliation(req, identity, kind, req.payload, {
-    automatic: Boolean(event && !paid), boundedRecheck: options.boundedRecheck,
-    quarantineOnly: paid && unavailableForSettlement,
+    automatic: Boolean(event && !paid), boundedRecheck: options.boundedRecheck, widgetApproval: options.widgetApproval,
+    quarantineOnly: paid && unavailableForSettlement, exactPaid: options.exactPaid,
   })
   if (decision.decision !== 'started') {
     const reason = decision.decision
@@ -112,7 +119,7 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   let disposition: 'completed' | 'review' = 'completed'
   try {
     // Another native owner may have settled between the first read and admission.
-    const current = await readPortOneTransaction(req, input.paymentID)
+    const current = await readPaymentTransaction(req, input.paymentID)
     if (current.order && config.mode === 'test') {
       response = await replayTestOrder(req, current, Boolean(event))
     } else if (current.status === 'succeeded' && kind !== 'risk') {
@@ -123,7 +130,7 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
       } catch (error) {
         if (!(error instanceof PaymentReviewRequired)) throw error
       }
-      const reviewed = await readPortOneTransaction(req, input.paymentID)
+      const reviewed = await readPaymentTransaction(req, input.paymentID)
       if (reviewed.status === 'succeeded') response = await replaySettlement(req, reviewed, true)
       else if (reviewed.commerceReviewHold || reviewed.commerceResolutionConflict) {
         disposition = 'review'
@@ -164,8 +171,75 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
 }
 
 /** A checkout trigger may stop before the financial transaction opens. */
+/**
+ * The browser's return from the payment window (successUrl: paymentKey and amount). Held per request, never in
+ * req.context or the body the plugin re-reads. Only the confirm-order entry sets it.
+ */
+const browserReturns = new WeakMap<PayloadRequest, { paymentKey: string; amount: number }>()
+export function withBrowserReturn<T>(req: PayloadRequest, value: { paymentKey: string; amount: number }, work: () => Promise<T>): Promise<T> {
+  browserReturns.set(req, value)
+  return work().finally(() => browserReturns.delete(req))
+}
+
+/**
+ * Toss charges only when the server confirms (POST /v1/payments/confirm). The amount the browser reports must equal the
+ * amount recorded at preparation, and the confirm sends the recorded amount, never the browser's. The Idempotency-Key is
+ * the attempt's own, so a settlement reported twice confirms once (Toss replays the first answer for 15 days). A typed
+ * refusal (already confirmed, session expired) falls through to the authenticated GET, which decides.
+ */
+const recoverableAuthorization = z.object({
+  status: z.literal('IN_PROGRESS'),
+  id: z.string(),
+  paymentKey: tossPaymentKey,
+  customer: z.object({ id: z.string() }),
+  amount: z.object({ total: z.int().positive(), paid: z.literal(0), cancelled: z.literal(0) }),
+  currency: z.literal('KRW'),
+  method: z.enum(['카드', 'CARD']),
+})
+
+async function confirmBrowserReturn(req: PayloadRequest, paymentID: string, deps: AdapterDependencies, webhook: boolean): Promise<'mismatch' | 'sent' | 'review'> {
+  if (webhook) return 'sent'
+  const browser = browserReturns.get(req)
+  browserReturns.delete(req)
+  const config = adapterConfig(deps)
+  const row = await readPaymentTransaction(req, paymentID)
+  if (browser && (browser.amount !== row.amount || browser.amount !== row.toss.snapshot.totalAmount)) return 'mismatch'
+  // A redirect is not proof of the method, key or buyer. The same authenticated lookup also recovers a lost redirect.
+  const observed = await providerPayment(deps, paymentID, req)
+  const authorization = recoverableAuthorization.safeParse(observed)
+  if (!authorization.success) return 'sent'
+  const proof = authorization.data
+  if (proof.id !== paymentID || proof.amount.total !== row.amount || proof.customer.id !== row.toss.snapshot.customerID ||
+    (browser && browser.paymentKey !== proof.paymentKey)) return 'mismatch'
+  const current = await readPaymentTransaction(req, paymentID)
+  if (current.status !== 'pending' || current.order || current.commerceReviewHold || current.commerceResolutionConflict ||
+    current.toss.snapshotHash !== row.toss.snapshotHash || !acceptsProviderAttempt(config, current) ||
+    req.user?.collection !== 'users' || String(req.user.id) !== current.toss.snapshot.customerID) return 'review'
+  const identity = { transactionID: current.id, paymentID, snapshotHash: current.toss.snapshotHash,
+    customerID: current.toss.snapshot.customerID, cartID: current.toss.snapshot.cartID }
+  if (await hasRetainedSettlementRisk(req, identity) || await hasPaidReviewCase(req, identity) ||
+    await hasOrderBacklink(req, current.id)) return 'review'
+  // Release the DB locks before network transport. The finalizer repeats the
+  // same checks under its own locks before making any local financial writes.
+  try {
+    const eligible = await inCommerceTransaction(req, async () =>
+      (await assertReservedCardCanSettle(req, current, config)).status === 'pending')
+    if (!eligible) return 'review'
+  } catch { return 'review' }
+  await assertReconciliationFence(req)
+  const confirm = deps.confirmPayment ?? ((input, key) => confirmTossPayment(config, input, key))
+  const input = { paymentKey: proof.paymentKey, orderId: paymentID, amount: row.amount }
+  await accountedProviderGet(req, paymentID, () =>
+    confirm(input, `confirm:${row.id}`))
+  return 'sent'
+}
+
 export async function settleIfProviderPaid(req: PayloadRequest, paymentID: string, settle: () => Promise<Response>,
   deps: AdapterDependencies = {}, webhook = false): Promise<Response> {
+  // An amount that differs from the recorded one is refused before Toss is asked: nothing is confirmed or charged.
+  const approval = await confirmBrowserReturn(req, paymentID, deps, webhook)
+  if (approval === 'mismatch') return reply('amount-mismatch', 409)
+  if (approval === 'review') return reply('review-required', 409)
   const observation = await readSettlementProof(req, paymentID, deps)
   if (observation === 'provider-paid') {
     // The official handler can return a rejection or throw; only an acknowledged
@@ -174,17 +248,17 @@ export async function settleIfProviderPaid(req: PayloadRequest, paymentID: strin
     finally { await flushDeferredPaymentRisk(req) }
   }
   await flushDeferredPaymentRisk(req)
-  if (webhook) return reply('local-unresolved', 409) // PortOne should redeliver.
+  if (webhook) return reply('local-unresolved', 409) // Toss should redeliver.
   if (observation === 'review-required' || observation === 'integrity-stop') return reply(observation, 409)
   return reply('local-unresolved')
 }
 
-async function replaySettlement(req: PayloadRequest, row: Awaited<ReturnType<typeof readPortOneTransaction>>, webhook: boolean) {
+async function replaySettlement(req: PayloadRequest, row: Awaited<ReturnType<typeof readPaymentTransaction>>, webhook: boolean) {
   try {
     const local = await projectLocalResult(req, row)
-    const current = await readPortOneTransaction(req, row.portone.paymentID)
+    const current = await readPaymentTransaction(req, row.toss.paymentID)
     if (local.outcome === 'confirmed' && JSON.stringify(current) === JSON.stringify(row)
-      && req.user?.collection === 'users' && String(req.user.id) === row.portone.snapshot.customerID) {
+      && req.user?.collection === 'users' && String(req.user.id) === row.toss.snapshot.customerID) {
       return webhook ? reply('already-confirmed', 200) : reply('already-confirmed', 200, {
         orderID: local.orderID, transactionID: local.transactionID,
       })
@@ -193,10 +267,10 @@ async function replaySettlement(req: PayloadRequest, row: Awaited<ReturnType<typ
   return reply('review-required', 409)
 }
 
-async function replayTestOrder(req: PayloadRequest, row: Awaited<ReturnType<typeof readPortOneTransaction>>, webhook: boolean) {
+async function replayTestOrder(req: PayloadRequest, row: Awaited<ReturnType<typeof readPaymentTransaction>>, webhook: boolean) {
   const local = await projectLocalResult(req, row)
-  if (JSON.stringify(await readPortOneTransaction(req, row.portone.paymentID)) !== JSON.stringify(row) ||
-      req.user?.collection !== 'users' || String(req.user.id) !== row.portone.snapshot.customerID) return reply('local-read-required', 409)
+  if (JSON.stringify(await readPaymentTransaction(req, row.toss.paymentID)) !== JSON.stringify(row) ||
+      req.user?.collection !== 'users' || String(req.user.id) !== row.toss.snapshot.customerID) return reply('local-read-required', 409)
   if (local.outcome === 'awaiting-transfer' || local.outcome === 'confirmed') return webhook
     ? reply('already-recorded', 200)
     : reply(local.outcome, 200, { orderID: local.orderID, transactionID: row.id })
@@ -210,6 +284,6 @@ async function replayTestOrder(req: PayloadRequest, row: Awaited<ReturnType<type
 async function cancellationVerified(req: PayloadRequest, paymentID: string, tuple: Parameters<typeof isClosedByVerifiedCancellation>[1],
   event: ReturnType<typeof verifiedCommerceEvent>): Promise<boolean> {
   if (event?.type !== 'Transaction.Cancelled') return false
-  const current = await readPortOneTransaction(req, paymentID)
+  const current = await readPaymentTransaction(req, paymentID)
   return ['cancelled', 'failed'].includes(current.status) && await isClosedByVerifiedCancellation(req, tuple, current.commerceResolutionConflict)
 }

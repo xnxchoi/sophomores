@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { APIError, type Endpoint, type PayloadRequest } from "payload";
 import { secureCommerceEndpoint } from "@/lib/commerce/ecommerce";
 import { nativePurchaseSnapshotSchema } from "@/lib/commerce/native-edition-receipt";
-import { createPortOneAdapter } from "@/lib/commerce/payments/adapter";
+import { createTossAdapter } from "@/lib/commerce/payments/adapter";
 import { createAdapterEndpoints } from "@/lib/commerce/payments/endpoints";
 import { commerceSnapshotHash } from "@/lib/commerce/snapshot-hash";
 import { nativeTransactionFixture } from "../core/native-transaction-fixture";
@@ -15,13 +15,13 @@ const transactionID = "915de316-e98d-4ca7-9d32-f5cb6785daf0";
 const cartID = "915de316-e98d-4ca7-9d32-f5cb6785daf1";
 const paymentID = transactionID.replaceAll("-", "");
 const customerID = "buyer";
-const config = { mode: "test" as const, origin: "http://localhost:3000", storeId: "test-store",
-  channelKey: "test-channel", apiSecret: "synthetic", webhookSecret: "synthetic", localKpnTestCheckout: true };
+const config = { mode: "test" as const, origin: "http://localhost:3000", clientKey: "test_gck_FAKEONLY001",
+  secretKey: "test_gsk_FAKEONLY002", localTestCheckout: true };
 const shippingAddress = { country: "KR" as const, recipientName: "Fixture", phone: "01012345678",
   postalCode: "12345", addressLine1: "Fixture" };
 const item = { product: "book", variant: "sku", quantity: 1 };
 const authorize = async (req: PayloadRequest) => String(req.user?.id);
-const path = "/payments/portone/initiate";
+const path = "/payments/toss/initiate";
 
 function browserRequest(native: Awaited<ReturnType<typeof nativeTransactionFixture>>, path: string,
   body: Record<string, unknown>, buyer = customerID): PayloadRequest {
@@ -50,7 +50,7 @@ for (const mode of ["held", "unrelated", "rollback-unknown"] as const) {
         return { id: cartID, customer: customerID, currency: "KRW", items: [item] };
       },
       find: async ({ collection }: { collection: string }) => {
-        assert.equal(collection, "transactions");
+        assert.ok(["transactions", "orders"].includes(collection));
         return { docs: [] };
       },
       create: failWrite, update: failWrite, delete: failWrite,
@@ -59,7 +59,7 @@ for (const mode of ["held", "unrelated", "rollback-unknown"] as const) {
     const { initiatePaymentHandler } = await import(new URL("./endpoints/initiatePayment.js", pathToFileURL(entry)).href) as {
       initiatePaymentHandler: (args: Record<string, unknown>) => Endpoint["handler"];
     };
-    const official = initiatePaymentHandler({ paymentMethod: createPortOneAdapter({ config }),
+    const official = initiatePaymentHandler({ paymentMethod: createTossAdapter({ config }),
       currenciesConfig: { defaultCurrency: "KRW", supportedCurrencies: [{ code: "KRW", decimals: 0, label: "Won", symbol: "KRW" }] } });
     const pluginStatuses: number[] = [];
     const endpoint = secureCommerceEndpoint({ path, method: "post", handler: async (req) => {
@@ -95,9 +95,9 @@ test("a valid held v2 resume is status-only; foreign and mismatched attempts can
   });
   const snapshotHash = commerceSnapshotHash(snapshot);
   const row = { id: transactionID, status: "pending", customer: customerID, cart: cartID,
-    amount: 35000, currency: "KRW", paymentMethod: "portone", items: [item],
-    portone: { paymentID, snapshot, snapshotHash, prepareKey: "a".repeat(64),
-      storeID: config.storeId, channelKey: config.channelKey } };
+    amount: 35000, currency: "KRW", paymentMethod: "toss", items: [item],
+    toss: { paymentID, snapshot, snapshotHash, prepareKey: "a".repeat(64),
+      clientKey: config.clientKey, paymentMode: config.mode } };
   let attemptReads = 0;
   let writes = 0;
   let providerCalls = 0;
@@ -122,7 +122,7 @@ test("a valid held v2 resume is status-only; foreign and mismatched attempts can
     providerCalls++;
     return { type: "PAYMENT_NOT_FOUND" };
   } }, authorize).find((endpoint) => endpoint.path === "/resume")!;
-  const resumePath = "/payments/portone/resume";
+  const resumePath = "/payments/toss/resume";
   const endpoint = secureCommerceEndpoint({ ...resume, path: resumePath }, authorize);
   const input = { transactionID, paymentID, cartID };
 
@@ -157,9 +157,9 @@ test("resume reopens payment only for the refund terms the page showed; other or
   });
   const snapshotHash = commerceSnapshotHash(snapshot);
   const row = { id: transactionID, status: "pending", customer: customerID, cart: cartID,
-    amount: 35000, currency: "KRW", paymentMethod: "portone", items: [item],
-    portone: { paymentID, snapshot, snapshotHash, prepareKey: "a".repeat(64),
-      storeID: config.storeId, channelKey: config.channelKey } };
+    amount: 35000, currency: "KRW", paymentMethod: "toss", items: [item],
+    toss: { paymentID, snapshot, snapshotHash, prepareKey: "a".repeat(64),
+      clientKey: config.clientKey, paymentMode: config.mode } };
   const failWrite = async () => { throw new Error("Unexpected business write"); };
   Object.assign(native.req.payload, {
     findByID: async ({ collection }: { collection: string }) => {
@@ -178,10 +178,10 @@ test("resume reopens payment only for the refund terms the page showed; other or
   let providerCalls = 0;
   const resume = createAdapterEndpoints({ config, allowNativeEditions: true, getPayment: async () => { providerCalls++; return { type: "PAYMENT_NOT_FOUND" }; } },
     authorize).find((endpoint) => endpoint.path === "/resume")!;
-  const resumePath = "/payments/portone/resume";
+  const resumePath = "/payments/toss/resume";
   const endpoint = secureCommerceEndpoint({ ...resume, path: resumePath }, authorize);
   const input = { transactionID, paymentID, cartID };
-  // The book-only edition is refundable: missing or other terms answer with the current terms, before PortOne is asked
+  // The book-only edition is refundable: missing or other terms answer with the current terms, before Toss is asked
   // and with no payment request.
   for (const shown of [undefined, { kind: "none", reason: "personalised-edition" }]) {
     const stale = await endpoint.handler(browserRequest(native, resumePath, shown ? { ...input, refundTerms: shown } : input));
@@ -189,7 +189,7 @@ test("resume reopens payment only for the refund terms the page showed; other or
     assert.deepEqual(await stale.json(), { message: "Refund terms changed", outcome: "terms-changed", transactionID, paymentID, refundTerms: { kind: "refundable" } });
   }
   assert.equal(providerCalls, 0);
-  // The terms on screen still apply: resume goes on to PortOne (this stand-in stops after that, short of a payment request).
+  // The terms on screen still apply: resume goes on to Toss (this stand-in stops after that, short of a payment request).
   const fresh = await endpoint.handler(browserRequest(native, resumePath, { ...input, refundTerms: { kind: "refundable" } }));
   assert.equal(providerCalls, 1);
   assert.notEqual((await fresh.json() as { outcome?: string }).outcome, "terms-changed");

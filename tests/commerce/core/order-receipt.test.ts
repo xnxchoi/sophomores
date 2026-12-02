@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Payload, TypedUser } from "payload";
+import { en } from "payload/i18n/en";
 import { projectOrderReceipt, receiptWithoutDelivery } from "@/lib/commerce/receipt/order-receipt";
 import { createReceiptDeliveryHandler, createReceiptPdfHandler, readOrderDetail } from "@/lib/commerce/receipt/http";
 import { renderReceiptPdf } from "@/lib/commerce/receipt/pdf";
@@ -26,10 +27,21 @@ const native = { ...facts, version: 2, kind: "native-edition-v1", releaseID: "bo
   editionEntitlements: { membershipSignet: false, freeLaunchTicket: false },
   termsRevision: "1", disclosureRevision: "1", fulfillmentRevision: "1", benefitRevision: "1" };
 const current = { ...facts, version: 1, eventID: "event", eventVersion: "1", releaseID: "membership", accountLimit: 1 };
+const attemptID = "915de316-e98d-4ca7-9d32-f5cb6785daf1";
 const order = { id: orderID, customer: "buyer", commerceVersion: "commerce-v1", amount: 38000,
   currency: "KRW", status: "processing", createdAt: "2026-11-22T00:00:00Z",
-  commerceSnapshot: native, commerceAttemptID: "private attempt",
+  commerceSnapshot: native, commerceAttemptID: attemptID, transactions: [attemptID], paymentMode: "live",
+  paymentProvider: "toss", paymentMethod: "card", paymentChannel: "live_gck_SYNTHETIC",
   fulfillment: { status: "packed", trackingNumber: "tracking", returnDisposition: "private review" } };
+
+const funded = { id: attemptID, status: "succeeded", order: orderID, customer: buyer.id,
+  amount: order.amount, currency: "KRW", paymentMethod: "toss", checkoutMethod: "card",
+  toss: { clientKey: order.paymentChannel, paymentMode: "live" } };
+
+test("a processing order with no payment mode cannot issue a receipt", async () => {
+  const payload = { findByID: async () => ({ ...order, paymentMode: undefined }) } as unknown as Payload;
+  assert.equal((await readOrderDetail({ payload, user: buyer }, orderID))?.kind, "record");
+});
 
 test("guest-ticket v3 does not produce a membership or shipping receipt", async () => {
   const snapshot = guestPurchaseSnapshotSchema.parse({
@@ -75,7 +87,7 @@ test("one projection reads the frozen amount and recorded entitlements without p
 
 test("a readable receipt does not grant purchase eligibility to an absent or different buyer", async () => {
   const payload = { findByID: async ({ collection }: { collection: string }) => {
-    assert.equal(collection, "orders"); return order;
+    return collection === "transactions" ? funded : order;
   } } as unknown as Payload;
   for (const eligible of [null, "another-buyer"]) {
     let verified = false;
@@ -90,7 +102,7 @@ test("the receipt's Guest tickets entry follows Guest Pay readiness only for an 
   // Courtney msg_ad28604949a0: a settled, eligible receipt with a configured sale but payments off is the negative
   // control (shown, disabled, with the reason); the same receipt with Pay ready is the positive case.
   const payload = { findByID: async ({ collection }: { collection: string }) => {
-    assert.equal(collection, "orders"); return order;
+    return collection === "transactions" ? funded : order;
   } } as unknown as Payload;
   const read = async (eligible: boolean, payReady: boolean) => {
     let readinessAsked = false;
@@ -112,8 +124,8 @@ test("Guest tickets navigation requires the buyer's settled Personal, active mat
   const snapshot = nativePurchaseSnapshotSchema.parse({ ...native, editionKind: "personal", eventID: "launch", unitAmount: 82000,
     totalAmount: 85000, editionEntitlements: { membershipSignet: true, freeLaunchTicket: true } });
   const eligibleOrder = { ...order, amount: 85000, commerceSnapshot: snapshot, commerceAttemptID: "attempt", transactions: ["attempt"] };
-  const paid = { id: "attempt", status: "succeeded", order: orderID, customer: buyer.id, amount: 85000, currency: "KRW",
-    portone: { snapshotHash: commerceSnapshotHash(snapshot) } };
+  const paid = { id: "attempt", status: "succeeded", order: orderID, customer: buyer.id, amount: 85000, currency: "KRW", paymentMethod: "toss",
+    toss: { snapshotHash: commerceSnapshotHash(snapshot) } };
   const policy = { effectiveDate: "2020-01-01", sections: [{ heading: "Test policy", paragraphs: ["Test fixture policy."] }] };
   const publication = { _status: "published", publicationApproved: true, physicalProductApproved: true, fulfillmentReady: true,
     addressRetentionApproved: true, shippingCountries: ["KR"], disclosure: { seller: { name: "Test seller", registrationNumber: "123-45-67890",
@@ -134,12 +146,14 @@ test("Guest tickets navigation requires the buyer's settled Personal, active mat
   const check = (over: { user?: TypedUser; order?: object; payment?: object; sponsor?: string; stock?: number; paidQuantity?: number;
     carts?: (typeof cart)[]; activePayment?: boolean } = {}) => {
     const req = { user: over.user ?? buyer, payload: {
+      config: { i18n: { fallbackLanguage: "en", supportedLanguages: { en } } },
       findByID: async ({ collection, overrideAccess }: { collection: string; overrideAccess: boolean }) => {
         if (collection === "transactions") { assert.equal(overrideAccess, false); return { ...paid, ...over.payment }; }
         return collection === "users" ? { id: buyer.id, membershipStatus: over.sponsor ?? "approved" } : event;
       },
       findGlobal: async () => publication,
       find: async ({ collection, where, overrideAccess }: { collection: string; where: unknown; overrideAccess: boolean }) => {
+        if (collection === "orders") return { docs: [] };
         if (collection === "carts") {
           assert.equal(overrideAccess, false);
           assert.deepEqual(where, { and: [{ customer: { equals: buyer.id } }, { purchasedAt: { exists: false } }] });
@@ -173,11 +187,10 @@ test("Guest tickets navigation requires the buyer's settled Personal, active mat
 test("delivery requires a fresh session for the page principal and the order owner", async () => {
   let user: TypedUser | null = buyer;
   let reads = 0;
-  const payload = { findByID: async (input: { overrideAccess: boolean; user: TypedUser }) => {
+  const payload = { findByID: async (input: { collection: string; overrideAccess: boolean; user: TypedUser }) => {
     reads++;
-    assert.equal(input.overrideAccess, false);
-    assert.equal(input.user, user);
-    return order;
+    if (!input.overrideAccess) assert.equal(input.user, user);
+    return input.collection === "transactions" ? funded : order;
   } } as unknown as Payload;
   const handler = createReceiptDeliveryHandler(async () => user ? { payload, user } : null);
   const read = (principal = "users:buyer") => handler(new Request("http://localhost/api/invoice/delivery?order=" + orderID,
@@ -194,22 +207,21 @@ test("delivery requires a fresh session for the page principal and the order own
   assert.equal((await read()).status, 403, "a freshly authorized staff account cannot revive an old buyer page");
   user = { ...buyer, id: "other" };
   assert.equal((await read()).status, 403);
-  assert.equal(reads, 1);
+  assert.equal(reads, 3);
   assert.equal((await read("users:other")).status, 404, "matching a caller header cannot authorize a different buyer");
-  assert.equal(reads, 2);
+  assert.equal(reads, 4);
 });
 
 test("receipt PDF route admits only authenticated owners and authorized staff, and limits attempts", async () => {
   let user: TypedUser | null = null;
   let reads = 0;
   let renders = 0;
-  const payload = { findByID: async (input: { overrideAccess: unknown; user: TypedUser; id: string }) => {
+  const payload = { findByID: async (input: { collection: string; overrideAccess: unknown; user: TypedUser; id: string }) => {
     reads++;
-    assert.equal(input.overrideAccess, false);
-    assert.equal(input.id, orderID);
-    assert.equal(input.user, user);
+    if (!input.overrideAccess) assert.equal(input.user, user);
+    assert.equal(input.id, input.collection === "orders" ? orderID : attemptID);
     // Deliberately return the row even to other buyers: the boundary checks the owner too.
-    return order;
+    return input.collection === "transactions" ? funded : order;
   } } as unknown as Payload;
   const handler = createReceiptPdfHandler(async () => user ? { payload, user } : null, async (receipt) => {
     renders++;

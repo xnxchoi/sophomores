@@ -10,7 +10,7 @@ test('pending/result GET bypasses and unrelated endpoint behavior are unchanged'
   let called = 0
   const endpoints: Endpoint[] = [
     { path: '/payments/test/pending', method: 'get', handler: () => { called++; return Response.json({ marker: 'pending' }) } },
-    { path: '/payments/portone/result', method: 'get', handler: () => { called++; return Response.json({ marker: 'result' }) } },
+    { path: '/payments/toss/result', method: 'get', handler: () => { called++; return Response.json({ marker: 'result' }) } },
     { path: '/payments/test/webhooks', method: 'post', handler: () => { called++; return Response.json({ marker: 'webhook' }) } },
     { path: '/unrelated', method: 'get', handler: () => { called++; return Response.json({ marker: 'unrelated' }) } },
   ]
@@ -22,8 +22,8 @@ test('pending/result GET bypasses and unrelated endpoint behavior are unchanged'
   assert.equal(called, 4)
   const carts = config.collections!.find(collection => collection.slug === 'carts')!
   assert.equal((carts.endpoints as Endpoint[]).some(endpoint => endpoint.path.includes('merge')), false)
-  const paymentPaths = config.endpoints!.filter(endpoint => endpoint.path.startsWith('/payments/portone/')).map(endpoint => endpoint.method + ' ' + endpoint.path).sort()
-  assert.deepEqual(paymentPaths, ['get /payments/portone/pending', 'get /payments/portone/result', 'get /payments/portone/result', 'post /payments/portone/confirm-order', 'post /payments/portone/initiate', 'post /payments/portone/resume', 'post /payments/portone/retire', 'post /payments/portone/webhooks'])
+  const paymentPaths = config.endpoints!.filter(endpoint => endpoint.path.startsWith('/payments/toss/')).map(endpoint => endpoint.method + ' ' + endpoint.path).sort()
+  assert.deepEqual(paymentPaths, ['get /payments/toss/pending', 'get /payments/toss/result', 'get /payments/toss/result', 'post /payments/toss/confirm-order', 'post /payments/toss/initiate', 'post /payments/toss/resume', 'post /payments/toss/retire', 'post /payments/toss/webhooks'])
 })
 
 test('forged context cannot grant risk budget or dispatch an unaccounted transport', async () => {

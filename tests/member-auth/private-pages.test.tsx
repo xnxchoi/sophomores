@@ -12,7 +12,7 @@ import { createMemberSession } from "@/components/Authentication/member-auth/_sh
 import type { MemberClient, MemberStatus } from "@/lib/member-auth/client";
 import { GUEST_CART_STORAGE_KEY, LEGACY_GUEST_CART_STORAGE_KEY } from "@/lib/commerce/browser-cart";
 import { TICKET_SELECTION_DRAFT_KEY } from "@/lib/tickets/selection-draft";
-import { checkoutIntentKey } from "@/components/tickets/_shared/checkout-intent";
+import { retiredCheckoutIntentKey } from "@/lib/member-auth/browser-copies";
 import { EnglishMessages } from "../fixtures/english-messages";
 
 // Owner, 23 Nov: standard web security is the baseline for pages with personal data. These check that OUR code does
@@ -165,7 +165,7 @@ function fakeStore(entries: Record<string, string>) {
 }
 
 test("sign-out clears every copy of the account and its purchases, and nothing else", async () => {
-  const session = fakeStore({ [`${commercePaymentIntentPrefix}member-a`]: "{}", [`${commercePaymentIntentPrefix}member-b`]: "{}", [checkoutIntentKey]: "{}", "sphmrs.unrelated": "1" });
+  const session = fakeStore({ [`${commercePaymentIntentPrefix}member-a`]: "{}", [`${commercePaymentIntentPrefix}member-b`]: "{}", [retiredCheckoutIntentKey]: "{}", "sphmrs.unrelated": "1" });
   const local = fakeStore({ [GUEST_CART_STORAGE_KEY]: "{}", [LEGACY_GUEST_CART_STORAGE_KEY]: "{}", [TICKET_SELECTION_DRAFT_KEY]: "{}", "sphmrs.theme": "dark" });
   const visited: string[] = [];
   await leaveAfterSignOut((url) => visited.push(url), { local, session });

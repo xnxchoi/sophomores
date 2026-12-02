@@ -13,7 +13,6 @@ export const privatePagePrefixes = [
   "/shop/invitations",
   "/shop/orders",
   "/shop/payment",
-  "/tickets/payment",
   // Verification, restriction and wallet state (member-auth/welcome).
   "/welcome"
 ] as const;

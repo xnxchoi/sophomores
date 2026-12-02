@@ -6,8 +6,8 @@ import { z } from 'zod'
 import { lockCommerce } from '../_shared/transaction'
 import { withCommerceWrite } from '../access'
 import { reconciliationPolicy as policy } from './policy'
-import { minimalPaymentRiskProof } from './proof'
-import { CompletedProviderResponse } from '../../tickets/portone/runtime'
+import { minimalPaymentRiskProof, retainedPaymentRiskProof } from './proof'
+import { CompletedProviderResponse } from '../toss/api'
 import { inLedgerTransaction, KnownLedgerRejection, LedgerLockBusy } from './ledger-transaction'
 
 const count = z.int().nonnegative()
@@ -16,15 +16,20 @@ export const reconciliationIdentitySchema = z.strictObject({ transactionID: z.uu
 export type ReconciliationIdentity = z.infer<typeof reconciliationIdentitySchema>
 export type ReconciliationKind = 'confirm' | 'resume' | 'retire' | 'risk'
 const activeSchema = z.strictObject({ token: z.uuid(), generation: count, kind: z.enum(['confirm', 'resume', 'retire', 'risk']),
-  bucket: z.enum(['ordinary', 'risk']), remaining: count, dispatched: count, expiresAt: count, state: z.enum(['running', 'unknown']) })
+  bucket: z.enum(['ordinary', 'risk']), remaining: count, dispatched: count, expiresAt: count,
+  cancellationRecovery: z.literal(true).optional(), partialRecovery: z.literal(true).optional(),
+  paidRecovery: z.literal(true).optional(), state: z.enum(['running', 'unknown']) })
 const retainedProof = z.strictObject({ hash: z.string().regex(/^[a-f0-9]{64}$/),
-  proof: z.unknown().transform(minimalPaymentRiskProof), holdOnly: z.literal(true).optional() })
+  proof: z.unknown().transform(retainedPaymentRiskProof), holdOnly: z.literal(true).optional() })
 export const attemptAccountingSchema = z.strictObject({ identity: reconciliationIdentitySchema, generation: count,
-  ordinaryUsed: count, riskUsed: count, nextCheckAt: count, escalation: z.enum(['budget', 'lifetime', 'unresolved', 'ownership', 'review']).optional(),
+  ordinaryUsed: count, riskUsed: count, cancellationRecoveryUsed: count.optional(), partialRecoveryUsed: count.optional(),
+  paidRecoveryUsed: count.optional(), nextCheckAt: count,
+  escalation: z.enum(['budget', 'lifetime', 'unresolved', 'ownership', 'review']).optional(),
   riskEvents: z.array(z.strictObject({ id: z.string().min(1).max(2048), type: z.string().max(80) })).max(16),
   seenRiskEvents: z.array(z.string().min(1).max(2048)).max(16).optional(),
   events: z.array(z.strictObject({ id: z.string().min(1).max(2048), type: z.string().min(1).max(80) })).max(64).default([]),
   riskProofs: z.array(retainedProof).max(16).default([]),
+  partialRecoveryProofs: z.array(retainedProof).max(policy.riskGets).optional(),
   active: activeSchema.optional(), last: z.strictObject({ generation: count, outcome: z.enum(['completed', 'review', 'unknown']) }).optional() })
 export type AttemptAccounting = z.infer<typeof attemptAccountingSchema>
 export const gateSchema = z.strictObject({ dispatchedAt: z.array(count), reservations: z.array(z.strictObject({ token: z.uuid(), customerID: z.string().min(1), remaining: count, expiresAt: count })) })
@@ -88,6 +93,17 @@ async function atomic<T>(req: PayloadRequest, payload: PayloadRequest['payload']
 }
 const cleanGate = (gate: Gate, now: number): Gate => ({ dispatchedAt: gate.dispatchedAt.filter(at => at > now - 1000),
   reservations: gate.reservations.filter(slot => slot.expiresAt > now && slot.remaining > 0) })
+
+/** Routing spends one shared GET slot before transport, without crowding out existing reservations. */
+export async function admitProviderRoutingRead(req: PayloadRequest): Promise<boolean> {
+  return atomic(req, req.payload, [globalKey], async (local, now) => {
+    const row = await read(local, globalKey)
+    const gate = cleanGate(row ? gateSchema.parse(row.state) : { dispatchedAt: [], reservations: [] }, now)
+    if (gate.dispatchedAt.length + gate.reservations.reduce((sum, slot) => sum + slot.remaining, 0) >= policy.globalGetsPerSecond) return false
+    await save(local, globalKey, row, { ...gate, dispatchedAt: [...gate.dispatchedAt, now] })
+    return true
+  })
+}
 const freshAttempt = (identity: ReconciliationIdentity): AttemptAccounting => ({ identity, generation: 0, ordinaryUsed: 0,
   riskUsed: 0, nextCheckAt: 0, riskEvents: [], events: [], riskProofs: [] })
 function exact(state: AttemptAccounting, identity: ReconciliationIdentity): void {
@@ -135,6 +151,7 @@ async function catchupRisk(local: PayloadRequest, state: AttemptAccounting): Pro
   const found = await local.payload.find({ collection: 'commerce-reconciliations', req: local, overrideAccess: true, depth: 0,
     limit: 17, where: { scope: { contains: prefix } } })
   let riskProofs = state.riskProofs
+  let partialRecoveryProofs = state.partialRecoveryProofs
   if (found.docs.length > 16 || (found.totalDocs ?? 0) > 16) throw new Error('Risk catch-up capacity exceeded')
   for (const row of found.docs) {
     const marker = reconciliationCatchupSchema.parse(row.state)
@@ -142,16 +159,19 @@ async function catchupRisk(local: PayloadRequest, state: AttemptAccounting): Pro
     if (marker.token !== state.active.token || marker.generation !== state.generation || !marker.risk || marker.outcome ||
         row.scope !== prefix + marker.risk.hash) throw new Error('Invalid risk catch-up marker')
     const proof = marker.risk
-    if (!riskProofs.some(item => item.hash === proof.hash)) riskProofs = [...riskProofs, proof]
+    if (state.active.partialRecovery) {
+      if (!partialRecoveryProofs?.some(item => item.hash === proof.hash)) partialRecoveryProofs = [...(partialRecoveryProofs ?? []), proof]
+    } else if (!riskProofs.some(item => item.hash === proof.hash)) riskProofs = [...riskProofs, proof]
   }
-  return attemptAccountingSchema.parse({ ...state, riskProofs })
+  return attemptAccountingSchema.parse({ ...state, riskProofs, ...(partialRecoveryProofs ? { partialRecoveryProofs } : {}) })
 }
 export type AdmissionDecision = { decision: 'busy' | 'started' | 'join' | 'ownership-unknown' | 'budget-stop' | 'lifetime-stop' | 'review-required' | 'rate-stop' | 'cooldown';
   generation: number; nextCheckAt: number; bucket?: 'ordinary' | 'risk' }
 
 /** Whole-operation budget and shared capacity are committed before any GET. */
 export async function admitReconciliation(req: PayloadRequest, raw: ReconciliationIdentity, kind: ReconciliationKind,
-  ledgerPayload: PayloadRequest['payload'] = req.payload, options: { automatic?: boolean; boundedRecheck?: boolean; quarantineOnly?: boolean } = {}): Promise<AdmissionDecision> {
+  ledgerPayload: PayloadRequest['payload'] = req.payload, options: { automatic?: boolean; boundedRecheck?: boolean;
+    quarantineOnly?: boolean; widgetApproval?: boolean; exactPaid?: boolean } = {}): Promise<AdmissionDecision> {
   if (await req.transactionID || owners.has(req)) throw new Error('Reconciliation requires its own operation')
   const identity = reconciliationIdentitySchema.parse(raw)
   if (identity.paymentID !== identity.transactionID.replaceAll('-', '') || req.user?.collection !== 'users' || String(req.user.id) !== identity.customerID) throw new Error('Reconciliation owner mismatch')
@@ -185,44 +205,62 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
           const gate = cleanGate(gateSchema.parse(gateRow?.state), now)
           await save(local, globalKey, gateRow, { ...gate, reservations: gate.reservations.filter(slot => slot.token !== marker.token) })
           state = { ...state, active: undefined, last: { generation: marker.generation, outcome: marker.outcome },
-            nextCheckAt: marker.recordedAt + policy.recheckDelaysMs[Math.min(state.generation - 1, policy.recheckDelaysMs.length - 1)],
+            nextCheckAt: state.active!.partialRecovery ? state.nextCheckAt
+              : marker.recordedAt + policy.recheckDelaysMs[Math.min(state.generation - 1, policy.recheckDelaysMs.length - 1)],
             escalation: marker.outcome === 'review' ? 'review' : state.ordinaryUsed >= policy.ordinaryGets ? 'budget'
               : state.escalation === 'ownership' ? undefined : state.escalation }
         }
       }
     }
-    if (state.active) {
-      if (state.active.state === 'unknown' || now >= state.active.expiresAt) return decision('ownership-unknown',
-        { ...state, active: { ...state.active, state: 'unknown' }, escalation: 'ownership' })
-      return decision('join')
-    }
-    if (now >= identity.startedAt + policy.lifetimeMs) return decision('lifetime-stop', { ...state, escalation: 'lifetime' })
+    // Only an exact authenticated routing GET grants read-only recovery.
+    // A browser return or a still-running owner never authorizes takeover.
+    const cancellationRecovery = kind === 'risk' && signed?.type === 'Transaction.Cancelled'
+    const partialRecovery = kind === 'risk' && signed?.type === 'Transaction.PartialCancelled'
+    const reversalRecovery = cancellationRecovery || partialRecovery
+    const previous = state.active
+    if (previous?.state === 'running' && now < previous.expiresAt) return decision('join')
+    const paidRecovery = Boolean(previous && paid && options.exactPaid && !options.quarantineOnly)
+    if (previous && !reversalRecovery && !paidRecovery) return decision('ownership-unknown',
+      { ...state, active: { ...previous, state: 'unknown' }, escalation: 'ownership' })
+    const recovery = reversalRecovery || paidRecovery
+    if (!recovery && now >= identity.startedAt + policy.lifetimeMs) return decision('lifetime-stop', { ...state, escalation: 'lifetime' })
     if ((kind === 'retire' || kind === 'resume') &&
         (state.riskProofs.some(item => item.holdOnly) || await hasPaidReviewCase(local, identity))) {
       return decision('review-required', { ...state, escalation: 'review' })
     }
-    if (options.automatic && now >= identity.startedAt + policy.escalationMs && !risk) return decision('review-required', { ...state, escalation: 'unresolved' })
-    if (options.automatic && state.escalation && !risk) return decision('review-required')
-    if ((options.automatic || options.boundedRecheck) && state.nextCheckAt > now && !risk) return decision('cooldown')
-    const ordinaryNeeded = kind === 'confirm' && !options.quarantineOnly ? 2 : 1
+    if (!reversalRecovery && options.automatic && now >= identity.startedAt + policy.escalationMs && !risk) return decision('review-required', { ...state, escalation: 'unresolved' })
+    if (!reversalRecovery && options.automatic && state.escalation && !risk) return decision('review-required')
+    if (!partialRecovery && (options.automatic || options.boundedRecheck) && state.nextCheckAt > now &&
+      (!risk || cancellationRecovery)) return decision('cooldown')
+    // Browser approval can read the authorization, POST approval, then read
+    // proof before and inside finalization. Book all four against the existing ceiling.
+    const ordinaryNeeded = kind === 'confirm' && !options.quarantineOnly ? (options.widgetApproval ? policy.widgetApprovalOperations : 2) : 1
     const paidReserve = paid && !(state.seenRiskEvents ?? state.riskEvents.map(event => event.id)).includes(paid.id)
-    const bucket = state.ordinaryUsed + ordinaryNeeded <= policy.ordinaryGets ? 'ordinary'
+    const bucket = cancellationRecovery ? ((state.cancellationRecoveryUsed ?? 0) < policy.riskGets ? 'risk' : undefined)
+      : partialRecovery ? ((state.partialRecoveryUsed ?? 0) < policy.riskGets ? 'risk' : undefined)
+      : paidRecovery ? ((state.paidRecoveryUsed ?? 0) + 2 <= policy.riskGets ? 'ordinary' : undefined)
+      : state.ordinaryUsed + ordinaryNeeded <= policy.ordinaryGets ? 'ordinary'
       : ((risk && kind === 'risk') || paidReserve) && state.riskUsed < policy.riskGets ? 'risk' : undefined
     if (!bucket) return decision('budget-stop', { ...state, escalation: 'budget' })
-    const needed = bucket === 'risk' ? 1 : ordinaryNeeded
+    const needed = paidRecovery ? 2 : bucket === 'risk' ? 1 : ordinaryNeeded
     const reserveEvent = risk ?? (bucket === 'risk' && paidReserve ? paid : undefined)
     const gateRow = await read(local, globalKey)
-    const gate = cleanGate(gateRow ? gateSchema.parse(gateRow.state) : { dispatchedAt: [], reservations: [] }, now)
+    const cleaned = cleanGate(gateRow ? gateSchema.parse(gateRow.state) : { dispatchedAt: [], reservations: [] }, now)
+    // Keep dispatched calls charged, but replace the old owner's unused slots atomically with the new token.
+    const gate = { ...cleaned, reservations: cleaned.reservations.filter(slot => slot.token !== previous?.token) }
     if (gate.reservations.some(slot => slot.customerID === identity.customerID)) return decision('rate-stop')
     if (gate.dispatchedAt.length + gate.reservations.reduce((sum, slot) => sum + slot.remaining, 0) + needed > policy.globalGetsPerSecond) return decision('rate-stop')
     const generation = state.generation + 1
     const leaseMs = options.boundedRecheck ? policy.foregroundWaitMs : (needed + 1) * policy.providerDeadlineMs + 60_000
-    const expiresAt = Math.min(now + leaseMs, identity.startedAt + policy.lifetimeMs)
+    const expiresAt = recovery ? now + leaseMs : Math.min(now + leaseMs, identity.startedAt + policy.lifetimeMs)
     await save(local, globalKey, gateRow, { ...gate, reservations: [...gate.reservations, { token, customerID: identity.customerID, remaining: needed, expiresAt }] })
-    return decision('started', { ...state,
+    return decision('started', { ...state, escalation: recovery && state.escalation === 'ownership' ? undefined : state.escalation,
       seenRiskEvents: reserveEvent ? [...(state.seenRiskEvents ?? state.riskEvents.map(event => event.id)), reserveEvent.id].slice(-16) : state.seenRiskEvents,
       riskEvents: bucket === 'risk' && reserveEvent ? [...state.riskEvents, reserveEvent].slice(-16) : state.riskEvents, generation,
-      active: { token, generation, kind, bucket, remaining: needed, dispatched: 0, expiresAt, state: 'running' } })
+      active: { token, generation, kind, bucket, remaining: needed, dispatched: 0, expiresAt,
+        ...(cancellationRecovery ? { cancellationRecovery: true as const } : {}),
+        ...(partialRecovery ? { partialRecovery: true as const } : {}),
+        ...(paidRecovery ? { paidRecovery: true as const } : {}), state: 'running' } })
   }) } catch (error) {
     if (error instanceof KnownLedgerRejection) return { decision: error.busy ? 'busy' : 'review-required', generation: 0, nextCheckAt: 0 }
     throw error
@@ -255,7 +293,9 @@ function owner(req: PayloadRequest): Scope {
 function fence(state: AttemptAccounting, scope: Scope, now: number): void {
   exact(state, scope.identity)
   if (!state.active || state.active.token !== scope.token || state.active.generation !== scope.generation || state.active.state !== 'running'
-    || now >= state.active.expiresAt || now >= state.identity.startedAt + policy.lifetimeMs) throw new Error('Reconciliation fence rejected')
+    || now >= state.active.expiresAt || (!state.active.cancellationRecovery && !state.active.partialRecovery &&
+      !state.active.paidRecovery && now >= state.identity.startedAt + policy.lifetimeMs))
+    throw new Error('Reconciliation fence rejected')
 }
 
 /** Each GET has its own durable debit; only unacknowledged debits poison ownership. */
@@ -276,7 +316,10 @@ export async function debitProviderGet(req: PayloadRequest, paymentID: string): 
       await save(local, globalKey, gateRow, { ...gate, dispatchedAt: [...gate.dispatchedAt, now],
         reservations: gate.reservations.map(slot => slot.token === scope.token ? { ...slot, remaining: slot.remaining - 1 } : slot) })
       await save(local, attemptKey(scope.identity.transactionID), row, { ...state,
-        ordinaryUsed: state.ordinaryUsed + (active.bucket === 'ordinary' ? 1 : 0), riskUsed: state.riskUsed + (active.bucket === 'risk' ? 1 : 0),
+        ordinaryUsed: state.ordinaryUsed + (active.bucket === 'ordinary' && !active.paidRecovery ? 1 : 0),
+        riskUsed: state.riskUsed + (active.bucket === 'risk' && !active.cancellationRecovery && !active.partialRecovery ? 1 : 0),
+        ...(active.cancellationRecovery ? { cancellationRecoveryUsed: (state.cancellationRecoveryUsed ?? 0) + 1 } : {}),
+        ...(active.paidRecovery ? { paidRecoveryUsed: (state.paidRecoveryUsed ?? 0) + 1 } : {}),
         active: { ...active, remaining: active.remaining - 1, dispatched: active.dispatched + 1 } })
     })
   } catch (error) { if (!(error instanceof KnownLedgerRejection)) scope.poisoned = true; throw error }
@@ -294,6 +337,7 @@ export async function retainReconciliationRisk(req: PayloadRequest, evidence: un
     const state = attemptAccountingSchema.parse(row?.state)
     exact(state, scope.identity)
     if (!state.active || state.active.token !== scope.token || state.active.generation !== scope.generation) throw new Error('Stale risk journal writer')
+    if (state.active.partialRecovery) throw new Error('Partial proof is recorded with the hold')
     if (state.riskProofs.some(item => item.hash === hash)) return
     if (state.riskProofs.length >= policy.ordinaryGets + policy.riskGets) throw new Error('Risk journal capacity exhausted')
     await save(local, attemptKey(scope.identity.transactionID), row, { ...state, riskProofs: [...state.riskProofs, entry] })
@@ -356,7 +400,8 @@ export async function endReconciliation(req: PayloadRequest, outcome: 'completed
       await save(local, globalKey, gateRow, { ...gate, reservations: gate.reservations.filter(slot => slot.token !== scope.token) })
       const exhausted = state.ordinaryUsed >= policy.ordinaryGets
       await save(local, attemptKey(scope.identity.transactionID), row, { ...state, active: undefined,
-        nextCheckAt: now + (policy.recheckDelaysMs[Math.min(state.generation - 1, policy.recheckDelaysMs.length - 1)]),
+        nextCheckAt: state.active.partialRecovery ? state.nextCheckAt
+          : now + policy.recheckDelaysMs[Math.min(state.generation - 1, policy.recheckDelaysMs.length - 1)],
         escalation: outcome === 'review' ? 'review' : exhausted ? 'budget' : state.escalation,
         last: { generation: scope.generation, outcome } })
       return outcome
@@ -408,10 +453,10 @@ export async function recordReconciliationEvent(req: PayloadRequest, identity: R
     if (event.type === 'Transaction.Paid' || state.events.length >= 64) {
       // Preserve existing evidence without evicting any historical entries.
       await withCommerceWrite(local, () => local.payload.create({ collection: 'commerce-reconciliations', req: local,
-        overrideAccess: true, data: { scope: eventScope, state: reconciliationEventSchema.parse({ identity, event }) } }))
+        overrideAccess: true, data: { scope: eventScope, state: reconciliationEventSchema.parse({ identity, event: { id: event.id, type: event.type } }) } }))
       return
     }
-    await save(local, attemptKey(identity.transactionID), row, { ...state, events: [...state.events, event] })
+    await save(local, attemptKey(identity.transactionID), row, { ...state, events: [...state.events, { id: event.id, type: event.type }] })
   })
   // Only replay a known lock rejection; ambiguous ingress commits remain errors.
   await (openPaidCase ? retryCompletionBusy(write) : write())
@@ -419,7 +464,7 @@ export async function recordReconciliationEvent(req: PayloadRequest, identity: R
 
 export const settlementObservationSchema = z.strictObject({
   identity: reconciliationIdentitySchema, token: z.uuid(), generation: count,
-  sequence: z.int().min(1).max(2), recordedAt: count,
+  sequence: z.int().min(1).max(policy.widgetApprovalOperations), recordedAt: count,
   observation: z.enum(['provider-paid', 'verified-failure', 'provider-ready', 'provider-not-found',
     'provider-unsupported', 'review-required', 'integrity-stop', 'completion-unknown']),
 })
@@ -559,11 +604,53 @@ export async function listPaidReviewCases(req: PayloadRequest, customerID: strin
 }
 
 type ResultIdentity = Omit<ReconciliationIdentity, 'startedAt'>
+export const partialReceiptSchema = z.strictObject({
+  identity: reconciliationIdentitySchema.omit({ startedAt: true }), transactionKey: z.string().min(1).max(200),
+})
+export const partialReceiptScope = (identity: ResultIdentity, transactionKey: string) =>
+  `reconciliation-partial-receipt:${identity.transactionID}:${createHash('sha256').update(transactionKey).digest('hex')}`
 
 export function assertResultIdentity(identity: ResultIdentity, expected: ResultIdentity): void {
   if (identity.transactionID !== expected.transactionID || identity.paymentID !== expected.paymentID ||
       identity.customerID !== expected.customerID || identity.cartID !== expected.cartID ||
       identity.snapshotHash !== expected.snapshotHash) throw new Error('Payment review identity mismatch')
+}
+
+/** The notification is only a replay hint; this requires a committed receipt from the risk transaction. */
+export async function hasAppliedPartialReversal(req: PayloadRequest, identity: ResultIdentity, transactionKey: string): Promise<boolean> {
+  const row = await read(req, partialReceiptScope(identity, transactionKey))
+  if (!row) return false
+  const receipt = partialReceiptSchema.parse(row.state)
+  assertResultIdentity(receipt.identity, identity)
+  if (receipt.transactionKey !== transactionKey) throw new Error('Partial reversal receipt mismatch')
+  return true
+}
+
+export async function recordAppliedPartialReversal(req: PayloadRequest, identity: ResultIdentity, transactionKey: string): Promise<void> {
+  if (!await req.transactionID) throw new Error('Partial reversal requires its review transaction')
+  if (await hasAppliedPartialReversal(req, identity, transactionKey)) return
+  await withCommerceWrite(req, () => req.payload.create({ collection: 'commerce-reconciliations', req,
+    overrideAccess: true, data: { scope: partialReceiptScope(identity, transactionKey),
+      state: partialReceiptSchema.parse({ identity, transactionKey }) } }))
+}
+
+/** The GET still debits the shared transport limit; the partial allowance only counts committed holds. */
+export async function commitPartialRecoveryProof(req: PayloadRequest, evidence: unknown): Promise<void> {
+  if (!await req.transactionID) throw new Error('Partial reversal requires its review transaction')
+  await assertReconciliationFence(req)
+  const scope = owner(req)
+  const key = attemptKey(scope.identity.transactionID)
+  const row = await read(req, key)
+  const state = attemptAccountingSchema.parse(row?.state)
+  const used = state.partialRecoveryUsed ?? 0
+  if (!state.active?.partialRecovery || state.active.dispatched !== 1 || used >= policy.riskGets) {
+    throw new Error('Partial recovery unavailable')
+  }
+  const proof = minimalPaymentRiskProof(evidence)
+  const hash = createHash('sha256').update(JSON.stringify(proof)).digest('hex')
+  const proofs = state.partialRecoveryProofs ?? []
+  await save(req, key, row, { ...state, partialRecoveryUsed: used + 1,
+    partialRecoveryProofs: proofs.some(item => item.hash === hash) ? proofs : [...proofs, { hash, proof }] })
 }
 
 // Read committed evidence without taking ownership, merging a catch-up row, or
@@ -706,6 +793,10 @@ export async function isClosedByVerifiedCancellation(req: PayloadRequest, expect
 export async function isPaidReplayBeforeCancellation(req: PayloadRequest, identity: ResultIdentity, eventID: string): Promise<boolean> {
   const latest = (await listPaidDispositions(req, identity)).at(-1)
   return latest?.paidEventsAtCancellation.includes(eventID) === true
+}
+
+export async function cancellationGeneration(req: PayloadRequest, identity: ResultIdentity): Promise<number> {
+  return (await listPaidDispositions(req, identity)).at(-1)?.sequence ?? 0
 }
 
 // This case reports a verified signal needing investigation, never charge proof.

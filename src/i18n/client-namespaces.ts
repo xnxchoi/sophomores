@@ -124,7 +124,6 @@ export const segmentNamespaces = {
     "Customer.components_commerce_book_offer",
     "Customer.components_commerce_cart",
     "Customer.components_commerce_offer",
-    "Customer.components_tickets_portone_payment_result",
     "Customer.unsplash"
   ],
   welcome: ["Customer.components_membership_welcome"]

@@ -53,8 +53,8 @@ async function fixture(tier: "member" | "guest" = "guest", faults: NativeFaults 
   const frozen = snapshot as PurchaseSnapshot;
   f.rows.orders = [{ ...f.rows.orders[0], customer: buyer, commerceVersion: "commerce-v1", commerceSnapshot: structuredClone(frozen),
     commerceAttemptID: "payment", transactions: ["payment"], amount: frozen.totalAmount, currency: frozen.currency }];
-  Object.assign(f.rows.transactions[0], { paymentMethod: "portone", cart: frozen.cartID, amount: frozen.totalAmount, currency: frozen.currency,
-    portone: { paymentMode: "live", channelKey: "fixture-live", snapshot: structuredClone(frozen), snapshotHash: commerceSnapshotHash(frozen) } });
+  Object.assign(f.rows.transactions[0], { paymentMethod: "toss", cart: frozen.cartID, amount: frozen.totalAmount, currency: frozen.currency,
+    toss: { paymentMode: "live", channelKey: "fixture-live", snapshot: structuredClone(frozen), snapshotHash: commerceSnapshotHash(frozen) } });
   f.rows["commerce-events"] = [{ id: "event", checkInAuthority: "unlock-events",
     unlockTicketConfiguration: { version: 1, mode: "shared", chainID: 84532, eventLock: lock,
       guestProductID: tier === "guest" ? "offer" : "other-offer" } }];
@@ -118,7 +118,7 @@ test("the grant and pre-grant email wait for actual funds, independently of a su
     const channelKey = mode === "manual" ? "bank-transfer" : `fixture-${mode}`;
     Object.assign(f.rows.orders[0], { paymentMode: mode, paymentMethod: method, paymentChannel: channelKey, status, ...evidence });
     const payment = f.rows.transactions[0];
-    Object.assign(payment, { checkoutMethod: method, portone: { ...payment.portone as object, paymentMode: mode, channelKey } });
+    Object.assign(payment, { checkoutMethod: method, toss: { ...payment.toss as object, paymentMode: mode, channelKey } });
     const metadata = async () => { f.sequence.push("metadata"); return "acknowledged" as const; };
     assert.equal(await f.dispatch(metadata), permitted ? 1 : 0);
     assert.equal(await f.dispatch(metadata), 0);
@@ -251,13 +251,13 @@ test("attempt, sole linked transaction, frozen snapshot and settled charge must 
     await f.reconcile();
     const order = f.rows.orders[0];
     const payment = f.rows.transactions[0];
-    const portone = payment.portone as { snapshot: { orderName: string }; snapshotHash: string };
+    const portone = payment.toss as { snapshot: { orderName: string }; snapshotHash: string };
     if (disagreement === "attempt") order.commerceAttemptID = "different";
     if (disagreement === "foreign") order.transactions = ["different"];
     if (disagreement === "two") order.transactions = ["payment", "different"];
     if (disagreement === "order snapshot") (order.commerceSnapshot as { orderName: string }).orderName = "Different";
-    if (disagreement === "payment snapshot") portone.snapshot.orderName = "Different";
-    if (disagreement === "hash") portone.snapshotHash = "0".repeat(64);
+    if (disagreement === "payment snapshot") toss.snapshot.orderName = "Different";
+    if (disagreement === "hash") toss.snapshotHash = "0".repeat(64);
     if (disagreement === "amount") payment.amount = 1;
     assert.equal(await f.deliver(f.writer(async () => ({ status: 200, body: { sent: true } }))), "skipped", disagreement);
     assert.deepEqual(f.requests, []);

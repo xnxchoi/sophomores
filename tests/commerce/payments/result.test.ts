@@ -7,7 +7,8 @@ import { commerceSnapshotHash } from '../../../src/lib/commerce/snapshot-hash'
 import { runReconciliation } from '../../../src/lib/commerce/payments/admission'
 import { createAdapterEndpoints } from '../../../src/lib/commerce/payments/endpoints'
 import { commercePlugin, secureCommerceEndpoint } from '../../../src/lib/commerce/ecommerce'
-import { AttemptPrincipalChanged } from '../../../src/lib/commerce/payments/adapter'
+import { AttemptPrincipalChanged, parseHistoricalPaymentTransaction } from '../../../src/lib/commerce/payments/adapter'
+import { hasUnresolvedPaidReview } from '../../../src/lib/commerce/payments/review'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { nativeTransactionFixture } from '../core/native-transaction-fixture'
 import { installEndpointLedger } from './endpoint-ledger-fixture'
@@ -17,20 +18,22 @@ const cartID = '91b6495b-479b-4306-98f1-83b729807aeb'
 const orderID = '91b6495b-479b-4306-98f1-83b729807aec'
 const paymentID = transactionID.replaceAll('-', '')
 const customerID = 'buyer'
+const widgetKeys = { clientKey: 'live_gck_FAKEONLY001', secretKey: 'live_gsk_FAKEONLY002' }
 const snapshot = { version: 1 as const, customerID, cartID, productID: 'product', releaseID: 'membership' as const, accountLimit: 1, eventID: 'event',
   quantity: 1, currency: 'KRW' as const, unitAmount: 45000, shippingAmount: 0, totalAmount: 45000,
   orderName: 'Product', productVersion: 'v1', eventVersion: 'v1', shippingAddress: {
     country: 'KR' as const, recipientName: 'Private Recipient', phone: '01012345678', postalCode: '01234', addressLine1: 'Private Address' } }
 const snapshotHash = commerceSnapshotHash(snapshot)
-const url = `http://localhost:3000/api/payments/portone/result?transactionID=${transactionID}&paymentID=${paymentID}&cartID=${cartID}`
+const url = `http://localhost:3000/api/payments/toss/result?transactionID=${transactionID}&paymentID=${paymentID}&cartID=${cartID}`
 type Row = Record<string, any> // Test-only corruption fixtures deliberately exercise unknown persisted shapes.
 function fixture() {
   const transaction: Row = { id: transactionID, customer: customerID, cart: cartID, status: 'succeeded', order: orderID,
-    paymentMethod: 'portone', amount: 45000, currency: 'KRW', items: [{ product: 'product', quantity: 1 }],
+    paymentMethod: 'toss', checkoutMethod: 'card', amount: 45000, currency: 'KRW', items: [{ product: 'product', quantity: 1 }],
     commerceReviewHold: false, commerceResolutionConflict: false,
-    portone: { paymentID, prepareKey: 'a'.repeat(64), snapshot, snapshotHash, storeID: 'store', channelKey: 'channel' } }
+    toss: { paymentID, prepareKey: 'a'.repeat(64), snapshot, snapshotHash, clientKey: widgetKeys.clientKey, paymentMode: 'live' } }
   const order: Row = { id: orderID, customer: customerID, commerceVersion: 'commerce-v1', commerceAttemptID: transactionID,
     commerceSnapshot: snapshot, transactions: [transactionID], amount: 45000, currency: 'KRW', status: 'processing',
+    paymentMode: 'live', paymentMethod: 'card', paymentChannel: widgetKeys.clientKey,
     items: [{ product: 'product', quantity: 1 }], shippingAddress: snapshot.shippingAddress, customerEmail: 'fixture@example.invalid' }
   const reservation: Row = { id: 'reservation', attemptID: transactionID, customer: customerID, product: 'product', releaseID: 'membership',
     event: 'event', quantity: 1, snapshotHash, state: 'settled', order: orderID }
@@ -67,6 +70,55 @@ function fixture() {
 }
 const read = (f: ReturnType<typeof fixture>, authorize: (req: PayloadRequest) => Promise<string | null> = async () => customerID) => createResultEndpoint(authorize).handler(f.req)
 
+function historicalFixture() {
+  const f = fixture()
+  const { clientKey: _clientKey, ...source } = f.transaction.toss
+  f.transaction.portone = { ...source, storeID: 'historical-store', channelKey: 'historical-channel' }
+  f.transaction.paymentMethod = 'portone'
+  delete f.transaction.toss
+  f.order.paymentProvider = 'portone'
+  f.order.paymentChannel = 'historical-channel'
+  return f
+}
+
+test('local PortOne receipt and review resolution use the exact settled tuple', async () => {
+  const f = historicalFixture()
+  assert.equal((await (await read(f)).json()).outcome, 'confirmed')
+  assert.equal(await hasUnresolvedPaidReview(f.req, parseHistoricalPaymentTransaction(f.transaction, paymentID)), false)
+  f.order.paymentChannel = 'different-channel'
+  assert.equal((await (await read(f)).json()).outcome, 'review-required')
+  assert.equal(await hasUnresolvedPaidReview(f.req, parseHistoricalPaymentTransaction(f.transaction, paymentID)), true)
+})
+
+test('historical linked transfer still projects its order from the reservation', async () => {
+  const f = historicalFixture()
+  f.transaction.status = 'processing'
+  f.transaction.portone.paymentMode = 'test'
+  f.order.status = 'awaiting-transfer'
+  f.order.paymentMode = 'test'
+  f.reservation.state = 'reserved'
+  f.rows['commerce-admissions'] = []
+  const result = await (await read(f)).json()
+  assert.deepEqual(result, { outcome: 'awaiting-transfer', transactionID, paymentID, cartID, orderID })
+  assert.equal(await hasUnresolvedPaidReview(f.req, parseHistoricalPaymentTransaction(f.transaction, paymentID)), false)
+})
+
+test('durable local retirement resolves a historical inspection review without a provider', async () => {
+  const f = historicalFixture()
+  f.transaction.status = 'cancelled'
+  f.transaction.order = null
+  f.transaction.portone.paymentMode = 'test'
+  f.transaction.commerceReviewHold = true
+  Object.assign(f.reservation, { state: 'released', order: null, releaseReason: 'confirmed-cancel',
+    providerEventID: 'inspection-cutover:fixture-staff', returnedUnits: [] })
+  f.rows.orders = []
+  f.rows['commerce-admissions'] = []
+  assert.equal((await (await read(f)).json()).outcome, 'local-terminal')
+  assert.equal(await hasUnresolvedPaidReview(f.req, parseHistoricalPaymentTransaction(f.transaction, paymentID)), false)
+  f.reservation.providerEventID = 'unknown'
+  assert.equal(await hasUnresolvedPaidReview(f.req, parseHistoricalPaymentTransaction(f.transaction, paymentID)), true)
+})
+
 // Exact field shape observed after the official plugin persisted an I0DB order.
 function persistedAddress() {
   return { title: null, firstName: null, lastName: null, company: null, city: null, state: null,
@@ -100,7 +152,7 @@ test('order address comparison remains strict on every entered field, including 
   }
   const f = fixture()
   const withUnit = { ...snapshot, shippingAddress: { ...snapshot.shippingAddress, addressLine2: 'Unit 2', deliveryInstructions: 'Call on arrival' } }
-  f.transaction.portone = { ...f.transaction.portone, snapshot: withUnit, snapshotHash: commerceSnapshotHash(withUnit) }
+  f.transaction.toss = { ...f.transaction.toss, snapshot: withUnit, snapshotHash: commerceSnapshotHash(withUnit) }
   f.order.commerceSnapshot = withUnit
   f.reservation.snapshotHash = commerceSnapshotHash(withUnit)
   f.order.shippingAddress = { ...persistedAddress(), addressLine2: 'Unit 2' }
@@ -109,7 +161,7 @@ test('order address comparison remains strict on every entered field, including 
   assert.equal((await read(f)).status, 503, 'a supplied second address line cannot disappear')
 })
 
-async function settledWebhook(f: ReturnType<typeof fixture>) {
+async function settledWebhook(f: ReturnType<typeof fixture>, routedCustomer = customerID) {
   const now = Date.now(), start = now - 31 * 60000
   f.rows.users = [{ id: customerID, email: 'fixture@example.invalid' }]
   const native = await nativeTransactionFixture({ queryRows: text => text.includes('reconciliation_started')
@@ -117,24 +169,35 @@ async function settledWebhook(f: ReturnType<typeof fixture>) {
       ? [{ reconciliation_now: String(now) }] : text.includes('reconciliation_locked') ? [{ reconciliation_locked: true }] : [] })
   f.req.payload.db = native.adapter as unknown as PayloadRequest['payload']['db']
   const ledger = installEndpointLedger(f.req)
-  const config = { mode: "test" as const, origin: 'http://localhost:3000', storeId: 'store', channelKey: 'channel',
-    apiSecret: 'synthetic', webhookSecret: 'synthetic', localKpnTestCheckout: true }
-  const event = { type: 'Transaction.Paid', data: { paymentId: paymentID, storeId: 'store' } }
-  const request = Object.assign(new Request(config.origin + '/api/payments/portone/webhooks', { method: 'POST',
-    headers: { 'content-type': 'application/json', 'webhook-id': 'settled-paid', 'webhook-timestamp': '1', 'webhook-signature': 'synthetic' },
+  const config = { mode: 'live' as const, origin: 'http://localhost:3000', ...widgetKeys, localTestCheckout: true }
+  const event = { eventType: 'PAYMENT_STATUS_CHANGED', data: { orderId: paymentID } }
+  const request = Object.assign(new Request(config.origin + '/api/payments/toss/webhooks', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify(event) }), { payload: f.req.payload, user: null, context: {} }) as unknown as PayloadRequest
-  const endpoint = createAdapterEndpoints({ config, verifyWebhook: async () => event,
-    getPayment: async () => { throw new Error('No GET for settled ingress') } }).find(e => e.path === '/webhooks')!
-  return { response: await endpoint.handler(request), ledger }
+  let reads = 0
+  const endpoint = createAdapterEndpoints({ config, getPayment: async () => {
+    reads++
+    return { id: paymentID, status: 'PAID', method: 'CARD', lastTransactionKey: 'synthetic-observation',
+      customer: { id: routedCustomer }, currency: 'KRW', amount: { total: 45000, paid: 45000, cancelled: 0 }, disputes: [] }
+  } }).find(e => e.path === '/webhooks')!
+  return { response: await endpoint.handler(request), ledger, reads }
 }
 
-test('a consistent settled attempt acknowledges late Paid ingress without admission, escalation or GET', async () => {
-  const { response, ledger } = await settledWebhook(fixture())
+test('routed Paid with a different customer cannot persist a reconciliation event or review case', async () => {
+  const { response, ledger, reads } = await settledWebhook(fixture(), 'different-customer')
+  assert.equal(response.status, 409)
+  assert.equal(reads, 1)
+  assert.deepEqual([...ledger.values()].map(row => row.scope), ['reconciliation-provider-global'])
+})
+
+test('a consistent settled attempt acknowledges late Paid ingress with a budgeted GET and no second provider read', async () => {
+  const { response, ledger, reads } = await settledWebhook(fixture())
   assert.equal(response.status, 200)
-  const rows = [...ledger.values()]
+  assert.equal(reads, 1)
+  const rows = [...ledger.values()].filter(row => row.scope.startsWith('reconciliation-event:'))
   assert.equal(rows.length, 1)
   assert.match(rows[0].scope, /^reconciliation-event:/)
-  assert.equal((rows[0].state as { event: { id: string } }).event.id, 'settled-paid')
+  assert.match((rows[0].state as { event: { id: string } }).event.id, /^toss:[a-f0-9]{64}$/)
 })
 
 test('GET recovers exact own succeeded order and snapshot without provider, finalizer or domain writes', async () => {
@@ -191,24 +254,24 @@ test('a durable signed Paid review case stops a misleading terminal read without
 })
 
 test('only the exact canonical settlement satisfies an immutable Paid review case', async () => {
-  const { readPortOneTransaction } = await import('../../../src/lib/commerce/payments/adapter')
+  const { readPaymentTransaction } = await import('../../../src/lib/commerce/payments/adapter')
   const { hasUnresolvedPaidReview } = await import('../../../src/lib/commerce/payments/review')
   const f = fixture()
   f.rows['commerce-reconciliations'] = [{ id: 'case', scope: `reconciliation-paid-review:${transactionID}`, state: {
     identity: { transactionID, paymentID, cartID, customerID, snapshotHash, startedAt: 1 },
     eventID: 'signed-paid', reason: 'signed-paid-pending', recordedAt: 2,
   } }]
-  assert.equal(await hasUnresolvedPaidReview(f.req, await readPortOneTransaction(f.req, paymentID)), false)
+  assert.equal(await hasUnresolvedPaidReview(f.req, await readPaymentTransaction(f.req, paymentID)), false)
   f.transaction.status = 'failed'
   f.transaction.order = null
-  assert.equal(await hasUnresolvedPaidReview(f.req, await readPortOneTransaction(f.req, paymentID)), true)
+  assert.equal(await hasUnresolvedPaidReview(f.req, await readPaymentTransaction(f.req, paymentID)), true)
   assert.equal((await (await read(f)).json()).outcome, 'review-required')
   assert.equal(f.rows['commerce-reconciliations'].length, 1)
   assert.equal(f.calls.includes('MUTATION'), false)
 })
 
 test('the latest verified full cancellation closes a Paid case unless a contradiction followed it', async () => {
-  const { readPortOneTransaction } = await import('../../../src/lib/commerce/payments/adapter')
+  const { readPaymentTransaction } = await import('../../../src/lib/commerce/payments/adapter')
   const { hasUnresolvedPaidReview } = await import('../../../src/lib/commerce/payments/review')
   const { reconciliationEventScope } = await import('../../../src/lib/commerce/payments/accounting')
   const f = fixture()
@@ -227,7 +290,7 @@ test('the latest verified full cancellation closes a Paid case unless a contradi
   // Same-millisecond timestamps on purpose: ordering comes from the recorded Paid set, not the clock.
   const paidEvent = (id: string) => ({ id, scope: reconciliationEventScope(transactionID, id), createdAt: '2026-11-22T01:00:00.000Z',
     state: { identity: paidCase.state.identity, event: { id, type: 'Transaction.Paid' } } })
-  const unresolved = async () => hasUnresolvedPaidReview(f.req, await readPortOneTransaction(f.req, paymentID))
+  const unresolved = async () => hasUnresolvedPaidReview(f.req, await readPaymentTransaction(f.req, paymentID))
   const ledger = (...rows: Row[]) => { f.rows['commerce-reconciliations'] = [paidCase, ...rows] }
   // A bare cancelled status is not a disposition.
   ledger(paidEvent('a'))
@@ -268,7 +331,7 @@ test('the latest verified full cancellation closes a Paid case unless a contradi
 
 test('missing and foreign rows disclose identical absence, even when foreign rows are malformed', async () => {
   const missing = fixture(); missing.rows.transactions = []
-  const foreign = fixture(); foreign.transaction.customer = 'foreign'; foreign.transaction.portone = { secret: 'hidden' }
+  const foreign = fixture(); foreign.transaction.customer = 'foreign'; foreign.transaction.toss = { secret: 'hidden' }
   const a = await read(missing); const b = await read(foreign)
   assert.equal(a.status, b.status)
   assert.deepEqual(await a.json(), { outcome: 'unavailable' })
@@ -315,8 +378,7 @@ test('a principal change at any read, including during projection, is an authent
 
 test('/retire and /resume map a principal change to 403 and missing or foreign attempts to 404', async () => {
   // Review-A (S0c-1 r2): the endpoint catch blocks, not only the read helper, carry the typed stops.
-  const config = { mode: 'test' as const, origin: 'http://localhost:3000', storeId: 'store', channelKey: 'channel',
-    apiSecret: 'synthetic', webhookSecret: 'synthetic', localKpnTestCheckout: true }
+  const config = { mode: 'live' as const, origin: 'http://localhost:3000', ...widgetKeys, localTestCheckout: false }
   const call = (path: '/retire' | '/resume', f: ReturnType<typeof fixture>) => {
     f.req.data = { transactionID, paymentID }
     return createAdapterEndpoints({ config }, async () => customerID).find(e => e.path === path)!.handler(f.req)
@@ -364,8 +426,7 @@ test('S0c-1 r3: an early non-throwing reply after a later read is still an authe
   // Review-A (S0c-1 r2): /retire and /resume reply review-required after hasPaidReviewCase, and
   // confirm replays a settled receipt after its projection reads. Neither reply may reach a
   // different principal than the one authorized at entry.
-  const config = { mode: 'test' as const, origin: 'http://localhost:3000', storeId: 'store', channelKey: 'channel',
-    apiSecret: 'synthetic', webhookSecret: 'synthetic', localKpnTestCheckout: true }
+  const config = { mode: 'live' as const, origin: 'http://localhost:3000', ...widgetKeys, localTestCheckout: false }
   const held = () => { const f = fixture(); f.transaction.status = 'pending'; f.transaction.order = null; f.transaction.commerceReviewHold = true; return f }
   for (const path of ['/retire', '/resume'] as const) {
     const call = (f: ReturnType<typeof fixture>) => {
@@ -393,8 +454,8 @@ test('S0c-1 r3: the browser mutation wrapper stops a principal change during the
   // The wrapper authorizes, then awaits the body. Neither the inner handler nor any attempt
   // read may run for whoever is signed in after that await.
   for (const [path, body] of [
-    ['/payments/portone/confirm-order', { cartID, transactionID, paymentID }],
-    ['/payments/portone/retire', { transactionID, paymentID }],
+    ['/payments/toss/confirm-order', { cartID, transactionID, paymentID }],
+    ['/payments/toss/retire', { transactionID, paymentID }],
   ] as const) {
     const f = fixture(); let handled = 0
     const bytes = new TextEncoder().encode(JSON.stringify(body))
@@ -496,7 +557,7 @@ const corruptions: [string, (f: ReturnType<typeof fixture>) => void][] = [
   ['extra transaction backlink', f => { f.order.transactions.push('another') }],
   ['wrong attempt', f => { f.order.commerceAttemptID = 'foreign' }],
   ['foreign snapshot', f => { f.order.commerceSnapshot = { ...snapshot, customerID: 'foreign' } }],
-  ['wrong hash', f => { f.transaction.portone.snapshotHash = 'b'.repeat(64) }],
+  ['wrong hash', f => { f.transaction.toss.snapshotHash = 'b'.repeat(64) }],
   ['wrong item', f => { f.order.items = [{ product: 'other', quantity: 1 }] }],
   ['wrong amount', f => { f.order.amount = 1 }],
   ['wrong currency', f => { f.order.currency = 'USD' }],
@@ -557,14 +618,14 @@ test('only the real result GET bypasses mutation ingress and reaches its own aut
     endpoints: [
       { path: '/payments/other/result', method: 'post', handler: async () => { calls++; return Response.json({ unsafe: true }) } },
       { path: '/payments/other/result', method: 'get', handler: async () => { calls++; return Response.json({ unsafe: true }) } },
-      { path: '/payments/portone/result', method: 'post', handler: async () => { calls++; return Response.json({ unsafe: true }) } },
+      { path: '/payments/toss/result', method: 'post', handler: async () => { calls++; return Response.json({ unsafe: true }) } },
     ] })
   for (const endpoint of config.endpoints ?? []) {
     if (!endpoint.path.endsWith('/result')) continue
     const req = new Request('http://localhost:3000/api' + endpoint.path, { method: endpoint.method.toUpperCase() }) as PayloadRequest
     const res = await endpoint.handler(req)
     const data = await res.json()
-    if (endpoint.path === '/payments/portone/result' && endpoint.method === 'get') {
+    if (endpoint.path === '/payments/toss/result' && endpoint.method === 'get') {
       assert.equal(res.status, 503); assert.deepEqual(data, { outcome: 'authority-stop' })
     } else {
       assert.equal(res.status, 503); assert.equal(data.error.code, 'COMMERCE_REJECTED')
@@ -582,8 +643,7 @@ test('claimed admission remains recoverable, but a forged assigned status is not
 
 test('browser recheck replays the exact settled receipt without replaying provider or writes', async () => {
   const f = fixture()
-  const config = { mode: 'test' as const, origin: 'http://localhost:3000', storeId: 'store', channelKey: 'channel',
-    apiSecret: 'synthetic', webhookSecret: 'synthetic', localKpnTestCheckout: true }
+  const config = { mode: 'live' as const, origin: 'https://fixture.example.invalid', ...widgetKeys, localTestCheckout: false }
   const before = structuredClone(f.rows)
   const result = await runReconciliation(f.req, { transactionID, paymentID, cartID }, 'confirm',
     async () => assert.fail('Replay must not invoke confirmation'), { config, getPayment: async () => assert.fail('Replay must not call provider') },

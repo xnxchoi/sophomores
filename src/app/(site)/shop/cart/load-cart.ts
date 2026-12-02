@@ -5,7 +5,7 @@ import { getPayload } from "payload";
 import config from "@payload-config";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { loadCartProducts, type CartProduct } from "@/lib/commerce/cart-products";
-import { loadPaymentMode } from "@/lib/tickets/portone/config";
+import { loadPaymentMode } from "@/lib/commerce/toss/config";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 import { signedInCommerceAccount } from "@/lib/commerce/access";

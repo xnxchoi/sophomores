@@ -8,7 +8,7 @@ import { counter, createCommerce, findCommerce, inPaymentTransaction, lockCommer
 import { lockReservationContext, releaseReservation, restoreExpiredTransferReservation } from './reservations'
 import { purchaseSnapshotSchema, optionalRelationshipID } from './purchase-snapshot'
 import { commerceSnapshotHash } from './snapshot-hash'
-import type { PortOneTransaction } from './payments/adapter'
+import type { PaymentTransaction } from './payments/adapter'
 import { matchesFrozenEventTicket, sameTicketTarget } from './event-tickets'
 import { eventAccountKey } from './event-account'
 import { queueOrderMail } from './mail/queue'
@@ -92,16 +92,16 @@ export async function readTransferDisposition(req: PayloadRequest, orderID: stri
   return disposition.outcome === 'refund-required' ? disposition.outcome : 'receipt-review'
 }
 
-export async function placeAwaitingTransfer(req: PayloadRequest, row: PortOneTransaction,
+export async function placeAwaitingTransfer(req: PayloadRequest, row: PaymentTransaction,
   lockedSettings?: Awaited<ReturnType<typeof readBankTransferSettings>>) {
   await requirePaymentTransaction(req)
-  const snapshot = row.portone.snapshot
+  const snapshot = row.toss.snapshot
   const direct = row.checkoutMethod === 'bank-transfer'
   if (req.user?.collection !== 'users' || String(req.user.id) !== snapshot.customerID || row.order || row.status !== 'pending'
-    || (direct ? row.portone.paymentMode !== 'manual' : row.portone.paymentMode !== 'test')
+    || (direct ? row.toss.paymentMode !== 'manual' : row.toss.paymentMode !== 'test')
     || row.commerceReviewHold || row.commerceResolutionConflict) throw new Error('Invalid transfer attempt')
   const { reservation } = await lockReservationContext(req, row.id)
-  if (reservation.state !== 'reserved' || reservation.order != null || reservation.snapshotHash !== row.portone.snapshotHash
+  if (reservation.state !== 'reserved' || reservation.order != null || reservation.snapshotHash !== row.toss.snapshotHash
     || relationshipID(reservation.customer) !== snapshot.customerID || relationshipID(reservation.product) !== snapshot.productID
     || optionalRelationshipID(reservation.event) !== snapshot.eventID || reservation.quantity !== snapshot.quantity) throw new Error('Transfer hold mismatch')
   const settings = lockedSettings ?? await readBankTransferSettings(req.payload, req)
@@ -111,8 +111,8 @@ export async function placeAwaitingTransfer(req: PayloadRequest, row: PortOneTra
       commerceVersion: 'commerce-v1', commerceSnapshot: snapshot, commerceAttemptID: row.id, transactions: [row.id],
       customer: snapshot.customerID, amount: snapshot.totalAmount, currency: snapshot.currency, items: row.items,
       shippingAddress: snapshot.shippingAddress, status: 'awaiting-transfer',
-      paymentProvider: direct ? 'bank-transfer' : 'portone',
-      paymentMode: row.portone.paymentMode, paymentMethod: row.checkoutMethod, paymentChannel: row.portone.channelKey,
+      paymentProvider: direct ? 'bank-transfer' : 'toss',
+      paymentMode: row.toss.paymentMode, paymentMethod: row.checkoutMethod, paymentChannel: row.toss.clientKey,
       transferReference: randomBytes(6).toString('hex').toUpperCase(),
       transferDeadline: new Date(Date.now() + settings.deadlineHours * 3_600_000).toISOString(),
       ...(settings.enabled ? { transferBankName: settings.bankName, transferHolder: settings.holder,
@@ -131,16 +131,21 @@ export async function placeAwaitingTransfer(req: PayloadRequest, row: PortOneTra
 function assertTransferLedger(order: CommerceDocument, tx: CommerceDocument,
   { reservation, product }: Awaited<ReturnType<typeof lockReservationContext>>, receiptRecorded = false) {
   const snapshot = purchaseSnapshotSchema.parse(order.commerceSnapshot)
+  const historical = tx.paymentMethod === 'portone'
   const source = z.object({ paymentMode: z.enum(['test','manual']), snapshot: purchaseSnapshotSchema,
-    snapshotHash: z.string(), channelKey: z.string() }).parse(tx.portone)
+    snapshotHash: z.string(), clientKey: z.string().optional(), channelKey: z.string().optional() })
+    .parse(historical ? tx.portone : tx.toss)
+  const channel = historical ? source.channelKey : source.clientKey
+  const provider = order.paymentMethod === 'bank-transfer' ? 'bank-transfer' : tx.paymentMethod
   const placed = order.status === 'awaiting-transfer' || receiptRecorded && reservation.state === 'reserved'
   if (order.commerceVersion !== 'commerce-v1' || order.commerceAttemptID !== tx.id || reservation.attemptID !== tx.id ||
     !Array.isArray(order.transactions) || order.transactions.length !== 1 || relationshipID(order.transactions[0]) !== tx.id ||
     relationshipID(order.customer) !== snapshot.customerID || tx.status !== (placed ? 'processing' : 'cancelled') || relationshipID(tx.order) !== order.id ||
     relationshipID(tx.customer) !== snapshot.customerID || relationshipID(tx.cart) !== snapshot.cartID ||
-    tx.paymentMethod !== 'portone' || tx.amount !== snapshot.totalAmount || order.amount !== tx.amount ||
+    (!historical && tx.paymentMethod !== 'toss') || (order.paymentProvider != null ? order.paymentProvider !== provider : historical) ||
+    tx.amount !== snapshot.totalAmount || order.amount !== tx.amount ||
     tx.currency !== snapshot.currency || order.currency !== tx.currency || tx.commerceResolutionConflict || tx.commerceReviewHold ||
-    tx.checkoutMethod !== order.paymentMethod || source.channelKey !== order.paymentChannel || source.paymentMode !== order.paymentMode ||
+    tx.checkoutMethod !== order.paymentMethod || !channel || channel !== order.paymentChannel || source.paymentMode !== order.paymentMode ||
     (order.paymentMethod === 'card' ? source.paymentMode !== 'test' : order.paymentMethod !== 'bank-transfer' || source.paymentMode !== 'manual') ||
     reservation.state !== (placed ? 'reserved' : 'released') || relationshipID(reservation.order) !== order.id ||
     source.snapshotHash !== commerceSnapshotHash(snapshot) || source.snapshotHash !== commerceSnapshotHash(source.snapshot) ||

@@ -136,7 +136,7 @@ const portone = { PORTONE_PAYMENT_MODE: 'test', PORTONE_ORIGIN: 'https://preview
   PORTONE_STORE_ID: 'store-sandbox-fixture', PORTONE_CHANNEL_KEY: 'channel-sandbox-fixture',
   PORTONE_API_SECRET: 'api-secret-fixture-value', PORTONE_WEBHOOK_SECRET: 'whsec_' + Buffer.alloc(32, 7).toString('base64'),
   PORTONE_SANDBOX_TEST_STORE_ID: 'store-sandbox-fixture', PORTONE_SANDBOX_TEST_CHANNEL_KEY: 'channel-sandbox-fixture' };
-const runtime = { NEXT_PUBLIC_SERVER_URL: 'https://preview.sophomores.co', PREVIEW_RUNTIME: 'sandbox', ...portone,
+const runtime = { NEXT_PUBLIC_SERVER_URL: 'https://preview.sophomores.co', PREVIEW_RUNTIME: 'sandbox', ...toss,
   PHONE_VERIFICATION_MODE: 'production', PHONE_VERIFICATION_ORIGIN: 'https://preview.sophomores.co',
   MEMBER_AUTH_MODE: 'production', MEMBER_AUTH_ORIGIN: 'https://preview.sophomores.co' };
 
@@ -165,7 +165,7 @@ test('pilot bindings count in local mode, trial bindings under the preview autho
 
 test('the preview receiver service starts only on the full sandbox profile and passes an attestation, not PortOne settings', async () => {
   const { previewReceiverServiceEnvironment } = await import('../../scripts/phone-verification-receiver-service');
-  const service = { ...preview, ...portone, PHONE_VERIFICATION_RECEIVER_HEALTH_DIRECTORY: '/run/phone-receiver-health' };
+  const service = { ...preview, ...toss, PHONE_VERIFICATION_RECEIVER_HEALTH_DIRECTORY: '/run/phone-receiver-health' };
   const child = previewReceiverServiceEnvironment(service);
   assert.ok(child);
   assert.equal(child.PHONE_VERIFICATION_PREVIEW_ATTESTATION, attestation);

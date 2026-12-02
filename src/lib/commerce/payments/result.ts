@@ -7,7 +7,7 @@ import { sameTicketTarget } from '../event-tickets'
 import { commerceSnapshotHash } from '../snapshot-hash'
 import { counter, relationshipID } from '../_shared/transaction'
 import { paymentIdFromOrderId, providerPaymentId } from './payment-id'
-import { AttemptPrincipalChanged, AttemptUnavailable, readOwnedPortOneTransaction, type PortOneTransaction } from './adapter'
+import { AttemptPrincipalChanged, AttemptUnavailable, readOwnedLocalPayment, type LocalPaymentTransaction } from './adapter'
 import { hasPaidReviewCase, hasRetainedSettlementRisk, isClosedByVerifiedCancellation } from './accounting'
 import type { LocalPaymentResult } from './outcome'
 import { isFundedPayment } from '../payment-funding'
@@ -43,23 +43,25 @@ async function one(req: PayloadRequest, collection: string, where: Where): Promi
   return found[0]
 }
 
-function validateReservation(reservation: Row, row: PortOneTransaction): void {
+function validateReservation(reservation: Row, row: LocalPaymentTransaction): void {
   z.enum(['reserved', 'settled', 'released']).parse(reservation.state)
   z.union([z.uuid(), z.object({ id: z.uuid() })]).nullish().parse(reservation.order)
-  const snapshot = row.portone.snapshot
+  const source = row.paymentMethod === 'portone' ? row.portone : row.toss
+  const snapshot = source.snapshot
   if (reservation.attemptID !== row.id || relationshipID(reservation.customer) !== snapshot.customerID
     || relationshipID(reservation.product) !== snapshot.productID || optionalRelationshipID(reservation.event) !== snapshot.eventID
     || reservation.releaseID !== snapshot.releaseID || reservation.quantity !== snapshot.quantity
-    || reservation.snapshotHash !== row.portone.snapshotHash
+    || reservation.snapshotHash !== source.snapshotHash
     || (snapshot.version === 3 ? !sameTicketTarget(reservation.ticketTarget, snapshot.ticketTarget) : reservation.ticketTarget != null)) throw new Error('Reservation integrity')
 }
-function validateOrder(raw: Row, row: PortOneTransaction) {
+function validateOrder(raw: Row, row: LocalPaymentTransaction) {
   const order = orderSchema.parse(raw)
-  const snapshot = row.portone.snapshot
+  const source = row.paymentMethod === 'portone' ? row.portone : row.toss
+  const snapshot = source.snapshot
   const address = order.shippingAddress, expected = snapshot.shippingAddress
   const saved = order.commerceSnapshot.shippingAddress
   if ((row.order && order.id !== relationshipID(row.order)) || order.customer !== snapshot.customerID || order.commerceAttemptID !== row.id
-    || order.transactions[0] !== row.id || commerceSnapshotHash(order.commerceSnapshot) !== row.portone.snapshotHash
+    || order.transactions[0] !== row.id || commerceSnapshotHash(order.commerceSnapshot) !== source.snapshotHash
     || order.amount !== row.amount || order.currency !== row.currency || order.items[0].product !== snapshot.productID
     || (order.items[0].variant ?? null) !== (snapshot.version === 2 ? snapshot.variantID : null)
     || order.items[0].quantity !== snapshot.quantity || address.country !== expected.country
@@ -71,8 +73,9 @@ function validateOrder(raw: Row, row: PortOneTransaction) {
   return order
 }
 
-async function settlementEvidence(req: PayloadRequest, row: PortOneTransaction, orderID: string): Promise<boolean> {
-  const snapshot = row.portone.snapshot
+async function settlementEvidence(req: PayloadRequest, row: LocalPaymentTransaction, orderID: string): Promise<boolean> {
+  const source = row.paymentMethod === 'portone' ? row.portone : row.toss
+  const snapshot = source.snapshot
   const admissions = await rows(req, 'commerce-admissions', { order: { equals: orderID } }, snapshot.quantity + 1)
   const count = snapshot.eventID === null ? 0 : snapshot.quantity
   if (admissions.length !== count || new Set(admissions.map(a => a.unit)).size !== count) throw new Error('Grant cardinality')
@@ -108,8 +111,10 @@ async function settlementEvidence(req: PayloadRequest, row: PortOneTransaction, 
   return false
 }
 
-export async function projectLocalResult(req: PayloadRequest, row: PortOneTransaction): Promise<LocalPaymentResult> {
-  const snapshot = row.portone.snapshot
+export async function projectLocalResult(req: PayloadRequest, row: LocalPaymentTransaction): Promise<LocalPaymentResult> {
+  const source = row.paymentMethod === 'portone' ? row.portone : row.toss
+  const snapshot = source.snapshot
+  const channel = row.paymentMethod === 'portone' ? row.portone.channelKey : row.toss.clientKey
   const terminalStatus = row.status === 'failed' || row.status === 'cancelled' || row.status === 'refunded' ? row.status : undefined
   const orders = await rows(req, 'orders', { and: [{ commerceVersion: { equals: 'commerce-v1' } },
     { or: [{ commerceAttemptID: { equals: row.id } }, { transactions: { equals: row.id } },
@@ -118,15 +123,15 @@ export async function projectLocalResult(req: PayloadRequest, row: PortOneTransa
   const order = orders.length ? validateOrder(orders[0], row) : undefined
   // A terminal attempt closed by its latest verified full cancellation is final, even though its
   // review hold (and a conflict that cancellation settled) can never be reset.
-  if (terminalStatus && await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: row.portone.paymentID,
-    customerID: snapshot.customerID, cartID: snapshot.cartID, snapshotHash: row.portone.snapshotHash },
+  if (terminalStatus && await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: source.paymentID,
+    customerID: snapshot.customerID, cartID: snapshot.cartID, snapshotHash: source.snapshotHash },
   row.commerceResolutionConflict === true)) return { outcome: 'local-terminal', status: terminalStatus }
   if (!order && await isRetiredInspectionAttempt(req, row)) return { outcome: 'local-terminal', status: 'cancelled' }
   if (row.commerceReviewHold || row.commerceResolutionConflict) return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
   const reservation = await one(req, 'commerce-reservations', { attemptID: { equals: row.id } })
   validateReservation(reservation, row)
-  const identity = { transactionID: row.id, paymentID: row.portone.paymentID,
-    customerID: snapshot.customerID, cartID: snapshot.cartID, snapshotHash: row.portone.snapshotHash }
+  const identity = { transactionID: row.id, paymentID: source.paymentID,
+    customerID: snapshot.customerID, cartID: snapshot.cartID, snapshotHash: source.snapshotHash }
   if (await hasRetainedSettlementRisk(req, identity)) {
     return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
   }
@@ -135,12 +140,14 @@ export async function projectLocalResult(req: PayloadRequest, row: PortOneTransa
   const raw = orders[0]
   if (order && (order.status === 'awaiting-transfer' || order.status === 'cancelled') &&
       (raw.paymentMode === 'test' || raw.paymentMode === 'manual') && raw.transferConfirmedAt == null && raw.transferConfirmedBy == null) {
-    if (!row.order || relationshipID(reservation.order) !== order.id || raw.paymentChannel !== row.portone.channelKey ||
-        raw.paymentMode !== row.portone.paymentMode || raw.paymentMethod !== row.checkoutMethod ||
+    const expectedProvider = row.checkoutMethod === 'bank-transfer' ? 'bank-transfer' : row.paymentMethod
+    if (!row.order || relationshipID(reservation.order) !== order.id || raw.paymentChannel !== channel ||
+        (raw.paymentProvider !== expectedProvider && (row.paymentMethod === 'portone' || raw.paymentProvider != null)) ||
+        raw.paymentMode !== source.paymentMode || raw.paymentMethod !== row.checkoutMethod ||
         (raw.paymentMode === 'manual' ? raw.paymentMethod !== 'bank-transfer' : raw.paymentMethod !== 'card')) throw new Error('Transfer linkage')
     const admissions = await rows(req, 'commerce-admissions', { transaction: { equals: row.id } }, 1)
     if (!admissions.length && order.status === 'awaiting-transfer' && row.status === 'processing' && reservation.state === 'reserved') {
-      return { outcome: 'awaiting-transfer', transactionID: row.id, paymentID: row.portone.paymentID, cartID: snapshot.cartID, orderID: order.id }
+      return { outcome: 'awaiting-transfer', transactionID: row.id, paymentID: source.paymentID, cartID: snapshot.cartID, orderID: order.id }
     }
     if (!admissions.length && order.status === 'cancelled' && row.status === 'cancelled' && reservation.state === 'released') {
       return { outcome: 'local-terminal', status: 'cancelled' }
@@ -164,7 +171,7 @@ export async function projectLocalResult(req: PayloadRequest, row: PortOneTransa
   if (reservation.state !== 'settled' || relationshipID(reservation.order) !== order.id) throw new Error('Unsettled order')
   if (await settlementEvidence(req, row, order.id)) return { outcome: 'review-required', orderID: order.id }
   // Independent visible local consistency, not a claim of DB crash durability.
-  return { outcome: 'confirmed', transactionID: row.id, paymentID: row.portone.paymentID, cartID: snapshot.cartID,
+  return { outcome: 'confirmed', transactionID: row.id, paymentID: source.paymentID, cartID: snapshot.cartID,
     orderID: order.id, snapshot, assurance: 'local-consistency' }
 }
 
@@ -186,23 +193,24 @@ export function createResultEndpoint(authorize: (req: PayloadRequest) => Promise
         || paymentIdFromOrderId(tuple.data.transactionID) !== tuple.data.paymentID) return response(400, { outcome: 'integrity-stop' })
       if (await req.transactionID) return response(503, { outcome: 'completion-unknown' })
       // Owner access before parsing private shape: foreign and missing are identical.
-      let row: PortOneTransaction
-      try { row = await readOwnedPortOneTransaction(req, tuple.data.paymentID, customerID) }
+      let row: LocalPaymentTransaction
+      try { row = await readOwnedLocalPayment(req, tuple.data.paymentID, customerID) }
       catch (error) {
         if (error instanceof AttemptPrincipalChanged) return response(403, { outcome: 'authentication-required' })
         if (error instanceof AttemptUnavailable) return response(404, { outcome: 'unavailable' })
         throw error
       }
-      if (row.id !== tuple.data.transactionID || row.portone.snapshot.customerID !== customerID || row.portone.snapshot.cartID !== tuple.data.cartID) throw new Error('Attempt mismatch')
+      const source = row.paymentMethod === 'portone' ? row.portone : row.toss
+      if (row.id !== tuple.data.transactionID || source.snapshot.customerID !== customerID || source.snapshot.cartID !== tuple.data.cartID) throw new Error('Attempt mismatch')
       if (row.status === 'processing' && row.order) {
         await expireOwnedTransferHold(req, relationshipID(row.order))
-        row = await readOwnedPortOneTransaction(req, tuple.data.paymentID, customerID)
+        row = await readOwnedLocalPayment(req, tuple.data.paymentID, customerID)
       }
       const result = await projectLocalResult(req, row)
       // Do not publish an earlier clear read after a later hold/terminal transition.
       // This is a fail-closed reread, not an atomic DB snapshot or I0DB proof.
-      let current: PortOneTransaction
-      try { current = await readOwnedPortOneTransaction(req, tuple.data.paymentID, customerID) }
+      let current: LocalPaymentTransaction
+      try { current = await readOwnedLocalPayment(req, tuple.data.paymentID, customerID) }
       catch (error) {
         if (error instanceof AttemptPrincipalChanged) return response(403, { outcome: 'authentication-required' })
         if (error instanceof AttemptUnavailable) return response(409, { outcome: 'integrity-stop' })

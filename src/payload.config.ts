@@ -17,6 +17,7 @@ import { HomePage } from "@/payload/collections/home-page";
 import { AccountRecoveryRequests } from "@/payload/collections/account-recovery-requests";
 import { nfcCollections } from "@/payload/collections/nfc";
 import { nfcDeleteContract, nfcHandoffChecks, nfcHandoffSchema } from "@/payload/collections/nfc/schema";
+import { commerceTransactionChecks } from "@/payload/collections/commerce-transactions-schema";
 import { contentCollections } from "@/payload/collections";
 import { betterAuthOptions, betterAuthPluginOptions } from "@/lib/auth/options";
 import { staffCmsLoginPlugin } from "@/payload/admin/staff-login-plugin";
@@ -154,7 +155,7 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       allowIDOnCreate: true,
       // Delete contracts Payload's field config can't express (see each hook).
       beforeSchemaInit: tapOnly ? [nfcDeleteContract, nfcHandoffSchema] : [teamMemberDeleteContract, walletCatchUpCursorIndex, nfcDeleteContract, nfcHandoffSchema],
-      afterSchemaInit: [nfcHandoffChecks],
+      afterSchemaInit: tapOnly ? [nfcHandoffChecks] : [nfcHandoffChecks, commerceTransactionChecks],
       push: false
     })
   }).then(restrictDocumentLocks);

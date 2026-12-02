@@ -38,11 +38,13 @@ export async function canBuyReceiptGuestTicket(req: PayloadRequest, orderID: str
       snapshot.data.eventID !== sale.eventID || snapshot.data.totalAmount !== total) return false;
   const payment = await req.payload.findByID({ collection: "transactions", id: order.commerceAttemptID, req,
     overrideAccess: false, disableErrors: true, depth: 0, select: { status: true, order: true, customer: true,
-      commerceReviewHold: true, commerceResolutionConflict: true, amount: true, currency: true, portone: { snapshotHash: true } } });
+      commerceReviewHold: true, commerceResolutionConflict: true, amount: true, currency: true, paymentMethod: true,
+      portone: { snapshotHash: true }, toss: { snapshotHash: true } } });
   if (payment?.id !== order.commerceAttemptID || payment.status !== "succeeded" || payment.order !== orderID ||
       payment.customer !== user.id || payment.commerceReviewHold || payment.commerceResolutionConflict ||
       payment.amount !== total || payment.currency !== snapshot.data.currency ||
-      payment.portone?.snapshotHash !== commerceSnapshotHash(snapshot.data)) return false;
+      (payment.paymentMethod === "portone" ? payment.portone : payment.paymentMethod === "toss" ? payment.toss : null)?.snapshotHash !==
+        commerceSnapshotHash(snapshot.data)) return false;
   if (!await hasGuestSponsorMembership(req.payload, String(user.id), req)) return false;
   const offer = await loadCommerceOffer(req.payload, req, sale.productID);
   if (!offer?.ticketTarget || offer.event.id !== sale.eventID || offer.productID !== sale.productID || offer.availableQuantity < 1) return false;

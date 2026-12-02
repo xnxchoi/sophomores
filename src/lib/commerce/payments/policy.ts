@@ -4,6 +4,7 @@ export const reconciliationPolicy = Object.freeze({
   foregroundWaitMs: 30_000,
   recheckDelaysMs: Object.freeze([2_000, 5_000, 15_000, 60_000, 300_000, 1_800_000]),
   ordinaryGets: 12,
+  widgetApprovalOperations: 4,
   riskGets: 4,
   lifetimeMs: 86_400_000,
   globalGetsPerSecond: 5,

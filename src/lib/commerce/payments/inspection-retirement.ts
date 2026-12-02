@@ -2,23 +2,23 @@ import type { PayloadRequest } from 'payload'
 import { findCommerce, relationshipID, type CommerceDocument } from '../_shared/transaction'
 import { sameTicketTarget } from '../event-tickets'
 import { optionalRelationshipID } from '../purchase-snapshot'
-import { isPinnedSandboxChannel, reviewedTestChannel } from '../../tickets/portone/config'
-import type { PortOneTransaction } from './adapter'
+import { isPinnedSandboxClient } from '../toss/config'
+import type { LocalPaymentTransaction, PaymentTransaction } from './adapter'
 
 export const inspectionRetirementEvidence = (staffID: string) => `inspection-cutover:${staffID}`
 export const hasInspectionRetirementEvidence = (value: unknown) =>
   typeof value === 'string' && /^inspection-cutover:[\w-]{1,128}$/.test(value)
 
-export function isPinnedInspectionAttempt(row: PortOneTransaction) {
-  const { storeID: storeId, channelKey, paymentMode } = row.portone
+export function isPinnedInspectionAttempt(row: PaymentTransaction) {
+  const { clientKey, paymentMode } = row.toss
   return row.checkoutMethod === 'card' && (paymentMode === 'test' || paymentMode == null) &&
-    ((storeId === reviewedTestChannel?.storeId && channelKey === reviewedTestChannel?.channelKey) ||
-      isPinnedSandboxChannel({ storeId, channelKey }))
+    isPinnedSandboxClient({ clientKey })
 }
 
-export function matchesInspectionReservation(row: PortOneTransaction, reservation: CommerceDocument): boolean {
-  const snapshot = row.portone.snapshot
-  return reservation.attemptID === row.id && reservation.snapshotHash === row.portone.snapshotHash &&
+export function matchesInspectionReservation(row: LocalPaymentTransaction, reservation: CommerceDocument): boolean {
+  const source = row.paymentMethod === 'portone' ? row.portone : row.toss
+  const snapshot = source.snapshot
+  return reservation.attemptID === row.id && reservation.snapshotHash === source.snapshotHash &&
     relationshipID(reservation.customer) === snapshot.customerID &&
     relationshipID(reservation.product) === snapshot.productID && optionalRelationshipID(reservation.event) === snapshot.eventID &&
     reservation.releaseID === snapshot.releaseID && reservation.quantity === snapshot.quantity &&
@@ -40,10 +40,11 @@ export async function hasInspectionOrderEvidence(req: PayloadRequest, transactio
 }
 
 /** The durable local disposition isn't a provider refund or inferred from a missing result. */
-export async function isRetiredInspectionAttempt(req: PayloadRequest, row: PortOneTransaction,
+export async function isRetiredInspectionAttempt(req: PayloadRequest, row: LocalPaymentTransaction,
   knownReservation?: CommerceDocument): Promise<boolean> {
+  const source = row.paymentMethod === 'portone' ? row.portone : row.toss
   if (row.status !== 'cancelled' || row.order != null || row.checkoutMethod !== 'card' ||
-    (row.portone.paymentMode !== 'test' && row.portone.paymentMode != null)) return false
+    (source.paymentMode !== 'test' && source.paymentMode != null)) return false
   const reservation = knownReservation ?? await findCommerce(req, 'commerce-reservations', 'attemptID', row.id)
   return !!reservation && reservation.state === 'released' && reservation.order == null &&
     reservation.releaseReason === 'confirmed-cancel' && hasInspectionRetirementEvidence(reservation.providerEventID) &&

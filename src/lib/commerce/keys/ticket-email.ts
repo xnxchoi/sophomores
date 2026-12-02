@@ -71,10 +71,10 @@ function matchesSettlement(order: CommerceDocument, payment: CommerceDocument, s
     optionalRelationshipID(payment.cart) !== snapshot.cartID ||
     order.amount !== snapshot.totalAmount || payment.amount !== snapshot.totalAmount ||
     order.currency !== snapshot.currency || payment.currency !== snapshot.currency) return false;
-  const portone = payment.portone;
-  if (!portone || typeof portone !== "object" || !("snapshot" in portone) || !("snapshotHash" in portone)) return false;
-  const paid = purchaseSnapshotSchema.safeParse(portone.snapshot);
-  return paid.success && isDeepStrictEqual(paid.data, snapshot) && portone.snapshotHash === commerceSnapshotHash(paid.data);
+  const toss = payment.toss;
+  if (!toss || typeof toss !== "object" || !("snapshot" in toss) || !("snapshotHash" in toss)) return false;
+  const paid = purchaseSnapshotSchema.safeParse(toss.snapshot);
+  return paid.success && isDeepStrictEqual(paid.data, snapshot) && toss.snapshotHash === commerceSnapshotHash(paid.data);
 }
 
 async function recordEvidence(req: PayloadRequest, intentID: string, evidence: TicketEmailState) {

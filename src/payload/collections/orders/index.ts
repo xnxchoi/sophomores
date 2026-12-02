@@ -115,13 +115,11 @@ export const Orders: CollectionConfig = {
       type: "select",
       defaultValue: "portone",
       options: [
-        {
-          label: english.Staff.schema.portOneTossPaymentsKRWKakaoPayNaverPay,
-          value: "portone"
-        },
+        { label: "PortOne (historical)", value: "portone" },
         { label: english.Staff.schema.stripeInternationalCreditCards, value: "stripe" },
         { label: transfer.bankTransfer, value: "bank-transfer" },
-        { label: english.Staff.schema.complimentaryStaffGuestList, value: "complimentary" }
+        { label: english.Staff.schema.complimentaryStaffGuestList, value: "complimentary" },
+        { label: english.Staff.schema.tossPayments, value: "toss" }
       ],
       required: true
     },

@@ -9,22 +9,29 @@ import { recordOrderRefund } from '../order-refund'
 import { releaseInvalidatedSeats } from '../seat-release'
 import { hasRefundRequest } from './refund'
 import { assertPaymentRollback, inPaymentTransaction, lockCommerce, paymentTransactionToken, relationshipID } from '../_shared/transaction'
-import { adapterConfig, parsePortOneTransaction, providerPayment, readPortOneTransaction, type AdapterDependencies } from './adapter'
-import { channelType, classifyPaymentRisk, minimalPaymentRiskProof, validatePaidPayment } from './proof'
+import { adapterConfig, parseHistoricalPaymentTransaction, parsePaymentTransaction, providerPayment, readPaymentTransaction,
+  type AdapterDependencies, type HistoricalPaymentTransaction, type PaymentTransaction } from './adapter'
+import { classifyPaymentRisk, minimalPaymentRiskProof, verifiesPartialCancellation } from './proof'
 import { providerPaymentId } from './payment-id'
 import { assertReconciliationFence, retainReconciliationRisk, assertOrdinaryReconciliation, readUnresolvedSettlementProof, assertResultIdentity, listPaidReviewCases, listContradictedAttempts, paidReviewCustomerLock, recordVerifiedCancellation, recordPaymentContradiction, isClosedByVerifiedCancellation } from './accounting'
 import { projectLocalResult } from './result'
-import { acceptsPortOneAttempt } from './native-live'
+import { acceptsProviderAttempt } from './native-live'
 import { isRetiredInspectionAttempt } from './inspection-retirement'
+import { verifiedCommerceEvent } from './endpoints'
+import { commitPartialRecoveryProof, hasAppliedPartialReversal, recordAppliedPartialReversal } from './accounting'
 
 const inputSchema = z.strictObject({ transactionID: z.uuid(), paymentID: providerPaymentId })
-const failedEvidence = z.object({ id: providerPaymentId, status: z.literal('FAILED'), storeId: z.string(),
-  channel: z.object({ key: z.string(), type: z.enum(['TEST', 'LIVE']) }), customer: z.object({ id: z.string() }),
+const failedEvidence = z.object({ id: providerPaymentId, status: z.literal('FAILED'), customer: z.object({ id: z.string() }),
   currency: z.literal('KRW'), amount: z.object({ total: z.int().positive(), paid: z.literal(0), cancelled: z.literal(0) }),
   disputes: z.array(z.unknown()).length(0).optional() })
 type ReviewInput = z.infer<typeof inputSchema>
 const verifiedCancellations = new WeakMap<PayloadRequest, string>()
 export const isVerifiedPaymentCancellation = (req: PayloadRequest, transactionID: string): boolean => verifiedCancellations.get(req) === transactionID
+const appliedPartial = new WeakMap<PayloadRequest, { transactionID: string; transactionKey: string }>()
+export function isAppliedPartialReversal(req: PayloadRequest, transactionID: string, transactionKey: string): boolean {
+  const proof = appliedPartial.get(req)
+  return proof?.transactionID === transactionID && proof.transactionKey === transactionKey
+}
 // Only a minimal validated provider projection survives the generated handler's
 // rollback. Neither serializable request data nor context can forge this queue.
 const deferredRisk = new WeakMap<PayloadRequest, { input: ReviewInput;
@@ -74,25 +81,28 @@ async function loadIdentifiedAttempts(req: PayloadRequest, customerID: string,
     const identity = byID.get(String(doc.id))
     if (!identity) throw new Error('Unexpected Paid review attempt')
     byID.delete(String(doc.id))
-    const row = parsePortOneTransaction(doc, identity.paymentID)
-    const snapshot = row.portone.snapshot
-    assertResultIdentity(identity, { transactionID: row.id, paymentID: row.portone.paymentID,
-      customerID: snapshot.customerID, cartID: snapshot.cartID, snapshotHash: row.portone.snapshotHash })
+    const row = 'paymentMethod' in doc && doc.paymentMethod === 'portone'
+      ? parseHistoricalPaymentTransaction(doc, identity.paymentID) : parsePaymentTransaction(doc, identity.paymentID)
+    const source = row.paymentMethod === 'portone' ? row.portone : row.toss
+    const snapshot = source.snapshot
+    assertResultIdentity(identity, { transactionID: row.id, paymentID: source.paymentID,
+      customerID: snapshot.customerID, cartID: snapshot.cartID, snapshotHash: source.snapshotHash })
     return row
   })
 }
 
-export async function hasUnresolvedPaidReview(req: PayloadRequest, row: Awaited<ReturnType<typeof readPortOneTransaction>>) {
+export async function hasUnresolvedPaidReview(req: PayloadRequest, row: PaymentTransaction | HistoricalPaymentTransaction) {
   if (await isRetiredInspectionAttempt(req, row)) return false
   // A verified full cancellation of this exact payment closes the case, whatever
   // the local status (settled, retired or released), unless a contradiction followed.
-  const snapshot = row.portone.snapshot
-  if (await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: row.portone.paymentID,
-    customerID: snapshot.customerID, cartID: snapshot.cartID, snapshotHash: row.portone.snapshotHash },
+  const source = row.paymentMethod === 'portone' ? row.portone : row.toss
+  const snapshot = source.snapshot
+  if (await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: source.paymentID,
+    customerID: snapshot.customerID, cartID: snapshot.cartID, snapshotHash: source.snapshotHash },
   row.commerceResolutionConflict === true)) return false
   // Otherwise only this attempt's exact, consistent settlement satisfies the case.
   // An order for a replacement, or a bare succeeded or cancelled status, is not a disposition.
-  if (row.portone.paymentMode === 'test' && row.order) {
+  if ((source.paymentMode === 'test' || source.paymentMode === 'manual') && row.order) {
     const result = await projectLocalResult(req, row)
     return result.outcome !== 'awaiting-transfer' && result.outcome !== 'confirmed' &&
       !(result.outcome === 'local-terminal' && result.status === 'cancelled')
@@ -109,16 +119,19 @@ export async function assertPurchaseWithoutPaidReview(req: PayloadRequest,
   const attempts = await loadPaidReviewAttempts(req, snapshot.customerID, transactionsSlug)
   for (const row of attempts) {
     // All Signet-bearing releases share one account allowance.
-    if (related(row.portone.snapshot) && await hasUnresolvedPaidReview(req, row)) throw new PaymentReviewRequired()
+    if (related((row.paymentMethod === 'portone' ? row.portone : row.toss).snapshot) &&
+      await hasUnresolvedPaidReview(req, row)) throw new PaymentReviewRequired()
   }
   // The same account hold as /pending and /result: a recorded contradiction holds the
   // account even with no Paid case, until a later verified full cancellation accounts for it.
   const withCase = new Set(attempts.map(row => row.id))
   const contradicted = (await listContradictedAttempts(req, snapshot.customerID)).filter(identity => !withCase.has(identity.transactionID))
   for (const row of await loadIdentifiedAttempts(req, snapshot.customerID, contradicted, transactionsSlug)) {
-    const prior = row.portone.snapshot
-    if (related(prior) && !await isRetiredInspectionAttempt(req, row) && !await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: row.portone.paymentID,
-      customerID: prior.customerID, cartID: prior.cartID, snapshotHash: row.portone.snapshotHash },
+    const source = row.paymentMethod === 'portone' ? row.portone : row.toss
+    const prior = source.snapshot
+    if (related(prior) && !(await isRetiredInspectionAttempt(req, row)) &&
+      !await isClosedByVerifiedCancellation(req, { transactionID: row.id, paymentID: source.paymentID,
+      customerID: prior.customerID, cartID: prior.cartID, snapshotHash: source.snapshotHash },
     row.commerceResolutionConflict === true)) throw new PaymentReviewRequired()
   }
 }
@@ -127,27 +140,26 @@ export async function assertPurchaseWithoutPaidReview(req: PayloadRequest,
 export async function retireFailedPayment(req: PayloadRequest, input: ReviewInput, deps: AdapterDependencies): Promise<void> {
   if (await req.transactionID) throw new Error('Retirement cannot commit caller-owned transaction')
   const config = adapterConfig(deps)
-  const row = await readPortOneTransaction(req, input.paymentID)
-  if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== row.portone.snapshot.customerID
-    || !acceptsPortOneAttempt(config, row)) throw new Error('Attempt mismatch')
+  const row = await readPaymentTransaction(req, input.paymentID)
+  if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== row.toss.snapshot.customerID
+    || !acceptsProviderAttempt(config, row)) throw new Error('Attempt mismatch')
   if (['failed', 'cancelled', 'refunded'].includes(row.status)) return
   // Fetch/debit before opening the financial transaction; current state is still
   // rechecked under the common attempt -> reservation lock order below.
   const evidence = failedEvidence.parse(await providerPayment(deps, input.paymentID, req))
   await inPaymentTransaction(req, async () => {
     await withCommerceWrite(req, async () => {
-      await lockCommerce(req, [paidReviewCustomerLock(row.portone.snapshot.customerID)])
-      await assertPurchaseWithoutPaidReview(req, row.portone.snapshot)
+      await lockCommerce(req, [paidReviewCustomerLock(row.toss.snapshot.customerID)])
+      await assertPurchaseWithoutPaidReview(req, row.toss.snapshot)
       await assertReconciliationFence(req)
       await lockReservationContext(req, row.id)
-      const current = await readPortOneTransaction(req, input.paymentID)
-      if (current.portone.snapshotHash !== row.portone.snapshotHash) throw new Error('Attempt changed')
+      const current = await readPaymentTransaction(req, input.paymentID)
+      if (current.toss.snapshotHash !== row.toss.snapshotHash) throw new Error('Attempt changed')
       if (current.commerceResolutionConflict) throw new Error('Payment resolution conflict requires review')
       if (['failed', 'cancelled', 'refunded'].includes(current.status)) return
       if (!['pending', 'processing'].includes(current.status) || current.order != null || current.commerceReviewHold) throw new Error('Attempt cannot retire')
-      if (evidence.id !== input.paymentID || evidence.storeId !== config.storeId || evidence.channel.key !== config.channelKey
-        || evidence.channel.type !== channelType(config.mode)
-        || evidence.customer.id !== current.portone.snapshot.customerID || evidence.amount.total !== current.amount) throw new Error('Provider mismatch')
+      if (evidence.id !== input.paymentID
+        || evidence.customer.id !== current.toss.snapshot.customerID || evidence.amount.total !== current.amount) throw new Error('Provider mismatch')
       await assertReconciliationFence(req)
       const evidenceID = `provider-failure:${createHash('sha256').update(JSON.stringify(evidence)).digest('hex')}`
       await releaseReservation({ req, attemptID: row.id, verifiedReason: 'verified-failure', providerEventID: evidenceID })
@@ -166,12 +178,15 @@ export async function assertPaymentRiskReviewed(req: PayloadRequest, input: { tr
   providerEventID?: string, deps: AdapterDependencies = {}, holdOnly = false): Promise<void> {
   if (await req.transactionID) throw new Error('Risk preflight cannot commit a caller-owned transaction')
   if (deferredRisk.has(req)) throw new Error('Previously observed payment risk remains unresolved')
-  const row = await readPortOneTransaction(req, input.paymentID)
-  if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== row.portone.snapshot.customerID ||
-    !acceptsPortOneAttempt(adapterConfig(deps), row)) throw new Error('Payment owner mismatch')
+  const row = await readPaymentTransaction(req, input.paymentID)
+  if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== row.toss.snapshot.customerID ||
+    !acceptsProviderAttempt(adapterConfig(deps), row)) throw new Error('Payment owner mismatch')
   const retained = holdOnly ? await readUnresolvedSettlementProof(req) : undefined
-  const evidence = retained ?? minimalPaymentRiskProof(await providerPayment(deps, input.paymentID, req))
-  return reviewPaymentEvidence(req, input, evidence, providerEventID, deps, holdOnly)
+  const observed = retained ?? await providerPayment(deps, input.paymentID, req)
+  const partialKey = verifiedCommerceEvent(req)?.type === 'Transaction.PartialCancelled'
+    ? z.object({ lastTransactionKey: z.string().min(1).max(200).nullish() }).parse(observed).lastTransactionKey ?? undefined
+    : undefined
+  return reviewPaymentEvidence(req, input, minimalPaymentRiskProof(observed), providerEventID, deps, holdOnly, partialKey)
 }
 
 /** Adapter-only handoff after independent exact-identity classification. */
@@ -199,24 +214,27 @@ export async function flushDeferredPaymentRisk(req: PayloadRequest): Promise<voi
 }
 
 async function reviewPaymentEvidence(req: PayloadRequest, input: ReviewInput, evidence: unknown,
-  providerEventID: string | undefined, deps: AdapterDependencies, holdOnly = false): Promise<void> {
+  providerEventID: string | undefined, deps: AdapterDependencies, holdOnly = false, partialKey?: string): Promise<void> {
   if (await req.transactionID) throw new Error('Risk preflight cannot commit a caller-owned transaction')
   const config = adapterConfig(deps)
-  const row = await readPortOneTransaction(req, input.paymentID)
-  const snapshot = row.portone.snapshot
+  const row = await readPaymentTransaction(req, input.paymentID)
+  const snapshot = row.toss.snapshot
   if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== snapshot.customerID
-    || !acceptsPortOneAttempt(config, row)) throw new Error('Payment owner mismatch')
-  const expected = { mode: config.mode, paymentID: input.paymentID, customerID: snapshot.customerID,
-    storeID: config.storeId, channelKey: config.channelKey, totalAmount: snapshot.totalAmount, currency: snapshot.currency }
+    || !acceptsProviderAttempt(config, row)) throw new Error('Payment owner mismatch')
+  const expected = { paymentID: input.paymentID, customerID: snapshot.customerID, totalAmount: snapshot.totalAmount, currency: snapshot.currency }
   const risk = classifyPaymentRisk(evidence, expected)
-  if (risk === 'clear') {
-    validatePaidPayment(evidence, expected)
+  const eventType = verifiedCommerceEvent(req)?.type
+  if ((eventType === 'Transaction.Cancelled' && risk !== 'full-cancel') ||
+      (eventType === 'Transaction.PartialCancelled' && !verifiesPartialCancellation(evidence, expected))) {
+    throw new Error('Cancellation no longer verified')
   }
-  await retainReconciliationRisk(req, evidence, holdOnly)
+  const partial = eventType === 'Transaction.PartialCancelled'
+  if (!partial) await retainReconciliationRisk(req, evidence, holdOnly)
   if (risk === 'clear' && !holdOnly) assertOrdinaryReconciliation(req)
   // Authenticated GET evidence also has a stable local correlation identity when
   // a browser discovers the risk before delivery of the signed provider event.
-  const evidenceID = providerEventID ?? `provider-get:${createHash('sha256').update(JSON.stringify([input.paymentID, risk, evidence])).digest('hex')}`
+  const evidenceID = (partial ? undefined : providerEventID) ??
+    `provider-get:${createHash('sha256').update(JSON.stringify([input.paymentID, risk, evidence, ...(partialKey ? [partialKey] : [])])).digest('hex')}`
   const reviewRequired = await inPaymentTransaction(req, () => withCommerceWrite(req, async () => {
       // Customer first, like initiate and retirement: initiate holds this lock from its
       // account check through commit, so contradiction evidence for an already released
@@ -225,8 +243,8 @@ async function reviewPaymentEvidence(req: PayloadRequest, input: ReviewInput, ev
       await assertReconciliationFence(req)
       // Resource lock order matches settlement/returns before admissions locks.
       const context = await lockReservationContext(req, row.id)
-      const current = await readPortOneTransaction(req, input.paymentID)
-      if (current.portone.snapshotHash !== row.portone.snapshotHash) throw new Error('Payment snapshot changed')
+      const current = await readPaymentTransaction(req, input.paymentID)
+      if (current.toss.snapshotHash !== row.toss.snapshotHash) throw new Error('Payment snapshot changed')
       // A test cancellation racing a manual receipt is not evidence of a wire reversal.
       if (current.order && config.mode === 'test') return false
       // Serialize even the clear decision with retirement. A PAID observation
@@ -241,7 +259,8 @@ async function reviewPaymentEvidence(req: PayloadRequest, input: ReviewInput, ev
       const cancelled = cancel && !['failed', 'refunded'].includes(current.status)
       const conflict = risk === 'clear' || holdOnly && (['failed', 'cancelled', 'refunded'].includes(current.status) || context.reservation.state === 'released')
       const tuple = { transactionID: row.id, paymentID: input.paymentID, customerID: snapshot.customerID,
-        cartID: snapshot.cartID, snapshotHash: row.portone.snapshotHash }
+        cartID: snapshot.cartID, snapshotHash: row.toss.snapshotHash }
+      if (partialKey && await hasAppliedPartialReversal(req, tuple, partialKey)) return false
       try {
         if (cancel) verifiedCancellations.set(req, row.id)
         await req.payload.update({ collection: 'transactions' as CollectionSlug, id: row.id, req,
@@ -269,9 +288,16 @@ async function reviewPaymentEvidence(req: PayloadRequest, input: ReviewInput, ev
         await holdOrderBenefits({ req, orderID: relationshipID(current.order), providerEventID: evidenceID,
           reason: 'verified-provider-payment-risk' })
       }
+      if (partial) await commitPartialRecoveryProof(req, evidence)
+      if (partialKey) {
+        appliedPartial.set(req, { transactionID: row.id, transactionKey: partialKey })
+        try { await recordAppliedPartialReversal(req, tuple, partialKey) }
+        finally { appliedPartial.delete(req) }
+      }
       return true
     }))
   if (!reviewRequired) return
   deferredRisk.delete(req)
+  if (eventType === 'Transaction.PartialCancelled') return
   throw new PaymentReviewRequired()
 }

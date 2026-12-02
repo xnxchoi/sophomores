@@ -2,8 +2,22 @@
 // BookMesh is the 3D book (cover and back-cover bone chains, spine, page stack, cover shader, hologram and radio effects);
 // HomeStackLights the scene's lights and shadows (ambient, key, sun, mouse-follow spot). Converted by
 // convert-group.js, renamed by rename.js with every pass checked by normalize.js. Plan: docs/stripe-port/PLAN.md.
+import { Html } from "@react-three/drei";
+import { useFrame, useLoader, useThree } from "@react-three/fiber";
+import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+import * as THREE from "three";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
+import * as hub from "../hub";
+import * as sceneFlags from "../scene-flags";
+import * as ktx2 from "../lib/ktx2";
 // lazy-exports: done
 
+import { __ns } from "./ns";
 import { m3055$ } from "./m3055";
 import { m70665$, m95516$ } from "./m95516";
 import { m76471$, m77368$, m8571$ } from "./m76471";

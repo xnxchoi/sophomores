@@ -41,6 +41,11 @@ const canon = (source, name) => {
 const ast = parse(fs.readFileSync(file, "utf8"));
 let program;
 traverse(ast, { Program(p) { program = p; p.stop(); } });
+// Names the module uses without declaring or importing them (globals, and anything a pass dropped the import of). Printed
+// first, so a lost import shows as a difference even though the canonical print below reads imports through.
+const unboundSet = new Set();
+program.traverse({ ReferencedIdentifier(p) { if (!p.scope.hasBinding(p.node.name, { noGlobals: true })) unboundSet.add(p.node.name); } });
+const unbound = [...unboundSet].sort();
 
 // Import bindings: local name -> { source, imported } (imported null for a namespace).
 const imports = new Map();
@@ -90,4 +95,4 @@ traverse(ast, {
     for (const name of Object.keys(scopePath.scope.bindings)) scopePath.scope.rename(name, "$" + ++next);
   },
 });
-process.stdout.write(generate(ast, { comments: false, compact: false }).code);
+process.stdout.write("// unbound: " + unbound.join(", ") + "\n" + generate(ast, { comments: false, compact: false }).code);

@@ -128,9 +128,9 @@ export function SlotManager({
     );
   }
 
-  if (!userSlotState) {
-    return <p role="status" className="text-sm text-muted-foreground">{t("nominationsUnavailable")}</p>;
-  }
+  // A signed-in visitor always gets slot state with the setlist (the page fails whole if it can't be read), so this
+  // is only a defensive edge: the setlist stays and the panel steps aside, with no apology line (owner, 1-2 Dec).
+  if (!userSlotState) return null;
 
   // 3. Eligible state: 2 nomination slots
   const slots = userSlotState.slots;

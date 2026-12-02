@@ -21,8 +21,16 @@ export function Footer() {
   );
 }
 
-/** Only approved data is streamed into the already-present footer. */
+/**
+ * Only approved data is streamed into the already-present footer. A failed read leaves the footer as it is (links and
+ * language switch) instead of failing the whole site: this sits in the root layout, above every error boundary, so a
+ * throw here showed Next's bare "This page couldn't load" screen on the shop (live check, 2 Dec, database down).
+ */
 async function BusinessInfo() {
   await connection();
-  return <CommerceInfo facts={await loadSellerFacts()} />;
+  const facts = await loadSellerFacts().catch(() => {
+    console.error("Seller facts are unavailable.");
+    return null;
+  });
+  return <CommerceInfo facts={facts} />;
 }

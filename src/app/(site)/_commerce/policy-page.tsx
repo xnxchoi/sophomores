@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/components/core/Link/Link";
 import { PageInset } from "@/components/core/PageInset/PageInset";
@@ -10,6 +11,7 @@ import {
 import { DocsContentsNav } from "../_long-form/contents-nav";
 import { LongFormDocument, LongFormSections, documentOutline, editorDocument, sectionsContents } from "../_long-form/long-form";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { LoadFailure } from "@/components/core/LoadFailure/LoadFailure";
 
 export function PolicyPage({
   policy,
@@ -21,11 +23,15 @@ export function PolicyPage({
   content?: ApprovedPolicy | null;
   /** Owner-edited policy text from the business-info global; wins when present. */
   document?: SerializedEditorState | null;
-  /** A source could not be read: with nothing to show, say so rather than implying the text is unpublished. */
+  /** A source could not be read: with nothing to show, say so (and retry) rather than 404 as if unpublished. */
   readFailed?: boolean;
 }) {
+  // A policy with no published text has nothing to show: the site's 404, never an apology page (owner, 1-2 Dec).
+  // A failed read still says so, with a retry in place.
+  if (!editorDocument(authored) && !content && !readFailed) notFound();
   const locale = useLocale();
   const t = useTranslations("Customer.policy");
+  const retry = useTranslations("InlineRetry");
   const title = t(policy);
   const related = (["terms", "privacy", "refund"] as const).filter((key) => key !== policy);
   // Owner text is used only in the editor's document shape; anything else falls back to the approved sections.
@@ -76,9 +82,9 @@ export function PolicyPage({
                 proseClassName="mt-3 xl:mt-5 min-[90rem]:mt-[25px] text-[14px] sm:text-[14px] leading-[1.75] xl:leading-[1.8] min-[90rem]:leading-[1.667] [&>*+*]:mt-[18.67px] xl:[&>*+*]:mt-[16.8px] min-[90rem]:[&>*+*]:mt-[18.67px] [&_li]:text-[11.25px] [&_li]:leading-[1.75] xl:[&_li]:text-[12.5px] xl:[&_li]:leading-[1.8] min-[90rem]:[&_li]:text-[15px] min-[90rem]:[&_li]:leading-[1.667] [&_li+li]:mt-[7.5px] [&_ul]:pl-[17px] xl:[&_ul]:pl-5 min-[90rem]:[&_ul]:pl-6 [&_ol]:pl-[17px] xl:[&_ol]:pl-5 min-[90rem]:[&_ol]:pl-6"
               />
             ) : (
-              <p className="max-w-prose border-l-2 border-border pl-6 text-base leading-relaxed text-muted-foreground">
-                {readFailed ? t("unavailableFailed", { title }) : t("unavailable", { title })}
-              </p>
+              // Reached only after a failed read: unpublished text 404s above.
+              <LoadFailure title={t("unavailableFailed", { title })} titleAs="p" titleRole="status" retry="refresh"
+                retryLabel={retry("retry")} pendingLabel={retry("retrying")} />
             )}
           </article>
           {/* A long rail scrolls inside itself on wheel; Lenis would otherwise move the page instead. */}

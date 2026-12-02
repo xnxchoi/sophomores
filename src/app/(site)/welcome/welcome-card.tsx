@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Link } from "@/components/core/Link/Link";
 import { PageInset } from "@/components/core/PageInset/PageInset";
 import { ActionButton } from "@/components/core/Button";
+import { LoadFailure } from "@/components/core/LoadFailure/LoadFailure";
 import type { MemberWelcomeView } from "@/lib/member-auth/welcome/read";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { useAccountSheetTrigger } from "@/components/auth/use-account-sheet";
@@ -44,6 +45,18 @@ export function WelcomeCard({ view }: { view: MemberWelcomeView }) {
     if (!canRetry && document.activeElement === document.body) status.current?.focus();
   }, [canRetry, pending]);
 
+  const retry = () => {
+    if (pending || retryRequested.current) return;
+    retryRequested.current = true;
+    startTransition(() => router.refresh());
+  };
+
+  // Nothing of the page can show without the member read: the shared page-size LoadFailure, retried in place.
+  if (view.state === "unavailable") {
+    return <LoadFailure size="page" title={t("unavailable")} retry={retry} pending={pending}
+      retryLabel={t("tryAgain")} pendingLabel={t("checking")} />;
+  }
+
   return <PageInset as={motion.main} variants={arrival} initial="initial" animate="arrived"
     className="min-h-[70svh] pt-32 pb-24 text-foreground sm:pt-40">
     <motion.header variants={beat} className="mb-12 max-w-[35rem] border-b border-border pb-10">
@@ -64,11 +77,7 @@ export function WelcomeCard({ view }: { view: MemberWelcomeView }) {
 
       <motion.div variants={beat} layout="position" transition={{ layout: settle }} className="space-y-3">
         {canRetry && <ActionButton variant="secondary" status={pending ? "pending" : "idle"} label={t("tryAgain")} pendingLabel={t("checking")}
-          announce={false} onClick={() => {
-            if (pending || retryRequested.current) return;
-            retryRequested.current = true;
-            startTransition(() => router.refresh());
-          }} />}
+          announce={false} onClick={retry} />}
         {view.state === "signed-out" && <Link href={signIn.href} onClick={signIn.onClick} prefetch={false}
           className="inline-flex min-h-12 items-center justify-center rounded-full bg-foreground px-5 py-2 text-sm font-medium text-background hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground">
           {t("signIn")}

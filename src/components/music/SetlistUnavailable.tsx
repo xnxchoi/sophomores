@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { InlineRetry } from "@/components/core/InlineRetry/InlineRetry";
+import { Link } from "@/components/core/Link/Link";
+import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { LoadFailure } from "@/components/core/LoadFailure/LoadFailure";
 import { PageInset } from "@/components/core/PageInset/PageInset";
 
 export function SetlistLoadStatus({ failure, children }: {
@@ -11,6 +13,7 @@ export function SetlistLoadStatus({ failure, children }: {
   children?: ReactNode;
 }) {
   const t = useTranslations("Interface.radio");
+  const system = useTranslations("System");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [attempted, setAttempted] = useState(false);
@@ -25,28 +28,29 @@ export function SetlistLoadStatus({ failure, children }: {
     }
   }, [attempted, failure, pending]);
 
+  const onRetry = () => {
+    retryHadFocus.current = root.current?.contains(document.activeElement) ?? false;
+    setAttempted(true);
+    startTransition(() => router.refresh());
+  };
+
   return (
     <div ref={root}>
-      {failure && (
-        // The shared InlineRetry (plain refresh action, busy text in place). The failure line stays
-        // here as the page's h1, which the focus return below needs; gap-x-3 against InlineRetry's
-        // -ml-3 gives the same spacing as its own message slot.
-        <PageInset as="section" className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-32">
-          {failure === "setlist" ? <h1 className="text-2xl">{t("setlistUnavailable")}</h1>
-            : <p className="text-sm">{t("playlistUnavailable")}</p>}
-          <InlineRetry
-            pending={pending}
-            label={t("retrySetlist")}
-            pendingLabel={t("retryingSetlist")}
-            onRetry={() => {
-              retryHadFocus.current = root.current?.contains(document.activeElement) ?? false;
-              setAttempted(true);
-              startTransition(() => router.refresh());
-            }}
-          />
+      {/* The shared LoadFailure: the whole page when the setlist itself failed, one line above the setlist when only
+          its playlist tracks did. The failure line stays the page's h1, which the focus return below needs. */}
+      {failure === "setlist" ? (
+        <LoadFailure size="page" title={t("setlistUnavailable")} retry={onRetry} pending={pending}
+          retryLabel={t("retrySetlist")} pendingLabel={t("retryingSetlist")} entrance={!attempted}
+          actions={<Link href="/" className="group/focus inline-flex min-h-12 items-center text-sm text-muted-foreground underline decoration-current/40 underline-offset-4 transition-colors hover:text-foreground hover:decoration-current">
+            <FocusShape className="outline-offset-4">{system("returnHome")}</FocusShape>
+          </Link>} />
+      ) : failure === "playlist" ? (
+        <PageInset className="pt-28 md:pt-32">
+          <LoadFailure size="inline" title={t("playlistUnavailable")} retry={onRetry} pending={pending}
+            retryLabel={t("retrySetlist")} pendingLabel={t("retryingSetlist")} entrance={!attempted} />
         </PageInset>
-      )}
-      {/* InlineRetry announces the busy text; this line announces only the outcome. */}
+      ) : null}
+      {/* The retry button announces the busy text; this line announces only the outcome. */}
       <p role="status" aria-atomic="true" className="sr-only">
         {attempted && !pending ? failure ? t("setlistStillUnavailable") : t("setlistLoaded") : null}
       </p>

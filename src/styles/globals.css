@@ -289,9 +289,6 @@
   --header-glass-mix: 29.9%;
   --header-glass-mix-step: -43.96%;
   --header-ring: 0;
-  /* The Teaser's WebGL scenes draw light on noir in script, the same in both modes; light mode turns them by this
-     filter, in the token layer (owner, 2 Dec: the teaser follows the mode). Ground lands on blanc. */
-  --scene-filter: invert(1) hue-rotate(180deg) brightness(0.915);
   /* The viewport frame's ink: blanc on the noir frame, and the open menu's ink while it is open (Menu swaps it), so it
      stays a role rather than a palette name. Then the inverse surface/ink pair for the open menu. */
   --n-s-menu-i: var(--blanc);
@@ -379,7 +376,6 @@
   --header-glass-mix: 73.86%;
   --header-glass-mix-step: 43.96%;
   --header-ring: 0.7;
-  --scene-filter: none;
   --n-s-btn: var(--foreground);
 }
 

@@ -550,7 +550,7 @@ export default function WarpField({
   return (
     <FieldBoundary onReady={onReady}>
       <Canvas
-        className="pointer-events-none relative h-full w-full overflow-hidden [filter:var(--scene-filter)]"
+        className="pointer-events-none relative h-full w-full overflow-hidden"
         dpr={[1, 1.5]}
         frameloop={active ? "always" : "demand"}
         gl={{ alpha: true, antialias: false }}

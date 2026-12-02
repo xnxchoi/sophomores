@@ -9,8 +9,8 @@
     margin: 0;
   }
 
-  /* The Teaser's ground follows the mode, like every page (owner, 2 Dec: "the teaser follows the mode"); in dark it is
-     noir as before (owner, 2026-11-16). */
+  /* The Teaser's ground comes from the mode's tokens; the page holds dark (src/lib/content/theme.ts pageThemes; owner,
+     2 Dec: "We will lock the theme to darkmode"), so it is noir as before. */
   html:has(.teaser) {
     background: var(--background);
   }

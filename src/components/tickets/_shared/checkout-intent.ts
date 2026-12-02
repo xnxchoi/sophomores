@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { providerPaymentId } from "@/lib/tickets/portone/payment-id";
+import { providerPaymentId } from "@/lib/commerce/payments/payment-id";
 
 // Feature-private pure-module exception: checkout and confirmation are sibling
 // React owners of the same record; retirement must validate exactly what write

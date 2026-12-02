@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { orderIdFromPaymentId, paymentIdFromOrderId, providerPaymentId } from '@/lib/tickets/portone/payment-id'
+import { orderIdFromPaymentId, paymentIdFromOrderId, providerPaymentId } from '@/lib/commerce/payments/payment-id'
 
 test('KPN uses strict hex payment IDs while preserving internal UUID identity', () => {
   const orderId = '019a313f-c922-7000-8000-000000000001'

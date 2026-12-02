@@ -8,7 +8,7 @@ import { counter, createCommerce, findCommerce, inPaymentTransaction, lockCommer
 import { lockReservationContext, releaseReservation, restoreExpiredTransferReservation } from './reservations'
 import { purchaseSnapshotSchema, optionalRelationshipID } from './purchase-snapshot'
 import { commerceSnapshotHash } from './snapshot-hash'
-import type { PortOneTransaction } from './portone/adapter'
+import type { PortOneTransaction } from './payments/adapter'
 import { matchesFrozenEventTicket, sameTicketTarget } from './event-tickets'
 import { eventAccountKey } from './event-account'
 import { queueOrderMail } from './mail/queue'

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
 import { nativeTransactionFixture } from '../core/native-transaction-fixture'
-import { getReconciliationPool, inLedgerTransaction, KnownLedgerRejection } from '../../../src/lib/commerce/portone/ledger-transaction'
+import { getReconciliationPool, inLedgerTransaction, KnownLedgerRejection } from '../../../src/lib/commerce/payments/ledger-transaction'
 
 async function fixture() {
   const f = await nativeTransactionFixture()

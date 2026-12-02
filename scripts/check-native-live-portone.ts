@@ -1,4 +1,4 @@
-import { nativeLiveChannelDiagnostic } from '../src/lib/commerce/portone/native-live'
+import { nativeLiveChannelDiagnostic } from '../src/lib/commerce/payments/native-live'
 
 // Run in the server environment only. Does not contact PortOne, authenticate, or disclose secrets.
 const result = nativeLiveChannelDiagnostic(process.env)

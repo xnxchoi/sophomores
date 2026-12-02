@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { APIError, type PayloadRequest } from 'payload'
-import { createResultEndpoint } from '../../../src/lib/commerce/portone/result'
+import { createResultEndpoint } from '../../../src/lib/commerce/payments/result'
 import { commerceSnapshotHash } from '../../../src/lib/commerce/snapshot-hash'
-import { runReconciliation } from '../../../src/lib/commerce/portone/admission'
-import { createAdapterEndpoints } from '../../../src/lib/commerce/portone/endpoints'
+import { runReconciliation } from '../../../src/lib/commerce/payments/admission'
+import { createAdapterEndpoints } from '../../../src/lib/commerce/payments/endpoints'
 import { commercePlugin, secureCommerceEndpoint } from '../../../src/lib/commerce/ecommerce'
-import { AttemptPrincipalChanged } from '../../../src/lib/commerce/portone/adapter'
+import { AttemptPrincipalChanged } from '../../../src/lib/commerce/payments/adapter'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { nativeTransactionFixture } from '../core/native-transaction-fixture'
 import { installEndpointLedger } from './endpoint-ledger-fixture'
@@ -147,7 +147,7 @@ test('GET recovers exact own succeeded order and snapshot without provider, fina
   assert.equal(f.calls.includes('MUTATION'), false)
   assert.equal(result.headers.get('cache-control'), 'private, no-store')
   assert.equal(result.headers.get('referrer-policy'), 'no-referrer')
-  const source = readFileSync(new URL('../../../src/lib/commerce/portone/result.ts', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../../../src/lib/commerce/payments/result.ts', import.meta.url), 'utf8')
   assert.equal(/\bproviderPayment\b|finalizeOrder|withCommerceWrite|lockReservationContext|\.payload\.(create|update|delete)\(/.test(source), false)
 })
 
@@ -191,8 +191,8 @@ test('a durable signed Paid review case stops a misleading terminal read without
 })
 
 test('only the exact canonical settlement satisfies an immutable Paid review case', async () => {
-  const { readPortOneTransaction } = await import('../../../src/lib/commerce/portone/adapter')
-  const { hasUnresolvedPaidReview } = await import('../../../src/lib/commerce/portone/review')
+  const { readPortOneTransaction } = await import('../../../src/lib/commerce/payments/adapter')
+  const { hasUnresolvedPaidReview } = await import('../../../src/lib/commerce/payments/review')
   const f = fixture()
   f.rows['commerce-reconciliations'] = [{ id: 'case', scope: `reconciliation-paid-review:${transactionID}`, state: {
     identity: { transactionID, paymentID, cartID, customerID, snapshotHash, startedAt: 1 },
@@ -208,9 +208,9 @@ test('only the exact canonical settlement satisfies an immutable Paid review cas
 })
 
 test('the latest verified full cancellation closes a Paid case unless a contradiction followed it', async () => {
-  const { readPortOneTransaction } = await import('../../../src/lib/commerce/portone/adapter')
-  const { hasUnresolvedPaidReview } = await import('../../../src/lib/commerce/portone/review')
-  const { reconciliationEventScope } = await import('../../../src/lib/commerce/portone/accounting')
+  const { readPortOneTransaction } = await import('../../../src/lib/commerce/payments/adapter')
+  const { hasUnresolvedPaidReview } = await import('../../../src/lib/commerce/payments/review')
+  const { reconciliationEventScope } = await import('../../../src/lib/commerce/payments/accounting')
   const f = fixture()
   f.transaction.status = 'cancelled'
   f.transaction.commerceReviewHold = true

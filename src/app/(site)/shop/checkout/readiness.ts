@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
-import { adapterConfig } from "@/lib/commerce/portone/adapter";
-import { nativeProductionCheckoutState } from "@/lib/commerce/portone/native-live";
+import { adapterConfig } from "@/lib/commerce/payments/adapter";
+import { nativeProductionCheckoutState } from "@/lib/commerce/payments/native-live";
 
 export async function readNativeCheckoutState() {
   try {

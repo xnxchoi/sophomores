@@ -20,7 +20,7 @@ import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import {
   providerPaymentId,
   orderIdFromPaymentId
-} from "@/lib/tickets/portone/payment-id";
+} from "@/lib/commerce/payments/payment-id";
 import {
   checkoutIntentKey,
   checkoutIntentSchema

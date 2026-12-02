@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { classifyReconciliationPayment } from '../../../src/lib/commerce/portone/proof'
-import { projectPaymentObservation } from '../../../src/lib/commerce/portone/outcome'
+import { classifyReconciliationPayment } from '../../../src/lib/commerce/payments/proof'
+import { projectPaymentObservation } from '../../../src/lib/commerce/payments/outcome'
 
 const expected = { mode: 'test' as const, paymentID: '91b6495b479b430698f183b729807aea', customerID: 'buyer', storeID: 'store', channelKey: 'channel', totalAmount: 100, currency: 'KRW' as const }
 const payment = (status: string) => ({ id: expected.paymentID, storeId: expected.storeID, channel: { key: expected.channelKey, type: 'TEST' },

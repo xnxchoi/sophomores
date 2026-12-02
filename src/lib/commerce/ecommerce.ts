@@ -29,11 +29,11 @@ import { accountAllowanceAdmits, settleReservation } from "./reservations";
 import { grantOrderAdmissions } from "./guests";
 import { assertGuestSponsorMembership, grantMembershipOnPayment } from "./membership";
 import { recordSettlementWalletGrants } from "./keys/wallet-attachment";
-import { adapterConfig, assertPrincipalUnchanged, attemptReadStop, confirmTestCardTransfer, portonePaymentAdapter } from "./portone/adapter";
-import { isVerifiedCommerceWebhook } from "./portone/endpoints";
-import { isVerifiedPaymentCancellation } from "./portone/review";
+import { adapterConfig, assertPrincipalUnchanged, attemptReadStop, confirmTestCardTransfer, portonePaymentAdapter } from "./payments/adapter";
+import { isVerifiedCommerceWebhook } from "./payments/endpoints";
+import { isVerifiedPaymentCancellation } from "./payments/review";
 import { isVerifiedOrderRefund, refundableOrderStatuses } from "./order-refund";
-import { runReconciliation, settleIfProviderPaid } from "./portone/admission";
+import { runReconciliation, settleIfProviderPaid } from "./payments/admission";
 import { sweepExpiredTransfers } from "./bank-transfer";
 
 const deny = () => false;

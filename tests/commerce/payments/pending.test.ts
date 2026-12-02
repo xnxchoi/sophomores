@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PayloadRequest } from 'payload'
 import { commerceSnapshotHash } from '../../../src/lib/commerce/snapshot-hash'
-import { createPendingEndpoint } from '../../../src/lib/commerce/portone/pending'
+import { createPendingEndpoint } from '../../../src/lib/commerce/payments/pending'
 
 const customerID = '91b6495b-479b-4306-98f1-83b729807aea'
 const otherID = '91b6495b-479b-4306-98f1-83b729807aeb'
@@ -161,7 +161,7 @@ test('each attempt carries the refund terms of its frozen snapshot; a guest tick
 })
 
 test('current refund terms are re-derived from the clock and the event start: crossing the cutoff, or a moved start, changes them', async () => {
-  const { currentRefundTerms, sameRefundTerms } = await import('../../../src/lib/commerce/portone/refund-terms')
+  const { currentRefundTerms, sameRefundTerms } = await import('../../../src/lib/commerce/payments/refund-terms')
   const eventID = '91b6495b-479b-4306-98f1-83b729807b10'
   const day = 24 * 60 * 60 * 1000
   let partIStartsAt = '2026-12-11T10:00:00.000Z'

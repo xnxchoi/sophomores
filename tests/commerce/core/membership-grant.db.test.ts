@@ -16,8 +16,8 @@ test("Sunday launch: membership is granted in the settle transaction", {
   const { isolateTransport, openProofDatabase, seedAttempt, confirmation, effects, nativeSession } = await import("./payment-postgres-fixture");
   const { createLocalReq } = await import("payload");
   const { sql } = await import("@payloadcms/db-postgres");
-  const { runReconciliation } = await import("../../../src/lib/commerce/portone/admission");
-  const { assertPaymentRiskReviewed } = await import("../../../src/lib/commerce/portone/review");
+  const { runReconciliation } = await import("../../../src/lib/commerce/payments/admission");
+  const { assertPaymentRiskReviewed } = await import("../../../src/lib/commerce/payments/review");
   isolateTransport(t, target.port);
   const walletEnv = {
     MEMBER_WALLET_CHAIN_ID: "84532",

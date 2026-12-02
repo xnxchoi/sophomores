@@ -5,9 +5,9 @@ import { createLocalReq, type CollectionSlug, type Payload, type TypedUser } fro
 import type { Pool } from "pg";
 import { loadCommerceEditionOffer, loadPublishedCommerceEditions } from "../../../src/lib/commerce/editions";
 import { nativePurchaseSnapshotSchema } from "../../../src/lib/commerce/native-edition-receipt";
-import { runReconciliation } from "../../../src/lib/commerce/portone/admission";
-import { createResultEndpoint } from "../../../src/lib/commerce/portone/result";
-import { assertPaymentRiskReviewed } from "../../../src/lib/commerce/portone/review";
+import { runReconciliation } from "../../../src/lib/commerce/payments/admission";
+import { createResultEndpoint } from "../../../src/lib/commerce/payments/result";
+import { assertPaymentRiskReviewed } from "../../../src/lib/commerce/payments/review";
 import { confirmation, initiateThroughEndpoint } from "../core/payment-postgres-fixture";
 
 export const editions = [

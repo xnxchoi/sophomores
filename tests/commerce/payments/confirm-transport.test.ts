@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readConfirmTransport } from '../../../src/lib/commerce/portone/confirm-transport'
+import { readConfirmTransport } from '../../../src/lib/commerce/payments/confirm-transport'
 const transactionID = '91b6495b-479b-4306-98f1-83b729807aea'
 const orderID = '91b6495b-479b-4306-98f1-83b729807aeb'
 const expected = { transactionID, orderID }

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import type { Endpoint, PayloadRequest } from 'payload'
 import { commercePlugin } from '../../../src/lib/commerce/ecommerce'
-import { withSignedRiskEvidence, accountedProviderGet } from '../../../src/lib/commerce/portone/accounting'
+import { withSignedRiskEvidence, accountedProviderGet } from '../../../src/lib/commerce/payments/accounting'
 
 test('pending/result GET bypasses and unrelated endpoint behavior are unchanged', async () => {
   let called = 0

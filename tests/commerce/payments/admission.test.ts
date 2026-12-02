@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { admissionFixture } from './admission-fixture'
-import { admitReconciliation, debitProviderGet, endReconciliation, assertReconciliationFence, accountedProviderGet } from '../../../src/lib/commerce/portone/accounting'
-import { reconciliationPolicy } from '../../../src/lib/commerce/portone/policy'
+import { admitReconciliation, debitProviderGet, endReconciliation, assertReconciliationFence, accountedProviderGet } from '../../../src/lib/commerce/payments/accounting'
+import { reconciliationPolicy } from '../../../src/lib/commerce/payments/policy'
 
 test('server policy exposes the exact approved limits without browser overrides', () => {
   assert.deepEqual(reconciliationPolicy, { providerDeadlineMs: 10000, foregroundWaitMs: 30000,

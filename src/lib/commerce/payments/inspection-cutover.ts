@@ -2,7 +2,7 @@ import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 import { z } from 'zod'
 import { isCmsSuperAdmin } from '../../auth/access'
 import { loadPortOneConfig } from '../../tickets/portone/config'
-import { paymentIdFromOrderId } from '../../tickets/portone/payment-id'
+import { paymentIdFromOrderId } from './payment-id'
 import { assertCommerceBrowserAuthority, withCommerceWrite } from '../access'
 import { inPaymentTransaction, lockCommerce, relationshipID, updateCommerce } from '../_shared/transaction'
 import { readCommerceJSON } from '../_shared/request-body'
@@ -48,7 +48,7 @@ const reply = (status: number, body: unknown) => Response.json(body, { status,
 
 /** Bounded operator-led cutover, not a browser/cart flow and never a PortOne API call. */
 export const inspectionCutoverEndpoint: Endpoint = {
-  path: '/commerce/portone/inspection-cutover', method: 'post', handler: async req => {
+  path: '/commerce/payments/inspection-cutover', method: 'post', handler: async req => {
     try {
       const staff = req.user
       if (!isCmsSuperAdmin(staff) || !staff) return reply(403, { outcome: 'forbidden' })

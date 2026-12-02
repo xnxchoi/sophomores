@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { providerPaymentId } from '../../tickets/portone/payment-id'
+import { providerPaymentId } from './payment-id'
 import type { PaymentObservation } from './outcome'
 import type { PaymentMode } from '../../tickets/portone/config'
 

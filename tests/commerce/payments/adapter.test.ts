@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PayloadRequest } from 'payload'
-import { createPortOneAdapter, paymentRequest, type PortOneTransaction } from '../../../src/lib/commerce/portone/adapter'
+import { createPortOneAdapter, paymentRequest, type PortOneTransaction } from '../../../src/lib/commerce/payments/adapter'
 import { commerceSnapshotHash } from '../../../src/lib/commerce/snapshot-hash'
 import { inPaymentTransaction } from '../../../src/lib/commerce/_shared/transaction'
 import { nativeTransactionFixture } from '../core/native-transaction-fixture'
 import { installAccounting } from './admission-fixture'
-import { runReconciliation } from '../../../src/lib/commerce/portone/admission'
+import { runReconciliation } from '../../../src/lib/commerce/payments/admission'
 
 const transactionID = '91b6495b-479b-4306-98f1-83b729807aea'
 const paymentID = transactionID.replaceAll('-', '')

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadPortOneConfig, reviewedTestChannel } from '../../../src/lib/tickets/portone/config'
-import { acceptsPortOneAttempt, nativeLiveCheckoutReady, nativeProductionCheckoutState } from '../../../src/lib/commerce/portone/native-live'
+import { acceptsPortOneAttempt, nativeLiveCheckoutReady, nativeProductionCheckoutState } from '../../../src/lib/commerce/payments/native-live'
 
 const origin = 'https://shop.example.invalid'
 const env = {

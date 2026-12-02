@@ -3,7 +3,7 @@ import type { Payload, PayloadRequest, Where } from "payload";
 import { withCommerceWrite } from "../access";
 import { matchesFrozenEventTicket, sameTicketTarget, sharedEventTicketsEnabled, sharedTicketTarget } from "../event-tickets";
 import { purchaseSnapshotSchema } from "../purchase-snapshot";
-import { hasRefundRequest } from "../portone/refund";
+import { hasRefundRequest } from "../payments/refund";
 import { releaseInvalidatedSeats, releaseInvalidatedSeatsSweep } from "../seat-release";
 import { findCommerce, inCommerceTransaction, inPaymentTransaction, lockCommerce, paymentTransactionOutcome, readCommerce, relationshipID, updateCommerce, type CommerceDocument } from "../_shared/transaction";
 import {

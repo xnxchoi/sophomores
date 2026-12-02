@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { guestPayReady, guestPayState, type GuestPayReadinessSources } from "../../../src/lib/commerce/portone/guest-pay-ready";
+import { guestPayReady, guestPayState, type GuestPayReadinessSources } from "../../../src/lib/commerce/payments/guest-pay-ready";
 import type { PortOneConfig } from "../../../src/lib/tickets/portone/config";
 
 // Guest Pay readiness (Wave 2, Auth msg_031db119ff7a): the mounted adapter's own configuration read, served from the

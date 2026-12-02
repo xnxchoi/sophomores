@@ -6,7 +6,7 @@ import { optionalRelationshipID, purchaseAllowance, purchaseSnapshotSchema } fro
 import { sameTicketTarget } from '../event-tickets'
 import { commerceSnapshotHash } from '../snapshot-hash'
 import { counter, relationshipID } from '../_shared/transaction'
-import { paymentIdFromOrderId, providerPaymentId } from '../../tickets/portone/payment-id'
+import { paymentIdFromOrderId, providerPaymentId } from './payment-id'
 import { AttemptPrincipalChanged, AttemptUnavailable, readOwnedPortOneTransaction, type PortOneTransaction } from './adapter'
 import { hasPaidReviewCase, hasRetainedSettlementRisk, isClosedByVerifiedCancellation } from './accounting'
 import type { LocalPaymentResult } from './outcome'

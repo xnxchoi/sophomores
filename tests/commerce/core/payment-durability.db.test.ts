@@ -31,9 +31,9 @@ test("I0 isolated PostgreSQL payment durability", {
   const { isolateTransport, openProofDatabase, seedAttempt, confirmation, effects, nativeSession, nativeProgress, providerConfig } = await import("./payment-postgres-fixture");
   const { sql } = await import("@payloadcms/db-postgres");
   const { createLocalReq } = await import("payload");
-  const { projectLocalResult } = await import("../../../src/lib/commerce/portone/result");
-  const { readPortOneTransaction } = await import("../../../src/lib/commerce/portone/adapter");
-  const { attemptAccountingSchema, settlementObservationSchema } = await import("../../../src/lib/commerce/portone/accounting");
+  const { projectLocalResult } = await import("../../../src/lib/commerce/payments/result");
+  const { readPortOneTransaction } = await import("../../../src/lib/commerce/payments/adapter");
+  const { attemptAccountingSchema, settlementObservationSchema } = await import("../../../src/lib/commerce/payments/accounting");
   const { commerceSnapshotHash } = await import("../../../src/lib/commerce/snapshot-hash");
   isolateTransport(t);
   const continuations = new Set<Promise<unknown>>();

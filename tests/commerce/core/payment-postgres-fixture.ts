@@ -15,10 +15,10 @@ import { inPaymentEndpoint, inPaymentTransaction } from "../../../src/lib/commer
 import { withCommerceWrite } from "../../../src/lib/commerce/access";
 import { reservePurchase } from "../../../src/lib/commerce/reservations";
 import { commerceSnapshotHash } from "../../../src/lib/commerce/snapshot-hash";
-import { createPortOneAdapter } from "../../../src/lib/commerce/portone/adapter";
-import { runReconciliation, settleIfProviderPaid } from "../../../src/lib/commerce/portone/admission";
-import { closeReconciliationPool } from "../../../src/lib/commerce/portone/ledger-transaction";
-import { flushDeferredPaymentRisk } from "../../../src/lib/commerce/portone/review";
+import { createPortOneAdapter } from "../../../src/lib/commerce/payments/adapter";
+import { runReconciliation, settleIfProviderPaid } from "../../../src/lib/commerce/payments/admission";
+import { closeReconciliationPool } from "../../../src/lib/commerce/payments/ledger-transaction";
+import { flushDeferredPaymentRisk } from "../../../src/lib/commerce/payments/review";
 import { MEMBERSHIP_RELEASE, type CommerceSnapshot } from "../../../src/lib/commerce/contracts";
 import { capturePayloadTestLifecycle } from "../../support/payload-lifecycle";
 import { payloadOnInit } from "./payload-on-init-fixture";

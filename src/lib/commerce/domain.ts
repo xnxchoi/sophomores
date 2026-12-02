@@ -20,8 +20,8 @@ import { createEventPassEndpoint } from "./keys/event-pass-endpoint";
 import { doorTicketLabelEndpoint } from "./keys/door-ticket-label";
 import { updateOrderFulfillment } from "./fulfillment";
 import { acceptUnitReturns, disposeReturnedUnits } from "./returns";
-import { requestOrderRefund } from "./portone/refund";
-import { inspectionCutoverEndpoint } from "./portone/inspection-cutover";
+import { requestOrderRefund } from "./payments/refund";
+import { inspectionCutoverEndpoint } from "./payments/inspection-cutover";
 import { changeBankTransferDeadline, manageBankTransfer, receiveBankTransfer } from "./bank-transfer";
 
 const id = z.string().trim().min(1).max(128);

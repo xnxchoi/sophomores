@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { PayloadRequest } from "payload";
 import { nativeCheckoutQuote, readNativeCheckout, sameNativeCheckoutQuote } from "@/lib/commerce/native-checkout-quote";
 import { buildNativePurchaseSnapshot } from "@/lib/commerce/native-edition-purchase";
-import { currentRefundTerms } from "@/lib/commerce/portone/refund-terms";
+import { currentRefundTerms } from "@/lib/commerce/payments/refund-terms";
 
 // The checkout page's quote and prepare's snapshot come from one derivation (quoteNativeEditionProduct); the page reads
 // only the member's own active cart and fails closed on anything else.

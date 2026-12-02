@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { loadPortOneConfig } from '../../../src/lib/tickets/portone/config'
-import { adapterConfig } from '../../../src/lib/commerce/portone/adapter'
-import { classifyPaymentRisk, validatePaidPayment } from '../../../src/lib/commerce/portone/proof'
+import { adapterConfig } from '../../../src/lib/commerce/payments/adapter'
+import { classifyPaymentRisk, validatePaidPayment } from '../../../src/lib/commerce/payments/proof'
 import { payloadEnvironmentSchema } from '../../../src/payload/configuration'
 
 // Synthetic, non-provider values only.

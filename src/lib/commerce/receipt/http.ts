@@ -1,6 +1,6 @@
 import { createLocalReq, type Payload, type TypedUser } from "payload";
 import { canBuyReceiptGuestTicket } from "./guest-ticket";
-import { guestPayReady } from "../portone/guest-pay-ready";
+import { guestPayReady } from "../payments/guest-pay-ready";
 import { z } from "zod";
 import { isCmsSuperAdmin } from "@/lib/auth/access";
 import { projectOrderReceipt, projectOrderRecord, type OrderReceipt } from "./order-receipt";

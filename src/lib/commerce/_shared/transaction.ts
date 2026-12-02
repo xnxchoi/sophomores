@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isProxy } from "node:util/types";
 import { postgresAdapter, sql, type PostgresAdapter, type PostgresAdapterArgs } from "@payloadcms/db-postgres";
 import { APIError, type CollectionSlug, type PayloadRequest } from "payload";
-import { takeRefundTermsChange } from "../portone/refund-terms";
+import { takeRefundTermsChange } from "../payments/refund-terms";
 
 export type CommerceDocument = Record<string, unknown> & { id: string };
 

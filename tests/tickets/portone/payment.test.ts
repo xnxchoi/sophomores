@@ -30,7 +30,7 @@ test('source-only transport contract fixes provider host and encodes ids with na
   assert.match(source, /Authorization: `PortOne \$\{config\.apiSecret\}`/)
   assert.equal(/status: 410/.test(source), true)
   assert.equal(/createPortOneHandlers/.test(source), false)
-  const adapter = readFileSync(new URL('../../../src/lib/commerce/portone/adapter.ts', import.meta.url), 'utf8')
+  const adapter = readFileSync(new URL('../../../src/lib/commerce/payments/adapter.ts', import.meta.url), 'utf8')
   // Sunday launch: the env channel of the validated test|live mode replaces the pinned TEST channel.
   assert.equal(/config\.mode !== 'test' && config\.mode !== 'live'/.test(adapter), true)
   assert.equal(/reviewedTestChannel/.test(adapter), false)

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { PayloadRequest } from "payload";
 import { inPaymentTransaction, lockCommerce } from "../../../src/lib/commerce/_shared/transaction";
-import { refundRequestScope } from "../../../src/lib/commerce/portone/refund";
+import { refundRequestScope } from "../../../src/lib/commerce/payments/refund";
 import { nativeClaimFixture } from "./claim-native-fixture";
 
 type Rows = Record<string, (Record<string, unknown> & { id: string })[]>;

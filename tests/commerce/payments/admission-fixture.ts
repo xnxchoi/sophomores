@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { PayloadRequest } from 'payload'
 import { nativeTransactionFixture } from '../core/native-transaction-fixture'
-import { admitReconciliation, type AttemptAccounting, type ReconciliationIdentity } from '../../../src/lib/commerce/portone/accounting'
+import { admitReconciliation, type AttemptAccounting, type ReconciliationIdentity } from '../../../src/lib/commerce/payments/accounting'
 
 /** Inert Local API/native-control fixture. Database durability is tested separately. */
 export async function admissionFixture(overrides: Partial<ReconciliationIdentity> = {}, initialNow = 1_800_000_000_000) {

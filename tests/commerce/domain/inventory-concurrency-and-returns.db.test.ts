@@ -17,12 +17,12 @@ import type { CommerceSnapshot } from "../../../src/lib/commerce/contracts";
 import { capturePayloadTestLifecycle } from "../../support/payload-lifecycle";
 import { providerConfig, confirmation } from "../core/payment-postgres-fixture";
 import { inPaymentEndpoint, paymentTransactionOutcome, relationshipID } from "../../../src/lib/commerce/_shared/transaction";
-import { runReconciliation } from "../../../src/lib/commerce/portone/admission";
-import { createAdapterEndpoints } from "../../../src/lib/commerce/portone/endpoints";
-import { closeReconciliationPool } from "../../../src/lib/commerce/portone/ledger-transaction";
-import { reconciliationEventScope } from "../../../src/lib/commerce/portone/accounting";
+import { runReconciliation } from "../../../src/lib/commerce/payments/admission";
+import { createAdapterEndpoints } from "../../../src/lib/commerce/payments/endpoints";
+import { closeReconciliationPool } from "../../../src/lib/commerce/payments/ledger-transaction";
+import { reconciliationEventScope } from "../../../src/lib/commerce/payments/accounting";
 import { recordKeyGrantIntents } from "../../../src/lib/commerce/keys/intents";
-import { retireFailedPayment } from "../../../src/lib/commerce/portone/review";
+import { retireFailedPayment } from "../../../src/lib/commerce/payments/review";
 
 // This suite commits receipts and ledger entries. Its test-owned DB/volume is
 // destroyed by the isolated Returns launcher; never load a checkout's dotenv.

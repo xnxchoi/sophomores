@@ -13,7 +13,7 @@ import { useCart, useEcommerce, usePayments } from "@payloadcms/plugin-ecommerce
 import { requestPayment as portOneRequestPayment, type PaymentRequest } from "@portone/browser-sdk/v2";
 import { z } from "zod";
 import { shippingAddressSchema, TICKET_EMAIL_CONSENT, type GuestCheckoutQuote, type NativeCheckoutQuote, type ShippingAddress } from "@/lib/commerce/contracts";
-import { providerPaymentId } from "@/lib/tickets/portone/payment-id";
+import { providerPaymentId } from "@/lib/commerce/payments/payment-id";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { ActionButton, Button, CopyButton } from "@/components/core/Button";
 import { ArrowRight } from "lucide-react";

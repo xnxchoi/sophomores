@@ -124,6 +124,39 @@ confirmed and pending POL against one transaction's approved cap, and grant-only
 accessing the queue or broadcasting. The adapter still simulates each grant and enforces its gas/fee caps.
 These are runtime checks, not a report of the current balance, roles, installation or timer state.
 
+## Preview go-live (owner, 2 Dec: "Live grants? Switch on polygon")
+
+The guarded units above are the only way the tick runs; this lists what preview needs on top of them. Values are public
+identifiers or file references, never key material.
+
+- **App env** (the preview `ENV_FILE`), so settlement records each buyer's counterfactual member Safe (no deployment, no
+  gas) and the key-grant intents, and Edition I bundles stop refusing (`assertEditionIMemberTicket` refuses without them):
+  `MEMBER_WALLET_CHAIN_ID=137`, `MEMBER_WALLET_OWNER_ADDRESS=0xe2f6f26929a4f27cd39aa24a850dbf285ab81fc7`,
+  `MEMBER_WALLET_LOCK_ADDRESS=0xcc95180d590365d88f8aad870c264d127b221506`,
+  `UNLOCK_SHARED_TICKET_EVENT_ID=c3a51e07-5d2b-4f6e-9a41-7e0b2d6f0003`,
+  `KEY_GRANT_POLYGON_EVENT_LOCKS=0xef6414927acb08f4d5a35cc9e5de07b9f3255060`. The owner address is the public half of
+  `~/.config/sphmrs/wallet-owner.env` (`MEMBER_WALLET_OWNER_ADDRESS`); its private key never leaves that file.
+  `KEY_GRANT_POLYGON_LIVE` in the app env does nothing: only the tick reads it.
+- **Key job** (`KJ/config/key-job.env`, the `KEYJOB_KEYS` allowlist): the five app values above, plus `DATABASE_URI`,
+  `PAYLOAD_SECRET`, `BETTER_AUTH_SECRET` (same as the app) and `KEY_GRANT_POLYGON_MAX_COST_WEI`.
+- **Cap:** USD 0.10 per transaction (ADR-0026) as wei, `floor(0.10 / POL_USD × 10^18)`. At POL USD 0.074805
+  (2 Dec) that is `1336809036829089024` (about 1.34 POL). A grant actually costs about 261,000 gas × the gas price: at
+  283 gwei (2 Dec) about 0.074 POL, under USD 0.01.
+- **Signer balance:** each tick refuses with `insufficient_pol` while the signer's confirmed or pending POL is below
+  one cap. Keep at least the cap plus the expected grants' gas in `0x2CDb…5336`.
+- **Files:** `KJ/signer/polygon-key-granter.env` from `~/.config/sphmrs/polygon-key-granter.env`
+  (`UNLOCK_LIVE_GRANTER_PRIVATE_KEY`, `UNLOCK_LIVE_GRANTER_ADDRESS`) and `KJ/rpc/polygon-rpc.env` from
+  `~/.config/sphmrs/polygon-rpc.env` (`KEY_GRANT_POLYGON_RPC_URL`), each 1000:1000 0600.
+- **Switch:** `KJ/config/scheduled.env` with `KEY_GRANT_POLYGON_LIVE=1` (1000:1000 0400), then enable
+  `key-grant-tick.timer` (one run a minute through `kj-guard run tick`), with the mail units for alerts.
+- **Image:** the tick needs the runner image `deployment/Dockerfile.key-grant` (the standalone web image has no
+  scripts or tsx). `guard.conf` `IMAGE` is its loaded config ID.
+- **Test-mode payments:** a TEST-mode card payment is never funded by itself (`isFundedPayment`): the order waits for
+  staff to record the funds as received. Once staff do, the order settles, and the live tick grants a real key on
+  Polygon, paid in real POL. Preview orders are test-mode orders, so every confirmed preview order spends real gas.
+- **Wallet catch-up** (`scripts/wallet-catch-up-runner.py`) only attaches wallets to intents recorded before the wallet
+  env was set. New settlements attach at settlement, so preview does not need it unless older funded orders exist.
+
 ## Earlier commissioning record (25 Nov)
 **Live gates still open (25 Nov), each recorded here before the switch goes on:**
 1. **RPC:** the owner creates the Alchemy app and the file `~/.config/sphmrs/polygon-rpc.env` (above). Then a

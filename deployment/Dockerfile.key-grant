@@ -1,0 +1,22 @@
+# The key-job runner image (deployment/KEY-GRANTS.md, "On the preview VPS"): the tick, alert, queue-read and RPC-check
+# entrypoints with their app source and frozen dependencies (tsx included). The standalone web image cannot run them.
+# From the key-grant runner packet (_evidence/wave1-20261129/key-grant-runner-7d026674-r1), landed 2 Dec.
+# Build only from a clean checkout of the exact release, never a working tree:
+#   docker buildx build --platform linux/amd64 -f deployment/Dockerfile.key-grant -t sophomores-key-grant:<sha> --load .
+# guard.conf IMAGE is the loaded config ID (`docker image inspect --format '{{.Id}}'`), not the index or child digest.
+FROM --platform=linux/amd64 docker.io/library/node@sha256:e0e989b967dacc279681ed81774b2ce9eeebbb0efb8e0c427573235bebf1eda1
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches/payload.patch patches/next-transition-router@0.2.11.patch ./patches/
+RUN corepack enable && corepack install && pnpm install --frozen-lockfile
+COPY tsconfig.json fonts.ts cssVariables.ts ./
+COPY deployment/Dockerfile ./deployment/Dockerfile
+COPY src ./src
+COPY messages ./messages
+COPY scripts/key-grant-tick.ts ./scripts/key-grant-tick.ts
+COPY scripts/key-grant-alert.ts ./scripts/key-grant-alert.ts
+COPY scripts/key-grant-queue-read.ts ./scripts/key-grant-queue-read.ts
+COPY scripts/key-grant-rpc-check.ts ./scripts/key-grant-rpc-check.ts
+ENV NODE_ENV=production
+USER node
+CMD ["node", "-e", "process.stderr.write('key-job admission required\\n');process.exit(64)"]

@@ -79,7 +79,7 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
       titles: t("titles"),
       // Templates: each book fills in its own title on the client.
       openTitle: t("openTitle", { title: "{title}" }), showOnShelf: t("showOnShelf", { title: "{title}" }),
-      previousProduct: t("previousProduct"), nextProduct: t("nextProduct"),
+      previousProduct: t("previousProduct"), nextProduct: t("nextProduct"), footer: t("footer"), productNavigation: t("productNavigation"),
       highlighter: t("highlighter"), pinkHighlighter: t("pinkHighlighter"), yellowHighlighter: t("yellowHighlighter"),
       magnifierOn: t("magnifierOn"), magnifierOff: t("magnifierOff"),
       copySpreadLink: t("copySpreadLink"), spreadLinkCopied: t("spreadLinkCopied"),

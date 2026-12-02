@@ -87,8 +87,8 @@ type Labels = { featured: string; shelf: string; viewDetails: string; toShelf: s
   previousPage: string; nextPage: string; titles: string;
   /** "Open {title}" and "Show {title} on the bookshelf": the no-WebGL books' names (theirs, 2548 and 27511). */
   openTitle: string; showOnShelf: string;
-  /** The phone pager's buttons on the shelf. */
-  previousProduct: string; nextProduct: string;
+  /** The phone pager's buttons on the shelf; also the details' end links, with "Footer" and their group's name. */
+  previousProduct: string; nextProduct: string; footer: string; productNavigation: string;
   /** The bar's highlighter swatches: the group and each colour. */
   highlighter: string; pinkHighlighter: string; yellowHighlighter: string;
   /** The magnifier's two names (their aria labels). */
@@ -1080,7 +1080,8 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
       {readingOpen && items.map((entry, index) => <DetailSlot key={entry.id} index={index} top={(reading.layout.tops[index] ?? 0) - reading.detailOffset}
         active={READING_RUN_ON || index === detail.open}
         onMeasured={reading.measured} anchors={reading.anchors}
-        sheen={sheenOf(entry)}>
+        sheen={sheenOf(entry)} end={<EndLinks items={items} index={index} labels={labels}
+          onOpen={(next) => openRef.current(next)} onShelf={() => detail.closeBook()} />}>
         {entry.details}</DetailSlot>)}
     </DetailStack>
     </div>
@@ -1377,12 +1378,14 @@ function DetailStack({ shown, height, toShelf, onClose, sheen, children }: { sho
  * of tail; its content measured (height + 300, theirs) for the reading scroll's sections, and its exit anchor
  * registered: the top of its full-width section (praise, details), when it has one.
  */
-function DetailSlot({ index, top, active, onMeasured, anchors, sheen, children }: { index: number; top: number;
+function DetailSlot({ index, top, active, onMeasured, anchors, sheen, end, children }: { index: number; top: number;
   /** False for the other products' panels while the run-on is off: measured, but out of reach (inert). */
   active: boolean; onMeasured: (index: number, px: number) => void;
   anchors: { current: Map<number, HTMLElement> };
   /** A foil book's sheen (their slot gradient), behind its details; on a phone it starts below the book window. */
-  sheen: Sheen | null; children: ReactNode }) {
+  sheen: Sheen | null;
+  /** The end links, over the slot's bottom edge (outside the measured content, so they never move a book). */
+  end?: ReactNode; children: ReactNode }) {
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = content.current;
@@ -1407,5 +1410,52 @@ function DetailSlot({ index, top, active, onMeasured, anchors, sheen, children }
       <div aria-hidden="true" className="hidden h-(--book-window) max-[900px]:block" />
       <div className="contents max-[900px]:pointer-events-auto">{children}</div>
     </div>
+    {end}
   </div>;
+}
+
+/** A plain left click; a modified or middle click keeps the link's own behaviour (a new tab, say). */
+const plainClick = (event: MouseEvent) => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0);
+
+/**
+ * stripe.press's BookEndLinks (06w9:7022-7134): a skip-link row at the foot of each product's details — the previous and
+ * next products, back to all products, and the footer — out of sight until one of its links has keyboard focus, then
+ * floating over the slot's bottom edge (it takes no space, so the books placed from the measured panels never move).
+ * A plain click on Previous or Next opens that product's details in place and moves focus to its title, as theirs does.
+ * Sans, not their mono (owner, 21 Nov: no mono by default).
+ */
+function EndLinks({ items, index, labels, onOpen, onShelf }: { items: readonly Item[]; index: number;
+  labels: Pick<Labels, "previousProduct" | "nextProduct" | "toShelf" | "footer" | "productNavigation">;
+  onOpen: (index: number) => void; onShelf: () => void }) {
+  const previous = items[index - 1], next = items[index + 1];
+  const go = (target: number) => (event: MouseEvent) => {
+    if (!plainClick(event)) return;
+    event.preventDefault();
+    onOpen(target);
+    // Focus the opened product's title once its slot is live (it is inert until the details switch to it).
+    let tries = 0;
+    const focus = () => {
+      const title = document.querySelector<HTMLElement>(`[data-detail-panel-index="${target}"] h2`);
+      if (title && !title.closest("[inert]")) { title.tabIndex = -1; title.focus({ preventScroll: true }); return; }
+      if (++tries < 40) window.setTimeout(focus, 50);
+    };
+    window.setTimeout(focus, 50);
+  };
+  const toFooter = (event: MouseEvent) => {
+    event.preventDefault();
+    const footer = document.querySelector<HTMLElement>("footer");
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
+    footer?.querySelector<HTMLElement>("a[href], button:not([disabled]), input:not([disabled])")?.focus({ preventScroll: true });
+  };
+  return <nav aria-label={labels.productNavigation} className="absolute inset-x-6 bottom-0 z-1 grid grid-cols-[1fr_auto] gap-x-6 gap-y-3 py-2.5 text-[11px] tracking-[0.04em] uppercase max-[900px]:inset-x-4 not-focus-within:size-px not-focus-within:overflow-hidden not-focus-within:p-0 not-focus-within:whitespace-nowrap not-focus-within:[clip-path:inset(50%)]">
+    {previous && <EndLink href={previous.href} className="col-start-1 row-start-1 justify-self-start" onClick={go(index - 1)}>← {labels.previousProduct}</EndLink>}
+    {next && <EndLink href={next.href} className="col-start-2 row-start-1 justify-self-end" onClick={go(index + 1)}>{labels.nextProduct} →</EndLink>}
+    <EndLink href="/shop" className="col-start-1 row-start-2 justify-self-start" onClick={(event) => { if (plainClick(event)) { event.preventDefault(); onShelf(); } }}>↙ {labels.toShelf}</EndLink>
+    <EndLink href="#footer" className="col-start-2 row-start-2 justify-self-end" onClick={toFooter}>{labels.footer} ↓</EndLink>
+  </nav>;
+}
+
+function EndLink({ href, className, onClick, children }: { href: string; className: string; onClick: (event: MouseEvent) => void; children: ReactNode }) {
+  return <a href={href} onClick={(event) => onClick(event.nativeEvent)}
+    className={cn("whitespace-nowrap text-foreground no-underline focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-current", className)}>{children}</a>;
 }

@@ -1233,6 +1233,8 @@
       "showOnShelf": "Show {title} on the bookshelf",
       "previousProduct": "Previous product",
       "nextProduct": "Next product",
+      "footer": "Footer",
+      "productNavigation": "Product navigation",
       "featured": "New and featured",
       "viewDetails": "View details",
       "titles": "Titles",

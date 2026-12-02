@@ -30,8 +30,8 @@
     "member": "회원"
   },
   "InlineRetry": {
-    "retry": "",
-    "retrying": ""
+    "retry": "다시 시도하기",
+    "retrying": "다시 시도하는 중…"
   },
   "Auth": {
     "welcome": "환영합니다",

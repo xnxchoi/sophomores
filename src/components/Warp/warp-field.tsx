@@ -35,6 +35,8 @@ type Props = {
   raysReach?: MotionValue<number>;
   /** 0–1 weight of the point's pixel floor (pointMinRadiusPx); 0 when absent, so the forward warp is unchanged. */
   pointFloor?: MotionValue<number>;
+  /** Gain on the point's core only (not its bloom); 1 when absent, so the forward warp is unchanged. */
+  pointGain?: MotionValue<number>;
   auroraMotion?: MotionValue<number>;
   ringBrightnessScale?: MotionValue<number>;
   ringSaturationScale?: MotionValue<number>;
@@ -138,6 +140,7 @@ function Filaments({
   raysMask,
   raysReach,
   pointFloor,
+  pointGain,
   onReady,
   tuning = DEFAULT_WARP_TUNING
 }: Omit<Props, "active" | "coronaProgress" | "auroraMotion" | "ringBrightnessScale" | "ringSaturationScale">) {
@@ -156,6 +159,7 @@ function Filaments({
       uOpening: { value: 0 },
       uReach: { value: warpReversedTiming.raysReachUnlimited },
       uReachFeather: { value: warpReversedTiming.reverseRaysFeather },
+      uPointGain: { value: 1 },
       uDensity: { value: DEFAULT_WARP_TUNING.rayDensity },
       uIntensity: { value: DEFAULT_WARP_TUNING.rayIntensity },
       uRingScale: { value: 1 },
@@ -225,6 +229,7 @@ function Filaments({
         Math.max(1e-6, Math.min(size.width, size.height) * current.uRadius.value * POINT_CORE_RADIUS)
     );
     current.uPointScale.value = MathUtils.lerp(tuning.pointScale, flooredPointScale, pointFloor?.get() ?? 0);
+    current.uPointGain.value = pointGain?.get() ?? 1;
     current.uPointBrightness.value = tuning.pointBrightness;
     current.uPointSoftness.value = tuning.pointSoftness;
     current.uBloomStrength.value = tuning.bloomStrength;
@@ -540,6 +545,7 @@ export default function WarpField({
   raysMask,
   raysReach,
   pointFloor,
+  pointGain,
   auroraMotion,
   ringBrightnessScale,
   ringSaturationScale,
@@ -575,6 +581,7 @@ export default function WarpField({
           raysMask={raysMask}
           raysReach={raysReach}
           pointFloor={pointFloor}
+          pointGain={pointGain}
           onReady={onReady}
           tuning={tuning}
         />

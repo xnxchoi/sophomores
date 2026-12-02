@@ -379,6 +379,13 @@ export const Warp = () => {
     return r < REVERSE_END ? reverseEase(r / REVERSE_END) : 1;
   });
 
+  // The point's core gain eases in with the same run, so the held point reads white, not grey: at the hold its core
+  // (pointBrightness .51 × the .55 dim, plus bloom) peaked at alpha ~.38, 97/255 on phone and desktop alike.
+  const pointGain = useTransform(() => {
+    const weight = pointFloor.get();
+    return MathUtils.lerp(1, warpReversedTiming.reversePointGain, weight);
+  });
+
   const pointIntensity = useTransform(() => {
     const r = runwayProgress.get();
     if (r > 0 && r < REVERSE_END) {
@@ -866,6 +873,7 @@ export const Warp = () => {
                   raysMask={raysMask}
                   raysReach={raysReach}
                   pointFloor={pointFloor}
+                  pointGain={pointGain}
                   auroraMotion={auroraMotion}
                   ringBrightnessScale={ringBrightnessScale}
                   ringSaturationScale={ringSaturationScale}

@@ -138,6 +138,11 @@ export const warpReversedTiming = {
   reverseRaysFadeWindow: [0.85, 1] as const,
   /** The point of light never draws smaller than this radius (CSS px), so it still reads on a phone. */
   pointMinRadiusPx: 4,
+  /**
+   * Gain on the point's core through the reversed run, hold and reveal (eased in with the pixel floor), so the held
+   * point reads white: its centre alpha is .55 × (.51 × gain + .18 bloom), clamped at the shader's .96.
+   */
+  reversePointGain: 3.4,
   revealPointWindow: [0, 0.35] as const,
   revealTextWindow: [0.1, 0.75] as const,
   revealLightsWindow: [0.12, 0.9] as const

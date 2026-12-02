@@ -154,7 +154,11 @@ identifiers or file references, never key material.
 - **Test-mode payments:** a TEST-mode card payment is never funded by itself (`isFundedPayment`): the order waits for
   staff to record the funds as received. Once staff do, the order settles, and the live tick grants a real key on
   Polygon, paid in real POL. Preview orders are test-mode orders, so every confirmed preview order spends real gas.
-- **Installer:** `deployment/ops/install-key-job.sh` (root, idempotent) does all of the above from a release SHA:
+- **Image build:** the `build-key-grant-image` workflow (manual) builds `deployment/Dockerfile.key-grant` for
+  linux/amd64 and pushes `ghcr.io/<owner>/sophomores-key-grant:<sha>`, printing the digest. Never build it on the
+  3 GiB VPS: a `pnpm install` there can OOM The Hideaway.
+- **Installer:** `deployment/ops/install-key-job.sh` (root, idempotent) does all of the above from a release SHA and
+  `--image <ref>@sha256:<digest>` (pulled, digest and platform checked; guard.conf `IMAGE` is its config ID):
   `--status` shows what is installed; `--dry-run` prints every action; `--go-live` alone writes `scheduled.env` and
   enables the timer. It never restarts Docker or edits `daemon.json`; the Docker drop-in only orders the fence restore
   before the next Docker start. Its egress network uses `172.31.250.0/24`; `docker network create` refuses if that

@@ -4,6 +4,7 @@
 #
 #   install-key-job.sh --status
 #   install-key-job.sh [--dry-run] --repo-dir <clean checkout> --release <full SHA> --app-env <preview app.env> \
+#       --image ghcr.io/<owner>/sophomores-key-grant@sha256:<64 hex> (from the build-key-grant-image workflow) \
 #       --db-network <docker network the app reaches its DB on> [--signer-file <path>] [--rpc-file <path>] \
 #       [--max-cost-wei <wei>] [--alert-to <address>] [--mail-network <docker network with SMTP egress>] \
 #       [--read-role --db-container <name> --db-superuser <role>] [--go-live]
@@ -12,8 +13,9 @@
 # or broadcast anything. The Docker drop-in (docker.service.d/key-grant-fence.conf) only adds Wants=/After= ordering
 # for the next Docker start; `systemctl daemon-reload` does not restart docker.service, so The Hideaway and the preview
 # keep running. Creating the key job's egress network is a normal `docker network create`, also without a restart.
-# The image build runs `pnpm install` and loads the tree into Docker: it takes CPU, memory and about 2 GB of disk
-# alongside The Hideaway while it runs.
+# The runner image is built on GitHub (build-key-grant-image.yml) and pulled here by digest: this 3 GiB host also runs
+# The Hideaway, and a `pnpm install` inside `docker build` could OOM it. --build-here (instead of --image) builds on the
+# host anyway; use it only on a host with the memory for it.
 #
 # Without --go-live the tick timer stays disabled and KJ/config/scheduled.env is absent, so nothing can grant.
 # --go-live writes scheduled.env (KEY_GRANT_POLYGON_LIVE=1) and enables key-grant-tick.timer, after every check passes.
@@ -41,7 +43,7 @@ key-grant-fence-sweep.service key-grant-fence-sweep.path key-grant-fence-sweep.t
 
 DRY=0 GO_LIVE=0 READ_ROLE=0 STATUS=0
 REPO="" RELEASE="" APP_ENV="" DBNET="" SIGNER_FILE="" RPC_FILE="" MAX_COST="" ALERT_TO="" MAILNET=bridge
-DB_CONTAINER="" DB_SUPERUSER=""
+DB_CONTAINER="" DB_SUPERUSER="" IMAGE_REF="" BUILD_HERE=0
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'refused: %s\n' "$*" >&2; exit 1; }
@@ -58,6 +60,8 @@ while [ $# -gt 0 ]; do
     --read-role) READ_ROLE=1 ;;
     --repo-dir) REPO="${2:?}"; shift ;;
     --release) RELEASE="${2:?}"; shift ;;
+    --image) IMAGE_REF="${2:?}"; shift ;;
+    --build-here) BUILD_HERE=1 ;;
     --app-env) APP_ENV="${2:?}"; shift ;;
     --db-network) DBNET="${2:?}"; shift ;;
     --mail-network) MAILNET="${2:?}"; shift ;;
@@ -93,7 +97,7 @@ status() {
   conf_image="$(sed -nE 's/^IMAGE=(.*)$/\1/p' "$KJ/config/guard.conf" 2>/dev/null || true)"
   id="$( [ -n "$conf_image" ] && docker image inspect -f '{{.Id}}' "$conf_image" 2>/dev/null || true)"
   say "guard.conf IMAGE: ${conf_image:-unset} ($([ -n "$id" ] && echo loaded || echo not loaded))"
-  say "runner images: $(docker image ls --format '{{.Repository}}:{{.Tag}}' "$IMAGE_REPO" 2>/dev/null | tr '\n' ' ')"
+  say "runner images: $(docker image ls --digests --format '{{.Repository}}@{{.Digest}}' 2>/dev/null | grep sophomores-key-grant | tr '\n' ' ')"
   say "scheduled live: $([ -f "$KJ/config/scheduled.env" ] && echo on || echo off)"
   say "users: tick uid $TICK_UID $(getent passwd $TICK_UID | cut -d: -f1 || echo none), alerts gid $ALERT_GID $(getent group $ALERT_GID | cut -d: -f1 || echo none), mail uid $MAIL_UID $(getent passwd $MAIL_UID | cut -d: -f1 || echo none)"
 }
@@ -104,6 +108,8 @@ if [ "$STATUS" = 1 ]; then status; exit 0; fi
 [[ "$RELEASE" =~ ^[0-9a-f]{40}$ ]] || die "--release must be a full commit SHA"
 git -C "$REPO" cat-file -e "$RELEASE^{commit}" 2>/dev/null || die "release not in --repo-dir"
 [ -f "$APP_ENV" ] || die "--app-env missing"
+if [ "$BUILD_HERE" = 1 ]; then [ -z "$IMAGE_REF" ] || die "--image and --build-here are exclusive"
+else [[ "$IMAGE_REF" =~ ^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$ ]] || die "--image must be <repo>@sha256:<64 hex>"; fi
 [[ "$DBNET" =~ ^[a-z0-9][a-z0-9_.-]{0,62}$ ]] || die "--db-network invalid"
 [[ "$MAILNET" =~ ^[a-z0-9][a-z0-9_.-]{0,62}$ ]] || die "--mail-network invalid"
 docker network inspect "$DBNET" >/dev/null 2>&1 || die "--db-network does not exist"
@@ -253,15 +259,28 @@ else
 fi
 
 # ---- runner image -------------------------------------------------------------------------------------------------
-TAG="$IMAGE_REPO:$RELEASE"
-if docker image inspect "$TAG" >/dev/null 2>&1; then say "ok: image $TAG"
-elif [ "$DRY" = 1 ]; then say "would: build $TAG from $RELEASE (deployment/Dockerfile.key-grant, linux/amd64)"
+if [ "$BUILD_HERE" = 0 ]; then
+  if docker image inspect "$IMAGE_REF" >/dev/null 2>&1; then say "ok: image $IMAGE_REF present"
+  else act "pull $IMAGE_REF" sh -c 'docker pull -q "$1" >/dev/null' _ "$IMAGE_REF"; fi
+  if [ "$DRY" = 0 ]; then
+    # Pulled by digest, so the content is the digest's; check the record and the platform before trusting it.
+    docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE_REF" | grep -qxF "$IMAGE_REF" ||
+      die "pulled image does not carry digest ${IMAGE_REF##*@}"
+    [ "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$IMAGE_REF")" = linux/amd64 ] || die "image is not linux/amd64"
+  fi
+  IMAGE_ID="$(docker image inspect -f '{{.Id}}' "$IMAGE_REF" 2>/dev/null || echo "sha256:$(printf '0%.0s' {1..64})")"
 else
-  say "do: build $TAG from $RELEASE (pnpm install inside; several minutes)"
-  git -C "$REPO" archive --format=tar "$RELEASE" |
-    docker build --platform linux/amd64 -f deployment/Dockerfile.key-grant -t "$TAG" - >/dev/null
+  TAG="$IMAGE_REPO:$RELEASE"
+  if docker image inspect "$TAG" >/dev/null 2>&1; then say "ok: image $TAG"
+  elif [ "$DRY" = 1 ]; then say "would: build $TAG on this host from $RELEASE (--build-here: pnpm install inside)"
+  else
+    say "do: build $TAG on this host from $RELEASE (--build-here: pnpm install inside; several minutes)"
+    git -C "$REPO" archive --format=tar "$RELEASE" |
+      docker build --platform linux/amd64 -f deployment/Dockerfile.key-grant -t "$TAG" - >/dev/null
+  fi
+  IMAGE_ID="$(docker image inspect -f '{{.Id}}' "$TAG" 2>/dev/null || echo "sha256:$(printf '0%.0s' {1..64})")"
 fi
-IMAGE_ID="$(docker image inspect -f '{{.Id}}' "$TAG" 2>/dev/null || echo "sha256:$(printf '0%.0s' {1..64})")"
+say "image config ID for guard.conf: $IMAGE_ID"
 
 # ---- guard.conf ---------------------------------------------------------------------------------------------------
 # FENCE_LIST_SHA: this host's nft listing of a fence table, made in a throwaway network namespace so no table ever
@@ -294,7 +313,7 @@ if [ -f "$KJ/mail/alert-mail.env" ] || { [ "$DRY" = 1 ] && [ -n "$ALERT_TO" ]; }
 fi
 
 # ---- RPC check on this server (read only; prints the host and block numbers, never the URL's path) -----------------
-if [ "$DRY" = 1 ]; then say "would: run scripts/key-grant-rpc-check.ts in $TAG on $KJNET"
+if [ "$DRY" = 1 ]; then say "would: run scripts/key-grant-rpc-check.ts in the runner image on $KJNET"
 else
   say "do: rpc check"
   docker run --rm --pull=never --init --read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges \

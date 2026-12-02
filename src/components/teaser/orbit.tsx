@@ -61,7 +61,7 @@ function OrbitPoint({
  * Step advances one at a time on the step clock (chapterStepTokens.orbit).
  * Ring rotates -120 deg per stage with Blink's cubic-bezier(.33,1,.68,1) ease, slower than Blink (owner: "It spins too
  * fast"; orbitRotationTokens).
- * Last step holds the page with Blink's 3s beat lock.
+ * Last step holds the page with Blink's 3s beat lock, unless the completion hold below already holds it there.
  */
 export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
   const ref = useRef<HTMLElement>(null);
@@ -91,7 +91,6 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
   // the scroll reaches an end stage (the last going down, the first going up) before the stage has, the page holds
   // there until the stage has caught up and the ring has settled (orbitCompletion).
   const displayedRef = useRef(displayedStep);
-  displayedRef.current = displayedStep;
   const hold = useRef<{ target: number; release: () => void; timer: number | null } | null>(null);
   const endHold = () => {
     const current = hold.current;
@@ -105,16 +104,27 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     const step = Math.min(Math.max(Math.floor(value * steps), 0), steps - 1);
     const atEnd = step === 0 || step === steps - 1;
     if (!atEnd || displayedRef.current === step) return;
-    const release = holdForCompletion(scrollYForStep(step));
+    const entry: { target: number; release: () => void; timer: number | null } = {
+      target: step,
+      release: () => {},
+      timer: null
+    };
+    // A key, a press or navigation can end the hold from outside; forget it then, so the next arrival holds again.
+    const release = holdForCompletion(scrollYForStep(step), () => {
+      if (entry.timer !== null) window.clearTimeout(entry.timer);
+      if (hold.current === entry) hold.current = null;
+    });
     if (!release) return;
+    entry.release = release;
     // The longest it can take: every remaining stage on the clock, then the last turn.
-    const timer = window.setTimeout(
+    entry.timer = window.setTimeout(
       endHold,
       Math.abs(step - displayedRef.current) * chapterStepTokens.orbit + orbitCompletion.settleMs
     );
-    hold.current = { target: step, release, timer };
+    hold.current = entry;
   });
   useEffect(() => {
+    displayedRef.current = displayedStep;
     const current = hold.current;
     if (!current || displayedStep !== current.target) return;
     if (current.timer !== null) window.clearTimeout(current.timer);

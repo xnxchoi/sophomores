@@ -79,9 +79,10 @@ function releaseCompletionHold() {
  * visitor's own gesture (keyboard and navigation jumps never hold) and uses the same stop: Lenis stops and the root
  * is clipped. `snapTo` moves the page, while held, to a resting place inside the chapter (invisible: the stage is
  * sticky), so a flick's remaining travel can't carry it out. It is a scroll hold, so a beat lock ending doesn't
- * restart Lenis underneath it. Returns the release, or null when no hold was taken.
+ * restart Lenis underneath it. `onRelease` runs however the hold ends (its own release, a key, a press, navigation).
+ * Returns the release, or null when no hold was taken.
  */
-export function holdForCompletion(snapTo?: number): (() => void) | null {
+export function holdForCompletion(snapTo?: number, onRelease?: () => void): (() => void) | null {
   const lenis = beatLenis;
   if (!lenis || isNavigating() || performance.now() - gestureAt > gestureWindowMs) return null;
   releaseCompletionHold();
@@ -96,6 +97,7 @@ export function holdForCompletion(snapTo?: number): (() => void) | null {
     if (!scrollHolds.delete(hold)) return;
     if (!releaseBeat) document.documentElement.style.removeProperty("overflow");
     if (scrollHolds.size === 0) lenis.start();
+    onRelease?.();
   };
   releaseCompletion = release;
   return release;

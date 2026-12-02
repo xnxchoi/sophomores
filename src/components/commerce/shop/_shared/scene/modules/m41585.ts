@@ -1,20 +1,7 @@
-// @ts-nocheck -- mechanical port of stripe.press modules 41585, 76246 (book materials and shaders),
-// unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
-// Plan and status: docs/stripe-port/PLAN.md.
-import { Html } from "@react-three/drei";
-import { useFrame, useLoader, useThree } from "@react-three/fiber";
-import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
-import { Fragment, jsx, jsxs } from "react/jsx-runtime";
-import * as THREE from "three";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
-import * as hub from "../hub";
-import * as sceneFlags from "../scene-flags";
-import * as ktx2 from "../lib/ktx2";
-import { __ns } from "./ns";
+// @ts-nocheck -- stripe.press module 41585 (with 76246): the book's model and mesh. loadBookModel reads book-rest.glb;
+// BookMesh is the 3D book (cover and back-cover bone chains, spine, page stack, cover shader, hologram and radio effects);
+// HomeStackLights the scene's lights and shadows (ambient, key, sun, mouse-follow spot). Converted by
+// convert-group.js, renamed by rename.js with every pass checked by normalize.js. Plan: docs/stripe-port/PLAN.md.
 // lazy-exports: done
 
 import { m3055$ } from "./m3055";
@@ -25,454 +12,454 @@ import { m19592$ } from "./m19592";
 import { m4539$, m48585$ } from "./m48585";
 import { m64284$, m99205$ } from "./m64284";
 import { m94086$ } from "./m94086";
-var s = __ns(m3055$);
-var p = __ns(m95516$);
-var C = __ns(m70665$);
-var m = __ns(m76471$);
-var B = __ns(m48180$);
-var E = __ns(m19592$);
-var v = __ns(m48585$);
-var Q = __ns(m77368$);
-var w = __ns(m8571$);
-var S = __ns(m64284$);
-var x = __ns(m99205$);
-var D = __ns(m4539$);
-let M = {
+var scrollVelocity = __ns(m3055$);
+var bookVertexShaders = __ns(m95516$);
+var bookFragmentShader = __ns(m70665$);
+var staticPageStack = __ns(m76471$);
+var occlusionLightChunk = __ns(m48180$);
+var pageSpreads = __ns(m19592$);
+var sharedTextureUrls = __ns(m48585$);
+var clothParams = __ns(m77368$);
+var devCoverStackPanel = __ns(m8571$);
+var hologramEffect = __ns(m64284$);
+var radioEffect = __ns(m99205$);
+var coverWipeEffect = __ns(m4539$);
+let SHADER_EXTENSIONS = {
   derivatives: true
 };
-(0, p.k)(p.C);
+(0, bookVertexShaders.k)(bookVertexShaders.C);
 new THREE.Matrix4();
 new THREE.Quaternion();
 new THREE.Vector3();
 new THREE.Vector3();
 new THREE.Vector3();
 new THREE.Quaternion();
-let b = new THREE.Quaternion();
-let R = new THREE.Quaternion();
-let F = new THREE.Quaternion();
-let k = new THREE.Quaternion();
-let L = new THREE.Quaternion();
-let U = new THREE.Euler();
-let N = new THREE.Euler();
-let P = Math.PI * 15 / 180;
-function _(e, t, A) {
-  let a = A > 0.000001 ? e + (1 - e) * t : e + t * 0.5;
-  if (a > 0.999) {
+let pages1DeltaQuat = new THREE.Quaternion();
+let frontCoverRestInverseQuat = new THREE.Quaternion();
+let pages2DeltaQuat = new THREE.Quaternion();
+let backCoverRestInverseQuat = new THREE.Quaternion();
+let pages2DampedQuat = new THREE.Quaternion();
+let rotationScratchEuler = new THREE.Euler();
+let chainScratchEuler = new THREE.Euler();
+let MAX_ANGLE_STEP_RAD = Math.PI * 15 / 180;
+function advanceOpenProgress(current, delta, drive) {
+  let next = drive > 0.000001 ? current + (1 - current) * delta : current + delta * 0.5;
+  if (next > 0.999) {
     return 1;
   } else {
-    return a;
+    return next;
   }
 }
-function T(e, t) {
-  let A = t - e;
-  let a = Math.PI * 2;
-  while (A > Math.PI) {
-    A -= a;
+function shortestAngleDelta(from, to) {
+  let diff = to - from;
+  let fullTurn = Math.PI * 2;
+  while (diff > Math.PI) {
+    diff -= fullTurn;
   }
-  while (A < -Math.PI) {
-    A += a;
+  while (diff < -Math.PI) {
+    diff += fullTurn;
   }
-  return A;
+  return diff;
 }
-function G(e) {
-  let t = e.userData;
-  if (!(t.pressBindQuat instanceof THREE.Quaternion)) {
-    t.pressBindQuat = e.quaternion.clone();
+function getPressBindQuat(node) {
+  let userData = node.userData;
+  if (!(userData.pressBindQuat instanceof THREE.Quaternion)) {
+    userData.pressBindQuat = node.quaternion.clone();
   }
-  return t.pressBindQuat;
+  return userData.pressBindQuat;
 }
-function H(e) {
-  return new THREE.Euler().setFromQuaternion(G(e), e.rotation.order);
+function getPressBindEuler(node) {
+  return new THREE.Euler().setFromQuaternion(getPressBindQuat(node), node.rotation.order);
 }
-function O(e, t, A) {
-  let a = T(e, t);
-  if (a > A) {
-    a = A;
+function stepAngleToward(from, to, maxStep) {
+  let step = shortestAngleDelta(from, to);
+  if (step > maxStep) {
+    step = maxStep;
   }
-  if (a < -A) {
-    a = -A;
+  if (step < -maxStep) {
+    step = -maxStep;
   }
-  return e + a;
+  return from + step;
 }
-function q(e, t, A, a, i, o = "z") {
-  let r = 0;
-  for (let n = 0; n < e.length; n += 1) {
-    let l = e[n];
-    let s = t.get(l);
-    let g = A.get(l);
-    if (!s || !g) {
+function sumChainSwing(chainNames, boneMap, restEulers, firstAxis, scratchEuler, restAxis = "z") {
+  let total = 0;
+  for (let n = 0; n < chainNames.length; n += 1) {
+    let boneName = chainNames[n];
+    let bone = boneMap.get(boneName);
+    let restEuler = restEulers.get(boneName);
+    if (!bone || !restEuler) {
       break;
     }
-    i.setFromQuaternion(s.quaternion, s.rotation.order);
-    let u = n === 0 ? a : o;
-    let c = u === "x" ? i.x : u === "y" ? i.y : i.z;
-    r += T(u === "x" ? g.x : u === "y" ? g.y : g.z, c);
+    scratchEuler.setFromQuaternion(bone.quaternion, bone.rotation.order);
+    let axis = n === 0 ? firstAxis : restAxis;
+    let currentAngle = axis === "x" ? scratchEuler.x : axis === "y" ? scratchEuler.y : scratchEuler.z;
+    total += shortestAngleDelta(axis === "x" ? restEuler.x : axis === "y" ? restEuler.y : restEuler.z, currentAngle);
   }
-  return r;
+  return total;
 }
-function Y(e) {
-  let t = e.rotation.order;
-  U.setFromQuaternion(e.quaternion, t);
-  e.rotation.set(U.x, U.y, U.z, t);
+function syncRotationFromQuaternion(bone) {
+  let order = bone.rotation.order;
+  rotationScratchEuler.setFromQuaternion(bone.quaternion, order);
+  bone.rotation.set(rotationScratchEuler.x, rotationScratchEuler.y, rotationScratchEuler.z, order);
 }
-let J = "/assets/three/book/book-rest.glb";
-let W = hub.COVER_FLAP_OPEN_MAX_RAD;
-let K = "frontcover1";
-let V = "backcover1";
-let X = "spine";
-let z = ["frontcover1", "frontcover2", "frontcover3", "frontcover4", "frontcover5"];
-let j = ["backcover1", "backcover2", "backcover3", "backcover4", "backcover5"];
-let Z = "frontendfold";
-let $ = "frontend";
-let ee = ["photo", "portrait", "inset", "picture", "detail", "custom", "plate"];
-let et = ["flyleaf", "innerspine"];
-let eA = "pages1";
-let ea = "pages2";
-let ei = 1 / 1.04;
-let eo = Math.PI * 40 / 180;
-let er = Math.PI * 50 / 180;
-let en = Math.PI / 2;
-function el(e) {
-  if (e.spineArtThickness && e.spineArtThickness > 0) {
-    return e.thickness / e.spineArtThickness;
+let BOOK_MODEL_URL = "/assets/three/book/book-rest.glb";
+let COVER_FLAP_OPEN_MAX_RAD = hub.COVER_FLAP_OPEN_MAX_RAD;
+let FRONT_COVER_BONE = "frontcover1";
+let BACK_COVER_BONE = "backcover1";
+let SPINE_BONE = "spine";
+let FRONT_COVER_CHAIN_BONES = ["frontcover1", "frontcover2", "frontcover3", "frontcover4", "frontcover5"];
+let BACK_COVER_CHAIN_BONES = ["backcover1", "backcover2", "backcover3", "backcover4", "backcover5"];
+let FRONT_END_FOLD_BONE = "frontendfold";
+let FRONT_END_BONE = "frontend";
+let KEPT_MATERIAL_NAME_HINTS = ["photo", "portrait", "inset", "picture", "detail", "custom", "plate"];
+let ENDPAPER_NAME_HINTS = ["flyleaf", "innerspine"];
+let FRONT_PAGES_NAME = "pages1";
+let BACK_PAGES_NAME = "pages2";
+let PAGES_CHAIN_GAIN_BASE = 1 / 1.04;
+let SOFT_LIMIT_START_RAD = Math.PI * 40 / 180;
+let SOFT_LIMIT_END_RAD = Math.PI * 50 / 180;
+let PAGES2_TILT_FULL_RAD_DEFAULT = Math.PI / 2;
+function spineUvScale(material) {
+  if (material.spineArtThickness && material.spineArtThickness > 0) {
+    return material.thickness / material.spineArtThickness;
   } else {
     return 1;
   }
 }
-function es(e, t) {
-  let A = t.toLowerCase();
-  let a = e;
-  while (a) {
-    if (a.name.toLowerCase().includes(A)) {
+function hasNameInAncestors(node, nameHint) {
+  let needle = nameHint.toLowerCase();
+  let cursor = node;
+  while (cursor) {
+    if (cursor.name.toLowerCase().includes(needle)) {
       return true;
     }
-    a = a.parent;
+    cursor = cursor.parent;
   }
   return false;
 }
-function eg(e) {
-  let t = e;
-  while (t) {
-    let e = t.name.trim().toLowerCase();
-    if (e === eA) {
+function pagesSideOf(node) {
+  let cursor = node;
+  while (cursor) {
+    let nodeName = cursor.name.trim().toLowerCase();
+    if (nodeName === FRONT_PAGES_NAME) {
       return "front";
     }
-    if (e === ea) {
+    if (nodeName === BACK_PAGES_NAME) {
       return "back";
     }
-    t = t.parent;
+    cursor = cursor.parent;
   }
   return null;
 }
-function eu(e) {
-  let t = e.morphTargetDictionary;
-  if (!t) {
+function findCurveMorphIndex(mesh) {
+  let morphDictionary = mesh.morphTargetDictionary;
+  if (!morphDictionary) {
     return -1;
   }
-  if (t.Curve !== undefined) {
-    return t.Curve;
+  if (morphDictionary.Curve !== undefined) {
+    return morphDictionary.Curve;
   }
-  let A = Object.keys(t);
-  for (let e = 0; e < A.length; e += 1) {
-    let a = A[e];
-    if (a.toLowerCase() === "curve") {
-      return t[a];
+  let morphNames = Object.keys(morphDictionary);
+  for (let e = 0; e < morphNames.length; e += 1) {
+    let morphName = morphNames[e];
+    if (morphName.toLowerCase() === "curve") {
+      return morphDictionary[morphName];
     }
   }
   return -1;
 }
-function ec(e) {
-  let t = e.morphAttributes.position;
-  if (!t || t.length === 0 || e.morphAttributes.normal && e.morphAttributes.normal.length > 0) {
+function generateMorphNormals(geometry) {
+  let morphPositions = geometry.morphAttributes.position;
+  if (!morphPositions || morphPositions.length === 0 || geometry.morphAttributes.normal && geometry.morphAttributes.normal.length > 0) {
     return;
   }
-  let A = e.index;
-  let a = e.attributes.position;
-  let i = a.count;
-  e.morphAttributes.normal = [];
-  for (let o = 0; o < t.length; o += 1) {
-    let r = t[o];
-    let n = new Float32Array(i * 3);
-    if (A) {
-      let t = new Float32Array(i * 3);
-      let o = new Float32Array(i);
-      let l = A.count / 3;
-      let s = new THREE.Vector3();
-      let u = new THREE.Vector3();
-      let c = new THREE.Vector3();
-      let f = new THREE.Vector3();
-      let d = new THREE.Vector3();
-      for (let i = 0; i < l; i += 1) {
-        let n = A.getX(i * 3);
-        let l = A.getX(i * 3 + 1);
-        let g = A.getX(i * 3 + 2);
-        if (e.morphTargetsRelative) {
-          s.set(a.getX(n) + r.getX(n), a.getY(n) + r.getY(n), a.getZ(n) + r.getZ(n));
-          u.set(a.getX(l) + r.getX(l), a.getY(l) + r.getY(l), a.getZ(l) + r.getZ(l));
-          c.set(a.getX(g) + r.getX(g), a.getY(g) + r.getY(g), a.getZ(g) + r.getZ(g));
+  let indexAttribute = geometry.index;
+  let positionAttribute = geometry.attributes.position;
+  let vertexCount = positionAttribute.count;
+  geometry.morphAttributes.normal = [];
+  for (let morphIndex = 0; morphIndex < morphPositions.length; morphIndex += 1) {
+    let morphTarget = morphPositions[morphIndex];
+    let morphNormals = new Float32Array(vertexCount * 3);
+    if (indexAttribute) {
+      let accumulatedNormals = new Float32Array(vertexCount * 3);
+      let vertexTriangleCounts = new Float32Array(vertexCount);
+      let triangleCount = indexAttribute.count / 3;
+      let vertexA = new THREE.Vector3();
+      let vertexB = new THREE.Vector3();
+      let vertexC = new THREE.Vector3();
+      let edgeBC = new THREE.Vector3();
+      let edgeBA = new THREE.Vector3();
+      for (let i = 0; i < triangleCount; i += 1) {
+        let indexA = indexAttribute.getX(i * 3);
+        let indexB = indexAttribute.getX(i * 3 + 1);
+        let indexC = indexAttribute.getX(i * 3 + 2);
+        if (geometry.morphTargetsRelative) {
+          vertexA.set(positionAttribute.getX(indexA) + morphTarget.getX(indexA), positionAttribute.getY(indexA) + morphTarget.getY(indexA), positionAttribute.getZ(indexA) + morphTarget.getZ(indexA));
+          vertexB.set(positionAttribute.getX(indexB) + morphTarget.getX(indexB), positionAttribute.getY(indexB) + morphTarget.getY(indexB), positionAttribute.getZ(indexB) + morphTarget.getZ(indexB));
+          vertexC.set(positionAttribute.getX(indexC) + morphTarget.getX(indexC), positionAttribute.getY(indexC) + morphTarget.getY(indexC), positionAttribute.getZ(indexC) + morphTarget.getZ(indexC));
         } else {
-          s.set(r.getX(n), r.getY(n), r.getZ(n));
-          u.set(r.getX(l), r.getY(l), r.getZ(l));
-          c.set(r.getX(g), r.getY(g), r.getZ(g));
+          vertexA.set(morphTarget.getX(indexA), morphTarget.getY(indexA), morphTarget.getZ(indexA));
+          vertexB.set(morphTarget.getX(indexB), morphTarget.getY(indexB), morphTarget.getZ(indexB));
+          vertexC.set(morphTarget.getX(indexC), morphTarget.getY(indexC), morphTarget.getZ(indexC));
         }
-        f.subVectors(c, u);
-        d.subVectors(s, u);
-        f.cross(d);
-        for (let A of [n, l, g]) {
-          t[A * 3] += f.x;
-          t[A * 3 + 1] += f.y;
-          t[A * 3 + 2] += f.z;
-          o[A] += 1;
+        edgeBC.subVectors(vertexC, vertexB);
+        edgeBA.subVectors(vertexA, vertexB);
+        edgeBC.cross(edgeBA);
+        for (let vertexIndex of [indexA, indexB, indexC]) {
+          accumulatedNormals[vertexIndex * 3] += edgeBC.x;
+          accumulatedNormals[vertexIndex * 3 + 1] += edgeBC.y;
+          accumulatedNormals[vertexIndex * 3 + 2] += edgeBC.z;
+          vertexTriangleCounts[vertexIndex] += 1;
         }
       }
-      for (let e = 0; e < i; e += 1) {
-        let A = t[e * 3];
-        let a = t[e * 3 + 1];
-        let i = t[e * 3 + 2];
-        let o = Math.sqrt(A * A + a * a + i * i) || 1;
-        n[e * 3] = A / o;
-        n[e * 3 + 1] = a / o;
-        n[e * 3 + 2] = i / o;
+      for (let e = 0; e < vertexCount; e += 1) {
+        let normalX = accumulatedNormals[e * 3];
+        let normalY = accumulatedNormals[e * 3 + 1];
+        let normalZ = accumulatedNormals[e * 3 + 2];
+        let normalLength = Math.sqrt(normalX * normalX + normalY * normalY + normalZ * normalZ) || 1;
+        morphNormals[e * 3] = normalX / normalLength;
+        morphNormals[e * 3 + 1] = normalY / normalLength;
+        morphNormals[e * 3 + 2] = normalZ / normalLength;
       }
     } else {
-      let t = i / 3;
-      let A = new THREE.Vector3();
-      let o = new THREE.Vector3();
-      let l = new THREE.Vector3();
-      let s = new THREE.Vector3();
-      let u = new THREE.Vector3();
-      for (let i = 0; i < t; i += 1) {
-        let t = i * 3;
-        let g = i * 3 + 1;
-        let c = i * 3 + 2;
-        if (e.morphTargetsRelative) {
-          A.set(a.getX(t) + r.getX(t), a.getY(t) + r.getY(t), a.getZ(t) + r.getZ(t));
-          o.set(a.getX(g) + r.getX(g), a.getY(g) + r.getY(g), a.getZ(g) + r.getZ(g));
-          l.set(a.getX(c) + r.getX(c), a.getY(c) + r.getY(c), a.getZ(c) + r.getZ(c));
+      let triangleTotal = vertexCount / 3;
+      let facePointA = new THREE.Vector3();
+      let facePointB = new THREE.Vector3();
+      let facePointC = new THREE.Vector3();
+      let faceEdgeCB = new THREE.Vector3();
+      let faceEdgeAB = new THREE.Vector3();
+      for (let i = 0; i < triangleTotal; i += 1) {
+        let vertexIdxA = i * 3;
+        let vertexIdxB = i * 3 + 1;
+        let vertexIdxC = i * 3 + 2;
+        if (geometry.morphTargetsRelative) {
+          facePointA.set(positionAttribute.getX(vertexIdxA) + morphTarget.getX(vertexIdxA), positionAttribute.getY(vertexIdxA) + morphTarget.getY(vertexIdxA), positionAttribute.getZ(vertexIdxA) + morphTarget.getZ(vertexIdxA));
+          facePointB.set(positionAttribute.getX(vertexIdxB) + morphTarget.getX(vertexIdxB), positionAttribute.getY(vertexIdxB) + morphTarget.getY(vertexIdxB), positionAttribute.getZ(vertexIdxB) + morphTarget.getZ(vertexIdxB));
+          facePointC.set(positionAttribute.getX(vertexIdxC) + morphTarget.getX(vertexIdxC), positionAttribute.getY(vertexIdxC) + morphTarget.getY(vertexIdxC), positionAttribute.getZ(vertexIdxC) + morphTarget.getZ(vertexIdxC));
         } else {
-          A.set(r.getX(t), r.getY(t), r.getZ(t));
-          o.set(r.getX(g), r.getY(g), r.getZ(g));
-          l.set(r.getX(c), r.getY(c), r.getZ(c));
+          facePointA.set(morphTarget.getX(vertexIdxA), morphTarget.getY(vertexIdxA), morphTarget.getZ(vertexIdxA));
+          facePointB.set(morphTarget.getX(vertexIdxB), morphTarget.getY(vertexIdxB), morphTarget.getZ(vertexIdxB));
+          facePointC.set(morphTarget.getX(vertexIdxC), morphTarget.getY(vertexIdxC), morphTarget.getZ(vertexIdxC));
         }
-        s.subVectors(l, o);
-        u.subVectors(A, o);
-        s.cross(u).normalize();
-        n[t * 3] = n[g * 3] = n[c * 3] = s.x;
-        n[t * 3 + 1] = n[g * 3 + 1] = n[c * 3 + 1] = s.y;
-        n[t * 3 + 2] = n[g * 3 + 2] = n[c * 3 + 2] = s.z;
+        faceEdgeCB.subVectors(facePointC, facePointB);
+        faceEdgeAB.subVectors(facePointA, facePointB);
+        faceEdgeCB.cross(faceEdgeAB).normalize();
+        morphNormals[vertexIdxA * 3] = morphNormals[vertexIdxB * 3] = morphNormals[vertexIdxC * 3] = faceEdgeCB.x;
+        morphNormals[vertexIdxA * 3 + 1] = morphNormals[vertexIdxB * 3 + 1] = morphNormals[vertexIdxC * 3 + 1] = faceEdgeCB.y;
+        morphNormals[vertexIdxA * 3 + 2] = morphNormals[vertexIdxB * 3 + 2] = morphNormals[vertexIdxC * 3 + 2] = faceEdgeCB.z;
       }
     }
-    e.morphAttributes.normal.push(new THREE.Float32BufferAttribute(n, 3));
+    geometry.morphAttributes.normal.push(new THREE.Float32BufferAttribute(morphNormals, 3));
   }
-  if (e.morphTargetsTexture) {
-    e.morphTargetsTexture.dispose();
-    e.morphTargetsTexture = null;
+  if (geometry.morphTargetsTexture) {
+    geometry.morphTargetsTexture.dispose();
+    geometry.morphTargetsTexture = null;
   }
 }
-function ef(e, t) {
-  let A = [e];
-  while (A.length > 0) {
-    let e = A.pop();
-    if (e.name.toLowerCase() === t) {
-      return e;
+function findNodeByName(root, targetName) {
+  let stack = [root];
+  while (stack.length > 0) {
+    let node = stack.pop();
+    if (node.name.toLowerCase() === targetName) {
+      return node;
     }
-    let a = e.children;
-    for (let e = a.length - 1; e >= 0; e -= 1) {
-      A.push(a[e]);
+    let children = node.children;
+    for (let e = children.length - 1; e >= 0; e -= 1) {
+      stack.push(children[e]);
     }
   }
   return null;
 }
 hub.BACK_COVER_FLAP_BACK_MAX_RAD;
 let ed = null;
-function eh(e) {
-  return e.toLowerCase().replace(/[\s._-]+/g, "");
+function normalizeName(name) {
+  return name.toLowerCase().replace(/[\s._-]+/g, "");
 }
-function eI(e) {
-  let t = e.userData;
-  if (t?.keepBlenderMaterial === true) {
+function isKeptBlenderMaterial(material) {
+  let userData = material.userData;
+  if (userData?.keepBlenderMaterial === true) {
     return true;
   }
-  let A = eh(e.name ?? "");
-  return !!A && ee.some(e => A.includes(eh(e)));
+  let normalizedName = normalizeName(material.name ?? "");
+  return !!normalizedName && KEPT_MATERIAL_NAME_HINTS.some(hint => normalizedName.includes(normalizeName(hint)));
 }
-let ep = e => {
-  let t = new DRACOLoader();
-  e.setDRACOLoader(t);
+let attachDracoLoader = loader => {
+  let dracoLoader = new DRACOLoader();
+  loader.setDRACOLoader(dracoLoader);
 };
 // Vendor change 11: one decoded model, shared by the shop's preflight and every book; a failure is kept for the page.
 let bookModel;
 function loadBookModel() {
   return bookModel ??= Promise.resolve().then(() => {
-    let e = new GLTFLoader();
-    ep(e);
-    return e.loadAsync(J);
+    let gltfLoader = new GLTFLoader();
+    attachDracoLoader(gltfLoader);
+    return gltfLoader.loadAsync(BOOK_MODEL_URL);
   });
 }
-let eC = [];
-let em = 0;
-let eB = null;
-let eE = 0;
-function ev() {
-  if (eC.length > 0 && (0, s.N)()) {
-    if (eB == null) {
-      eB = setTimeout(() => {
-        eB = null;
-        ev();
+let textureLoadQueue = [];
+let activeTextureLoads = 0;
+let textureQueueRetryTimer = null;
+let textureFocusIndex = 0;
+function pumpTextureQueue() {
+  if (textureLoadQueue.length > 0 && (0, scrollVelocity.N)()) {
+    if (textureQueueRetryTimer == null) {
+      textureQueueRetryTimer = setTimeout(() => {
+        textureQueueRetryTimer = null;
+        pumpTextureQueue();
       }, 50);
     }
     return;
   }
-  while (em < 3 && eC.length > 0) {
-    let e = 0;
-    for (let t = 1; t < eC.length; t += 1) {
-      if (Math.abs(eC[t].index - eE) < Math.abs(eC[e].index - eE)) {
-        e = t;
+  while (activeTextureLoads < 3 && textureLoadQueue.length > 0) {
+    let nearestIndex = 0;
+    for (let t = 1; t < textureLoadQueue.length; t += 1) {
+      if (Math.abs(textureLoadQueue[t].index - textureFocusIndex) < Math.abs(textureLoadQueue[nearestIndex].index - textureFocusIndex)) {
+        nearestIndex = t;
       }
     }
-    let t = eC.splice(e, 1)[0];
-    if (t) {
-      t.run();
+    let job = textureLoadQueue.splice(nearestIndex, 1)[0];
+    if (job) {
+      job.run();
     }
   }
 }
-let eQ = new Map();
-let ey = new Map();
-let ew = new Map();
-function eS(e) {
-  ew.set(e, (ew.get(e) ?? 0) + 1);
+let coverTextureCache = new Map();
+let pendingTextureLoads = new Map();
+let coverTextureRefCounts = new Map();
+function retainCoverTexture(url) {
+  coverTextureRefCounts.set(url, (coverTextureRefCounts.get(url) ?? 0) + 1);
 }
-function ex(e) {
-  let t = (ew.get(e) ?? 0) - 1;
-  if (t > 0) {
-    ew.set(e, t);
+function releaseCoverTexture(url) {
+  let remaining = (coverTextureRefCounts.get(url) ?? 0) - 1;
+  if (remaining > 0) {
+    coverTextureRefCounts.set(url, remaining);
     return;
   }
-  ew.delete(e);
-  let A = eQ.get(e);
-  if (A) {
-    A.dispose();
-    eQ.delete(e);
+  coverTextureRefCounts.delete(url);
+  let texture = coverTextureCache.get(url);
+  if (texture) {
+    texture.dispose();
+    coverTextureCache.delete(url);
   }
 }
-let eD = [];
-let eM = 0;
-let eb = 0;
-function eR() {
-  eM = 0;
-  if (eD.length === 0) {
-    eb = 0;
+let textureUploadQueue = [];
+let textureUploadFrameId = 0;
+let textureUploadWaitStart = 0;
+function drainTextureUploadQueue() {
+  textureUploadFrameId = 0;
+  if (textureUploadQueue.length === 0) {
+    textureUploadWaitStart = 0;
     return;
   }
-  if ((0, s.N)()) {
-    eb = 0;
-    eM = requestAnimationFrame(eR);
+  if ((0, scrollVelocity.N)()) {
+    textureUploadWaitStart = 0;
+    textureUploadFrameId = requestAnimationFrame(drainTextureUploadQueue);
     return;
   }
   if (!hub.bookTexApplyAllowedRef.current) {
-    let e = performance.now();
-    if (eb === 0) {
-      eb = e;
+    let waitNow = performance.now();
+    if (textureUploadWaitStart === 0) {
+      textureUploadWaitStart = waitNow;
     }
-    if (e - eb < 50) {
+    if (waitNow - textureUploadWaitStart < 50) {
       if (typeof requestAnimationFrame == "function") {
-        eM = requestAnimationFrame(eR);
+        textureUploadFrameId = requestAnimationFrame(drainTextureUploadQueue);
       }
       return;
     }
   }
-  eb = 0;
-  let e = performance.now();
-  let t = 0;
+  textureUploadWaitStart = 0;
+  let frameStart = performance.now();
+  let appliedCount = 0;
   do {
-    let e = eD.shift();
-    if (e) {
-      e();
-      t += 1;
+    let task = textureUploadQueue.shift();
+    if (task) {
+      task();
+      appliedCount += 1;
     }
-  } while (eD.length > 0 && performance.now() - e < 6);
-  if (t > 0) {
+  } while (textureUploadQueue.length > 0 && performance.now() - frameStart < 6);
+  if (appliedCount > 0) {
     hub.bookTexAppliedNonceRef.current += 1;
   }
-  if (eD.length > 0 && typeof requestAnimationFrame == "function") {
-    eM = requestAnimationFrame(eR);
+  if (textureUploadQueue.length > 0 && typeof requestAnimationFrame == "function") {
+    textureUploadFrameId = requestAnimationFrame(drainTextureUploadQueue);
   }
 }
-let eF = new Set();
-function ek(e, t) {
-  for (let A of t) {
-    if (!!A && !eF.has(A.uuid)) {
-      eF.add(A.uuid);
-      eL(() => e.initTexture(A));
+let queuedTextureUuids = new Set();
+function queueTextureUploads(renderer, textures) {
+  for (let texture of textures) {
+    if (!!texture && !queuedTextureUuids.has(texture.uuid)) {
+      queuedTextureUuids.add(texture.uuid);
+      enqueueTextureUpload(() => renderer.initTexture(texture));
     }
   }
 }
-function eL(e) {
-  eD.push(e);
-  if (!eM && typeof requestAnimationFrame == "function") {
-    eM = requestAnimationFrame(eR);
+function enqueueTextureUpload(task) {
+  textureUploadQueue.push(task);
+  if (!textureUploadFrameId && typeof requestAnimationFrame == "function") {
+    textureUploadFrameId = requestAnimationFrame(drainTextureUploadQueue);
   }
 }
-function eU(e, t, A, a = 0, i) {
-  let o = (0, sceneFlags.f)().covers;
-  if (o != null && a >= o) {
+function loadCoverTexture(url, renderer, onLoad, index = 0, anisotropy) {
+  let coverLimit = (0, sceneFlags.f)().covers;
+  if (coverLimit != null && index >= coverLimit) {
     return;
   }
-  let r = eQ.get(e);
-  if (r) {
-    A(r);
+  let cached = coverTextureCache.get(url);
+  if (cached) {
+    onLoad(cached);
     return;
   }
-  let n = ey.get(e);
-  if (n) {
-    n.callbacks.push(A);
+  let pending = pendingTextureLoads.get(url);
+  if (pending) {
+    pending.callbacks.push(onLoad);
   } else {
-    ey.set(e, {
-      callbacks: [A]
+    pendingTextureLoads.set(url, {
+      callbacks: [onLoad]
     });
-    eC.push({
+    textureLoadQueue.push({
       run: () => {
-        em += 1;
-        (0, ktx2.w)(t).load(e, A => {
-          A.colorSpace = THREE.NoColorSpace;
-          A.minFilter = THREE.LinearMipmapLinearFilter;
-          A.magFilter = THREE.LinearFilter;
-          A.anisotropy = i ?? Math.min(16, Math.max(1, t.capabilities.getMaxAnisotropy()));
-          A.needsUpdate = true;
-          eL(() => {
+        activeTextureLoads += 1;
+        (0, ktx2.w)(renderer).load(url, loadedTexture => {
+          loadedTexture.colorSpace = THREE.NoColorSpace;
+          loadedTexture.minFilter = THREE.LinearMipmapLinearFilter;
+          loadedTexture.magFilter = THREE.LinearFilter;
+          loadedTexture.anisotropy = anisotropy ?? Math.min(16, Math.max(1, renderer.capabilities.getMaxAnisotropy()));
+          loadedTexture.needsUpdate = true;
+          enqueueTextureUpload(() => {
             try {
-              t.initTexture(A);
+              renderer.initTexture(loadedTexture);
             } catch {}
-            eQ.set(e, A);
-            let a = ey.get(e);
-            ey.delete(e);
-            if (a) {
-              for (let e of a.callbacks) {
-                e(A);
+            coverTextureCache.set(url, loadedTexture);
+            let waiting = pendingTextureLoads.get(url);
+            pendingTextureLoads.delete(url);
+            if (waiting) {
+              for (let callback of waiting.callbacks) {
+                callback(loadedTexture);
               }
             }
           });
-          em -= 1;
-          ev();
+          activeTextureLoads -= 1;
+          pumpTextureQueue();
         }, undefined, () => {
-          ey.delete(e);
-          em -= 1;
-          ev();
+          pendingTextureLoads.delete(url);
+          activeTextureLoads -= 1;
+          pumpTextureQueue();
         });
       },
-      index: a
+      index: index
     });
-    ev();
+    pumpTextureQueue();
   }
 }
-let eN = Math.PI * 80 / 180;
-let eP = (1 - 0.8 ** z.length) / 0.19999999999999996;
-let e_ = {
+let COVER_BONE_PREVIEW_MAX_RAD_DEFAULT = Math.PI * 80 / 180;
+let COVER_CHAIN_WEIGHT_SUM = (1 - 0.8 ** FRONT_COVER_CHAIN_BONES.length) / 0.19999999999999996;
+let AXIS_VECTORS = {
   x: new THREE.Vector3(1, 0, 0),
   y: new THREE.Vector3(0, 1, 0),
   z: new THREE.Vector3(0, 0, 1)
 };
-let eT = [{
+let COVER_BONE_PREVIEW_MODES = [{
   label: "X",
   sub: "rest×open · local X",
   axis: "x",
@@ -503,35 +490,35 @@ let eT = [{
   axis: "z",
   premultiply: true
 }];
-function eG(e) {
-  let t = Math.max(0, e);
-  if (t <= eo) {
+function coverSwingSoftLimitScale(swingRad) {
+  let clampedSwing = Math.max(0, swingRad);
+  if (clampedSwing <= SOFT_LIMIT_START_RAD) {
     return 1;
-  } else if (t >= er) {
-    return eo / Math.max(1e-8, t);
+  } else if (clampedSwing >= SOFT_LIMIT_END_RAD) {
+    return SOFT_LIMIT_START_RAD / Math.max(1e-8, clampedSwing);
   } else {
-    return (eo + (er - t) / (er - eo) * (t - eo)) / Math.max(1e-8, t);
+    return (SOFT_LIMIT_START_RAD + (SOFT_LIMIT_END_RAD - clampedSwing) / (SOFT_LIMIT_END_RAD - SOFT_LIMIT_START_RAD) * (clampedSwing - SOFT_LIMIT_START_RAD)) / Math.max(1e-8, clampedSwing);
   }
 }
-function eH(e, t, A, a, i, o) {
-  o.setFromAxisAngle(a, A);
-  e.quaternion.copy(t);
-  if (i) {
-    e.quaternion.premultiply(o);
+function applyOpenRotation(bone, restQuat, angle, axis, premultiply, scratchQuat) {
+  scratchQuat.setFromAxisAngle(axis, angle);
+  bone.quaternion.copy(restQuat);
+  if (premultiply) {
+    bone.quaternion.premultiply(scratchQuat);
   } else {
-    e.quaternion.multiply(o);
+    bone.quaternion.multiply(scratchQuat);
   }
 }
-function eO(e, t) {
-  e.clothGloss.value = t.gloss;
-  e.clothSheen.value = t.sheen;
-  e.clothSheenRough.value = t.sheenRough;
-  e.clothWrap.value = t.wrap;
-  e.clothWeave.value = t.weave;
-  e.clothFibre.value = t.fibre;
+function applyClothUniforms(uniforms, cloth) {
+  uniforms.clothGloss.value = cloth.gloss;
+  uniforms.clothSheen.value = cloth.sheen;
+  uniforms.clothSheenRough.value = cloth.sheenRough;
+  uniforms.clothWrap.value = cloth.wrap;
+  uniforms.clothWeave.value = cloth.weave;
+  uniforms.clothFibre.value = cloth.fibre;
 }
-const _x = 3.374;
-const _x2 = ({
+const REFERENCE_BOOK_THICKNESS = 3.374;
+const BookMesh = ({
   config,
   pageCount,
   pageColor,
@@ -572,7 +559,7 @@ const _x2 = ({
   backCoverOpenAngleSign = 1,
   coverBoneOpenPremultiplyOpen = true,
   coverBonePreview = false,
-  coverBonePreviewMaxRad = eN,
+  coverBonePreviewMaxRad = COVER_BONE_PREVIEW_MAX_RAD_DEFAULT,
   coverBonePreviewSpeed = 1.1,
   coverBonePreviewCycle = false,
   coverBonePreviewCycleIntervalSec = 2.2,
@@ -593,83 +580,83 @@ const _x2 = ({
   shelfPointerDown = false,
   coverFlapStackCoupleRef
 }) => {
-  let tC = useRef(null);
-  let tm = useRef(null);
-  let tB = useRef(0);
-  let tE = useRef(0);
-  let tv = useRef(0);
-  let [tQ, ty] = useState(null);
-  let [tw, tS] = useState(false);
-  let [tx, tD] = useState(220);
-  let [tM, tb] = useState(Math.round(hub.COVER_FLAP_OPEN_MAX_RAD * 180 / Math.PI));
-  let [tR, tF] = useState("y");
-  let [tk, tL] = useState(() => ({
-    label: eT[0].label,
-    sub: eT[0].sub
+  let bookGroupRef = useRef(null);
+  let scaledBookGroupRef = useRef(null);
+  let coverPreviewStepRef = useRef(0);
+  let frontFlapOpenProgressRef = useRef(0);
+  let backFlapOpenProgressRef = useRef(0);
+  let [pages2Host, setPages2Host] = useState(null);
+  let [coverDevPanelOpen, setCoverDevPanelOpen] = useState(false);
+  let [devShelfFlapGainPct, setDevShelfFlapGainPct] = useState(220);
+  let [devShelfFlapMaxDeg, setDevShelfFlapMaxDeg] = useState(Math.round(hub.COVER_FLAP_OPEN_MAX_RAD * 180 / Math.PI));
+  let [devPageFanAxis, setDevPageFanAxis] = useState("y");
+  let [coverPreviewLabel, setCoverPreviewLabel] = useState(() => ({
+    label: COVER_BONE_PREVIEW_MODES[0].label,
+    sub: COVER_BONE_PREVIEW_MODES[0].sub
   }));
-  let tU = useRef(null);
-  let tN = useRef(null);
-  let tP = useRef(null);
-  let [t_, tT] = useState({
+  let devPanelShellRef = useRef(null);
+  let devPanelRootRef = useRef(null);
+  let devPanelHostRef = useRef(null);
+  let [devCoverDrag, setDevCoverDrag] = useState({
     x: 0,
     y: 0
   });
-  let tG = useRef(t_);
-  tG.current = t_;
-  let tH = useRef(null);
-  let tO = useCallback(e => {
-    let t = tH.current;
+  let devCoverDragRef = useRef(devCoverDrag);
+  devCoverDragRef.current = devCoverDrag;
+  let devDragStartRef = useRef(null);
+  let handleDevDragMove = useCallback(e => {
+    let t = devDragStartRef.current;
     if (t) {
-      tT({
+      setDevCoverDrag({
         x: t.origX + (e.clientX - t.startX),
         y: t.origY + (e.clientY - t.startY)
       });
     }
   }, []);
-  let tq = useCallback(() => {
-    tH.current = null;
-    window.removeEventListener("pointermove", tO);
-    window.removeEventListener("pointerup", tq);
-    window.removeEventListener("pointercancel", tq);
-  }, [tO]);
-  let tY = useCallback(e => {
+  let handleDevDragEnd = useCallback(() => {
+    devDragStartRef.current = null;
+    window.removeEventListener("pointermove", handleDevDragMove);
+    window.removeEventListener("pointerup", handleDevDragEnd);
+    window.removeEventListener("pointercancel", handleDevDragEnd);
+  }, [handleDevDragMove]);
+  let handleDevDragStart = useCallback(e => {
     if (e.button !== 0) {
       return;
     }
     e.preventDefault();
     e.stopPropagation();
-    let t = tG.current;
-    tH.current = {
+    let t = devCoverDragRef.current;
+    devDragStartRef.current = {
       startX: e.clientX,
       startY: e.clientY,
       origX: t.x,
       origY: t.y
     };
-    window.addEventListener("pointermove", tO);
-    window.addEventListener("pointerup", tq);
-    window.addEventListener("pointercancel", tq);
-  }, [tO, tq]);
+    window.addEventListener("pointermove", handleDevDragMove);
+    window.addEventListener("pointerup", handleDevDragEnd);
+    window.addEventListener("pointercancel", handleDevDragEnd);
+  }, [handleDevDragMove, handleDevDragEnd]);
   useEffect(() => {
-    if (!tw) {
-      tT({
+    if (!coverDevPanelOpen) {
+      setDevCoverDrag({
         x: 0,
         y: 0
       });
     }
-  }, [tw]);
+  }, [coverDevPanelOpen]);
   useEffect(() => {
-    if (!tw) {
+    if (!coverDevPanelOpen) {
       return;
     }
     let e = hub.coverShelfFlapInteractionTuneRef.current;
-    tD(Math.round(e.gainMul * 100));
-    tb(Math.round(e.maxOpenRad * 180 / Math.PI * 10) / 10);
-  }, [tw]);
-  let tJ = use(loadBookModel());
-  let tW = useMemo(() => {
+    setDevShelfFlapGainPct(Math.round(e.gainMul * 100));
+    setDevShelfFlapMaxDeg(Math.round(e.maxOpenRad * 180 / Math.PI * 10) / 10);
+  }, [coverDevPanelOpen]);
+  let bookGltf = use(loadBookModel());
+  let isRigged = useMemo(() => {
     var e;
     let t;
-    e = tJ.scene;
+    e = bookGltf.scene;
     t = false;
     e.traverse(e => {
       if (e.isSkinnedMesh) {
@@ -677,63 +664,63 @@ const _x2 = ({
       }
     });
     return t;
-  }, [tJ]);
+  }, [bookGltf]);
   let {
     riggedScene,
     riggedModelNodes
   } = useMemo(() => {
     let e = new Set();
-    if (!tW) {
+    if (!isRigged) {
       return {
         riggedScene: null,
         riggedModelNodes: e
       };
     }
-    let t = clone(tJ.scene);
+    let t = clone(bookGltf.scene);
     t.traverse(t => e.add(t));
     return {
       riggedScene: t,
       riggedModelNodes: e
     };
-  }, [tJ, tW]);
-  let tX = useCallback(() => {
-    tN.current?.unmount();
-    tN.current = null;
-    let e = tP.current;
+  }, [bookGltf, isRigged]);
+  let unmountDevPanel = useCallback(() => {
+    devPanelRootRef.current?.unmount();
+    devPanelRootRef.current = null;
+    let e = devPanelHostRef.current;
     if (e?.parentNode) {
       e.parentNode.removeChild(e);
     }
-    tP.current = null;
+    devPanelHostRef.current = null;
   }, []);
   useLayoutEffect(() => {
     if (typeof document !== "undefined") {
-      if (!tw || !tW || !riggedScene) {
-        tX();
+      if (!coverDevPanelOpen || !isRigged || !riggedScene) {
+        unmountDevPanel();
         return;
       }
-      if (!tP.current) {
+      if (!devPanelHostRef.current) {
         let e = document.createElement("div");
         e.setAttribute("data-book-dev-cover-stack-panel", "");
         document.body.appendChild(e);
-        tP.current = e;
-        tN.current = createRoot(e);
+        devPanelHostRef.current = e;
+        devPanelRootRef.current = createRoot(e);
       }
-      tN.current.render(jsx(w.f, {
-        shellRef: tU,
-        devCoverDrag: t_,
-        onDragHandlePointerDown: tY,
+      devPanelRootRef.current.render(jsx(devCoverStackPanel.f, {
+        shellRef: devPanelShellRef,
+        devCoverDrag: devCoverDrag,
+        onDragHandlePointerDown: handleDevDragStart,
         bookPageStackFanMode: "off",
-        devShelfFlapGainPct: tx,
-        setDevShelfFlapGainPct: tD,
-        devShelfFlapMaxDeg: tM,
-        setDevShelfFlapMaxDeg: tb,
-        devPageFanAxis: tR,
-        setDevPageFanAxis: tF
+        devShelfFlapGainPct: devShelfFlapGainPct,
+        setDevShelfFlapGainPct: setDevShelfFlapGainPct,
+        devShelfFlapMaxDeg: devShelfFlapMaxDeg,
+        setDevShelfFlapMaxDeg: setDevShelfFlapMaxDeg,
+        devPageFanAxis: devPageFanAxis,
+        setDevPageFanAxis: setDevPageFanAxis
       }));
     }
-  }, [t_, tw, tR, tx, tM, tX, tY, tW, riggedScene]);
-  useLayoutEffect(() => () => tX(), [tX]);
-  let tz = useMemo(() => tW ? null : function (e) {
+  }, [devCoverDrag, coverDevPanelOpen, devPageFanAxis, devShelfFlapGainPct, devShelfFlapMaxDeg, unmountDevPanel, handleDevDragStart, isRigged, riggedScene]);
+  useLayoutEffect(() => () => unmountDevPanel(), [unmountDevPanel]);
+  let mergedStaticGeometry = useMemo(() => isRigged ? null : function (e) {
     let t = e.getObjectByName("book") ?? e;
     let A = [];
     t.traverse(e => {
@@ -755,8 +742,8 @@ const _x2 = ({
     } else {
       return mergeGeometries(a) ?? a[0];
     }
-  }(tJ.scene), [tJ, tW]);
-  let tj = useMemo(() => {
+  }(bookGltf.scene), [bookGltf, isRigged]);
+  let bonesByName = useMemo(() => {
     let e;
     if (riggedScene) {
       e = new Map();
@@ -770,134 +757,134 @@ const _x2 = ({
       return new Map();
     }
   }, [riggedScene]);
-  let tZ = useRef(new Map());
-  let t$ = useRef(null);
-  let t0 = useRef([]);
-  let t1 = useRef([]);
-  let t2 = useRef(new Map());
-  let t3 = useRef(new Map());
-  let t5 = useRef([]);
+  let frontCoverBindQuatsRef = useRef(new Map());
+  let frontEndFoldBindQuatRef = useRef(null);
+  let pagesMeshesRef = useRef([]);
+  let interiorStackMeshesRef = useRef([]);
+  let endpaperOriginalMapsRef = useRef(new Map());
+  let interiorStackMaterialInfoRef = useRef(new Map());
+  let endpaperMeshEntriesRef = useRef([]);
   let t8 = useRef([]);
-  let t4 = useRef(null);
-  let t6 = useRef(null);
-  let t9 = useRef(new THREE.Vector3());
-  let t7 = useRef(0);
-  let Ae = useRef(0);
-  let At = useRef(new Map());
-  let AA = useRef(new Map());
-  let Aa = useRef(new Map());
-  let Ai = useRef(new THREE.Vector3());
-  let Ao = useRef(new THREE.Vector3());
-  let Ar = useRef(new THREE.Quaternion());
-  let An = useRef(null);
-  let Al = useRef(new THREE.Quaternion());
-  let As = useRef(new THREE.Quaternion());
-  let Ag = useRef(null);
-  let Au = useRef({
+  let backCoverBindQuatRef = useRef(null);
+  let spineBindQuatRef = useRef(null);
+  let spineTiltAxisVecRef = useRef(new THREE.Vector3());
+  let backCoverBindEulerZRef = useRef(0);
+  let frontCoverBindEulerZRef = useRef(0);
+  let frontCoverBindEulersRef = useRef(new Map());
+  let backCoverBindQuatsRef = useRef(new Map());
+  let backCoverBindEulersRef = useRef(new Map());
+  let coverAxisVecRef = useRef(new THREE.Vector3());
+  let backCoverAxisVecRef = useRef(new THREE.Vector3());
+  let boneOpenQuatRef = useRef(new THREE.Quaternion());
+  let pages1Ref = useRef(null);
+  let pages1RestQuatRef = useRef(new THREE.Quaternion());
+  let pages1RestQuatSpareRef = useRef(new THREE.Quaternion());
+  let pages1MeshRef = useRef(null);
+  let pages1RestEulerRef = useRef({
     x: 0,
     y: 0,
     z: 0,
     order: "XYZ"
   });
-  let Ac = useRef(null);
-  let Af = useRef(null);
-  let Ad = useRef(0);
-  let Ah = useRef(0);
+  let pages1EulerKeyRef = useRef(null);
+  let pages1SpringYawRef = useRef(null);
+  let pages1SpringVelocityRef = useRef(0);
+  let pages1FollowRef = useRef(0);
   let AI = useRef(-1);
-  let Ap = useRef(null);
-  let AC = useRef(0);
-  let Am = useRef(0);
+  let pages2SpringYawRef = useRef(null);
+  let pages2SpringVelocityRef = useRef(0);
+  let pages2FollowRef = useRef(0);
   let AB = useRef(-1);
-  let AE = useRef(null);
-  let Av = useRef([]);
-  let AQ = useRef(new THREE.Quaternion());
-  let Ay = useRef(new THREE.Quaternion());
-  let Aw = useRef(new THREE.Vector3());
-  let AS = useRef(new THREE.Quaternion());
-  let Ax = useRef(null);
-  let AD = useRef(new THREE.Quaternion());
-  let AM = useRef(new THREE.Euler());
-  let Ab = useRef({
+  let bookNodeRef = useRef(null);
+  let crashStripsRef = useRef([]);
+  let bookNodeBindQuatRef = useRef(new THREE.Quaternion());
+  let readingSpinQuatRef = useRef(new THREE.Quaternion());
+  let readingSpinAxisRef = useRef(new THREE.Vector3());
+  let parentInverseQuatRef = useRef(new THREE.Quaternion());
+  let pages2Ref = useRef(null);
+  let pages2RestQuatRef = useRef(new THREE.Quaternion());
+  let pages2EulerCopyRef = useRef(new THREE.Euler());
+  let pages2RestEulerRef = useRef({
     x: 0,
     y: 0,
     z: 0,
     order: "XYZ"
   });
-  let AR = useRef(null);
-  let AF = useRef([]);
-  let Ak = useRef([]);
-  let AL = useRef(null);
-  let AU = coverDiagnosticsSnapshotOutRef ?? AL;
+  let pages2EulerKeyRef = useRef(null);
+  let pages2CurveMeshesRef = useRef([]);
+  let pages1CurveMeshesRef = useRef([]);
+  let localDiagnosticsRef = useRef(null);
+  let diagnosticsSnapshotRef = coverDiagnosticsSnapshotOutRef ?? localDiagnosticsRef;
   useLayoutEffect(() => {
-    if (!tW || !riggedScene) {
+    if (!isRigged || !riggedScene) {
       return;
     }
     riggedScene.updateMatrixWorld(true);
-    tZ.current.clear();
-    z.forEach(e => {
-      let t = tj.get(e);
+    frontCoverBindQuatsRef.current.clear();
+    FRONT_COVER_CHAIN_BONES.forEach(e => {
+      let t = bonesByName.get(e);
       if (t) {
-        tZ.current.set(e, G(t).clone());
+        frontCoverBindQuatsRef.current.set(e, getPressBindQuat(t).clone());
       }
     });
-    At.current.clear();
-    z.forEach(e => {
-      let t = tZ.current.get(e);
-      let A = tj.get(e);
+    frontCoverBindEulersRef.current.clear();
+    FRONT_COVER_CHAIN_BONES.forEach(e => {
+      let t = frontCoverBindQuatsRef.current.get(e);
+      let A = bonesByName.get(e);
       if (t && A) {
-        U.setFromQuaternion(t, A.rotation.order);
-        At.current.set(e, {
-          x: U.x,
-          y: U.y,
-          z: U.z
+        rotationScratchEuler.setFromQuaternion(t, A.rotation.order);
+        frontCoverBindEulersRef.current.set(e, {
+          x: rotationScratchEuler.x,
+          y: rotationScratchEuler.y,
+          z: rotationScratchEuler.z
         });
       }
     });
-    let e = tj.get(Z);
-    if (e) {
-      t$.current = G(e).clone();
+    let endFoldBone = bonesByName.get(FRONT_END_FOLD_BONE);
+    if (endFoldBone) {
+      frontEndFoldBindQuatRef.current = getPressBindQuat(endFoldBone).clone();
     }
-    let t = tj.get(V);
-    AA.current.clear();
-    j.forEach(e => {
-      let t = tj.get(e);
+    let backCoverBone = bonesByName.get(BACK_COVER_BONE);
+    backCoverBindQuatsRef.current.clear();
+    BACK_COVER_CHAIN_BONES.forEach(e => {
+      let t = bonesByName.get(e);
       if (t) {
-        AA.current.set(e, G(t).clone());
+        backCoverBindQuatsRef.current.set(e, getPressBindQuat(t).clone());
       }
     });
-    Aa.current.clear();
-    j.forEach(e => {
-      let t = AA.current.get(e);
-      let A = tj.get(e);
+    backCoverBindEulersRef.current.clear();
+    BACK_COVER_CHAIN_BONES.forEach(e => {
+      let t = backCoverBindQuatsRef.current.get(e);
+      let A = bonesByName.get(e);
       if (t && A) {
-        U.setFromQuaternion(t, A.rotation.order);
-        Aa.current.set(e, {
-          x: U.x,
-          y: U.y,
-          z: U.z
+        rotationScratchEuler.setFromQuaternion(t, A.rotation.order);
+        backCoverBindEulersRef.current.set(e, {
+          x: rotationScratchEuler.x,
+          y: rotationScratchEuler.y,
+          z: rotationScratchEuler.z
         });
       }
     });
-    if (t) {
-      t4.current = G(t).clone();
-      U.setFromQuaternion(t4.current, t.rotation.order);
-      t7.current = U.z;
+    if (backCoverBone) {
+      backCoverBindQuatRef.current = getPressBindQuat(backCoverBone).clone();
+      rotationScratchEuler.setFromQuaternion(backCoverBindQuatRef.current, backCoverBone.rotation.order);
+      backCoverBindEulerZRef.current = rotationScratchEuler.z;
     }
-    let A = tj.get(K);
-    if (A) {
-      U.setFromQuaternion(G(A), A.rotation.order);
-      Ae.current = U.z;
+    let frontCoverBone = bonesByName.get(FRONT_COVER_BONE);
+    if (frontCoverBone) {
+      rotationScratchEuler.setFromQuaternion(getPressBindQuat(frontCoverBone), frontCoverBone.rotation.order);
+      frontCoverBindEulerZRef.current = rotationScratchEuler.z;
     }
-    let a = tj.get(X);
-    t6.current = a ? G(a).clone() : null;
-  }, [tW, riggedScene, tj]);
+    let spineBone = bonesByName.get(SPINE_BONE);
+    spineBindQuatRef.current = spineBone ? getPressBindQuat(spineBone).clone() : null;
+  }, [isRigged, riggedScene, bonesByName]);
   useLayoutEffect(() => {
-    if (!tW || !riggedScene) {
+    if (!isRigged || !riggedScene) {
       return;
     }
-    let t = config.material.thickness / 3.374;
-    [K, V].forEach(e => {
-      let A = tj.get(e);
+    let thicknessScale = config.material.thickness / 3.374;
+    [FRONT_COVER_BONE, BACK_COVER_BONE].forEach(e => {
+      let A = bonesByName.get(e);
       if (!A) {
         return;
       }
@@ -905,17 +892,17 @@ const _x2 = ({
       if (a.coverBoneBindX === undefined) {
         a.coverBoneBindX = A.position.x;
       }
-      A.position.x = a.coverBoneBindX * t;
+      A.position.x = a.coverBoneBindX * thicknessScale;
       A.updateMatrix();
     });
-    let A = tj.get("neutral_bone");
-    if (A) {
-      let e = A.userData;
-      if (e.neutralBindScaleX === undefined) {
-        e.neutralBindScaleX = A.scale.x;
+    let neutralBone = bonesByName.get("neutral_bone");
+    if (neutralBone) {
+      let neutralUserData = neutralBone.userData;
+      if (neutralUserData.neutralBindScaleX === undefined) {
+        neutralUserData.neutralBindScaleX = neutralBone.scale.x;
       }
-      A.scale.x = e.neutralBindScaleX * t;
-      A.updateMatrix();
+      neutralBone.scale.x = neutralUserData.neutralBindScaleX * thicknessScale;
+      neutralBone.updateMatrix();
     }
     riggedScene.traverse(e => {
       let A = e.name.toLowerCase();
@@ -926,11 +913,11 @@ const _x2 = ({
       if (a.spineExtraBindScaleX === undefined) {
         a.spineExtraBindScaleX = e.scale.x;
       }
-      e.scale.x = a.spineExtraBindScaleX * t;
+      e.scale.x = a.spineExtraBindScaleX * thicknessScale;
       e.updateMatrix();
     });
-  }, [tW, riggedScene, tj, config.material.thickness]);
-  useLayoutEffect(() => {}, [tW, riggedScene]);
+  }, [isRigged, riggedScene, bonesByName, config.material.thickness]);
+  useLayoutEffect(() => {}, [isRigged, riggedScene]);
   useLayoutEffect(() => {}, [riggedScene]);
   useEffect(() => {
     let e = e => {
@@ -946,188 +933,188 @@ const _x2 = ({
     };
   }, []);
   useEffect(() => {
-    if (tW ? riggedScene : tz) {
+    if (isRigged ? riggedScene : mergedStaticGeometry) {
       onLoaded?.();
     }
-  }, [tW, riggedScene, tz, onLoaded]);
-  let AN = useMemo(() => ({
-    diffuseMapBase: (0, v.K)("shared_diffuse_overlay"),
-    diffuseMapCustom: (0, v.K)(config.material.diffuseMapCustom),
-    bumpMapBase: (0, v.K)(config.material.bumpMapBase),
-    bumpMapCustom: (0, v.K)(config.material.bumpMapCustom),
-    foilMap: (0, v.K)(config.material.foilMap),
-    glossMap: config.material.glossMap ? (0, v.K)(config.material.glossMap) : (0, v.K)("shared_diffuse_none"),
-    glitterMap: (0, v.K)("shared_glitter")
+  }, [isRigged, riggedScene, mergedStaticGeometry, onLoaded]);
+  let coverTextureUrls = useMemo(() => ({
+    diffuseMapBase: (0, sharedTextureUrls.K)("shared_diffuse_overlay"),
+    diffuseMapCustom: (0, sharedTextureUrls.K)(config.material.diffuseMapCustom),
+    bumpMapBase: (0, sharedTextureUrls.K)(config.material.bumpMapBase),
+    bumpMapCustom: (0, sharedTextureUrls.K)(config.material.bumpMapCustom),
+    foilMap: (0, sharedTextureUrls.K)(config.material.foilMap),
+    glossMap: config.material.glossMap ? (0, sharedTextureUrls.K)(config.material.glossMap) : (0, sharedTextureUrls.K)("shared_diffuse_none"),
+    glitterMap: (0, sharedTextureUrls.K)("shared_glitter")
   }), [config.material.diffuseMapCustom, config.material.bumpMapBase, config.material.bumpMapCustom, config.material.foilMap, config.material.glossMap]);
-  let AP = (0, v.K)("shared_diffuse_none");
-  let A_ = useMemo(() => deferTextures ? {
-    ...AN,
-    diffuseMapCustom: AP,
-    bumpMapCustom: AP,
-    foilMap: AP
-  } : AN, [deferTextures, AN, AP]);
+  let noDiffuseTextureUrl = (0, sharedTextureUrls.K)("shared_diffuse_none");
+  let activeTextureUrls = useMemo(() => deferTextures ? {
+    ...coverTextureUrls,
+    diffuseMapCustom: noDiffuseTextureUrl,
+    bumpMapCustom: noDiffuseTextureUrl,
+    foilMap: noDiffuseTextureUrl
+  } : coverTextureUrls, [deferTextures, coverTextureUrls, noDiffuseTextureUrl]);
   let {
     gl
   } = useThree();
-  let AG = useCallback(e => {
+  let configureKtx2Loader = useCallback(e => {
     e.setTranscoderPath("/basis/");
     (0, ktx2.w)(gl);
   }, [gl]);
-  let AH = useMemo(() => Object.keys(A_), [A_]);
-  let AO = useMemo(() => Object.values(A_), [A_]);
-  let Aq = useLoader(ktx2.R, AO, AG);
-  let AY = useMemo(() => {
+  let textureSlotNames = useMemo(() => Object.keys(activeTextureUrls), [activeTextureUrls]);
+  let textureUrlList = useMemo(() => Object.values(activeTextureUrls), [activeTextureUrls]);
+  let loadedTextures = useLoader(ktx2.R, textureUrlList, configureKtx2Loader);
+  let texturesBySlot = useMemo(() => {
     let e = {};
-    AH.forEach((t, A) => {
-      e[t] = Aq[A];
+    textureSlotNames.forEach((t, A) => {
+      e[t] = loadedTextures[A];
     });
     return e;
-  }, [AH, Aq]);
+  }, [textureSlotNames, loadedTextures]);
   useLayoutEffect(() => {
-    let e = Math.min(16, Math.max(1, gl.capabilities.getMaxAnisotropy()));
-    let t = Math.min(4, e);
-    Object.values(AY).forEach(t => {
+    let maxAnisotropy = Math.min(16, Math.max(1, gl.capabilities.getMaxAnisotropy()));
+    let detailAnisotropy = Math.min(4, maxAnisotropy);
+    Object.values(texturesBySlot).forEach(t => {
       if (t) {
         t.colorSpace = THREE.NoColorSpace;
         t.minFilter = THREE.LinearMipmapLinearFilter;
         t.magFilter = THREE.LinearFilter;
-        t.anisotropy = e;
+        t.anisotropy = maxAnisotropy;
       }
     });
     for (let A of ["bumpMapBase", "bumpMapCustom", "foilMap", "glossMap", "glitterMap"]) {
-      let e = AY[A];
+      let e = texturesBySlot[A];
       if (e) {
-        e.anisotropy = t;
+        e.anisotropy = detailAnisotropy;
       }
     }
-    ek(gl, Object.values(AY));
-  }, [AY, gl]);
-  let AJ = useMemo(() => {
+    queueTextureUploads(gl, Object.values(texturesBySlot));
+  }, [texturesBySlot, gl]);
+  let blankPageTexture = useMemo(() => {
     let e = new THREE.DataTexture(new Uint8Array([248, 244, 234, 255]), 1, 1, THREE.RGBAFormat);
     e.needsUpdate = true;
     return e;
   }, []);
-  let AW = useLoader(ktx2.R, (0, v.K)("shared_bump_paper"), AG);
+  let paperBumpTexture = useLoader(ktx2.R, (0, sharedTextureUrls.K)("shared_bump_paper"), configureKtx2Loader);
   useEffect(() => {
-    if (AW) {
-      AW.colorSpace = THREE.NoColorSpace;
-      AW.wrapS = THREE.RepeatWrapping;
-      AW.wrapT = THREE.RepeatWrapping;
-      AW.needsUpdate = true;
-      ek(gl, [AW]);
+    if (paperBumpTexture) {
+      paperBumpTexture.colorSpace = THREE.NoColorSpace;
+      paperBumpTexture.wrapS = THREE.RepeatWrapping;
+      paperBumpTexture.wrapT = THREE.RepeatWrapping;
+      paperBumpTexture.needsUpdate = true;
+      queueTextureUploads(gl, [paperBumpTexture]);
     }
-  }, [AW, gl]);
-  let AK = config.material.diffuseMapCustom === "shared_diffuse_none";
-  let AV = useMemo(() => {
-    let t;
-    let A = config.material;
+  }, [paperBumpTexture, gl]);
+  let hasNoCustomDiffuse = config.material.diffuseMapCustom === "shared_diffuse_none";
+  let bookMaterial = useMemo(() => {
+    let clothTuning;
+    let materialConfig = config.material;
     return new THREE.ShaderMaterial({
-      vertexShader: p.C,
-      fragmentShader: C.f,
+      vertexShader: bookVertexShaders.C,
+      fragmentShader: bookFragmentShader.f,
       uniforms: {
         specular: {
           value: new THREE.Color(16777215)
         },
         shininess: {
-          value: A.shininess
+          value: materialConfig.shininess
         },
         reflectiveness: {
-          value: A.reflectiveness
+          value: materialConfig.reflectiveness
         },
         diffuseMapBase: {
-          value: AY.diffuseMapBase
+          value: texturesBySlot.diffuseMapBase
         },
         diffuseMapCustom: {
-          value: AY.diffuseMapCustom
+          value: texturesBySlot.diffuseMapCustom
         },
         diffuseBaseColor: {
-          value: new THREE.Vector3().fromArray(A.diffuseBaseColor)
+          value: new THREE.Vector3().fromArray(materialConfig.diffuseBaseColor)
         },
         uDiffuseReady: {
-          value: deferTextures || AK ? 0 : 1
+          value: deferTextures || hasNoCustomDiffuse ? 0 : 1
         },
         bumpMapBase: {
-          value: AY.bumpMapBase
+          value: texturesBySlot.bumpMapBase
         },
         bumpMapCustom: {
-          value: AY.bumpMapCustom
+          value: texturesBySlot.bumpMapCustom
         },
         bumpScaleBase: {
-          value: A.bumpScaleBase
+          value: materialConfig.bumpScaleBase
         },
         bumpScaleCustom: {
-          value: A.bumpScaleCustom
+          value: materialConfig.bumpScaleCustom
         },
         uSpineUvScale: {
-          value: el(A)
+          value: spineUvScale(materialConfig)
         },
         foilMap: {
-          value: AY.foilMap
+          value: texturesBySlot.foilMap
         },
         foilDetail: {
-          value: A.foilDetail
+          value: materialConfig.foilDetail
         },
         foilOffset: {
-          value: A.foilOffset ?? 0
+          value: materialConfig.foilOffset ?? 0
         },
         foilSilver: {
-          value: A.foilSilver ?? 0
+          value: materialConfig.foilSilver ?? 0
         },
         ...{
           clothGloss: {
-            value: (t = (0, Q.f)(A)).gloss
+            value: (clothTuning = (0, clothParams.f)(materialConfig)).gloss
           },
           clothSheen: {
-            value: t.sheen
+            value: clothTuning.sheen
           },
           clothSheenRough: {
-            value: t.sheenRough
+            value: clothTuning.sheenRough
           },
           clothWrap: {
-            value: t.wrap
+            value: clothTuning.wrap
           },
           clothWeave: {
-            value: t.weave
+            value: clothTuning.weave
           },
           clothFibre: {
-            value: t.fibre
+            value: clothTuning.fibre
           }
         },
         foilEmissive: {
           value: 0
         },
         foilOpacity: {
-          value: A.foilOpacity
+          value: materialConfig.foilOpacity
         },
         foilSpecular: {
-          value: A.foilSpecular
+          value: materialConfig.foilSpecular
         },
         glossMap: {
-          value: AY.glossMap
+          value: texturesBySlot.glossMap
         },
         glossEmissive: {
           value: 0
         },
         glossOpacity: {
-          value: A.glossOpacity || 0
+          value: materialConfig.glossOpacity || 0
         },
         glossSpecular: {
-          value: A.glossSpecular || 0
+          value: materialConfig.glossSpecular || 0
         },
         glitterMap: {
-          value: AY.glitterMap
+          value: texturesBySlot.glitterMap
         },
         glitterEmissive: {
           value: 0
         },
         glitterOpacity: {
-          value: A.glitterOpacity || 0
+          value: materialConfig.glitterOpacity || 0
         },
         glitterSpecular: {
           value: 0
         },
         uPageDiffuseMap: {
-          value: AJ
+          value: blankPageTexture
         },
         uCoverWipe: {
           value: 0
@@ -1142,13 +1129,13 @@ const _x2 = ({
           value: 0
         },
         diffuseMapCustom2: {
-          value: AY.diffuseMapCustom
+          value: texturesBySlot.diffuseMapCustom
         },
         bumpMapCustom2: {
-          value: AY.bumpMapCustom
+          value: texturesBySlot.bumpMapCustom
         },
         foilMap2: {
-          value: AY.foilMap
+          value: texturesBySlot.foilMap
         },
         foilOpacity2: {
           value: 0
@@ -1246,34 +1233,34 @@ const _x2 = ({
       defines: {
         USE_UV: ""
       },
-      extensions: M,
-      onBeforeCompile: e => {
-        let t = THREE.ShaderChunk.lights_phong_pars_fragment;
-        let A = /([\t ]*)reflectedLight\.directSpecular \+= irradiance \* BRDF_BlinnPhong\( directLight\.direction, geometryViewDir, geometryNormal, material\.specularColor, material\.specularShininess \) \* material\.specularStrength;/;
-        if (!A.test(t)) {
+      extensions: SHADER_EXTENSIONS,
+      onBeforeCompile: phongShader => {
+        let phongChunk = THREE.ShaderChunk.lights_phong_pars_fragment;
+        let directSpecularPattern = /([\t ]*)reflectedLight\.directSpecular \+= irradiance \* BRDF_BlinnPhong\( directLight\.direction, geometryViewDir, geometryNormal, material\.specularColor, material\.specularShininess \) \* material\.specularStrength;/;
+        if (!directSpecularPattern.test(phongChunk)) {
           return;
         }
-        let a = t.replace(A, "$1reflectedLight.directSpecular += irradiance * BRDF_BlinnPhong( directLight.direction, geometryViewDir, geometryNormal, material.specularColor, material.specularShininess / max( 1.0, 1.0 + uBookBlinnSpecSpread ) ) * material.specularStrength;");
-        let i = /#include\s+<lights_phong_pars_fragment>[^\n]*/;
-        if (i.test(e.fragmentShader)) {
-          e.fragmentShader = e.fragmentShader.replace(i, a);
+        let patchedPhongChunk = phongChunk.replace(directSpecularPattern, "$1reflectedLight.directSpecular += irradiance * BRDF_BlinnPhong( directLight.direction, geometryViewDir, geometryNormal, material.specularColor, material.specularShininess / max( 1.0, 1.0 + uBookBlinnSpecSpread ) ) * material.specularStrength;");
+        let phongIncludePattern = /#include\s+<lights_phong_pars_fragment>[^\n]*/;
+        if (phongIncludePattern.test(phongShader.fragmentShader)) {
+          phongShader.fragmentShader = phongShader.fragmentShader.replace(phongIncludePattern, patchedPhongChunk);
         }
       }
     });
-  }, [AY, AJ]);
+  }, [texturesBySlot, blankPageTexture]);
   useEffect(() => {
-    AV.uniforms.uSpineUvScale.value = el(config.material);
-  }, [AV, config.material.thickness, config.material.spineArtThickness]);
+    bookMaterial.uniforms.uSpineUvScale.value = spineUvScale(config.material);
+  }, [bookMaterial, config.material.thickness, config.material.spineArtThickness]);
   useLayoutEffect(() => {
-    if (!riggedScene || !tW) {
+    if (!riggedScene || !isRigged) {
       return;
     }
-    let e = AV.uniforms;
-    let t = [];
+    let coverUniforms = bookMaterial.uniforms;
+    let crashMeshes = [];
     riggedScene.traverse(A => {
       if (A.name.toLowerCase().includes("crash")) {
         if (A.isMesh) {
-          t.push(A);
+          crashMeshes.push(A);
           A.castShadow = true;
           A.receiveShadow = true;
           A.material = new THREE.ShaderMaterial({
@@ -1322,7 +1309,7 @@ const _x2 = ({
           #include <lights_pars_begin>
           #include <lights_lambert_pars_fragment>
           #include <shadowmap_pars_fragment>
-          ${B.f}
+          ${occlusionLightChunk.f}
           float crashOverlay(float base, float blend) {
             return base < 0.5 ? 2.0 * base * blend : 1.0 - 2.0 * (1.0 - base) * (1.0 - blend);
           }
@@ -1344,10 +1331,10 @@ const _x2 = ({
           }
         `,
             uniforms: {
-              diffuseMapBase: e.diffuseMapBase,
-              diffuseMapCustom: e.diffuseMapCustom,
-              diffuseBaseColor: e.diffuseBaseColor,
-              uDiffuseReady: e.uDiffuseReady,
+              diffuseMapBase: coverUniforms.diffuseMapBase,
+              diffuseMapCustom: coverUniforms.diffuseMapCustom,
+              diffuseBaseColor: coverUniforms.diffuseBaseColor,
+              uDiffuseReady: coverUniforms.uDiffuseReady,
               ...THREE.UniformsLib.lights
             },
             lights: true
@@ -1355,293 +1342,293 @@ const _x2 = ({
         }
       }
     });
-    Av.current = t.map(e => {
+    crashStripsRef.current = crashMeshes.map(e => {
       e.geometry.computeBoundingBox();
-      let t = e.geometry.boundingBox;
-      let A = t ? Math.abs(t.max.x - t.min.x) * Math.abs(e.scale.x || 1) : 0;
+      let crashBounds = e.geometry.boundingBox;
+      let crashWidthX = crashBounds ? Math.abs(crashBounds.max.x - crashBounds.min.x) * Math.abs(e.scale.x || 1) : 0;
       return {
         mesh: e,
         bind: e.position.clone(),
-        widthX: A
+        widthX: crashWidthX
       };
     });
     return () => {
-      Av.current = [];
+      crashStripsRef.current = [];
     };
-  }, [tW, riggedScene, AV]);
+  }, [isRigged, riggedScene, bookMaterial]);
   useEffect(() => {
-    let t = config.material;
-    let A = AV.uniforms;
-    A.shininess.value = t.shininess;
-    A.reflectiveness.value = t.reflectiveness;
-    A.diffuseBaseColor.value.fromArray(t.diffuseBaseColor);
-    A.bumpScaleBase.value = t.bumpScaleBase;
-    A.bumpScaleCustom.value = t.bumpScaleCustom;
-    A.foilDetail.value = t.foilDetail;
-    A.foilOffset.value = t.foilOffset ?? 0;
-    A.foilSilver.value = t.foilSilver ?? 0;
-    A.foilOpacity.value = t.foilOpacity;
-    A.foilSpecular.value = t.foilSpecular;
-    eO(A, (0, Q.f)(t));
-    A.glossOpacity.value = t.glossOpacity || 0;
-    A.glossSpecular.value = t.glossSpecular || 0;
-    A.glitterOpacity.value = t.glitterOpacity || 0;
-    A.diffuseMapBase.value = AY.diffuseMapBase;
-    A.diffuseMapCustom.value = AY.diffuseMapCustom;
-    A.bumpMapBase.value = AY.bumpMapBase;
-    A.bumpMapCustom.value = AY.bumpMapCustom;
-    A.foilMap.value = AY.foilMap;
-    A.glossMap.value = AY.glossMap;
-    A.glitterMap.value = AY.glitterMap;
-  }, [AV, config.material, AY]);
-  let AX = useRef(false);
-  let Az = useRef(false);
-  let Aj = useRef({});
-  let AZ = useRef(deferApplyReady);
-  AZ.current = deferApplyReady;
-  let A$ = useRef([]);
-  let A0 = useRef(onCoverApplied);
-  A0.current = onCoverApplied;
-  let A1 = useRef(onCoverLoaded);
-  A1.current = onCoverLoaded;
-  let A2 = useRef(false);
-  let A3 = useCallback(() => {
-    if (!A2.current) {
-      A2.current = true;
-      A1.current?.();
+    let coverMaterialConfig = config.material;
+    let materialUniforms = bookMaterial.uniforms;
+    materialUniforms.shininess.value = coverMaterialConfig.shininess;
+    materialUniforms.reflectiveness.value = coverMaterialConfig.reflectiveness;
+    materialUniforms.diffuseBaseColor.value.fromArray(coverMaterialConfig.diffuseBaseColor);
+    materialUniforms.bumpScaleBase.value = coverMaterialConfig.bumpScaleBase;
+    materialUniforms.bumpScaleCustom.value = coverMaterialConfig.bumpScaleCustom;
+    materialUniforms.foilDetail.value = coverMaterialConfig.foilDetail;
+    materialUniforms.foilOffset.value = coverMaterialConfig.foilOffset ?? 0;
+    materialUniforms.foilSilver.value = coverMaterialConfig.foilSilver ?? 0;
+    materialUniforms.foilOpacity.value = coverMaterialConfig.foilOpacity;
+    materialUniforms.foilSpecular.value = coverMaterialConfig.foilSpecular;
+    applyClothUniforms(materialUniforms, (0, clothParams.f)(coverMaterialConfig));
+    materialUniforms.glossOpacity.value = coverMaterialConfig.glossOpacity || 0;
+    materialUniforms.glossSpecular.value = coverMaterialConfig.glossSpecular || 0;
+    materialUniforms.glitterOpacity.value = coverMaterialConfig.glitterOpacity || 0;
+    materialUniforms.diffuseMapBase.value = texturesBySlot.diffuseMapBase;
+    materialUniforms.diffuseMapCustom.value = texturesBySlot.diffuseMapCustom;
+    materialUniforms.bumpMapBase.value = texturesBySlot.bumpMapBase;
+    materialUniforms.bumpMapCustom.value = texturesBySlot.bumpMapCustom;
+    materialUniforms.foilMap.value = texturesBySlot.foilMap;
+    materialUniforms.glossMap.value = texturesBySlot.glossMap;
+    materialUniforms.glitterMap.value = texturesBySlot.glitterMap;
+  }, [bookMaterial, config.material, texturesBySlot]);
+  let deferredLoadStartedRef = useRef(false);
+  let deferredDiffuseAppliedRef = useRef(false);
+  let deferredTexturesRef = useRef({});
+  let deferApplyReadyRef = useRef(deferApplyReady);
+  deferApplyReadyRef.current = deferApplyReady;
+  let retainedTextureUrlsRef = useRef([]);
+  let onCoverAppliedRef = useRef(onCoverApplied);
+  onCoverAppliedRef.current = onCoverApplied;
+  let onCoverLoadedRef = useRef(onCoverLoaded);
+  onCoverLoadedRef.current = onCoverLoaded;
+  let coverLoadedNotifiedRef = useRef(false);
+  let notifyCoverLoaded = useCallback(() => {
+    if (!coverLoadedNotifiedRef.current) {
+      coverLoadedNotifiedRef.current = true;
+      onCoverLoadedRef.current?.();
     }
   }, []);
-  let A5 = useCallback(() => {
-    if (!deferTextures || !AZ.current) {
+  let applyDeferredTextures = useCallback(() => {
+    if (!deferTextures || !deferApplyReadyRef.current) {
       return;
     }
-    let e = Aj.current;
-    let t = AV.uniforms;
-    if (e.diffuse && t.diffuseMapCustom.value !== e.diffuse) {
-      t.diffuseMapCustom.value = e.diffuse;
-      t.uDiffuseReady.value = +!AK;
-      if (!Az.current) {
-        Az.current = true;
-        A0.current?.();
+    let deferredTextures = deferredTexturesRef.current;
+    let deferredUniforms = bookMaterial.uniforms;
+    if (deferredTextures.diffuse && deferredUniforms.diffuseMapCustom.value !== deferredTextures.diffuse) {
+      deferredUniforms.diffuseMapCustom.value = deferredTextures.diffuse;
+      deferredUniforms.uDiffuseReady.value = +!hasNoCustomDiffuse;
+      if (!deferredDiffuseAppliedRef.current) {
+        deferredDiffuseAppliedRef.current = true;
+        onCoverAppliedRef.current?.();
       }
     }
-    if (e.bump && t.bumpMapCustom.value !== e.bump) {
-      t.bumpMapCustom.value = e.bump;
+    if (deferredTextures.bump && deferredUniforms.bumpMapCustom.value !== deferredTextures.bump) {
+      deferredUniforms.bumpMapCustom.value = deferredTextures.bump;
     }
-    if (e.foil && t.foilMap.value !== e.foil) {
-      t.foilMap.value = e.foil;
+    if (deferredTextures.foil && deferredUniforms.foilMap.value !== deferredTextures.foil) {
+      deferredUniforms.foilMap.value = deferredTextures.foil;
     }
-  }, [deferTextures, AK, AV]);
+  }, [deferTextures, hasNoCustomDiffuse, bookMaterial]);
   useEffect(() => {
     if (!deferTextures) {
-      A3();
-      A0.current?.();
+      notifyCoverLoaded();
+      onCoverAppliedRef.current?.();
     }
-  }, [deferTextures, A3]);
+  }, [deferTextures, notifyCoverLoaded]);
   useEffect(() => {
-    if (!deferTextures || !coverResident || AX.current || !deferLoadReady) {
+    if (!deferTextures || !coverResident || deferredLoadStartedRef.current || !deferLoadReady) {
       return;
     }
-    AX.current = true;
-    let e = [AN.diffuseMapCustom, AN.bumpMapCustom, AN.foilMap];
-    A$.current = e;
-    e.forEach(eS);
-    let t = Math.min(4, Math.max(1, gl.capabilities.getMaxAnisotropy()));
-    eU(AN.diffuseMapCustom, gl, e => {
-      Aj.current.diffuse = e;
-      A3();
-      A5();
+    deferredLoadStartedRef.current = true;
+    let deferredTextureUrls = [coverTextureUrls.diffuseMapCustom, coverTextureUrls.bumpMapCustom, coverTextureUrls.foilMap];
+    retainedTextureUrlsRef.current = deferredTextureUrls;
+    deferredTextureUrls.forEach(retainCoverTexture);
+    let deferredBumpAnisotropy = Math.min(4, Math.max(1, gl.capabilities.getMaxAnisotropy()));
+    loadCoverTexture(coverTextureUrls.diffuseMapCustom, gl, e => {
+      deferredTexturesRef.current.diffuse = e;
+      notifyCoverLoaded();
+      applyDeferredTextures();
     }, bookTexPriority);
-    eU(AN.bumpMapCustom, gl, e => {
-      Aj.current.bump = e;
-      A5();
-    }, bookTexPriority, t);
-    eU(AN.foilMap, gl, e => {
-      Aj.current.foil = e;
-      A5();
-    }, bookTexPriority, t);
-  }, [deferTextures, deferLoadReady, coverResident, AN, gl, A5, A3]);
+    loadCoverTexture(coverTextureUrls.bumpMapCustom, gl, e => {
+      deferredTexturesRef.current.bump = e;
+      applyDeferredTextures();
+    }, bookTexPriority, deferredBumpAnisotropy);
+    loadCoverTexture(coverTextureUrls.foilMap, gl, e => {
+      deferredTexturesRef.current.foil = e;
+      applyDeferredTextures();
+    }, bookTexPriority, deferredBumpAnisotropy);
+  }, [deferTextures, deferLoadReady, coverResident, coverTextureUrls, gl, applyDeferredTextures, notifyCoverLoaded]);
   useEffect(() => {
     if (deferApplyReady) {
-      A5();
+      applyDeferredTextures();
     }
-  }, [deferApplyReady, A5]);
+  }, [deferApplyReady, applyDeferredTextures]);
   useEffect(() => {
     if (!deferTextures || coverResident) {
       return;
     }
-    let e = AV.uniforms;
-    e.diffuseMapCustom.value = AY.diffuseMapCustom;
-    e.bumpMapCustom.value = AY.bumpMapCustom;
-    e.foilMap.value = AY.foilMap;
-    e.uDiffuseReady.value = 0;
-    AX.current = false;
-    Az.current = false;
-    Aj.current = {};
-    let t = A$.current;
-    A$.current = [];
-    t.forEach(ex);
-  }, [deferTextures, coverResident, AV, AY]);
-  let A8 = useRef(false);
+    let releasedUniforms = bookMaterial.uniforms;
+    releasedUniforms.diffuseMapCustom.value = texturesBySlot.diffuseMapCustom;
+    releasedUniforms.bumpMapCustom.value = texturesBySlot.bumpMapCustom;
+    releasedUniforms.foilMap.value = texturesBySlot.foilMap;
+    releasedUniforms.uDiffuseReady.value = 0;
+    deferredLoadStartedRef.current = false;
+    deferredDiffuseAppliedRef.current = false;
+    deferredTexturesRef.current = {};
+    let retainedTextureUrls = retainedTextureUrlsRef.current;
+    retainedTextureUrlsRef.current = [];
+    retainedTextureUrls.forEach(releaseCoverTexture);
+  }, [deferTextures, coverResident, bookMaterial, texturesBySlot]);
+  let liveMaterialOverrideActiveRef = useRef(false);
   useFrame(() => {
-    let t = globalThis.__bookMaterialOverrideLiveRef?.current?.get(config.id);
-    let A = AV.uniforms;
-    if (!t) {
-      if (!A8.current) {
+    let liveMaterialOverride = globalThis.__bookMaterialOverrideLiveRef?.current?.get(config.id);
+    let overrideUniforms = bookMaterial.uniforms;
+    if (!liveMaterialOverride) {
+      if (!liveMaterialOverrideActiveRef.current) {
         return;
       }
-      A8.current = false;
-      let t = config.material;
-      A.shininess.value = t.shininess;
-      A.reflectiveness.value = t.reflectiveness;
-      A.bumpScaleBase.value = t.bumpScaleBase;
-      A.bumpScaleCustom.value = t.bumpScaleCustom;
-      A.foilSpecular.value = t.foilSpecular;
-      A.foilDetail.value = t.foilDetail;
-      A.foilOffset.value = t.foilOffset ?? 0;
-      A.foilSilver.value = t.foilSilver ?? 0;
-      A.foilOpacity.value = t.foilOpacity;
-      A.glossSpecular.value = t.glossSpecular || 0;
-      A.glossOpacity.value = t.glossOpacity || 0;
-      A.glitterOpacity.value = t.glitterOpacity || 0;
-      eO(A, (0, Q.f)(t));
-      A.diffuseBaseColor.value.fromArray(t.diffuseBaseColor);
+      liveMaterialOverrideActiveRef.current = false;
+      let restoredMaterialConfig = config.material;
+      overrideUniforms.shininess.value = restoredMaterialConfig.shininess;
+      overrideUniforms.reflectiveness.value = restoredMaterialConfig.reflectiveness;
+      overrideUniforms.bumpScaleBase.value = restoredMaterialConfig.bumpScaleBase;
+      overrideUniforms.bumpScaleCustom.value = restoredMaterialConfig.bumpScaleCustom;
+      overrideUniforms.foilSpecular.value = restoredMaterialConfig.foilSpecular;
+      overrideUniforms.foilDetail.value = restoredMaterialConfig.foilDetail;
+      overrideUniforms.foilOffset.value = restoredMaterialConfig.foilOffset ?? 0;
+      overrideUniforms.foilSilver.value = restoredMaterialConfig.foilSilver ?? 0;
+      overrideUniforms.foilOpacity.value = restoredMaterialConfig.foilOpacity;
+      overrideUniforms.glossSpecular.value = restoredMaterialConfig.glossSpecular || 0;
+      overrideUniforms.glossOpacity.value = restoredMaterialConfig.glossOpacity || 0;
+      overrideUniforms.glitterOpacity.value = restoredMaterialConfig.glitterOpacity || 0;
+      applyClothUniforms(overrideUniforms, (0, clothParams.f)(restoredMaterialConfig));
+      overrideUniforms.diffuseBaseColor.value.fromArray(restoredMaterialConfig.diffuseBaseColor);
       return;
     }
-    A8.current = true;
-    if (t.shininess != null) {
-      A.shininess.value = t.shininess;
+    liveMaterialOverrideActiveRef.current = true;
+    if (liveMaterialOverride.shininess != null) {
+      overrideUniforms.shininess.value = liveMaterialOverride.shininess;
     }
-    if (t.reflectiveness != null) {
-      A.reflectiveness.value = t.reflectiveness;
+    if (liveMaterialOverride.reflectiveness != null) {
+      overrideUniforms.reflectiveness.value = liveMaterialOverride.reflectiveness;
     }
-    if (t.bumpScaleBase != null) {
-      A.bumpScaleBase.value = t.bumpScaleBase;
+    if (liveMaterialOverride.bumpScaleBase != null) {
+      overrideUniforms.bumpScaleBase.value = liveMaterialOverride.bumpScaleBase;
     }
-    if (t.bumpScaleCustom != null) {
-      A.bumpScaleCustom.value = t.bumpScaleCustom;
+    if (liveMaterialOverride.bumpScaleCustom != null) {
+      overrideUniforms.bumpScaleCustom.value = liveMaterialOverride.bumpScaleCustom;
     }
-    if (t.foilSpecular != null) {
-      A.foilSpecular.value = t.foilSpecular;
+    if (liveMaterialOverride.foilSpecular != null) {
+      overrideUniforms.foilSpecular.value = liveMaterialOverride.foilSpecular;
     }
-    if (t.foilDetail != null) {
-      A.foilDetail.value = t.foilDetail;
+    if (liveMaterialOverride.foilDetail != null) {
+      overrideUniforms.foilDetail.value = liveMaterialOverride.foilDetail;
     }
-    if (t.foilOffset != null) {
-      A.foilOffset.value = t.foilOffset;
+    if (liveMaterialOverride.foilOffset != null) {
+      overrideUniforms.foilOffset.value = liveMaterialOverride.foilOffset;
     }
-    if (t.foilSilver != null) {
-      A.foilSilver.value = t.foilSilver;
+    if (liveMaterialOverride.foilSilver != null) {
+      overrideUniforms.foilSilver.value = liveMaterialOverride.foilSilver;
     }
-    if (t.foilOpacity != null) {
-      A.foilOpacity.value = t.foilOpacity;
+    if (liveMaterialOverride.foilOpacity != null) {
+      overrideUniforms.foilOpacity.value = liveMaterialOverride.foilOpacity;
     }
-    if (t.glossSpecular != null) {
-      A.glossSpecular.value = t.glossSpecular;
+    if (liveMaterialOverride.glossSpecular != null) {
+      overrideUniforms.glossSpecular.value = liveMaterialOverride.glossSpecular;
     }
-    if (t.glossOpacity != null) {
-      A.glossOpacity.value = t.glossOpacity;
+    if (liveMaterialOverride.glossOpacity != null) {
+      overrideUniforms.glossOpacity.value = liveMaterialOverride.glossOpacity;
     }
-    if (t.glitterOpacity != null) {
-      A.glitterOpacity.value = t.glitterOpacity;
+    if (liveMaterialOverride.glitterOpacity != null) {
+      overrideUniforms.glitterOpacity.value = liveMaterialOverride.glitterOpacity;
     }
-    if (t.clothGloss != null) {
-      A.clothGloss.value = t.clothGloss;
+    if (liveMaterialOverride.clothGloss != null) {
+      overrideUniforms.clothGloss.value = liveMaterialOverride.clothGloss;
     }
-    if (t.clothSheen != null) {
-      A.clothSheen.value = t.clothSheen;
+    if (liveMaterialOverride.clothSheen != null) {
+      overrideUniforms.clothSheen.value = liveMaterialOverride.clothSheen;
     }
-    if (t.clothWeave != null) {
-      A.clothWeave.value = t.clothWeave;
+    if (liveMaterialOverride.clothWeave != null) {
+      overrideUniforms.clothWeave.value = liveMaterialOverride.clothWeave;
     }
-    if (t.clothFibre != null) {
-      A.clothFibre.value = t.clothFibre;
+    if (liveMaterialOverride.clothFibre != null) {
+      overrideUniforms.clothFibre.value = liveMaterialOverride.clothFibre;
     }
-    if (t.diffuseR != null || t.diffuseG != null || t.diffuseB != null) {
-      let e = A.diffuseBaseColor.value;
-      if (t.diffuseR != null) {
-        e.x = t.diffuseR;
+    if (liveMaterialOverride.diffuseR != null || liveMaterialOverride.diffuseG != null || liveMaterialOverride.diffuseB != null) {
+      let overrideDiffuseColor = overrideUniforms.diffuseBaseColor.value;
+      if (liveMaterialOverride.diffuseR != null) {
+        overrideDiffuseColor.x = liveMaterialOverride.diffuseR;
       }
-      if (t.diffuseG != null) {
-        e.y = t.diffuseG;
+      if (liveMaterialOverride.diffuseG != null) {
+        overrideDiffuseColor.y = liveMaterialOverride.diffuseG;
       }
-      if (t.diffuseB != null) {
-        e.z = t.diffuseB;
+      if (liveMaterialOverride.diffuseB != null) {
+        overrideDiffuseColor.z = liveMaterialOverride.diffuseB;
       }
     }
   });
-  let A4 = useRef(new Set());
+  let textureOverrideSlotsRef = useRef(new Set());
   useFrame(() => {
-    let t = globalThis.__bookTextureOverrideLiveRef?.current?.get(config.id);
-    let A = A4.current;
-    if (!t && !A.size) {
+    let liveTextureOverride = globalThis.__bookTextureOverrideLiveRef?.current?.get(config.id);
+    let overriddenSlots = textureOverrideSlotsRef.current;
+    if (!liveTextureOverride && !overriddenSlots.size) {
       return;
     }
-    let a = AV.uniforms;
-    let i = Aj.current;
-    let o = {
-      diffuseMapCustom: Az.current && i.diffuse || AY.diffuseMapCustom,
-      bumpMapCustom: i.bump ?? AY.bumpMapCustom,
-      foilMap: i.foil ?? AY.foilMap,
-      glossMap: AY.glossMap,
-      bumpMapBase: AY.bumpMapBase
+    let textureOverrideUniforms = bookMaterial.uniforms;
+    let currentDeferredTextures = deferredTexturesRef.current;
+    let restTextures = {
+      diffuseMapCustom: deferredDiffuseAppliedRef.current && currentDeferredTextures.diffuse || texturesBySlot.diffuseMapCustom,
+      bumpMapCustom: currentDeferredTextures.bump ?? texturesBySlot.bumpMapCustom,
+      foilMap: currentDeferredTextures.foil ?? texturesBySlot.foilMap,
+      glossMap: texturesBySlot.glossMap,
+      bumpMapBase: texturesBySlot.bumpMapBase
     };
-    for (let e of Object.keys(o)) {
-      let i = t?.[e];
-      if (i) {
-        if (a[e].value === i) {
+    for (let textureSlot of Object.keys(restTextures)) {
+      let overrideTexture = liveTextureOverride?.[textureSlot];
+      if (overrideTexture) {
+        if (textureOverrideUniforms[textureSlot].value === overrideTexture) {
           continue;
         }
-        if (e !== "diffuseMapCustom") {
-          i.anisotropy = Math.min(4, Math.max(1, gl.capabilities.getMaxAnisotropy()));
+        if (textureSlot !== "diffuseMapCustom") {
+          overrideTexture.anisotropy = Math.min(4, Math.max(1, gl.capabilities.getMaxAnisotropy()));
         }
-        a[e].value = i;
-        A.add(e);
-        if (e === "diffuseMapCustom") {
-          a.uDiffuseReady.value = 1;
+        textureOverrideUniforms[textureSlot].value = overrideTexture;
+        overriddenSlots.add(textureSlot);
+        if (textureSlot === "diffuseMapCustom") {
+          textureOverrideUniforms.uDiffuseReady.value = 1;
         }
-      } else if (A.has(e)) {
-        a[e].value = o[e];
-        A.delete(e);
-        if (e === "diffuseMapCustom") {
-          a.uDiffuseReady.value = AK || deferTextures && !Az.current ? 0 : 1;
+      } else if (overriddenSlots.has(textureSlot)) {
+        textureOverrideUniforms[textureSlot].value = restTextures[textureSlot];
+        overriddenSlots.delete(textureSlot);
+        if (textureSlot === "diffuseMapCustom") {
+          textureOverrideUniforms.uDiffuseReady.value = hasNoCustomDiffuse || deferTextures && !deferredDiffuseAppliedRef.current ? 0 : 1;
         }
       }
     }
   });
   useEffect(() => {
-    AV.uniforms.uOpacity.value = opacity;
-    AV.transparent = opacity < 0.999;
-    AV.depthWrite = opacity >= 0.999;
-  }, [AV, opacity]);
+    bookMaterial.uniforms.uOpacity.value = opacity;
+    bookMaterial.transparent = opacity < 0.999;
+    bookMaterial.depthWrite = opacity >= 0.999;
+  }, [bookMaterial, opacity]);
   useLayoutEffect(() => {
     if (!riggedScene) {
       return () => {};
     }
     riggedScene.updateMatrixWorld(true);
-    let t = [];
-    let A = [];
-    let a = new Map();
-    let i = [];
-    riggedModelNodes.forEach(e => {
-      if (e.isMesh) {
+    let pagesMeshes = [];
+    let interiorStackMeshes = [];
+    let interiorStackMaterialNames = new Map();
+    let endpaperSlots = [];
+    riggedModelNodes.forEach(modelNode => {
+      if (modelNode.isMesh) {
         var o;
-        let r = Array.isArray(e.material) ? e.material : [e.material];
-        let n = (e.name ?? "").toLowerCase().includes("endpaper");
-        for (let t = 0; t < r.length; t++) {
-          let A = r[t];
-          let a = (A.name ?? "").toLowerCase();
-          let o = `${e.uuid}_${t}`;
-          let l = t2.current.has(o);
-          if (a.includes("endpaper") || n || l) {
-            if (!l) {
-              t2.current.set(o, A.map ?? null);
+        let nodeMaterials = Array.isArray(modelNode.material) ? modelNode.material : [modelNode.material];
+        let isEndpaperMesh = (modelNode.name ?? "").toLowerCase().includes("endpaper");
+        for (let t = 0; t < nodeMaterials.length; t++) {
+          let slotMaterial = nodeMaterials[t];
+          let slotMaterialName = (slotMaterial.name ?? "").toLowerCase();
+          let slotKey = `${modelNode.uuid}_${t}`;
+          let slotAlreadyRemembered = endpaperOriginalMapsRef.current.has(slotKey);
+          if (slotMaterialName.includes("endpaper") || isEndpaperMesh || slotAlreadyRemembered) {
+            if (!slotAlreadyRemembered) {
+              endpaperOriginalMapsRef.current.set(slotKey, slotMaterial.map ?? null);
             }
-            let a = t2.current.get(o) ?? null;
-            i.push({
-              mesh: e,
+            let endpaperOriginalMap = endpaperOriginalMapsRef.current.get(slotKey) ?? null;
+            endpaperSlots.push({
+              mesh: modelNode,
               slotIndex: t,
-              origMap: a
+              origMap: endpaperOriginalMap
             });
           }
         }
@@ -1654,189 +1641,189 @@ const _x2 = ({
             A = A.parent;
           }
           return false;
-        }(o = e, "pages") || eg(o) !== null) {
-          let i = e.userData;
-          if (i.bookPagesBaseScaleX === undefined) {
-            i.bookPagesBaseScaleX = e.scale.x;
+        }(o = modelNode, "pages") || pagesSideOf(o) !== null) {
+          let nodeUserData = modelNode.userData;
+          if (nodeUserData.bookPagesBaseScaleX === undefined) {
+            nodeUserData.bookPagesBaseScaleX = modelNode.scale.x;
           }
-          if (eg(e) !== null) {
-            if (i.bookInteriorStackBindPosition === undefined) {
-              i.bookInteriorStackBindPosition = e.position.clone();
+          if (pagesSideOf(modelNode) !== null) {
+            if (nodeUserData.bookInteriorStackBindPosition === undefined) {
+              nodeUserData.bookInteriorStackBindPosition = modelNode.position.clone();
             }
-            let t = Array.isArray(e.material) ? e.material : [e.material];
-            let o = t3.current.get(e.uuid);
-            let r = o ? o.matNames : t.map(e => (e.name ?? "").toLowerCase());
-            if (r.some(e => e.includes("front"))) {
-              if (!o) {
-                t3.current.set(e.uuid, {
-                  matNames: r,
-                  origMaps: t.map(e => e.map ?? null)
+            let interiorMaterials = Array.isArray(modelNode.material) ? modelNode.material : [modelNode.material];
+            let rememberedInteriorInfo = interiorStackMaterialInfoRef.current.get(modelNode.uuid);
+            let interiorMaterialNames = rememberedInteriorInfo ? rememberedInteriorInfo.matNames : interiorMaterials.map(e => (e.name ?? "").toLowerCase());
+            if (interiorMaterialNames.some(e => e.includes("front"))) {
+              if (!rememberedInteriorInfo) {
+                interiorStackMaterialInfoRef.current.set(modelNode.uuid, {
+                  matNames: interiorMaterialNames,
+                  origMaps: interiorMaterials.map(e => e.map ?? null)
                 });
               }
-              A.push(e);
-              a.set(e, r);
+              interiorStackMeshes.push(modelNode);
+              interiorStackMaterialNames.set(modelNode, interiorMaterialNames);
             }
           }
-          t.push(e);
-        } else if (!e.isSkinnedMesh && es(e, $)) {
-          e.frustumCulled = false;
+          pagesMeshes.push(modelNode);
+        } else if (!modelNode.isSkinnedMesh && hasNameInAncestors(modelNode, FRONT_END_BONE)) {
+          modelNode.frustumCulled = false;
         }
       }
-      if (e.isSkinnedMesh) {
-        if (et.some(t => es(e, t))) ;else {
-          let t;
-          if (!es(e, $)) {
-            t = (Array.isArray(e.material) ? e.material : [e.material]).map(e => eI(e) ? e : AV);
-            e.material = t.length === 1 ? t[0] : t;
+      if (modelNode.isSkinnedMesh) {
+        if (ENDPAPER_NAME_HINTS.some(t => hasNameInAncestors(modelNode, t))) ;else {
+          let skinnedMaterials;
+          if (!hasNameInAncestors(modelNode, FRONT_END_BONE)) {
+            skinnedMaterials = (Array.isArray(modelNode.material) ? modelNode.material : [modelNode.material]).map(e => isKeptBlenderMaterial(e) ? e : bookMaterial);
+            modelNode.material = skinnedMaterials.length === 1 ? skinnedMaterials[0] : skinnedMaterials;
           }
         }
-        e.frustumCulled = false;
-        if (e.boundingSphere === null) {
-          eL(() => {
-            if (e.boundingSphere === null) {
-              e.skeleton.update();
-              e.computeBoundingSphere();
+        modelNode.frustumCulled = false;
+        if (modelNode.boundingSphere === null) {
+          enqueueTextureUpload(() => {
+            if (modelNode.boundingSphere === null) {
+              modelNode.skeleton.update();
+              modelNode.computeBoundingSphere();
             }
           });
         }
       }
     });
-    for (let e of A) {
-      e.castShadow = true;
-      e.receiveShadow = true;
-      let t = Array.isArray(e.material);
-      let A = t ? e.material : [e.material];
-      a.get(e);
-      let i = t3.current.get(e.uuid)?.origMaps;
-      let o = A.map((e, t) => {
-        if (eI(e)) {
+    for (let stackMesh of interiorStackMeshes) {
+      stackMesh.castShadow = true;
+      stackMesh.receiveShadow = true;
+      let hasMaterialArray = Array.isArray(stackMesh.material);
+      let stackMaterialList = hasMaterialArray ? stackMesh.material : [stackMesh.material];
+      interiorStackMaterialNames.get(stackMesh);
+      let stackOriginalMaps = interiorStackMaterialInfoRef.current.get(stackMesh.uuid)?.origMaps;
+      let pageMaterials = stackMaterialList.map((e, t) => {
+        if (isKeptBlenderMaterial(e)) {
           return e;
         }
-        let A = AV.clone();
-        A.uniforms.uIsPageStack = {
+        let pageMaterial = bookMaterial.clone();
+        pageMaterial.uniforms.uIsPageStack = {
           value: 1
         };
-        A.uniforms.uPageDarken = {
+        pageMaterial.uniforms.uPageDarken = {
           value: 0
         };
-        A.uniforms.uShadowGrain = {
+        pageMaterial.uniforms.uShadowGrain = {
           value: 0.15
         };
-        A.uniforms.uBounceScale = {
+        pageMaterial.uniforms.uBounceScale = {
           value: 0.5
         };
-        A.uniforms.uBounceIntensity = {
+        pageMaterial.uniforms.uBounceIntensity = {
           value: 1
         };
-        A.uniforms.uBounceVariation = {
+        pageMaterial.uniforms.uBounceVariation = {
           value: 1
         };
-        A.uniforms.uBounceColor = {
+        pageMaterial.uniforms.uBounceColor = {
           value: new THREE.Color(1, 0.92, 0.8)
         };
-        A.uniforms.shininess = {
+        pageMaterial.uniforms.shininess = {
           value: 30
         };
-        A.uniforms.reflectiveness = {
+        pageMaterial.uniforms.reflectiveness = {
           value: 0
         };
-        A.uniforms.specular = {
+        pageMaterial.uniforms.specular = {
           value: new THREE.Color(0.02, 0.02, 0.02)
         };
-        A.uniforms.bumpMapBase = {
-          value: AW
+        pageMaterial.uniforms.bumpMapBase = {
+          value: paperBumpTexture
         };
-        A.uniforms.bumpScaleBase = {
+        pageMaterial.uniforms.bumpScaleBase = {
           value: 0.0416
         };
-        let a = e.map ?? i?.[t] ?? null;
-        A.uniforms.uPageDiffuseMap = {
-          value: a ?? AJ
+        let pageMap = e.map ?? stackOriginalMaps?.[t] ?? null;
+        pageMaterial.uniforms.uPageDiffuseMap = {
+          value: pageMap ?? blankPageTexture
         };
-        A.needsUpdate = true;
-        return A;
+        pageMaterial.needsUpdate = true;
+        return pageMaterial;
       });
-      e.material = t ? o : o[0];
+      stackMesh.material = hasMaterialArray ? pageMaterials : pageMaterials[0];
     }
-    t1.current = A;
-    t5.current = [];
+    interiorStackMeshesRef.current = interiorStackMeshes;
+    endpaperMeshEntriesRef.current = [];
     for (let {
       mesh,
       slotIndex,
       origMap
-    } of i) {
+    } of endpaperSlots) {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      let A = AV.clone();
-      A.uniforms.uIsPageStack = {
+      let endpaperMaterial = bookMaterial.clone();
+      endpaperMaterial.uniforms.uIsPageStack = {
         value: 1
       };
-      A.uniforms.uPageDarken = {
+      endpaperMaterial.uniforms.uPageDarken = {
         value: 0
       };
-      A.uniforms.uShadowGrain = {
+      endpaperMaterial.uniforms.uShadowGrain = {
         value: 0.15
       };
-      A.uniforms.uBounceScale = {
+      endpaperMaterial.uniforms.uBounceScale = {
         value: 0.5
       };
-      A.uniforms.uBounceVariation = {
+      endpaperMaterial.uniforms.uBounceVariation = {
         value: 1
       };
-      A.uniforms.uBounceColor = {
+      endpaperMaterial.uniforms.uBounceColor = {
         value: new THREE.Color(1, 0.92, 0.8)
       };
-      A.uniforms.shininess = {
+      endpaperMaterial.uniforms.shininess = {
         value: 30
       };
-      A.uniforms.reflectiveness = {
+      endpaperMaterial.uniforms.reflectiveness = {
         value: 0
       };
-      A.uniforms.specular = {
+      endpaperMaterial.uniforms.specular = {
         value: new THREE.Color(0.02, 0.02, 0.02)
       };
-      A.uniforms.uPageDiffuseMap = {
+      endpaperMaterial.uniforms.uPageDiffuseMap = {
         value: origMap ? function (e) {
           if (typeof document === "undefined") {
             return e;
           }
           if (!ed) {
-            let e = new THREE.TextureLoader().load("/assets/three/book/shared/blank.png");
-            e.flipY = false;
-            e.colorSpace = THREE.SRGBColorSpace;
-            e.wrapS = THREE.RepeatWrapping;
-            e.wrapT = THREE.RepeatWrapping;
-            e.minFilter = THREE.LinearMipmapLinearFilter;
-            e.magFilter = THREE.LinearFilter;
-            e.anisotropy = 8;
-            ed = e;
+            let blankPngTexture = new THREE.TextureLoader().load("/assets/three/book/shared/blank.png");
+            blankPngTexture.flipY = false;
+            blankPngTexture.colorSpace = THREE.SRGBColorSpace;
+            blankPngTexture.wrapS = THREE.RepeatWrapping;
+            blankPngTexture.wrapT = THREE.RepeatWrapping;
+            blankPngTexture.minFilter = THREE.LinearMipmapLinearFilter;
+            blankPngTexture.magFilter = THREE.LinearFilter;
+            blankPngTexture.anisotropy = 8;
+            ed = blankPngTexture;
           }
           return ed;
-        }(origMap) : AJ
+        }(origMap) : blankPageTexture
       };
-      A.needsUpdate = true;
-      let i = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      i[slotIndex] = A;
-      mesh.material = i.length === 1 ? i[0] : i;
+      endpaperMaterial.needsUpdate = true;
+      let endpaperMeshMaterials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      endpaperMeshMaterials[slotIndex] = endpaperMaterial;
+      mesh.material = endpaperMeshMaterials.length === 1 ? endpaperMeshMaterials[0] : endpaperMeshMaterials;
     }
     t8.current = [];
-    An.current;
-    An.current = null;
-    Ag.current = null;
-    Ac.current = null;
-    Af.current = null;
+    pages1Ref.current;
+    pages1Ref.current = null;
+    pages1MeshRef.current = null;
+    pages1EulerKeyRef.current = null;
+    pages1SpringYawRef.current = null;
     AI.current = -1;
-    let o = ef(riggedScene, eA.toLowerCase());
-    if (o) {
-      An.current = o;
-      o.visible = false;
-      Al.current.copy(G(o));
-      As.current.copy(G(o));
-      Ag.current = null;
-      if (o.isMesh) {
-        Ag.current = o;
+    let pages1Node = findNodeByName(riggedScene, FRONT_PAGES_NAME.toLowerCase());
+    if (pages1Node) {
+      pages1Ref.current = pages1Node;
+      pages1Node.visible = false;
+      pages1RestQuatRef.current.copy(getPressBindQuat(pages1Node));
+      pages1RestQuatSpareRef.current.copy(getPressBindQuat(pages1Node));
+      pages1MeshRef.current = null;
+      if (pages1Node.isMesh) {
+        pages1MeshRef.current = pages1Node;
       } else {
-        let e = function (e) {
+        let pages1FirstMesh = function (e) {
           let t = [...e.children];
           for (let e = 0; e < t.length; e += 1) {
             let A = t[e];
@@ -1848,55 +1835,55 @@ const _x2 = ({
             }
           }
           return null;
-        }(o);
-        if (e) {
-          Ag.current = e;
+        }(pages1Node);
+        if (pages1FirstMesh) {
+          pages1MeshRef.current = pages1FirstMesh;
         }
       }
-      let e = `${riggedScene.uuid}:${o.uuid}`;
-      if (Ac.current !== e) {
-        Ac.current = e;
-        let t = H(o);
-        let A = Au.current;
-        A.x = t.x;
-        A.y = t.y;
-        A.z = t.z;
-        A.order = t.order;
+      let pages1Key = `${riggedScene.uuid}:${pages1Node.uuid}`;
+      if (pages1EulerKeyRef.current !== pages1Key) {
+        pages1EulerKeyRef.current = pages1Key;
+        let pages1RestEuler = getPressBindEuler(pages1Node);
+        let pages1EulerState = pages1RestEulerRef.current;
+        pages1EulerState.x = pages1RestEuler.x;
+        pages1EulerState.y = pages1RestEuler.y;
+        pages1EulerState.z = pages1RestEuler.z;
+        pages1EulerState.order = pages1RestEuler.order;
       }
     }
-    Ak.current = [];
-    if (o) {
-      o.traverse(e => {
+    pages1CurveMeshesRef.current = [];
+    if (pages1Node) {
+      pages1Node.traverse(e => {
         if (!riggedModelNodes.has(e) || !e.isMesh) {
           return;
         }
-        let t = eu(e);
+        let t = findCurveMorphIndex(e);
         if (t >= 0) {
-          ec(e.geometry);
-          Ak.current.push({
+          generateMorphNormals(e.geometry);
+          pages1CurveMeshesRef.current.push({
             mesh: e,
             curveIndex: t
           });
         }
       });
     }
-    let r = riggedScene.getObjectByName("book") ?? null;
-    AE.current = r;
-    if (r) {
-      AQ.current.copy(G(r));
+    let bookNode = riggedScene.getObjectByName("book") ?? null;
+    bookNodeRef.current = bookNode;
+    if (bookNode) {
+      bookNodeBindQuatRef.current.copy(getPressBindQuat(bookNode));
     }
-    Ax.current = null;
-    ty(null);
-    AR.current = null;
-    Ap.current = null;
+    pages2Ref.current = null;
+    setPages2Host(null);
+    pages2EulerKeyRef.current = null;
+    pages2SpringYawRef.current = null;
     AB.current = -1;
-    AF.current = [];
-    let n = ef(riggedScene, ea.toLowerCase());
-    if (n) {
-      Ax.current = n;
-      ty(n);
-      n.visible = true;
-      n.traverse(e => {
+    pages2CurveMeshesRef.current = [];
+    let pages2Node = findNodeByName(riggedScene, BACK_PAGES_NAME.toLowerCase());
+    if (pages2Node) {
+      pages2Ref.current = pages2Node;
+      setPages2Host(pages2Node);
+      pages2Node.visible = true;
+      pages2Node.traverse(e => {
         if (riggedModelNodes.has(e)) {
           if (e.isMesh) {
             (Array.isArray(e.material) ? e.material : [e.material]).forEach(e => {
@@ -1909,43 +1896,43 @@ const _x2 = ({
           }
         }
       });
-      AM.current.copy(H(n));
-      AD.current.copy(G(n));
-      n.userData.pressLookInsideHostRestQuat ||= G(n).clone();
-      n.userData.pressEdgeArtMap = AV.uniforms.diffuseMapCustom;
-      n.userData.pressTintedLeaves = tintedLeaves;
-      let e = `${riggedScene.uuid}:${n.uuid}`;
-      if (AR.current !== e) {
-        AR.current = e;
-        let t = H(n);
-        let A = Ab.current;
-        A.x = t.x;
-        A.y = t.y;
-        A.z = t.z;
-        A.order = t.order;
+      pages2EulerCopyRef.current.copy(getPressBindEuler(pages2Node));
+      pages2RestQuatRef.current.copy(getPressBindQuat(pages2Node));
+      pages2Node.userData.pressLookInsideHostRestQuat ||= getPressBindQuat(pages2Node).clone();
+      pages2Node.userData.pressEdgeArtMap = bookMaterial.uniforms.diffuseMapCustom;
+      pages2Node.userData.pressTintedLeaves = tintedLeaves;
+      let pages2Key = `${riggedScene.uuid}:${pages2Node.uuid}`;
+      if (pages2EulerKeyRef.current !== pages2Key) {
+        pages2EulerKeyRef.current = pages2Key;
+        let pages2RestEuler = getPressBindEuler(pages2Node);
+        let pages2EulerState = pages2RestEulerRef.current;
+        pages2EulerState.x = pages2RestEuler.x;
+        pages2EulerState.y = pages2RestEuler.y;
+        pages2EulerState.z = pages2RestEuler.z;
+        pages2EulerState.order = pages2RestEuler.order;
       }
-      n.traverse(e => {
+      pages2Node.traverse(e => {
         if (!riggedModelNodes.has(e) || !e.isMesh) {
           return;
         }
-        let t = eu(e);
+        let t = findCurveMorphIndex(e);
         if (t >= 0) {
-          ec(e.geometry);
-          AF.current.push({
+          generateMorphNormals(e.geometry);
+          pages2CurveMeshesRef.current.push({
             mesh: e,
             curveIndex: t
           });
         }
       });
     }
-    t0.current = t;
-    for (let e of t) {
-      for (let t of Array.isArray(e.material) ? e.material : [e.material]) {
-        if (t.uniforms?.uHologramIntensity) {
+    pagesMeshesRef.current = pagesMeshes;
+    for (let pagesMesh of pagesMeshes) {
+      for (let pagesMaterial of Array.isArray(pagesMesh.material) ? pagesMesh.material : [pagesMesh.material]) {
+        if (pagesMaterial.uniforms?.uHologramIntensity) {
           continue;
         }
-        let e = t;
-        e.userData.hologramUniforms = {
+        let hologramMaterial = pagesMaterial;
+        hologramMaterial.userData.hologramUniforms = {
           uHologramIntensity: {
             value: 0
           },
@@ -1980,11 +1967,11 @@ const _x2 = ({
             value: new THREE.Vector3(0.004, 0.015, 0.087)
           }
         };
-        e.onBeforeCompile = t => {
-          let A = e.userData.hologramUniforms;
-          Object.assign(t.uniforms, A);
-          t.fragmentShader = "uniform float uHologramIntensity;\nuniform float uHologramTime;\nuniform vec2 uHologramMouse;\nuniform float uHologramScanlineFreq;\nuniform float uHologramScanlineSpeed;\nuniform float uHologramScanlineStrength;\nuniform float uHologramChromaticStrength;\nuniform float uHologramLightBoost;\nuniform float uHologramWaveAmpMul;\nuniform float uHologramChromaticTimeMul;\nuniform vec3 uHologramTint;\n" + t.fragmentShader;
-          t.fragmentShader = t.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>
+        hologramMaterial.onBeforeCompile = hologramShader => {
+          let storedHologramUniforms = hologramMaterial.userData.hologramUniforms;
+          Object.assign(hologramShader.uniforms, storedHologramUniforms);
+          hologramShader.fragmentShader = "uniform float uHologramIntensity;\nuniform float uHologramTime;\nuniform vec2 uHologramMouse;\nuniform float uHologramScanlineFreq;\nuniform float uHologramScanlineSpeed;\nuniform float uHologramScanlineStrength;\nuniform float uHologramChromaticStrength;\nuniform float uHologramLightBoost;\nuniform float uHologramWaveAmpMul;\nuniform float uHologramChromaticTimeMul;\nuniform vec3 uHologramTint;\n" + hologramShader.fragmentShader;
+          hologramShader.fragmentShader = hologramShader.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>
             float hI = uHologramIntensity;
             if (hI > 0.001) {
               vec2 hUv = gl_FragCoord.xy / vec2(1920.0, 1080.0);
@@ -2005,7 +1992,7 @@ const _x2 = ({
             }
             `);
         };
-        e.needsUpdate = true;
+        hologramMaterial.needsUpdate = true;
       }
     }
     config.id;
@@ -2015,7 +2002,7 @@ const _x2 = ({
         e.receiveShadow = true;
       }
     });
-  }, [riggedScene, riggedModelNodes, AV, config.id, tintedLeaves]);
+  }, [riggedScene, riggedModelNodes, bookMaterial, config.id, tintedLeaves]);
   useEffect(() => {
     if (riggedScene) {
       riggedScene.traverse(e => {
@@ -2028,234 +2015,234 @@ const _x2 = ({
         }
       });
     }
-  }, [riggedScene, wireframe, AV]);
+  }, [riggedScene, wireframe, bookMaterial]);
   useEffect(() => {
     if (lookInsideOpenProgressRef && onPages2HostForLookInside) {
-      onPages2HostForLookInside(Ax.current ?? null);
+      onPages2HostForLookInside(pages2Ref.current ?? null);
       return () => {
         onPages2HostForLookInside(null);
       };
     }
   }, [riggedScene, lookInsideOpenProgressRef, onPages2HostForLookInside]);
-  useFrame(t => {
-    if (!tW) {
+  useFrame(frameState => {
+    if (!isRigged) {
       return;
     }
-    let A = config.material.thickness / 3.374;
-    let a = t0.current;
-    for (let e = 0; e < a.length; e += 1) {
-      let t = a[e];
+    let frameThicknessScale = config.material.thickness / 3.374;
+    let framePagesMeshes = pagesMeshesRef.current;
+    for (let e = 0; e < framePagesMeshes.length; e += 1) {
+      let t = framePagesMeshes[e];
       let i = t.userData;
       let o = i.bookPagesBaseScaleX ?? 1;
-      t.scale.x = o * A;
+      t.scale.x = o * frameThicknessScale;
       let r = i.bookInteriorStackBindPosition;
       if (r) {
-        t.position.set(r.x * A, r.y, r.z);
+        t.position.set(r.x * frameThicknessScale, r.y, r.z);
       }
     }
-    let i = AE.current;
-    if (i) {
-      let e = readingSpinYawRadRef?.current ?? 0;
-      let t = readingSpinPitchRadRef?.current ?? 0;
-      i.quaternion.copy(AQ.current);
-      if (Math.abs(e) > 0.000001 || Math.abs(t) > 0.000001) {
-        let A = i.parent;
-        if (A) {
-          A.getWorldQuaternion(AS.current).invert();
+    let liveBookNode = bookNodeRef.current;
+    if (liveBookNode) {
+      let readingSpinYaw = readingSpinYawRadRef?.current ?? 0;
+      let readingSpinPitch = readingSpinPitchRadRef?.current ?? 0;
+      liveBookNode.quaternion.copy(bookNodeBindQuatRef.current);
+      if (Math.abs(readingSpinYaw) > 0.000001 || Math.abs(readingSpinPitch) > 0.000001) {
+        let bookParent = liveBookNode.parent;
+        if (bookParent) {
+          bookParent.getWorldQuaternion(parentInverseQuatRef.current).invert();
         } else {
-          AS.current.identity();
+          parentInverseQuatRef.current.identity();
         }
-        if (Math.abs(e) > 0.000001) {
-          Aw.current.set(0, 1, 0).applyQuaternion(AS.current).normalize();
-          Ay.current.setFromAxisAngle(Aw.current, e);
-          i.quaternion.premultiply(Ay.current);
+        if (Math.abs(readingSpinYaw) > 0.000001) {
+          readingSpinAxisRef.current.set(0, 1, 0).applyQuaternion(parentInverseQuatRef.current).normalize();
+          readingSpinQuatRef.current.setFromAxisAngle(readingSpinAxisRef.current, readingSpinYaw);
+          liveBookNode.quaternion.premultiply(readingSpinQuatRef.current);
         }
-        if (Math.abs(t) > 0.000001) {
-          Aw.current.set(1, 0, 0).applyQuaternion(AS.current).normalize();
-          Ay.current.setFromAxisAngle(Aw.current, t);
-          i.quaternion.premultiply(Ay.current);
+        if (Math.abs(readingSpinPitch) > 0.000001) {
+          readingSpinAxisRef.current.set(1, 0, 0).applyQuaternion(parentInverseQuatRef.current).normalize();
+          readingSpinQuatRef.current.setFromAxisAngle(readingSpinAxisRef.current, readingSpinPitch);
+          liveBookNode.quaternion.premultiply(readingSpinQuatRef.current);
         }
       }
     }
-    let o = tj.get(V);
-    let r = t4.current;
-    let n = tj.get(K);
-    let l = tZ.current.get(K) ?? null;
-    let s = t.clock.elapsedTime;
-    let g = frontCoverOpenRadRef?.current ?? frontCoverOpenRad;
+    let liveBackCoverBone = bonesByName.get(BACK_COVER_BONE);
+    let liveBackCoverBind = backCoverBindQuatRef.current;
+    let liveFrontCoverBone = bonesByName.get(FRONT_COVER_BONE);
+    let liveFrontCoverBind = frontCoverBindQuatsRef.current.get(FRONT_COVER_BONE) ?? null;
+    let elapsedTime = frameState.clock.elapsedTime;
+    let frontCoverOpenAngle = frontCoverOpenRadRef?.current ?? frontCoverOpenRad;
     if (coverBonePreview) {
-      g = (Math.sin(s * coverBonePreviewSpeed) * 0.5 + 0.5) * coverBonePreviewMaxRad;
+      frontCoverOpenAngle = (Math.sin(elapsedTime * coverBonePreviewSpeed) * 0.5 + 0.5) * coverBonePreviewMaxRad;
     }
-    let u = Math.abs(backCoverOpenRadRef?.current ?? 0);
-    if (!coverBonePreview && Math.abs(g) < 0.002) {
-      g = 0;
+    let backCoverOpenAngle = Math.abs(backCoverOpenRadRef?.current ?? 0);
+    if (!coverBonePreview && Math.abs(frontCoverOpenAngle) < 0.002) {
+      frontCoverOpenAngle = 0;
     }
-    if (u < 0.002) {
-      u = 0;
+    if (backCoverOpenAngle < 0.002) {
+      backCoverOpenAngle = 0;
     }
-    let c = Math.min(1, Math.max(0, Math.abs(g) / Math.max(W, 1e-8)));
-    let f = lookInsideOpenProgressRef?.current;
-    let d = 0;
-    if (f !== undefined && (d = Math.min(1, Math.max(0, f))) > 0.000001) {
-      c = Math.max(c, d);
+    let frontFlapOpenProgress = Math.min(1, Math.max(0, Math.abs(frontCoverOpenAngle) / Math.max(COVER_FLAP_OPEN_MAX_RAD, 1e-8)));
+    let lookInsideProgressRaw = lookInsideOpenProgressRef?.current;
+    let lookInsideProgress = 0;
+    if (lookInsideProgressRaw !== undefined && (lookInsideProgress = Math.min(1, Math.max(0, lookInsideProgressRaw))) > 0.000001) {
+      frontFlapOpenProgress = Math.max(frontFlapOpenProgress, lookInsideProgress);
     }
-    hub.coverFlapOpenLiveRef.current = c;
-    tE.current = c;
+    hub.coverFlapOpenLiveRef.current = frontFlapOpenProgress;
+    frontFlapOpenProgressRef.current = frontFlapOpenProgress;
     {
-      let t = config.material.thickness / 3.374;
-      let A = Math.max(Math.min(1, u / Math.max(W, 1e-8)), d);
-      let a = (e, t, A) => {
+      let hingeThicknessRatio = config.material.thickness / 3.374;
+      let backFlapOpenProgress = Math.max(Math.min(1, backCoverOpenAngle / Math.max(COVER_FLAP_OPEN_MAX_RAD, 1e-8)), lookInsideProgress);
+      let smoothstep = (e, t, A) => {
         let a = Math.min(1, Math.max(0, (A - e) / (t - e)));
         return a * a * (3 - a * 2);
       };
-      let i = hub.lookInsideSideDroopLiveRef.current;
-      let o = (e, t) => 1 - (hub.coverOpenHingeInsetLiveRef.current ?? 0.2) * a(0.5, 1, e) * d * a(0.65, 0.85, t);
-      let r = tj.get(K);
-      let n = r?.userData?.coverBoneBindX;
-      if (r && n !== undefined) {
-        r.position.x = n * t * o(c, i.left);
+      let sideDroop = hub.lookInsideSideDroopLiveRef.current;
+      let hingeInsetFactor = (e, t) => 1 - (hub.coverOpenHingeInsetLiveRef.current ?? 0.2) * smoothstep(0.5, 1, e) * lookInsideProgress * smoothstep(0.65, 0.85, t);
+      let frontHingeBone = bonesByName.get(FRONT_COVER_BONE);
+      let frontHingeBindX = frontHingeBone?.userData?.coverBoneBindX;
+      if (frontHingeBone && frontHingeBindX !== undefined) {
+        frontHingeBone.position.x = frontHingeBindX * hingeThicknessRatio * hingeInsetFactor(frontFlapOpenProgress, sideDroop.left);
       }
-      let l = tj.get(V);
-      let s = l?.userData?.coverBoneBindX;
-      if (l && s !== undefined) {
-        l.position.x = s * t * o(A, i.right);
+      let backHingeBone = bonesByName.get(BACK_COVER_BONE);
+      let backHingeBindX = backHingeBone?.userData?.coverBoneBindX;
+      if (backHingeBone && backHingeBindX !== undefined) {
+        backHingeBone.position.x = backHingeBindX * hingeThicknessRatio * hingeInsetFactor(backFlapOpenProgress, sideDroop.right);
       }
     }
-    let h = Av.current;
-    for (let e = 0; e < h.length; e += 1) {
-      let t = h[e];
-      let A = t.widthX * -0.0667 * c;
-      t.mesh.position.set(t.bind.x, t.bind.y, t.bind.z + A);
+    let liveCrashStrips = crashStripsRef.current;
+    for (let e = 0; e < liveCrashStrips.length; e += 1) {
+      let crashStrip = liveCrashStrips[e];
+      let crashSlide = crashStrip.widthX * -0.0667 * frontFlapOpenProgress;
+      crashStrip.mesh.position.set(crashStrip.bind.x, crashStrip.bind.y, crashStrip.bind.z + crashSlide);
     }
-    tv.current = Math.min(1, Math.max(0, u / Math.max(W, 1e-8)));
-    let I = d * d * (3 - d * 2);
-    let p = hub.pageStackSpringTuneRef.current.maxRotMul ?? 1;
-    let C = hub.pageStackSpringTuneRef.current.maxRotMulClosed ?? p;
-    let m = C + (p - C) * I;
+    backFlapOpenProgressRef.current = Math.min(1, Math.max(0, backCoverOpenAngle / Math.max(COVER_FLAP_OPEN_MAX_RAD, 1e-8)));
+    let lookInsideEased = lookInsideProgress * lookInsideProgress * (3 - lookInsideProgress * 2);
+    let springMaxRotMul = hub.pageStackSpringTuneRef.current.maxRotMul ?? 1;
+    let springMaxRotMulClosed = hub.pageStackSpringTuneRef.current.maxRotMulClosed ?? springMaxRotMul;
+    let pageRotMul = springMaxRotMulClosed + (springMaxRotMul - springMaxRotMulClosed) * lookInsideEased;
     {
-      let e = tm.current;
-      if (e) {
-        e.scale.x = 0.85;
+      let scaledBookGroup = scaledBookGroupRef.current;
+      if (scaledBookGroup) {
+        scaledBookGroup.scale.x = 0.85;
       }
     }
-    let B = d <= 0.02;
-    let E = t0.current;
-    for (let e = 0; e < E.length; e += 1) {
-      if (E[e].castShadow !== B) {
-        E[e].castShadow = B;
+    let pagesCastShadow = lookInsideProgress <= 0.02;
+    let shadowPagesMeshes = pagesMeshesRef.current;
+    for (let e = 0; e < shadowPagesMeshes.length; e += 1) {
+      if (shadowPagesMeshes[e].castShadow !== pagesCastShadow) {
+        shadowPagesMeshes[e].castShadow = pagesCastShadow;
       }
     }
-    let v = hub.pageStackSpringTuneRef.current.curveMul;
-    let Q = hub.pageStackSpringTuneRef.current.curlCap ?? 0.7;
-    let w = hub.pageStackSpringTuneRef.current.curlSatMul ?? 1;
-    let M = hub.LOOK_INSIDE_FRONT_COVER_OPEN_RAD * eP * 0.95 * w;
-    let G = d > 0.000001 ? 1.3 : 1;
-    let H = Math.min(1, Math.abs((Af.current ?? 0) - Au.current.y) / Math.max(M, 1e-8) * G);
-    H *= Q * v;
-    let J = Math.min(1, Math.abs((Ap.current ?? 0) - Ab.current.y) / Math.max(M, 1e-8) * G);
-    J *= Q * v;
-    let $ = shelfPointerDown === true || coverFlapStackCoupleRef?.current === true || f !== undefined && Math.min(1, Math.max(0, f)) > 0.000001 || u > 1e-8;
-    let ee = coverBonePreview && coverBonePreviewCycle;
-    let et = !ee && coverBoneOpenLocalAxis !== undefined && coverBoneOpenLocalAxis[0] * coverBoneOpenLocalAxis[0] + coverBoneOpenLocalAxis[1] * coverBoneOpenLocalAxis[1] + coverBoneOpenLocalAxis[2] * coverBoneOpenLocalAxis[2] > 1e-10;
-    let eA = coverBoneOpenAxis;
-    let ea = coverBoneOpenPremultiplyOpen;
-    if (ee) {
-      let e = Math.floor(t.clock.elapsedTime / coverBonePreviewCycleIntervalSec) % eT.length;
-      let A = eT[e];
-      eA = A.axis;
-      ea = A.premultiply;
-      if (e !== tB.current) {
-        tB.current = e;
-        tL({
-          label: A.label,
-          sub: A.sub
+    let springCurveMul = hub.pageStackSpringTuneRef.current.curveMul;
+    let curlCap = hub.pageStackSpringTuneRef.current.curlCap ?? 0.7;
+    let curlSatMul = hub.pageStackSpringTuneRef.current.curlSatMul ?? 1;
+    let curlReferenceRad = hub.LOOK_INSIDE_FRONT_COVER_OPEN_RAD * COVER_CHAIN_WEIGHT_SUM * 0.95 * curlSatMul;
+    let curlBoost = lookInsideProgress > 0.000001 ? 1.3 : 1;
+    let pages1Curl = Math.min(1, Math.abs((pages1SpringYawRef.current ?? 0) - pages1RestEulerRef.current.y) / Math.max(curlReferenceRad, 1e-8) * curlBoost);
+    pages1Curl *= curlCap * springCurveMul;
+    let pages2Curl = Math.min(1, Math.abs((pages2SpringYawRef.current ?? 0) - pages2RestEulerRef.current.y) / Math.max(curlReferenceRad, 1e-8) * curlBoost);
+    pages2Curl *= curlCap * springCurveMul;
+    let stackCoupled = shelfPointerDown === true || coverFlapStackCoupleRef?.current === true || lookInsideProgressRaw !== undefined && Math.min(1, Math.max(0, lookInsideProgressRaw)) > 0.000001 || backCoverOpenAngle > 1e-8;
+    let coverPreviewCycling = coverBonePreview && coverBonePreviewCycle;
+    let hasCoverLocalAxis = !coverPreviewCycling && coverBoneOpenLocalAxis !== undefined && coverBoneOpenLocalAxis[0] * coverBoneOpenLocalAxis[0] + coverBoneOpenLocalAxis[1] * coverBoneOpenLocalAxis[1] + coverBoneOpenLocalAxis[2] * coverBoneOpenLocalAxis[2] > 1e-10;
+    let frontAxisKey = coverBoneOpenAxis;
+    let frontPremultiply = coverBoneOpenPremultiplyOpen;
+    if (coverPreviewCycling) {
+      let cycleIndex = Math.floor(frameState.clock.elapsedTime / coverBonePreviewCycleIntervalSec) % COVER_BONE_PREVIEW_MODES.length;
+      let cycleStep = COVER_BONE_PREVIEW_MODES[cycleIndex];
+      frontAxisKey = cycleStep.axis;
+      frontPremultiply = cycleStep.premultiply;
+      if (cycleIndex !== coverPreviewStepRef.current) {
+        coverPreviewStepRef.current = cycleIndex;
+        setCoverPreviewLabel({
+          label: cycleStep.label,
+          sub: cycleStep.sub
         });
       }
     }
-    if (et) {
-      Ai.current.set(coverBoneOpenLocalAxis[0], coverBoneOpenLocalAxis[1], coverBoneOpenLocalAxis[2]).normalize();
+    if (hasCoverLocalAxis) {
+      coverAxisVecRef.current.set(coverBoneOpenLocalAxis[0], coverBoneOpenLocalAxis[1], coverBoneOpenLocalAxis[2]).normalize();
     } else {
-      Ai.current.copy(e_[eA]);
+      coverAxisVecRef.current.copy(AXIS_VECTORS[frontAxisKey]);
     }
-    let eo = g + (frontCoverHoverRadRef?.current ?? 0);
-    let er = 0;
-    if (n && l) {
-      eH(n, l, -eo, Ai.current, ea, Ar.current);
-      let e = -eo;
-      for (let t = 1; t < z.length; t += 1) {
-        let A = z[t];
-        let a = tj.get(A);
-        let i = tZ.current.get(A);
-        if (!a || !i) {
+    let frontHingeAngle = frontCoverOpenAngle + (frontCoverHoverRadRef?.current ?? 0);
+    let frontChainSwingSum = 0;
+    if (liveFrontCoverBone && liveFrontCoverBind) {
+      applyOpenRotation(liveFrontCoverBone, liveFrontCoverBind, -frontHingeAngle, coverAxisVecRef.current, frontPremultiply, boneOpenQuatRef.current);
+      let frontSwingAngle = -frontHingeAngle;
+      for (let t = 1; t < FRONT_COVER_CHAIN_BONES.length; t += 1) {
+        let chainBoneName = FRONT_COVER_CHAIN_BONES[t];
+        let chainBone = bonesByName.get(chainBoneName);
+        let chainBindQuat = frontCoverBindQuatsRef.current.get(chainBoneName);
+        if (!chainBone || !chainBindQuat) {
           break;
         }
-        let o = e * 0.8 ** t;
-        Ai.current.copy(e_.z);
-        eH(a, i, o, Ai.current, ea, Ar.current);
+        let chainAngle = frontSwingAngle * 0.8 ** t;
+        coverAxisVecRef.current.copy(AXIS_VECTORS.z);
+        applyOpenRotation(chainBone, chainBindQuat, chainAngle, coverAxisVecRef.current, frontPremultiply, boneOpenQuatRef.current);
       }
-      er = e * eP;
+      frontChainSwingSum = frontSwingAngle * COVER_CHAIN_WEIGHT_SUM;
     } else {
-      for (let e = 1; e < z.length; e += 1) {
-        let t = z[e];
-        let A = tj.get(t);
-        let a = tZ.current.get(t);
+      for (let e = 1; e < FRONT_COVER_CHAIN_BONES.length; e += 1) {
+        let t = FRONT_COVER_CHAIN_BONES[e];
+        let A = bonesByName.get(t);
+        let a = frontCoverBindQuatsRef.current.get(t);
         if (A && a) {
           A.quaternion.copy(a);
         }
       }
     }
-    let el = tj.get(Z);
-    let es = t$.current;
-    if (el && es) {
-      Ai.current.copy(e_.x);
-      eH(el, es, -er, Ai.current, ea, Ar.current);
+    let liveEndFoldBone = bonesByName.get(FRONT_END_FOLD_BONE);
+    let liveEndFoldBind = frontEndFoldBindQuatRef.current;
+    if (liveEndFoldBone && liveEndFoldBind) {
+      coverAxisVecRef.current.copy(AXIS_VECTORS.x);
+      applyOpenRotation(liveEndFoldBone, liveEndFoldBind, -frontChainSwingSum, coverAxisVecRef.current, frontPremultiply, boneOpenQuatRef.current);
     }
-    let eg = eA;
-    let eu = backCoverBoneOpenLocalAxis !== undefined && backCoverBoneOpenLocalAxis[0] * backCoverBoneOpenLocalAxis[0] + backCoverBoneOpenLocalAxis[1] * backCoverBoneOpenLocalAxis[1] + backCoverBoneOpenLocalAxis[2] * backCoverBoneOpenLocalAxis[2] > 1e-10 || backCoverBoneOpenAxis !== undefined;
-    if (o) {
-      let e;
-      let t;
-      let A;
-      let a = Ao.current;
+    let backAxisKey = frontAxisKey;
+    let hasBackAxisOverride = backCoverBoneOpenLocalAxis !== undefined && backCoverBoneOpenLocalAxis[0] * backCoverBoneOpenLocalAxis[0] + backCoverBoneOpenLocalAxis[1] * backCoverBoneOpenLocalAxis[1] + backCoverBoneOpenLocalAxis[2] * backCoverBoneOpenLocalAxis[2] > 1e-10 || backCoverBoneOpenAxis !== undefined;
+    if (liveBackCoverBone) {
+      let axisAbsX;
+      let axisAbsY;
+      let axisAbsZ;
+      let backAxisVec = backCoverAxisVecRef.current;
       if (backCoverBoneOpenLocalAxis !== undefined && backCoverBoneOpenLocalAxis[0] * backCoverBoneOpenLocalAxis[0] + backCoverBoneOpenLocalAxis[1] * backCoverBoneOpenLocalAxis[1] + backCoverBoneOpenLocalAxis[2] * backCoverBoneOpenLocalAxis[2] > 1e-10) {
-        a.set(backCoverBoneOpenLocalAxis[0], backCoverBoneOpenLocalAxis[1], backCoverBoneOpenLocalAxis[2]).normalize();
+        backAxisVec.set(backCoverBoneOpenLocalAxis[0], backCoverBoneOpenLocalAxis[1], backCoverBoneOpenLocalAxis[2]).normalize();
       } else if (backCoverBoneOpenAxis !== undefined) {
-        a.copy(e_[backCoverBoneOpenAxis]);
-      } else if (et && coverBoneOpenLocalAxis) {
-        a.set(coverBoneOpenLocalAxis[0], coverBoneOpenLocalAxis[1], coverBoneOpenLocalAxis[2]).normalize();
+        backAxisVec.copy(AXIS_VECTORS[backCoverBoneOpenAxis]);
+      } else if (hasCoverLocalAxis && coverBoneOpenLocalAxis) {
+        backAxisVec.set(coverBoneOpenLocalAxis[0], coverBoneOpenLocalAxis[1], coverBoneOpenLocalAxis[2]).normalize();
       } else {
-        a.copy(e_[eA]);
+        backAxisVec.copy(AXIS_VECTORS[frontAxisKey]);
       }
-      e = Math.abs(a.x);
-      t = Math.abs(a.y);
-      A = Math.abs(a.z);
-      eg = e >= t && e >= A ? "x" : t >= e && t >= A ? "y" : "z";
+      axisAbsX = Math.abs(backAxisVec.x);
+      axisAbsY = Math.abs(backAxisVec.y);
+      axisAbsZ = Math.abs(backAxisVec.z);
+      backAxisKey = axisAbsX >= axisAbsY && axisAbsX >= axisAbsZ ? "x" : axisAbsY >= axisAbsX && axisAbsY >= axisAbsZ ? "y" : "z";
     }
-    let ec = 0;
-    if (o && r) {
-      if (u > 1e-8) {
-        let e = Ao.current;
-        let t = backCoverBoneOpenPremultiplyOpen ?? ea;
-        let A = -(invertBackCoverOpenDirection ? -u : u) * backCoverOpenAngleSign;
-        ec = A;
-        eH(o, r, A, e, t, Ar.current);
-        for (let e = 1; e < j.length; e += 1) {
-          let a = j[e];
-          let i = tj.get(a);
-          let o = AA.current.get(a);
-          if (!i || !o) {
+    let backCoverSwing = 0;
+    if (liveBackCoverBone && liveBackCoverBind) {
+      if (backCoverOpenAngle > 1e-8) {
+        let backAxis = backCoverAxisVecRef.current;
+        let backPremultiply = backCoverBoneOpenPremultiplyOpen ?? frontPremultiply;
+        let backSwingAngle = -(invertBackCoverOpenDirection ? -backCoverOpenAngle : backCoverOpenAngle) * backCoverOpenAngleSign;
+        backCoverSwing = backSwingAngle;
+        applyOpenRotation(liveBackCoverBone, liveBackCoverBind, backSwingAngle, backAxis, backPremultiply, boneOpenQuatRef.current);
+        for (let e = 1; e < BACK_COVER_CHAIN_BONES.length; e += 1) {
+          let backChainBoneName = BACK_COVER_CHAIN_BONES[e];
+          let backChainBone = bonesByName.get(backChainBoneName);
+          let backChainBind = backCoverBindQuatsRef.current.get(backChainBoneName);
+          if (!backChainBone || !backChainBind) {
             break;
           }
-          let r = A * 0.8 ** e;
-          Ai.current.copy(eu ? e_[eg] : e_.z);
-          eH(i, o, r, Ai.current, t, Ar.current);
+          let backChainAngle = backSwingAngle * 0.8 ** e;
+          coverAxisVecRef.current.copy(hasBackAxisOverride ? AXIS_VECTORS[backAxisKey] : AXIS_VECTORS.z);
+          applyOpenRotation(backChainBone, backChainBind, backChainAngle, coverAxisVecRef.current, backPremultiply, boneOpenQuatRef.current);
         }
       } else {
-        o.quaternion.copy(r);
-        for (let e = 1; e < j.length; e += 1) {
-          let t = j[e];
-          let A = tj.get(t);
-          let a = AA.current.get(t);
+        liveBackCoverBone.quaternion.copy(liveBackCoverBind);
+        for (let e = 1; e < BACK_COVER_CHAIN_BONES.length; e += 1) {
+          let t = BACK_COVER_CHAIN_BONES[e];
+          let A = bonesByName.get(t);
+          let a = backCoverBindQuatsRef.current.get(t);
           if (A && a) {
             A.quaternion.copy(a);
           }
@@ -2263,153 +2250,153 @@ const _x2 = ({
       }
     }
     {
-      let e = tj.get(X);
-      let t = t6.current;
-      if (e && t) {
-        let A = spineTiltRadRef?.current ?? 0;
-        if (Math.abs(A) < 0.002) {
-          A = 0;
+      let spineBoneLive = bonesByName.get(SPINE_BONE);
+      let spineBindQuat = spineBindQuatRef.current;
+      if (spineBoneLive && spineBindQuat) {
+        let spineTiltAngle = spineTiltRadRef?.current ?? 0;
+        if (Math.abs(spineTiltAngle) < 0.002) {
+          spineTiltAngle = 0;
         }
-        if (A === 0) {
-          e.quaternion.copy(t);
+        if (spineTiltAngle === 0) {
+          spineBoneLive.quaternion.copy(spineBindQuat);
         } else {
-          t9.current.copy(e_[spineTiltAxis ?? eA]);
-          eH(e, t, A, t9.current, ea, Ar.current);
+          spineTiltAxisVecRef.current.copy(AXIS_VECTORS[spineTiltAxis ?? frontAxisKey]);
+          applyOpenRotation(spineBoneLive, spineBindQuat, spineTiltAngle, spineTiltAxisVecRef.current, frontPremultiply, boneOpenQuatRef.current);
         }
       }
     }
-    let ef = 0;
-    if (o && r && Aa.current.size > 0) {
-      let e = eu ? eg : "z";
-      ef = q(j, tj, Aa.current, eg, N, e);
+    let backChainEulerSwingSum = 0;
+    if (liveBackCoverBone && liveBackCoverBind && backCoverBindEulersRef.current.size > 0) {
+      let backChainAxisKey = hasBackAxisOverride ? backAxisKey : "z";
+      backChainEulerSwingSum = sumChainSwing(BACK_COVER_CHAIN_BONES, bonesByName, backCoverBindEulersRef.current, backAxisKey, chainScratchEuler, backChainAxisKey);
     }
-    if (n && l && At.current.size > 0) {
-      q(z, tj, At.current, eA, N);
+    if (liveFrontCoverBone && liveFrontCoverBind && frontCoverBindEulersRef.current.size > 0) {
+      sumChainSwing(FRONT_COVER_CHAIN_BONES, bonesByName, frontCoverBindEulersRef.current, frontAxisKey, chainScratchEuler);
     }
-    let ed = !drivePages1RotationFromFrontCoverBone;
-    let eh = !drivePages2RotationFromBackCoverBone;
+    let pages1UsesSpring = !drivePages1RotationFromFrontCoverBone;
+    let pages2UsesSpring = !drivePages2RotationFromBackCoverBone;
     {
-      let e = hub.pageStackShaderTuningLiveRef.current.pageDarken;
-      let t = hub.lookInsidePhysicsShaderTuningLiveRef.current;
-      let A = hub.physicsPageBounceLiveRef.current;
-      for (let a of t1.current) {
-        for (let i of Array.isArray(a.material) ? a.material : [a.material]) {
-          let a = i.uniforms;
-          if (a?.uPageDarken) {
-            a.uPageDarken.value = e;
-            if (a.bumpScaleBase) {
-              a.bumpScaleBase.value = t.bumpScale;
+      let pageDarken = hub.pageStackShaderTuningLiveRef.current.pageDarken;
+      let lookInsideShaderTuning = hub.lookInsidePhysicsShaderTuningLiveRef.current;
+      let pageBounce = hub.physicsPageBounceLiveRef.current;
+      for (let frameStackMesh of interiorStackMeshesRef.current) {
+        for (let frameStackMaterial of Array.isArray(frameStackMesh.material) ? frameStackMesh.material : [frameStackMesh.material]) {
+          let stackUniforms = frameStackMaterial.uniforms;
+          if (stackUniforms?.uPageDarken) {
+            stackUniforms.uPageDarken.value = pageDarken;
+            if (stackUniforms.bumpScaleBase) {
+              stackUniforms.bumpScaleBase.value = lookInsideShaderTuning.bumpScale;
             }
-            if (a.uShadowGrain) {
-              a.uShadowGrain.value = t.shadowGrain;
+            if (stackUniforms.uShadowGrain) {
+              stackUniforms.uShadowGrain.value = lookInsideShaderTuning.shadowGrain;
             }
-            if (a.uBounceScale) {
-              a.uBounceScale.value = A.scale;
+            if (stackUniforms.uBounceScale) {
+              stackUniforms.uBounceScale.value = pageBounce.scale;
             }
-            if (a.uBounceIntensity) {
-              a.uBounceIntensity.value = A.intensity;
+            if (stackUniforms.uBounceIntensity) {
+              stackUniforms.uBounceIntensity.value = pageBounce.intensity;
             }
-            if (a.uBounceVariation) {
-              a.uBounceVariation.value = A.variation;
+            if (stackUniforms.uBounceVariation) {
+              stackUniforms.uBounceVariation.value = pageBounce.variation;
             }
-            if (a.uBounceColor) {
-              a.uBounceColor.value.setRGB(A.colorR, A.colorG, A.colorB);
+            if (stackUniforms.uBounceColor) {
+              stackUniforms.uBounceColor.value.setRGB(pageBounce.colorR, pageBounce.colorG, pageBounce.colorB);
             }
           }
         }
       }
     }
-    if (drivePages1RotationFromFrontCoverBone && n && l) {
-      let e = An.current;
-      if (e) {
-        b.copy(n.quaternion).multiply(R.copy(l).invert());
-        e.quaternion.copy(Al.current).premultiply(b);
+    if (drivePages1RotationFromFrontCoverBone && liveFrontCoverBone && liveFrontCoverBind) {
+      let pages1BoneNode = pages1Ref.current;
+      if (pages1BoneNode) {
+        pages1DeltaQuat.copy(liveFrontCoverBone.quaternion).multiply(frontCoverRestInverseQuat.copy(liveFrontCoverBind).invert());
+        pages1BoneNode.quaternion.copy(pages1RestQuatRef.current).premultiply(pages1DeltaQuat);
       }
     }
     {
-      let e = An.current;
-      if (e && !ed) {
-        Y(e);
+      let e = pages1Ref.current;
+      if (e && !pages1UsesSpring) {
+        syncRotationFromQuaternion(e);
       }
     }
-    let eI = 1 / 60;
-    if (ed) {
-      let e = An.current;
+    let fixedStep = 1 / 60;
+    if (pages1UsesSpring) {
+      let e = pages1Ref.current;
       if (e) {
-        let t = Au.current;
-        let A = t.y;
-        if (n && l && At.current.size > 0) {
+        let pages1RestEulerNow = pages1RestEulerRef.current;
+        let pages1Yaw = pages1RestEulerNow.y;
+        if (liveFrontCoverBone && liveFrontCoverBind && frontCoverBindEulersRef.current.size > 0) {
           hub.COVER_FLAP_OPEN_MAX_RAD;
-          z.length;
-          eG(Math.abs(g));
-          let e = eP * 0.95 * g * 1 * m;
-          let a = hub.pageStackSpringTuneRef.current;
-          let i = a.rotationFollow;
-          let o = a.stiffness * 0.3 * eI;
-          if (Math.abs(e) > 0.000001) {
-            Ah.current = _(Ah.current, o, d);
+          FRONT_COVER_CHAIN_BONES.length;
+          coverSwingSoftLimitScale(Math.abs(frontCoverOpenAngle));
+          let pages1Drive = COVER_CHAIN_WEIGHT_SUM * 0.95 * frontCoverOpenAngle * 1 * pageRotMul;
+          let pages1SpringTune = hub.pageStackSpringTuneRef.current;
+          let pages1RotationFollow = pages1SpringTune.rotationFollow;
+          let pages1FollowStep = pages1SpringTune.stiffness * 0.3 * fixedStep;
+          if (Math.abs(pages1Drive) > 0.000001) {
+            pages1FollowRef.current = advanceOpenProgress(pages1FollowRef.current, pages1FollowStep, lookInsideProgress);
           } else {
-            Ah.current = 0;
+            pages1FollowRef.current = 0;
           }
-          let r = i * (Ah.current * Ah.current);
-          let n = Math.abs(e) * Math.max(1, i);
-          let l = t.y + e * r;
-          let s = Af.current;
-          if (r >= 0.999 || s === null) {
-            A = s === null ? l : O(s, l, P);
-            Ad.current = 0;
-          } else if (r <= 0.001) {
-            A = t.y;
-            Ad.current = 0;
+          let pages1FollowFactor = pages1RotationFollow * (pages1FollowRef.current * pages1FollowRef.current);
+          let pages1MaxYawDelta = Math.abs(pages1Drive) * Math.max(1, pages1RotationFollow);
+          let pages1TargetYaw = pages1RestEulerNow.y + pages1Drive * pages1FollowFactor;
+          let pages1CurrentYaw = pages1SpringYawRef.current;
+          if (pages1FollowFactor >= 0.999 || pages1CurrentYaw === null) {
+            pages1Yaw = pages1CurrentYaw === null ? pages1TargetYaw : stepAngleToward(pages1CurrentYaw, pages1TargetYaw, MAX_ANGLE_STEP_RAD);
+            pages1SpringVelocityRef.current = 0;
+          } else if (pages1FollowFactor <= 0.001) {
+            pages1Yaw = pages1RestEulerNow.y;
+            pages1SpringVelocityRef.current = 0;
           } else {
-            let e = a.stiffness * i * 2;
-            let t = a.damping;
-            let o = l - s;
-            Ad.current += e * o * eI;
-            Ad.current *= Math.exp(-t * eI);
-            if (o * Ad.current < 0) {
-              Ad.current = 0;
+            let pages1SpringStiffness = pages1SpringTune.stiffness * pages1RotationFollow * 2;
+            let pages1SpringDamping = pages1SpringTune.damping;
+            let pages1YawError = pages1TargetYaw - pages1CurrentYaw;
+            pages1SpringVelocityRef.current += pages1SpringStiffness * pages1YawError * fixedStep;
+            pages1SpringVelocityRef.current *= Math.exp(-pages1SpringDamping * fixedStep);
+            if (pages1YawError * pages1SpringVelocityRef.current < 0) {
+              pages1SpringVelocityRef.current = 0;
             }
-            A = s + Ad.current * eI;
-            if (o !== 0 && (A - s) * o < 0) {
-              A = s;
-              Ad.current = 0;
+            pages1Yaw = pages1CurrentYaw + pages1SpringVelocityRef.current * fixedStep;
+            if (pages1YawError !== 0 && (pages1Yaw - pages1CurrentYaw) * pages1YawError < 0) {
+              pages1Yaw = pages1CurrentYaw;
+              pages1SpringVelocityRef.current = 0;
             }
-            if (o * (A - l) > 0) {
-              A = l;
-              Ad.current = 0;
+            if (pages1YawError * (pages1Yaw - pages1TargetYaw) > 0) {
+              pages1Yaw = pages1TargetYaw;
+              pages1SpringVelocityRef.current = 0;
             }
           }
-          if (Math.abs(A - t.y) > n) {
-            A = t.y + Math.sign(A - t.y) * n;
-            Ad.current = 0;
+          if (Math.abs(pages1Yaw - pages1RestEulerNow.y) > pages1MaxYawDelta) {
+            pages1Yaw = pages1RestEulerNow.y + Math.sign(pages1Yaw - pages1RestEulerNow.y) * pages1MaxYawDelta;
+            pages1SpringVelocityRef.current = 0;
           }
-          Af.current = A;
+          pages1SpringYawRef.current = pages1Yaw;
         } else {
-          Af.current = null;
-          Ad.current = 0;
+          pages1SpringYawRef.current = null;
+          pages1SpringVelocityRef.current = 0;
         }
-        e.rotation.set(t.x, A, t.z, t.order);
+        e.rotation.set(pages1RestEulerNow.x, pages1Yaw, pages1RestEulerNow.z, pages1RestEulerNow.order);
       }
     }
-    let ep = Ak.current;
-    if (ep.length > 0 && n && l) {
-      for (let e = 0; e < ep.length; e += 1) {
+    let pages1CurveMeshesNow = pages1CurveMeshesRef.current;
+    if (pages1CurveMeshesNow.length > 0 && liveFrontCoverBone && liveFrontCoverBind) {
+      for (let e = 0; e < pages1CurveMeshesNow.length; e += 1) {
         let {
           mesh,
           curveIndex
-        } = ep[e];
-        let a = mesh.morphTargetInfluences;
-        if (a && curveIndex < a.length) {
-          a[curveIndex] = Math.min(0.9, H);
+        } = pages1CurveMeshesNow[e];
+        let pages1MorphInfluences = mesh.morphTargetInfluences;
+        if (pages1MorphInfluences && curveIndex < pages1MorphInfluences.length) {
+          pages1MorphInfluences[curveIndex] = Math.min(0.9, pages1Curl);
         }
       }
     }
-    if (drivePages2RotationFromBackCoverBone && o && r) {
-      let e = Ax.current;
-      if (e) {
-        if ($) {
-          F.copy(o.quaternion).multiply(k.copy(r).invert());
+    if (drivePages2RotationFromBackCoverBone && liveBackCoverBone && liveBackCoverBind) {
+      let pages2BoneNode = pages2Ref.current;
+      if (pages2BoneNode) {
+        if (stackCoupled) {
+          pages2DeltaQuat.copy(liveBackCoverBone.quaternion).multiply(backCoverRestInverseQuat.copy(liveBackCoverBind).invert());
           (function (e, t) {
             let A = Math.min(1, Math.max(-1, e.w));
             let a = Math.acos(A) * 2;
@@ -2425,334 +2412,334 @@ const _x2 = ({
             let n = 1 / i;
             t.set(e.x * n * r, e.y * n * r, e.z * n * r, Math.cos(o));
             t.normalize();
-          })(F, L);
-          e.quaternion.copy(AD.current).premultiply(L);
+          })(pages2DeltaQuat, pages2DampedQuat);
+          pages2BoneNode.quaternion.copy(pages2RestQuatRef.current).premultiply(pages2DampedQuat);
         } else {
-          e.quaternion.copy(AD.current);
+          pages2BoneNode.quaternion.copy(pages2RestQuatRef.current);
         }
       }
     }
     {
-      let e = Ax.current;
-      if (e && !eh) {
-        Y(e);
+      let e = pages2Ref.current;
+      if (e && !pages2UsesSpring) {
+        syncRotationFromQuaternion(e);
       }
     }
-    if (eh) {
-      let e = Ax.current;
-      if (e) {
-        let t = Ab.current;
-        let A = t.y;
-        if (o && r && Aa.current.size > 0) {
-          eG(u);
-          let e = hub.pageStackSpringTuneRef.current;
-          let a = e.rotationFollow;
-          let i = eP * 0.95 * ec * 1 * m;
-          let o = e.stiffness * 0.3 * eI;
-          if (Math.abs(i) > 0.000001) {
-            Am.current = _(Am.current, o, d);
+    if (pages2UsesSpring) {
+      let pages2Target = pages2Ref.current;
+      if (pages2Target) {
+        let pages2RestEulerNow = pages2RestEulerRef.current;
+        let pages2Yaw = pages2RestEulerNow.y;
+        if (liveBackCoverBone && liveBackCoverBind && backCoverBindEulersRef.current.size > 0) {
+          coverSwingSoftLimitScale(backCoverOpenAngle);
+          let pages2SpringTune = hub.pageStackSpringTuneRef.current;
+          let pages2RotationFollow = pages2SpringTune.rotationFollow;
+          let pages2Drive = COVER_CHAIN_WEIGHT_SUM * 0.95 * backCoverSwing * 1 * pageRotMul;
+          let pages2FollowStep = pages2SpringTune.stiffness * 0.3 * fixedStep;
+          if (Math.abs(pages2Drive) > 0.000001) {
+            pages2FollowRef.current = advanceOpenProgress(pages2FollowRef.current, pages2FollowStep, lookInsideProgress);
           } else {
-            Am.current = 0;
+            pages2FollowRef.current = 0;
           }
-          let r = a * (Am.current * Am.current);
-          let n = t.y + i * r;
-          let l = Ap.current;
-          if (r >= 0.999 || l === null) {
-            A = l === null ? n : O(l, n, P);
-            AC.current = 0;
-          } else if (r <= 0.001) {
-            A = t.y;
-            AC.current = 0;
+          let pages2FollowFactor = pages2RotationFollow * (pages2FollowRef.current * pages2FollowRef.current);
+          let pages2TargetYaw = pages2RestEulerNow.y + pages2Drive * pages2FollowFactor;
+          let pages2CurrentYaw = pages2SpringYawRef.current;
+          if (pages2FollowFactor >= 0.999 || pages2CurrentYaw === null) {
+            pages2Yaw = pages2CurrentYaw === null ? pages2TargetYaw : stepAngleToward(pages2CurrentYaw, pages2TargetYaw, MAX_ANGLE_STEP_RAD);
+            pages2SpringVelocityRef.current = 0;
+          } else if (pages2FollowFactor <= 0.001) {
+            pages2Yaw = pages2RestEulerNow.y;
+            pages2SpringVelocityRef.current = 0;
           } else {
-            let t = e.stiffness * a * 2;
-            let i = e.damping;
-            let o = n - l;
-            AC.current += t * o * eI;
-            AC.current *= Math.exp(-i * eI);
-            if (o * AC.current < 0) {
-              AC.current = 0;
+            let pages2SpringStiffness = pages2SpringTune.stiffness * pages2RotationFollow * 2;
+            let pages2SpringDamping = pages2SpringTune.damping;
+            let pages2YawError = pages2TargetYaw - pages2CurrentYaw;
+            pages2SpringVelocityRef.current += pages2SpringStiffness * pages2YawError * fixedStep;
+            pages2SpringVelocityRef.current *= Math.exp(-pages2SpringDamping * fixedStep);
+            if (pages2YawError * pages2SpringVelocityRef.current < 0) {
+              pages2SpringVelocityRef.current = 0;
             }
-            A = l + AC.current * eI;
-            if (o !== 0 && (A - l) * o < 0) {
-              A = l;
-              AC.current = 0;
+            pages2Yaw = pages2CurrentYaw + pages2SpringVelocityRef.current * fixedStep;
+            if (pages2YawError !== 0 && (pages2Yaw - pages2CurrentYaw) * pages2YawError < 0) {
+              pages2Yaw = pages2CurrentYaw;
+              pages2SpringVelocityRef.current = 0;
             }
-            if (o * (A - n) > 0) {
-              A = n;
-              AC.current = 0;
+            if (pages2YawError * (pages2Yaw - pages2TargetYaw) > 0) {
+              pages2Yaw = pages2TargetYaw;
+              pages2SpringVelocityRef.current = 0;
             }
           }
-          let s = Math.abs(i) * Math.max(r, 1);
-          if (s > 0 && Math.abs(A - t.y) > s) {
-            A = t.y + Math.sign(A - t.y) * s;
-            AC.current = 0;
+          let pages2MaxYawDelta = Math.abs(pages2Drive) * Math.max(pages2FollowFactor, 1);
+          if (pages2MaxYawDelta > 0 && Math.abs(pages2Yaw - pages2RestEulerNow.y) > pages2MaxYawDelta) {
+            pages2Yaw = pages2RestEulerNow.y + Math.sign(pages2Yaw - pages2RestEulerNow.y) * pages2MaxYawDelta;
+            pages2SpringVelocityRef.current = 0;
           }
-          Ap.current = A;
+          pages2SpringYawRef.current = pages2Yaw;
         } else {
-          Ap.current = null;
-          AC.current = 0;
+          pages2SpringYawRef.current = null;
+          pages2SpringVelocityRef.current = 0;
         }
-        e.rotation.set(t.x, A, t.z, t.order);
+        pages2Target.rotation.set(pages2RestEulerNow.x, pages2Yaw, pages2RestEulerNow.z, pages2RestEulerNow.order);
       }
     }
     if (drivePages2FromBackCover) {
-      let e = pages2CurveFromFrontCover ? c * Q : J;
-      let t = $ ? e : 0;
-      let A = AF.current;
-      for (let e = 0; e < A.length; e += 1) {
+      let pages2CurveAmount = pages2CurveFromFrontCover ? frontFlapOpenProgress * curlCap : pages2Curl;
+      let pages2CurveApplied = stackCoupled ? pages2CurveAmount : 0;
+      let pages2CurveMeshesNow = pages2CurveMeshesRef.current;
+      for (let e = 0; e < pages2CurveMeshesNow.length; e += 1) {
         let {
           mesh,
           curveIndex
-        } = A[e];
-        let o = mesh.morphTargetInfluences;
-        if (o && curveIndex < o.length) {
-          o[curveIndex] = Math.min(0.9, t);
+        } = pages2CurveMeshesNow[e];
+        let pages2MorphInfluences = mesh.morphTargetInfluences;
+        if (pages2MorphInfluences && curveIndex < pages2MorphInfluences.length) {
+          pages2MorphInfluences[curveIndex] = Math.min(0.9, pages2CurveApplied);
         }
       }
     }
     if (coverDiagnosticsHudVisible) {
-      let e = !drivePages1RotationFromFrontCoverBone;
-      let t = e ? An.current : Ag.current ?? An.current;
-      let A = 0;
-      let a = 0;
-      let i = {
+      let pages1FromSpring = !drivePages1RotationFromFrontCoverBone;
+      let pages1HudNode = pages1FromSpring ? pages1Ref.current : pages1MeshRef.current ?? pages1Ref.current;
+      let pages1RotationYDeg = 0;
+      let pages1EulerYDeg = 0;
+      let pages1EulerDeg = {
         x: 0,
         y: 0,
         z: 0
       };
-      if (t) {
-        A = t.rotation.y * 180 / Math.PI;
-        U.setFromQuaternion(t.quaternion, t.rotation.order);
-        let o = U.x;
-        let r = U.z;
-        if (e) {
-          a = A;
-          i = {
-            x: o * 180 / Math.PI,
-            y: A,
-            z: r * 180 / Math.PI
+      if (pages1HudNode) {
+        pages1RotationYDeg = pages1HudNode.rotation.y * 180 / Math.PI;
+        rotationScratchEuler.setFromQuaternion(pages1HudNode.quaternion, pages1HudNode.rotation.order);
+        let pages1EulerX = rotationScratchEuler.x;
+        let pages1EulerZ = rotationScratchEuler.z;
+        if (pages1FromSpring) {
+          pages1EulerYDeg = pages1RotationYDeg;
+          pages1EulerDeg = {
+            x: pages1EulerX * 180 / Math.PI,
+            y: pages1RotationYDeg,
+            z: pages1EulerZ * 180 / Math.PI
           };
         } else {
-          a = U.y * 180 / Math.PI;
-          i = {
-            x: o * 180 / Math.PI,
-            y: U.y * 180 / Math.PI,
-            z: r * 180 / Math.PI
+          pages1EulerYDeg = rotationScratchEuler.y * 180 / Math.PI;
+          pages1EulerDeg = {
+            x: pages1EulerX * 180 / Math.PI,
+            y: rotationScratchEuler.y * 180 / Math.PI,
+            z: pages1EulerZ * 180 / Math.PI
           };
         }
       }
-      let r = !drivePages2RotationFromBackCoverBone;
-      let l = Ax.current;
-      let s = 0;
-      let u = 0;
-      if (l) {
-        s = l.rotation.y * 180 / Math.PI;
-        U.setFromQuaternion(l.quaternion, l.rotation.order);
-        u = r ? s : U.y * 180 / Math.PI;
+      let pages2FromSpring = !drivePages2RotationFromBackCoverBone;
+      let pages2HudNode = pages2Ref.current;
+      let pages2RotationYDeg = 0;
+      let pages2EulerYDeg = 0;
+      if (pages2HudNode) {
+        pages2RotationYDeg = pages2HudNode.rotation.y * 180 / Math.PI;
+        rotationScratchEuler.setFromQuaternion(pages2HudNode.quaternion, pages2HudNode.rotation.order);
+        pages2EulerYDeg = pages2FromSpring ? pages2RotationYDeg : rotationScratchEuler.y * 180 / Math.PI;
       }
-      let c = {
+      let frontCoverEulerDeg = {
         x: 0,
         y: 0,
         z: 0
       };
-      let f = {
+      let backCoverEulerDeg = {
         x: 0,
         y: 0,
         z: 0
       };
-      let d = 0;
-      if (n) {
-        U.setFromQuaternion(n.quaternion, n.rotation.order);
-        c = {
-          x: U.x * 180 / Math.PI,
-          y: U.y * 180 / Math.PI,
-          z: U.z * 180 / Math.PI
+      let backCoverEulerZDeltaDeg = 0;
+      if (liveFrontCoverBone) {
+        rotationScratchEuler.setFromQuaternion(liveFrontCoverBone.quaternion, liveFrontCoverBone.rotation.order);
+        frontCoverEulerDeg = {
+          x: rotationScratchEuler.x * 180 / Math.PI,
+          y: rotationScratchEuler.y * 180 / Math.PI,
+          z: rotationScratchEuler.z * 180 / Math.PI
         };
       }
-      if (o) {
-        U.setFromQuaternion(o.quaternion, o.rotation.order);
-        f = {
-          x: U.x * 180 / Math.PI,
-          y: U.y * 180 / Math.PI,
-          z: U.z * 180 / Math.PI
+      if (liveBackCoverBone) {
+        rotationScratchEuler.setFromQuaternion(liveBackCoverBone.quaternion, liveBackCoverBone.rotation.order);
+        backCoverEulerDeg = {
+          x: rotationScratchEuler.x * 180 / Math.PI,
+          y: rotationScratchEuler.y * 180 / Math.PI,
+          z: rotationScratchEuler.z * 180 / Math.PI
         };
-        d = T(t7.current, U.z) * 180 / Math.PI;
+        backCoverEulerZDeltaDeg = shortestAngleDelta(backCoverBindEulerZRef.current, rotationScratchEuler.z) * 180 / Math.PI;
       }
-      AU.current = {
-        pages1RotationYDeg: A,
-        pages1EulerYDeg: a,
-        pages1EulerDeg: i,
-        pages1HudInteriorMesh: e && t != null && t === An.current,
-        pages1CoverChainRotationGain: ei * 1.4,
-        pages2RotationYDeg: s,
-        pages2EulerYDeg: u,
-        pages2HudInteriorMesh: r && l != null && l === Ax.current,
-        pages2CoverChainRotationGain: ei * 3.2199999999999998,
-        frontCoverEulerZDeg: c.z,
-        backCoverEulerZDeg: f.z,
-        backCoverEulerZBindDeg: t7.current * 180 / Math.PI,
-        backCoverEulerZDeltaDeg: d,
-        frontEulerDeg: c,
-        backEulerDeg: f,
-        frontDeltaDeg: g * 180 / Math.PI,
-        backSwingDeg: ec * 180 / Math.PI,
-        backChainEulerSwingSumDeg: ef * 180 / Math.PI,
-        axisKey: eA,
-        premultiply: ea,
+      diagnosticsSnapshotRef.current = {
+        pages1RotationYDeg: pages1RotationYDeg,
+        pages1EulerYDeg: pages1EulerYDeg,
+        pages1EulerDeg: pages1EulerDeg,
+        pages1HudInteriorMesh: pages1FromSpring && pages1HudNode != null && pages1HudNode === pages1Ref.current,
+        pages1CoverChainRotationGain: PAGES_CHAIN_GAIN_BASE * 1.4,
+        pages2RotationYDeg: pages2RotationYDeg,
+        pages2EulerYDeg: pages2EulerYDeg,
+        pages2HudInteriorMesh: pages2FromSpring && pages2HudNode != null && pages2HudNode === pages2Ref.current,
+        pages2CoverChainRotationGain: PAGES_CHAIN_GAIN_BASE * 3.2199999999999998,
+        frontCoverEulerZDeg: frontCoverEulerDeg.z,
+        backCoverEulerZDeg: backCoverEulerDeg.z,
+        backCoverEulerZBindDeg: backCoverBindEulerZRef.current * 180 / Math.PI,
+        backCoverEulerZDeltaDeg: backCoverEulerZDeltaDeg,
+        frontEulerDeg: frontCoverEulerDeg,
+        backEulerDeg: backCoverEulerDeg,
+        frontDeltaDeg: frontCoverOpenAngle * 180 / Math.PI,
+        backSwingDeg: backCoverSwing * 180 / Math.PI,
+        backChainEulerSwingSumDeg: backChainEulerSwingSum * 180 / Math.PI,
+        axisKey: frontAxisKey,
+        premultiply: frontPremultiply,
         invertBack: invertBackCoverOpenDirection,
         drivePages2: drivePages2FromBackCover,
         pages2TiltAxis: pages2TiltLocalAxis,
-        pages2TiltFullRadDeg: (pages2TiltFullRad ?? en) * 180 / Math.PI,
+        pages2TiltFullRadDeg: (pages2TiltFullRad ?? PAGES2_TILT_FULL_RAD_DEFAULT) * 180 / Math.PI,
         pages2TiltGain: pages2TiltBackCoverGain,
         pageStackFanMode: "off",
         pageStackCoupleToCovers
       };
     }
-    let eC = S.V.current;
-    let em = x.V.current;
-    let eB = e => {
-      e.uHologramIntensity.value = S.e.intensity;
-      e.uHologramTime.value = S.e.time;
-      e.uHologramMouse.value.copy(S.e.mouse);
-      e.uHologramScanlineFreq.value = eC.scanlineFrequency;
-      e.uHologramScanlineSpeed.value = eC.scanlineSpeed;
-      e.uHologramScanlineStrength.value = eC.scanlineStrength;
-      e.uHologramChromaticStrength.value = eC.chromaticStrength;
-      e.uHologramLightBoost.value = S.e.lightBoost;
-      e.uHologramWaveAmpMul.value = S.e.waveAmpMul;
-      e.uHologramChromaticTimeMul.value = S.e.chromaticTimeMul;
-      let t = e.uHologramTint.value;
-      t.x = eC.tintR;
-      t.y = eC.tintG;
-      t.z = eC.tintB;
-      if (e.uRadioIntensity) {
-        e.uRadioIntensity.value = x.l.intensity;
-        e.uRadioTime.value = x.l.time;
-        e.uRadioRingFreq.value = em.ringFrequency;
-        e.uRadioRingSpeed.value = em.ringSpeed;
-        e.uRadioRingStrength.value = em.ringStrength;
-        e.uRadioDisplaceAmp.value = em.displaceAmp;
-        e.uRadioNormalAmp.value = em.normalAmp;
-        if (e.uRadioNoiseAmp) {
-          e.uRadioNoiseAmp.value = em.noiseAmp;
+    let hologramTuning = hologramEffect.V.current;
+    let radioTuning = radioEffect.V.current;
+    let applyHologramUniforms = hologramShaderUniforms => {
+      hologramShaderUniforms.uHologramIntensity.value = hologramEffect.e.intensity;
+      hologramShaderUniforms.uHologramTime.value = hologramEffect.e.time;
+      hologramShaderUniforms.uHologramMouse.value.copy(hologramEffect.e.mouse);
+      hologramShaderUniforms.uHologramScanlineFreq.value = hologramTuning.scanlineFrequency;
+      hologramShaderUniforms.uHologramScanlineSpeed.value = hologramTuning.scanlineSpeed;
+      hologramShaderUniforms.uHologramScanlineStrength.value = hologramTuning.scanlineStrength;
+      hologramShaderUniforms.uHologramChromaticStrength.value = hologramTuning.chromaticStrength;
+      hologramShaderUniforms.uHologramLightBoost.value = hologramEffect.e.lightBoost;
+      hologramShaderUniforms.uHologramWaveAmpMul.value = hologramEffect.e.waveAmpMul;
+      hologramShaderUniforms.uHologramChromaticTimeMul.value = hologramEffect.e.chromaticTimeMul;
+      let hologramTint = hologramShaderUniforms.uHologramTint.value;
+      hologramTint.x = hologramTuning.tintR;
+      hologramTint.y = hologramTuning.tintG;
+      hologramTint.z = hologramTuning.tintB;
+      if (hologramShaderUniforms.uRadioIntensity) {
+        hologramShaderUniforms.uRadioIntensity.value = radioEffect.l.intensity;
+        hologramShaderUniforms.uRadioTime.value = radioEffect.l.time;
+        hologramShaderUniforms.uRadioRingFreq.value = radioTuning.ringFrequency;
+        hologramShaderUniforms.uRadioRingSpeed.value = radioTuning.ringSpeed;
+        hologramShaderUniforms.uRadioRingStrength.value = radioTuning.ringStrength;
+        hologramShaderUniforms.uRadioDisplaceAmp.value = radioTuning.displaceAmp;
+        hologramShaderUniforms.uRadioNormalAmp.value = radioTuning.normalAmp;
+        if (hologramShaderUniforms.uRadioNoiseAmp) {
+          hologramShaderUniforms.uRadioNoiseAmp.value = radioTuning.noiseAmp;
         }
-        if (e.uRadioNoiseScale) {
-          e.uRadioNoiseScale.value = em.noiseScale;
+        if (hologramShaderUniforms.uRadioNoiseScale) {
+          hologramShaderUniforms.uRadioNoiseScale.value = radioTuning.noiseScale;
         }
-        if (e.uRadioNoiseSpeed) {
-          e.uRadioNoiseSpeed.value = em.noiseSpeed;
+        if (hologramShaderUniforms.uRadioNoiseSpeed) {
+          hologramShaderUniforms.uRadioNoiseSpeed.value = radioTuning.noiseSpeed;
         }
-        e.uRadioCenter.value.set(em.centerX, em.centerY);
-        let t = e.uRadioTint.value;
-        t.x = em.tintR;
-        t.y = em.tintG;
-        t.z = em.tintB;
+        hologramShaderUniforms.uRadioCenter.value.set(radioTuning.centerX, radioTuning.centerY);
+        let radioTint = hologramShaderUniforms.uRadioTint.value;
+        radioTint.x = radioTuning.tintR;
+        radioTint.y = radioTuning.tintG;
+        radioTint.z = radioTuning.tintB;
       }
     };
-    eB(AV.uniforms);
-    for (let e of t5.current) {
+    applyHologramUniforms(bookMaterial.uniforms);
+    for (let e of endpaperMeshEntriesRef.current) {
       for (let t of Array.isArray(e.mesh.material) ? e.mesh.material : [e.mesh.material]) {
         if (t.uniforms?.uHologramIntensity) {
-          eB(t.uniforms);
+          applyHologramUniforms(t.uniforms);
         }
       }
     }
-    for (let e of t1.current) {
+    for (let e of interiorStackMeshesRef.current) {
       for (let t of Array.isArray(e.material) ? e.material : [e.material]) {
         if (t.uniforms?.uHologramIntensity) {
-          eB(t.uniforms);
+          applyHologramUniforms(t.uniforms);
         }
       }
     }
-    for (let e of t0.current) {
+    for (let e of pagesMeshesRef.current) {
       for (let t of Array.isArray(e.material) ? e.material : [e.material]) {
         if (t.uniforms?.uHologramIntensity) {
-          eB(t.uniforms);
+          applyHologramUniforms(t.uniforms);
         } else if (t.userData?.hologramUniforms) {
-          let e = t.userData.hologramUniforms;
-          e.uHologramIntensity.value = S.e.intensity;
-          e.uHologramTime.value = S.e.time;
-          e.uHologramMouse.value.copy(S.e.mouse);
-          e.uHologramScanlineFreq.value = eC.scanlineFrequency;
-          e.uHologramScanlineSpeed.value = eC.scanlineSpeed;
-          e.uHologramScanlineStrength.value = eC.scanlineStrength;
-          e.uHologramChromaticStrength.value = eC.chromaticStrength;
-          e.uHologramLightBoost.value = S.e.lightBoost;
-          e.uHologramWaveAmpMul.value = S.e.waveAmpMul;
-          e.uHologramChromaticTimeMul.value = S.e.chromaticTimeMul;
-          e.uHologramTint.value.set(eC.tintR, eC.tintG, eC.tintB);
+          let hologramUniformSet = t.userData.hologramUniforms;
+          hologramUniformSet.uHologramIntensity.value = hologramEffect.e.intensity;
+          hologramUniformSet.uHologramTime.value = hologramEffect.e.time;
+          hologramUniformSet.uHologramMouse.value.copy(hologramEffect.e.mouse);
+          hologramUniformSet.uHologramScanlineFreq.value = hologramTuning.scanlineFrequency;
+          hologramUniformSet.uHologramScanlineSpeed.value = hologramTuning.scanlineSpeed;
+          hologramUniformSet.uHologramScanlineStrength.value = hologramTuning.scanlineStrength;
+          hologramUniformSet.uHologramChromaticStrength.value = hologramTuning.chromaticStrength;
+          hologramUniformSet.uHologramLightBoost.value = hologramEffect.e.lightBoost;
+          hologramUniformSet.uHologramWaveAmpMul.value = hologramEffect.e.waveAmpMul;
+          hologramUniformSet.uHologramChromaticTimeMul.value = hologramEffect.e.chromaticTimeMul;
+          hologramUniformSet.uHologramTint.value.set(hologramTuning.tintR, hologramTuning.tintG, hologramTuning.tintB);
         }
       }
     }
     {
-      let t = D.f;
-      let A = AV.uniforms;
-      if (t.activeBookIndex === bookTexPriority) {
-        A.uCoverWipe.value = t.wipe;
-        A.uCoverWipeTime.value = t.time;
-        AV.transparent = t.wipe > 0.001 && t.wipe < 0.999;
-        A.uCoverWipeThickFrom.value = t.baseThickness || config.material.thickness;
-        A.uCoverWipeThickTo.value = t.incomingThickness;
-        if (t.baseDiffuse && A.diffuseMapCustom.value !== t.baseDiffuse) {
-          A.diffuseMapCustom.value = t.baseDiffuse;
-          A.bumpMapCustom.value = t.baseBump;
-          A.foilMap.value = t.baseFoil;
-          A.foilOpacity.value = t.baseFoilOpacity;
-          A.foilSpecular.value = t.baseFoilSpecular;
-          A.foilDetail.value = t.baseFoilDetail;
+      let coverWipe = coverWipeEffect.f;
+      let wipeUniforms = bookMaterial.uniforms;
+      if (coverWipe.activeBookIndex === bookTexPriority) {
+        wipeUniforms.uCoverWipe.value = coverWipe.wipe;
+        wipeUniforms.uCoverWipeTime.value = coverWipe.time;
+        bookMaterial.transparent = coverWipe.wipe > 0.001 && coverWipe.wipe < 0.999;
+        wipeUniforms.uCoverWipeThickFrom.value = coverWipe.baseThickness || config.material.thickness;
+        wipeUniforms.uCoverWipeThickTo.value = coverWipe.incomingThickness;
+        if (coverWipe.baseDiffuse && wipeUniforms.diffuseMapCustom.value !== coverWipe.baseDiffuse) {
+          wipeUniforms.diffuseMapCustom.value = coverWipe.baseDiffuse;
+          wipeUniforms.bumpMapCustom.value = coverWipe.baseBump;
+          wipeUniforms.foilMap.value = coverWipe.baseFoil;
+          wipeUniforms.foilOpacity.value = coverWipe.baseFoilOpacity;
+          wipeUniforms.foilSpecular.value = coverWipe.baseFoilSpecular;
+          wipeUniforms.foilDetail.value = coverWipe.baseFoilDetail;
         }
-        if (t.incomingDiffuse) {
-          A.diffuseMapCustom2.value = t.incomingDiffuse;
+        if (coverWipe.incomingDiffuse) {
+          wipeUniforms.diffuseMapCustom2.value = coverWipe.incomingDiffuse;
         }
-        if (t.incomingBump) {
-          A.bumpMapCustom2.value = t.incomingBump;
+        if (coverWipe.incomingBump) {
+          wipeUniforms.bumpMapCustom2.value = coverWipe.incomingBump;
         }
-        if (t.incomingFoil) {
-          A.foilMap2.value = t.incomingFoil;
+        if (coverWipe.incomingFoil) {
+          wipeUniforms.foilMap2.value = coverWipe.incomingFoil;
         }
-        A.foilOpacity2.value = t.incomingFoilOpacity;
-        A.foilSpecular2.value = t.incomingFoilSpecular;
-        A.foilDetail2.value = t.incomingFoilDetail;
-        A.bumpScaleBase2.value = t.incomingBumpScaleBase;
-        A.bumpScaleCustom2.value = t.incomingBumpScaleCustom;
+        wipeUniforms.foilOpacity2.value = coverWipe.incomingFoilOpacity;
+        wipeUniforms.foilSpecular2.value = coverWipe.incomingFoilSpecular;
+        wipeUniforms.foilDetail2.value = coverWipe.incomingFoilDetail;
+        wipeUniforms.bumpScaleBase2.value = coverWipe.incomingBumpScaleBase;
+        wipeUniforms.bumpScaleCustom2.value = coverWipe.incomingBumpScaleCustom;
       } else {
-        A.uCoverWipe.value = 0;
-        if (AV.transparent && t.activeBookIndex < 0) {
-          AV.transparent = false;
+        wipeUniforms.uCoverWipe.value = 0;
+        if (bookMaterial.transparent && coverWipe.activeBookIndex < 0) {
+          bookMaterial.transparent = false;
         }
       }
     }
   });
-  let A6 = useMemo(() => skipBookRotation ? new THREE.Euler(0, 0, 0, "XYZ") : new THREE.Euler(bookRotationX, bookRotationY, 0, "XYZ"), [skipBookRotation, bookRotationX, bookRotationY]);
-  if (tW && riggedScene) {
-    let A = !!lookInsideOpenProgressRef && !!onPages2HostForLookInside;
-    let a = (0, E.E)(pageCount);
-    let i = staticStackCenterSpread ? (0, E.D)(pageCount, pageImages) : undefined;
-    let o = i?.front;
-    let r = i?.back;
+  let bookEuler = useMemo(() => skipBookRotation ? new THREE.Euler(0, 0, 0, "XYZ") : new THREE.Euler(bookRotationX, bookRotationY, 0, "XYZ"), [skipBookRotation, bookRotationX, bookRotationY]);
+  if (isRigged && riggedScene) {
+    let lookInsideHosted = !!lookInsideOpenProgressRef && !!onPages2HostForLookInside;
+    let leafCount = (0, pageSpreads.E)(pageCount);
+    let centerSpreadUrls = staticStackCenterSpread ? (0, pageSpreads.D)(pageCount, pageImages) : undefined;
+    let centerFrontUrl = centerSpreadUrls?.front;
+    let centerBackUrl = centerSpreadUrls?.back;
     return jsxs("group", {
-      ref: tC,
+      ref: bookGroupRef,
       position,
       rotation: new THREE.Euler(rotation[0], rotation[1], rotation[2]),
       children: [jsx("group", {
-        ref: tm,
-        rotation: A6,
+        ref: scaledBookGroupRef,
+        rotation: bookEuler,
         scale: [0.85, 0.85, 0.85],
         children: jsx("primitive", {
           object: riggedScene
         })
-      }), tQ && buildStaticPageStack && (!A || !lookInsidePortalMounted) ? jsx(m.f, {
-        host: tQ,
-        leafCount: a,
+      }), pages2Host && buildStaticPageStack && (!lookInsideHosted || !lookInsidePortalMounted) ? jsx(staticPageStack.f, {
+        host: pages2Host,
+        leafCount: leafCount,
         bookThicknessRatio: config.material.thickness / 3.374,
         stackThicknessPct,
-        coverFlapOpenRef: tE,
-        backCoverFlapOpenRef: tv,
-        centerFrontUrl: o,
-        centerBackUrl: r,
+        coverFlapOpenRef: frontFlapOpenProgressRef,
+        backCoverFlapOpenRef: backFlapOpenProgressRef,
+        centerFrontUrl: centerFrontUrl,
+        centerBackUrl: centerBackUrl,
         wireframe,
         pageColor,
-        edgeArtMap: AV.uniforms.diffuseMapCustom,
+        edgeArtMap: bookMaterial.uniforms.diffuseMapCustom,
         tintedLeaves
       }) : null, coverBonePreview && coverBonePreviewCycle ? jsx(Html, {
         fullscreen: true,
@@ -2779,7 +2766,7 @@ const _x2 = ({
               fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, monospace",
               animation: "bookBoneHudFlash 0.45s ease-in-out infinite alternate"
             },
-            children: tk.label
+            children: coverPreviewLabel.label
           }), jsx("div", {
             style: {
               marginTop: 12,
@@ -2790,7 +2777,7 @@ const _x2 = ({
               fontFamily: "system-ui, sans-serif",
               letterSpacing: "0.02em"
             },
-            children: tk.sub
+            children: coverPreviewLabel.sub
           }), jsx("style", {
             children: `
                   @keyframes bookBoneHudFlash {
@@ -2803,15 +2790,15 @@ const _x2 = ({
       }) : null]
     });
   }
-  if (tz) {
+  if (mergedStaticGeometry) {
     return jsx("group", {
-      ref: tC,
+      ref: bookGroupRef,
       position,
       rotation: new THREE.Euler(rotation[0], rotation[1], rotation[2]),
       children: jsx("mesh", {
-        geometry: tz,
-        material: AV,
-        rotation: A6,
+        geometry: mergedStaticGeometry,
+        material: bookMaterial,
+        rotation: bookEuler,
         scale: [config.material.thickness / 3.374 * 0.85, 0.85, 0.85]
       })
     });
@@ -2819,94 +2806,94 @@ const _x2 = ({
     return null;
   }
 };
-const _x3 = function (e) {
-  if (e !== eE && Number.isFinite(e)) {
-    eE = e;
-    eC.sort((e, t) => Math.abs(e.index - eE) - Math.abs(t.index - eE));
+const setTextureFocusIndex = function (index) {
+  if (index !== textureFocusIndex && Number.isFinite(index)) {
+    textureFocusIndex = index;
+    textureLoadQueue.sort((jobA, jobB) => Math.abs(jobA.index - textureFocusIndex) - Math.abs(jobB.index - textureFocusIndex));
   }
 };
-var eq = __ns(m94086$);
-let eY = new THREE.Vector3(0, eq.V, hub.BOOK_STACK_SHADOW_CATCHER_PLANE_Z);
-let eJ = new THREE.Vector3();
-let eW = new THREE.Vector3();
-let eK = 0.7000000000000001;
-function eV(e, t, A) {
-  let a = Math.cos(A);
-  let i = Math.sin(A);
+var stackLayout = __ns(m94086$);
+let shadowCatcherPlanePoint = new THREE.Vector3(0, stackLayout.V, hub.BOOK_STACK_SHADOW_CATCHER_PLANE_Z);
+let keyDirectionScratch = new THREE.Vector3();
+let keyShadowOffsetScratch = new THREE.Vector3();
+let KEY_LIGHT_POINTER_PARALLAX = 0.7000000000000001;
+function rotateXZ(x, z, angle) {
+  let cos = Math.cos(angle);
+  let sin = Math.sin(angle);
   return {
-    x: e * a + t * i,
-    z: -e * i + t * a
+    x: x * cos + z * sin,
+    z: -x * sin + z * cos
   };
 }
-let eX = [0.824, 0.824, 0.816];
-function ez(e, t) {
-  return Math.sin(e * 0.7 + t * 1.3) * 0.6 + Math.sin(e * 1.9 + t * 2.7) * 0.3 + Math.sin(e * 3.3 + t * 4.1) * 0.1;
+let GRAIN_TINT_DEFAULT = [0.824, 0.824, 0.816];
+function cloudNoise(time, seed) {
+  return Math.sin(time * 0.7 + seed * 1.3) * 0.6 + Math.sin(time * 1.9 + seed * 2.7) * 0.3 + Math.sin(time * 3.3 + seed * 4.1) * 0.1;
 }
-function ej(e, t, A) {
-  let a = e >> 16 & 255;
-  let i = e >> 8 & 255;
-  let o = e & 255;
-  return Math.round(a + ((t >> 16 & 255) - a) * A) << 16 | Math.round(i + ((t >> 8 & 255) - i) * A) << 8 | Math.round(o + ((t & 255) - o) * A);
+function mixHexColors(fromHex, toHex, amount) {
+  let fromRed = fromHex >> 16 & 255;
+  let fromGreen = fromHex >> 8 & 255;
+  let fromBlue = fromHex & 255;
+  return Math.round(fromRed + ((toHex >> 16 & 255) - fromRed) * amount) << 16 | Math.round(fromGreen + ((toHex >> 8 & 255) - fromGreen) * amount) << 8 | Math.round(fromBlue + ((toHex & 255) - fromBlue) * amount);
 }
-let eZ = new THREE.Color();
-let e$ = {
+let paletteScratchColor = new THREE.Color();
+let paletteHsl = {
   h: 0,
   s: 0,
   l: 0
 };
-function e0(e, t, A) {
-  if (!e || !t) {
-    return e ?? t ?? hub.HOME_STACK_LIGHTS_TUNING_DEFAULT;
+function blendLightsTuning(fromTuning, toTuning, amount) {
+  if (!fromTuning || !toTuning) {
+    return fromTuning ?? toTuning ?? hub.HOME_STACK_LIGHTS_TUNING_DEFAULT;
   }
-  let a = (e, t) => e + (t - e) * A;
+  let lerp = (startValue, endValue) => startValue + (endValue - startValue) * amount;
   return {
-    ambientColor: ej(e.ambientColor, t.ambientColor, A),
-    ambientIntensity: a(e.ambientIntensity, t.ambientIntensity),
-    keyColor: ej(e.keyColor, t.keyColor, A),
-    keyIntensity: a(e.keyIntensity, t.keyIntensity),
-    keyPositionX: a(e.keyPositionX, t.keyPositionX),
-    keyPositionY: a(e.keyPositionY, t.keyPositionY),
-    keyPositionZ: a(e.keyPositionZ, t.keyPositionZ),
-    sunColor: ej(e.sunColor, t.sunColor, A),
-    sunIntensity: a(e.sunIntensity, t.sunIntensity),
-    sunPositionX: a(e.sunPositionX, t.sunPositionX),
-    sunPositionY: a(e.sunPositionY, t.sunPositionY),
-    sunPositionZ: a(e.sunPositionZ, t.sunPositionZ),
-    spotColor: ej(e.spotColor, t.spotColor, A),
-    spotIntensity: a(e.spotIntensity, t.spotIntensity),
-    spotAngle: a(e.spotAngle, t.spotAngle),
-    spotPositionX: a(e.spotPositionX, t.spotPositionX),
-    spotPositionY: a(e.spotPositionY, t.spotPositionY),
-    spotPositionZ: a(e.spotPositionZ, t.spotPositionZ),
-    shadowFrustumHalf: a(e.shadowFrustumHalf, t.shadowFrustumHalf),
-    shadowCameraNear: a(e.shadowCameraNear, t.shadowCameraNear),
-    shadowCameraFar: a(e.shadowCameraFar, t.shadowCameraFar),
-    shadowBias: a(e.shadowBias, t.shadowBias),
-    shadowNormalBias: a(e.shadowNormalBias, t.shadowNormalBias),
-    shadowRadius: a(e.shadowRadius, t.shadowRadius),
-    shadowMapSize: A >= 0.5 ? t.shadowMapSize : e.shadowMapSize
+    ambientColor: mixHexColors(fromTuning.ambientColor, toTuning.ambientColor, amount),
+    ambientIntensity: lerp(fromTuning.ambientIntensity, toTuning.ambientIntensity),
+    keyColor: mixHexColors(fromTuning.keyColor, toTuning.keyColor, amount),
+    keyIntensity: lerp(fromTuning.keyIntensity, toTuning.keyIntensity),
+    keyPositionX: lerp(fromTuning.keyPositionX, toTuning.keyPositionX),
+    keyPositionY: lerp(fromTuning.keyPositionY, toTuning.keyPositionY),
+    keyPositionZ: lerp(fromTuning.keyPositionZ, toTuning.keyPositionZ),
+    sunColor: mixHexColors(fromTuning.sunColor, toTuning.sunColor, amount),
+    sunIntensity: lerp(fromTuning.sunIntensity, toTuning.sunIntensity),
+    sunPositionX: lerp(fromTuning.sunPositionX, toTuning.sunPositionX),
+    sunPositionY: lerp(fromTuning.sunPositionY, toTuning.sunPositionY),
+    sunPositionZ: lerp(fromTuning.sunPositionZ, toTuning.sunPositionZ),
+    spotColor: mixHexColors(fromTuning.spotColor, toTuning.spotColor, amount),
+    spotIntensity: lerp(fromTuning.spotIntensity, toTuning.spotIntensity),
+    spotAngle: lerp(fromTuning.spotAngle, toTuning.spotAngle),
+    spotPositionX: lerp(fromTuning.spotPositionX, toTuning.spotPositionX),
+    spotPositionY: lerp(fromTuning.spotPositionY, toTuning.spotPositionY),
+    spotPositionZ: lerp(fromTuning.spotPositionZ, toTuning.spotPositionZ),
+    shadowFrustumHalf: lerp(fromTuning.shadowFrustumHalf, toTuning.shadowFrustumHalf),
+    shadowCameraNear: lerp(fromTuning.shadowCameraNear, toTuning.shadowCameraNear),
+    shadowCameraFar: lerp(fromTuning.shadowCameraFar, toTuning.shadowCameraFar),
+    shadowBias: lerp(fromTuning.shadowBias, toTuning.shadowBias),
+    shadowNormalBias: lerp(fromTuning.shadowNormalBias, toTuning.shadowNormalBias),
+    shadowRadius: lerp(fromTuning.shadowRadius, toTuning.shadowRadius),
+    shadowMapSize: amount >= 0.5 ? toTuning.shadowMapSize : fromTuning.shadowMapSize
   };
 }
-function e1(e, t) {
-  if (!e?.shadow || !t) {
+function applyShadowTuning(light, tuning) {
+  if (!light?.shadow || !tuning) {
     return;
   }
-  let A = e.shadow;
-  A.bias = t.shadowBias;
-  A.normalBias = t.shadowNormalBias;
-  A.radius = t.shadowRadius;
-  (0, hub.applyViewportShadowMapSize)(A, t.shadowMapSize);
-  let a = A.camera;
-  let i = Math.max(1, t.shadowFrustumHalf);
-  a.left = -i;
-  a.right = i;
-  a.top = i;
-  a.bottom = -i;
-  a.near = Math.max(0.001, t.shadowCameraNear);
-  a.far = Math.max(a.near + 0.01, t.shadowCameraFar);
-  a.updateProjectionMatrix();
+  let shadow = light.shadow;
+  shadow.bias = tuning.shadowBias;
+  shadow.normalBias = tuning.shadowNormalBias;
+  shadow.radius = tuning.shadowRadius;
+  (0, hub.applyViewportShadowMapSize)(shadow, tuning.shadowMapSize);
+  let shadowCamera = shadow.camera;
+  let frustumHalf = Math.max(1, tuning.shadowFrustumHalf);
+  shadowCamera.left = -frustumHalf;
+  shadowCamera.right = frustumHalf;
+  shadowCamera.top = frustumHalf;
+  shadowCamera.bottom = -frustumHalf;
+  shadowCamera.near = Math.max(0.001, tuning.shadowCameraNear);
+  shadowCamera.far = Math.max(shadowCamera.near + 0.01, tuning.shadowCameraFar);
+  shadowCamera.updateProjectionMatrix();
 }
-const _x4 = ({
+const HomeStackLights = ({
   lookInsideOpenProgressRef,
   lookInsideCoverProgressRef,
   bookBackgroundColor,
@@ -2914,41 +2901,41 @@ const _x4 = ({
   zineOpen,
   pinned
 }) => {
-  let u = useThree(e => e.invalidate);
-  let c = useThree(e => e.scene);
-  let f = useRef({
+  let invalidate = useThree(e => e.invalidate);
+  let scene = useThree(e => e.scene);
+  let pointerRef = useRef({
     x: 0,
     y: 0
   });
-  let d = useRef(null);
-  let h = useRef(null);
-  let I = useRef(null);
-  let p = useRef(null);
-  let C = useRef(null);
-  let m = useRef({
+  let ambientLightRef = useRef(null);
+  let keyLightRef = useRef(null);
+  let sunLightRef = useRef(null);
+  let spotLightRef = useRef(null);
+  let spotTargetRef = useRef(null);
+  let spotPositionRef = useRef({
     x: 0,
     y: 0,
     z: 0
   });
-  let B = useRef({
+  let spotTargetPositionRef = useRef({
     x: 0,
     y: 0,
     z: 0
   });
-  let E = useRef(null);
-  let v = useRef(0);
-  let Q = useRef(undefined);
-  let w = useRef(null);
-  let S = useRef(null);
-  let x = useRef(0);
-  let D = useRef(null);
-  let M = useRef(null);
-  let b = useRef(null);
-  let R = useRef(null);
-  let F = useRef(null);
-  let k = useRef(null);
-  let L = useRef(0);
-  let U = useRef(0);
+  let blendedLookInsideTuningRef = useRef(null);
+  let lookInsideBlendRef = useRef(0);
+  let lastPaletteColorRef = useRef(undefined);
+  let keyTintTargetRef = useRef(null);
+  let keyTintRef = useRef(null);
+  let colorThemeBlendRef = useRef(0);
+  let bookColorTargetRef = useRef(null);
+  let bookColorRef = useRef(null);
+  let ambientTintTargetRef = useRef(null);
+  let ambientTintRef = useRef(null);
+  let grainTintTargetRef = useRef(null);
+  let grainTintRef = useRef(null);
+  let darkBlendRef = useRef(0);
+  let productionParallaxRef = useRef(0);
   useEffect(() => () => {
     hub.homeStackSunLightLiveRef.current = null;
     hub.homeStackKeyLightLiveRef.current = null;
@@ -2956,285 +2943,285 @@ const _x4 = ({
   useEffect(() => {
     let e = e => {
       if (e.pointerType !== "touch") {
-        f.current.x = e.clientX / Math.max(1, window.innerWidth) * 2 - 1;
-        f.current.y = -(e.clientY / Math.max(1, window.innerHeight) * 2 - 1);
+        pointerRef.current.x = e.clientX / Math.max(1, window.innerWidth) * 2 - 1;
+        pointerRef.current.y = -(e.clientY / Math.max(1, window.innerHeight) * 2 - 1);
       }
     };
     window.addEventListener("pointermove", e);
     return () => window.removeEventListener("pointermove", e);
   }, []);
   useLayoutEffect(() => {
-    let e = {
+    let initialTuning = {
       ...hub.HOME_STACK_LIGHTS_TUNING_DEFAULT,
       ...hub.homeStackLightsTuningLiveRef.current
     };
-    e1(h.current, e);
-    if (I.current?.castShadow) {
-      e1(I.current, e);
+    applyShadowTuning(keyLightRef.current, initialTuning);
+    if (sunLightRef.current?.castShadow) {
+      applyShadowTuning(sunLightRef.current, initialTuning);
     }
-    let t = p.current;
-    let A = C.current;
-    if (t && A) {
-      c.add(A);
-      t.target = A;
+    let spot = spotLightRef.current;
+    let spotAim = spotTargetRef.current;
+    if (spot && spotAim) {
+      scene.add(spotAim);
+      spot.target = spotAim;
     }
-  }, [c]);
+  }, [scene]);
   useEffect(() => (0, hub.subscribeHomeStackLightsTuningNotify)(() => {
-    u();
-  }), [u]);
-  useFrame((t, A) => {
-    let i;
-    let o = pinned ? 1000000 : Math.min(A, 0.064);
+    invalidate();
+  }), [invalidate]);
+  useFrame((state, delta) => {
+    let activeTuning;
+    let dt = pinned ? 1000000 : Math.min(delta, 0.064);
     if (pinned) {
-      f.current.x = pinned.pointerX;
-      f.current.y = pinned.pointerY;
+      pointerRef.current.x = pinned.pointerX;
+      pointerRef.current.y = pinned.pointerY;
     }
-    let u = {
+    let baseTuning = {
       ...hub.HOME_STACK_LIGHTS_TUNING_DEFAULT,
       ...hub.homeStackLightsTuningLiveRef.current
     };
-    let c = lookInsideOpenProgressRef?.current ?? 0;
-    let N = hub.bookOpenTransitionLiveRef.current.active ? hub.bookOpenTransitionLiveRef.current.index : -1;
-    let P = (N >= 0 ? bookPaletteColors?.[N] : undefined) ?? bookBackgroundColor;
-    if (P && P !== Q.current) {
-      let e;
-      let t;
-      let A;
-      Q.current = P;
-      t = parseInt((e = P.replace("#", "")).slice(0, 2), 16);
-      A = parseInt(e.slice(2, 4), 16);
-      b.current = Math.round(t * 0.25 + 157.5) << 16 | Math.round(A * 0.25 + 157.5) << 8 | Math.round(parseInt(e.slice(4, 6), 16) * 0.25 + 156);
-      let a = parseInt(P.replace("#", ""), 16);
-      D.current = a;
-      eZ.setHex(a >>> 0, THREE.SRGBColorSpace);
-      eZ.getHSL(e$, THREE.SRGBColorSpace);
-      eZ.setHSL(e$.h, e$.s * 0.5, e$.l, THREE.SRGBColorSpace);
-      w.current = eZ.getHex(THREE.SRGBColorSpace);
-      if (S.current == null) {
-        S.current = w.current;
+    let lookInsideOpen = lookInsideOpenProgressRef?.current ?? 0;
+    let openingBookIndex = hub.bookOpenTransitionLiveRef.current.active ? hub.bookOpenTransitionLiveRef.current.index : -1;
+    let paletteColor = (openingBookIndex >= 0 ? bookPaletteColors?.[openingBookIndex] : undefined) ?? bookBackgroundColor;
+    if (paletteColor && paletteColor !== lastPaletteColorRef.current) {
+      let hexDigits;
+      let red;
+      let green;
+      lastPaletteColorRef.current = paletteColor;
+      red = parseInt((hexDigits = paletteColor.replace("#", "")).slice(0, 2), 16);
+      green = parseInt(hexDigits.slice(2, 4), 16);
+      ambientTintTargetRef.current = Math.round(red * 0.25 + 157.5) << 16 | Math.round(green * 0.25 + 157.5) << 8 | Math.round(parseInt(hexDigits.slice(4, 6), 16) * 0.25 + 156);
+      let paletteHex = parseInt(paletteColor.replace("#", ""), 16);
+      bookColorTargetRef.current = paletteHex;
+      paletteScratchColor.setHex(paletteHex >>> 0, THREE.SRGBColorSpace);
+      paletteScratchColor.getHSL(paletteHsl, THREE.SRGBColorSpace);
+      paletteScratchColor.setHSL(paletteHsl.h, paletteHsl.s * 0.5, paletteHsl.l, THREE.SRGBColorSpace);
+      keyTintTargetRef.current = paletteScratchColor.getHex(THREE.SRGBColorSpace);
+      if (keyTintRef.current == null) {
+        keyTintRef.current = keyTintTargetRef.current;
       }
-      F.current = [(a >> 16 & 255) / 255 * 0.25 + 0.618, (a >> 8 & 255) / 255 * 0.25 + 0.618, (a & 255) / 255 * 0.25 + 0.612];
-      if (R.current == null) {
-        R.current = b.current;
+      grainTintTargetRef.current = [(paletteHex >> 16 & 255) / 255 * 0.25 + 0.618, (paletteHex >> 8 & 255) / 255 * 0.25 + 0.618, (paletteHex & 255) / 255 * 0.25 + 0.612];
+      if (ambientTintRef.current == null) {
+        ambientTintRef.current = ambientTintTargetRef.current;
       }
-      if (M.current == null) {
-        M.current = D.current;
+      if (bookColorRef.current == null) {
+        bookColorRef.current = bookColorTargetRef.current;
       }
-      if (k.current == null) {
-        k.current = [...F.current];
+      if (grainTintRef.current == null) {
+        grainTintRef.current = [...grainTintTargetRef.current];
       }
     }
     {
-      let e = 1 - Math.exp(o * -3);
-      if (b.current != null && R.current != null) {
-        R.current = ej(R.current, b.current, e);
+      let ease = 1 - Math.exp(dt * -3);
+      if (ambientTintTargetRef.current != null && ambientTintRef.current != null) {
+        ambientTintRef.current = mixHexColors(ambientTintRef.current, ambientTintTargetRef.current, ease);
       }
-      if (D.current != null && M.current != null) {
-        M.current = ej(M.current, D.current, e);
+      if (bookColorTargetRef.current != null && bookColorRef.current != null) {
+        bookColorRef.current = mixHexColors(bookColorRef.current, bookColorTargetRef.current, ease);
       }
-      let t = F.current;
-      let A = k.current;
-      if (t && A) {
-        A[0] += (t[0] - A[0]) * e;
-        A[1] += (t[1] - A[1]) * e;
-        A[2] += (t[2] - A[2]) * e;
+      let grainTarget = grainTintTargetRef.current;
+      let grainCurrent = grainTintRef.current;
+      if (grainTarget && grainCurrent) {
+        grainCurrent[0] += (grainTarget[0] - grainCurrent[0]) * ease;
+        grainCurrent[1] += (grainTarget[1] - grainCurrent[1]) * ease;
+        grainCurrent[2] += (grainTarget[2] - grainCurrent[2]) * ease;
       }
     }
-    let _ = +!!hub.homeStackColorThemeActiveLiveRef.current;
-    x.current += (_ - x.current) * (1 - Math.exp(o * -3));
+    let colorThemeTarget = +!!hub.homeStackColorThemeActiveLiveRef.current;
+    colorThemeBlendRef.current += (colorThemeTarget - colorThemeBlendRef.current) * (1 - Math.exp(dt * -3));
     {
-      let e = x.current * 0.25;
-      hub.activeBookThemeColorLiveRef.current = M.current != null ? ej(15920349, M.current, e) : 15920349;
-      let t = k.current;
-      hub.shadowCatcherGrainTintLiveRef.current = t ? [eX[0] + (t[0] - eX[0]) * e, eX[1] + (t[1] - eX[1]) * e, eX[2] + (t[2] - eX[2]) * e] : [...eX];
+      let themeMix = colorThemeBlendRef.current * 0.25;
+      hub.activeBookThemeColorLiveRef.current = bookColorRef.current != null ? mixHexColors(15920349, bookColorRef.current, themeMix) : 15920349;
+      let grainCurrentTint = grainTintRef.current;
+      hub.shadowCatcherGrainTintLiveRef.current = grainCurrentTint ? [GRAIN_TINT_DEFAULT[0] + (grainCurrentTint[0] - GRAIN_TINT_DEFAULT[0]) * themeMix, GRAIN_TINT_DEFAULT[1] + (grainCurrentTint[1] - GRAIN_TINT_DEFAULT[1]) * themeMix, GRAIN_TINT_DEFAULT[2] + (grainCurrentTint[2] - GRAIN_TINT_DEFAULT[2]) * themeMix] : [...GRAIN_TINT_DEFAULT];
     }
-    if (w.current != null && S.current != null) {
-      S.current = ej(S.current, w.current, 1 - Math.exp(o * -3));
+    if (keyTintTargetRef.current != null && keyTintRef.current != null) {
+      keyTintRef.current = mixHexColors(keyTintRef.current, keyTintTargetRef.current, 1 - Math.exp(dt * -3));
     }
-    let T = +!!hub.homeStackDarkThemeActiveLiveRef.current;
-    L.current += (T - L.current) * (1 - Math.exp(o * -1));
-    if (Math.abs(T - L.current) < 0.001) {
-      L.current = T;
+    let darkTarget = +!!hub.homeStackDarkThemeActiveLiveRef.current;
+    darkBlendRef.current += (darkTarget - darkBlendRef.current) * (1 - Math.exp(dt * -1));
+    if (Math.abs(darkTarget - darkBlendRef.current) < 0.001) {
+      darkBlendRef.current = darkTarget;
     }
-    let G = L.current;
-    let H = G > 0.001 ? e0(u, hub.homeStackLightsDarkTuningLiveRef.current, G) : u;
-    let O = {
+    let darkBlend = darkBlendRef.current;
+    let darkTuning = darkBlend > 0.001 ? blendLightsTuning(baseTuning, hub.homeStackLightsDarkTuningLiveRef.current, darkBlend) : baseTuning;
+    let lookInsideTuning = {
       ...hub.HOME_STACK_LIGHTS_LOOK_INSIDE_TUNING,
       ...hub.homeStackLightsLookInsideTuningLiveRef.current
     };
-    let q = G > 0.001 ? e0(O, hub.homeStackLightsDarkLookInsideTuningLiveRef.current, G) : O;
-    let Y = Math.min(1, Math.max(0, lookInsideCoverProgressRef?.current ?? 0));
+    let darkLookInsideTuning = darkBlend > 0.001 ? blendLightsTuning(lookInsideTuning, hub.homeStackLightsDarkLookInsideTuningLiveRef.current, darkBlend) : lookInsideTuning;
+    let lookInsideCoverProgress = Math.min(1, Math.max(0, lookInsideCoverProgressRef?.current ?? 0));
     if (zineOpen) {
-      v.current += (1 - v.current) * (1 - Math.exp(o * -1.8));
-    } else if (Y > 0.001) {
-      v.current = Y;
+      lookInsideBlendRef.current += (1 - lookInsideBlendRef.current) * (1 - Math.exp(dt * -1.8));
+    } else if (lookInsideCoverProgress > 0.001) {
+      lookInsideBlendRef.current = lookInsideCoverProgress;
     } else {
-      v.current += (0 - v.current) * (1 - Math.exp(o * -1.8));
-      if (v.current < 0.001) {
-        v.current = 0;
+      lookInsideBlendRef.current += (0 - lookInsideBlendRef.current) * (1 - Math.exp(dt * -1.8));
+      if (lookInsideBlendRef.current < 0.001) {
+        lookInsideBlendRef.current = 0;
       }
     }
-    if (v.current > 0.001) {
-      E.current = i = e0(H, q, v.current * v.current * (3 - v.current * 2));
+    if (lookInsideBlendRef.current > 0.001) {
+      blendedLookInsideTuningRef.current = activeTuning = blendLightsTuning(darkTuning, darkLookInsideTuning, lookInsideBlendRef.current * lookInsideBlendRef.current * (3 - lookInsideBlendRef.current * 2));
     } else {
-      i = H;
-      E.current = null;
+      activeTuning = darkTuning;
+      blendedLookInsideTuningRef.current = null;
     }
-    hub.homeStackLookInsideActiveLiveRef.current = c >= 1;
-    let J = hub.cloudsTuningLiveRef.current;
-    let W = (pinned ? pinned.cloudsT : t.clock.elapsedTime) * J.speed;
-    let K = +!!J.enabled;
-    let V = 1 + K * ez(W, 0) * J.intensityAmount;
-    let X = 1 + K * ez(W, 3.7) * J.intensityAmount;
-    let z = K * ez(W, 1.1) * J.positionAmount;
-    let j = K * ez(W, 2.3) * J.positionAmount;
-    let Z = K * ez(W, 5.2) * J.positionAmount;
-    let $ = K * ez(W, 6.4) * J.positionAmount;
-    let ee = d.current;
-    if (ee) {
-      let e = R.current != null ? ej(i.ambientColor, R.current, x.current * 0.25) : i.ambientColor;
-      ee.color.setHex(e >>> 0);
-      ee.intensity = +i.ambientIntensity;
+    hub.homeStackLookInsideActiveLiveRef.current = lookInsideOpen >= 1;
+    let clouds = hub.cloudsTuningLiveRef.current;
+    let cloudTime = (pinned ? pinned.cloudsT : state.clock.elapsedTime) * clouds.speed;
+    let cloudsEnabled = +!!clouds.enabled;
+    let keyIntensityDrift = 1 + cloudsEnabled * cloudNoise(cloudTime, 0) * clouds.intensityAmount;
+    let sunIntensityDrift = 1 + cloudsEnabled * cloudNoise(cloudTime, 3.7) * clouds.intensityAmount;
+    let keyOffsetX = cloudsEnabled * cloudNoise(cloudTime, 1.1) * clouds.positionAmount;
+    let keyOffsetY = cloudsEnabled * cloudNoise(cloudTime, 2.3) * clouds.positionAmount;
+    let sunOffsetX = cloudsEnabled * cloudNoise(cloudTime, 5.2) * clouds.positionAmount;
+    let sunOffsetY = cloudsEnabled * cloudNoise(cloudTime, 6.4) * clouds.positionAmount;
+    let ambientLight = ambientLightRef.current;
+    if (ambientLight) {
+      let ambientColor = ambientTintRef.current != null ? mixHexColors(activeTuning.ambientColor, ambientTintRef.current, colorThemeBlendRef.current * 0.25) : activeTuning.ambientColor;
+      ambientLight.color.setHex(ambientColor >>> 0);
+      ambientLight.intensity = +activeTuning.ambientIntensity;
     }
-    let et = hub.productionViewerActiveLiveRef.current ? Math.max(0, Math.min(1, hub.productionSectionEnterProgressLiveRef.current)) : 0;
-    U.current += (et - U.current) * (1 - Math.exp(o * -3));
-    let eA = U.current * 14;
-    let ea = f.current.x * eA;
-    let ei = f.current.y * eA;
-    let eo = 1 - L.current;
-    let er = eo * eK;
-    let en = f.current.x * er;
-    let el = f.current.y * er;
-    let es = eo * 4;
-    let eg = 1 + eo * 0.1;
-    let eu = h.current;
-    hub.homeStackKeyLightLiveRef.current = eu;
-    if (eu) {
-      let e = S.current;
-      let t = e != null ? ej(i.keyColor, e, x.current * 0.2) : i.keyColor;
-      eu.color.setHex(t >>> 0);
-      eu.intensity = Math.max(0, i.keyIntensity * V * 1 * eg);
-      let A = eV(i.keyPositionX + z, i.keyPositionZ, 0);
-      eu.position.set(A.x + ea + en, i.keyPositionY + j + ei + el, A.z + es);
-      eu.position.toArray(hub.homeStackLightPosesLiveRef.current.keyAim);
-      eJ.copy(eu.position).normalize();
-      eW.copy(eY).addScaledVector(eJ, -eY.dot(eJ));
-      eu.position.add(eW);
-      eu.target.position.copy(eW);
-      eu.target.updateMatrixWorld();
+    let productionEnter = hub.productionViewerActiveLiveRef.current ? Math.max(0, Math.min(1, hub.productionSectionEnterProgressLiveRef.current)) : 0;
+    productionParallaxRef.current += (productionEnter - productionParallaxRef.current) * (1 - Math.exp(dt * -3));
+    let productionParallax = productionParallaxRef.current * 14;
+    let parallaxX = pointerRef.current.x * productionParallax;
+    let parallaxY = pointerRef.current.y * productionParallax;
+    let lightThemeAmount = 1 - darkBlendRef.current;
+    let lightParallaxRange = lightThemeAmount * KEY_LIGHT_POINTER_PARALLAX;
+    let lightParallaxX = pointerRef.current.x * lightParallaxRange;
+    let lightParallaxY = pointerRef.current.y * lightParallaxRange;
+    let lightZPush = lightThemeAmount * 4;
+    let lightIntensityBoost = 1 + lightThemeAmount * 0.1;
+    let keyLight = keyLightRef.current;
+    hub.homeStackKeyLightLiveRef.current = keyLight;
+    if (keyLight) {
+      let keyTint = keyTintRef.current;
+      let keyColor = keyTint != null ? mixHexColors(activeTuning.keyColor, keyTint, colorThemeBlendRef.current * 0.2) : activeTuning.keyColor;
+      keyLight.color.setHex(keyColor >>> 0);
+      keyLight.intensity = Math.max(0, activeTuning.keyIntensity * keyIntensityDrift * 1 * lightIntensityBoost);
+      let keyBase = rotateXZ(activeTuning.keyPositionX + keyOffsetX, activeTuning.keyPositionZ, 0);
+      keyLight.position.set(keyBase.x + parallaxX + lightParallaxX, activeTuning.keyPositionY + keyOffsetY + parallaxY + lightParallaxY, keyBase.z + lightZPush);
+      keyLight.position.toArray(hub.homeStackLightPosesLiveRef.current.keyAim);
+      keyDirectionScratch.copy(keyLight.position).normalize();
+      keyShadowOffsetScratch.copy(shadowCatcherPlanePoint).addScaledVector(keyDirectionScratch, -shadowCatcherPlanePoint.dot(keyDirectionScratch));
+      keyLight.position.add(keyShadowOffsetScratch);
+      keyLight.target.position.copy(keyShadowOffsetScratch);
+      keyLight.target.updateMatrixWorld();
     }
-    e1(eu, i);
-    let ec = I.current;
-    hub.homeStackSunLightLiveRef.current = ec;
-    if (ec) {
-      ec.color.setHex(i.sunColor >>> 0);
-      ec.intensity = Math.max(0, i.sunIntensity * X * 1 * eg);
-      let e = eV(i.sunPositionX + Z, i.sunPositionZ, 0);
-      ec.position.set(e.x + ea + en, i.sunPositionY + $ + ei + el, e.z + es);
+    applyShadowTuning(keyLight, activeTuning);
+    let sunLight = sunLightRef.current;
+    hub.homeStackSunLightLiveRef.current = sunLight;
+    if (sunLight) {
+      sunLight.color.setHex(activeTuning.sunColor >>> 0);
+      sunLight.intensity = Math.max(0, activeTuning.sunIntensity * sunIntensityDrift * 1 * lightIntensityBoost);
+      let sunBase = rotateXZ(activeTuning.sunPositionX + sunOffsetX, activeTuning.sunPositionZ, 0);
+      sunLight.position.set(sunBase.x + parallaxX + lightParallaxX, activeTuning.sunPositionY + sunOffsetY + parallaxY + lightParallaxY, sunBase.z + lightZPush);
     }
-    if (ec?.castShadow) {
-      e1(ec, i);
+    if (sunLight?.castShadow) {
+      applyShadowTuning(sunLight, activeTuning);
     }
     {
-      let e = hub.lightDebugLiveRef.current;
-      if (e.enabled && ee && eu && ec && e.samples.length < hub.POSE_DEBUG_MAX_SAMPLES) {
-        e.samples.push({
-          t: t.clock.elapsedTime,
-          sunCol: ec.color.getHex(),
-          keyCol: eu.color.getHex(),
-          ambCol: ee.color.getHex(),
-          sunInt: ec.intensity,
-          keyInt: eu.intensity,
-          ambInt: ee.intensity,
-          sunPos: [ec.position.x, ec.position.y, ec.position.z],
-          keyPos: [eu.position.x, eu.position.y, eu.position.z],
-          lookInsideBlend: v.current,
-          darkBlend: L.current,
-          colorThemeBlend: x.current
+      let lightDebug = hub.lightDebugLiveRef.current;
+      if (lightDebug.enabled && ambientLight && keyLight && sunLight && lightDebug.samples.length < hub.POSE_DEBUG_MAX_SAMPLES) {
+        lightDebug.samples.push({
+          t: state.clock.elapsedTime,
+          sunCol: sunLight.color.getHex(),
+          keyCol: keyLight.color.getHex(),
+          ambCol: ambientLight.color.getHex(),
+          sunInt: sunLight.intensity,
+          keyInt: keyLight.intensity,
+          ambInt: ambientLight.intensity,
+          sunPos: [sunLight.position.x, sunLight.position.y, sunLight.position.z],
+          keyPos: [keyLight.position.x, keyLight.position.y, keyLight.position.z],
+          lookInsideBlend: lookInsideBlendRef.current,
+          darkBlend: darkBlendRef.current,
+          colorThemeBlend: colorThemeBlendRef.current
         });
       }
     }
-    let ef = p.current;
-    let ed = C.current;
-    if (ef && ed) {
-      let e = Math.PI * 0.7;
-      let t = Math.PI * 0.6;
-      let A = hub.homeStackIsMobileLiveRef.current;
-      let a = (A ? 0 : f.current.x) * e;
-      let o = (A ? 0 : f.current.y) * t;
-      let r = Math.sin(a) * 36;
-      let n = Math.sin(o) * 36;
-      let l = pinned ? 1 : 0.06;
-      let g = i.spotPositionX + r;
-      let u = i.spotPositionY + n;
-      m.current.x += (g - m.current.x) * l;
-      m.current.y += (u - m.current.y) * l;
-      m.current.z += (10 - m.current.z) * l;
-      B.current.x += (r * 0.3 - B.current.x) * l;
-      B.current.y += (n * 0.3 - B.current.y) * l;
-      let c = hub.mouseSpotShadowTuningLiveRef.current;
-      ef.color.setHex(i.spotColor >>> 0);
-      ef.intensity = i.spotIntensity * (A ? 0.9 : 1);
-      ef.angle = +i.spotAngle;
-      ef.penumbra = c.penumbra;
-      ef.position.set(m.current.x, m.current.y, m.current.z);
-      ed.position.set(B.current.x, B.current.y, -50);
-      ed.updateMatrixWorld();
-      ef.castShadow = hub.homeStackDarkThemeActiveLiveRef.current;
-      let d = ef.shadow;
-      d.bias = c.bias;
-      d.normalBias = c.normalBias;
-      d.radius = c.radius;
-      (0, hub.applyViewportShadowMapSize)(d, c.mapSize);
-      let h = d.camera;
-      h.near = Math.max(0.5, c.cameraNear);
-      h.far = Math.max(h.near + 0.01, c.cameraFar);
-      h.updateProjectionMatrix();
-      let I = hub.homeStackLightPosesLiveRef.current;
-      ef.position.toArray(I.spotPos);
-      I.spotGoal[0] = g;
-      I.spotGoal[1] = u;
-      I.spotGoal[2] = 10;
-      ed.position.toArray(I.spotTarget);
-      I.spotColor = ef.color.getHex();
-      I.spotIntensity = ef.intensity;
-      I.spotAngle = ef.angle;
+    let spotLight = spotLightRef.current;
+    let spotTarget = spotTargetRef.current;
+    if (spotLight && spotTarget) {
+      let spotRangeX = Math.PI * 0.7;
+      let spotRangeY = Math.PI * 0.6;
+      let isMobile = hub.homeStackIsMobileLiveRef.current;
+      let spotAngleX = (isMobile ? 0 : pointerRef.current.x) * spotRangeX;
+      let spotAngleY = (isMobile ? 0 : pointerRef.current.y) * spotRangeY;
+      let spotOffsetX = Math.sin(spotAngleX) * 36;
+      let spotOffsetY = Math.sin(spotAngleY) * 36;
+      let spotFollow = pinned ? 1 : 0.06;
+      let spotGoalX = activeTuning.spotPositionX + spotOffsetX;
+      let spotGoalY = activeTuning.spotPositionY + spotOffsetY;
+      spotPositionRef.current.x += (spotGoalX - spotPositionRef.current.x) * spotFollow;
+      spotPositionRef.current.y += (spotGoalY - spotPositionRef.current.y) * spotFollow;
+      spotPositionRef.current.z += (10 - spotPositionRef.current.z) * spotFollow;
+      spotTargetPositionRef.current.x += (spotOffsetX * 0.3 - spotTargetPositionRef.current.x) * spotFollow;
+      spotTargetPositionRef.current.y += (spotOffsetY * 0.3 - spotTargetPositionRef.current.y) * spotFollow;
+      let spotShadowTuning = hub.mouseSpotShadowTuningLiveRef.current;
+      spotLight.color.setHex(activeTuning.spotColor >>> 0);
+      spotLight.intensity = activeTuning.spotIntensity * (isMobile ? 0.9 : 1);
+      spotLight.angle = +activeTuning.spotAngle;
+      spotLight.penumbra = spotShadowTuning.penumbra;
+      spotLight.position.set(spotPositionRef.current.x, spotPositionRef.current.y, spotPositionRef.current.z);
+      spotTarget.position.set(spotTargetPositionRef.current.x, spotTargetPositionRef.current.y, -50);
+      spotTarget.updateMatrixWorld();
+      spotLight.castShadow = hub.homeStackDarkThemeActiveLiveRef.current;
+      let spotShadow = spotLight.shadow;
+      spotShadow.bias = spotShadowTuning.bias;
+      spotShadow.normalBias = spotShadowTuning.normalBias;
+      spotShadow.radius = spotShadowTuning.radius;
+      (0, hub.applyViewportShadowMapSize)(spotShadow, spotShadowTuning.mapSize);
+      let spotShadowCamera = spotShadow.camera;
+      spotShadowCamera.near = Math.max(0.5, spotShadowTuning.cameraNear);
+      spotShadowCamera.far = Math.max(spotShadowCamera.near + 0.01, spotShadowTuning.cameraFar);
+      spotShadowCamera.updateProjectionMatrix();
+      let spotPoses = hub.homeStackLightPosesLiveRef.current;
+      spotLight.position.toArray(spotPoses.spotPos);
+      spotPoses.spotGoal[0] = spotGoalX;
+      spotPoses.spotGoal[1] = spotGoalY;
+      spotPoses.spotGoal[2] = 10;
+      spotTarget.position.toArray(spotPoses.spotTarget);
+      spotPoses.spotColor = spotLight.color.getHex();
+      spotPoses.spotIntensity = spotLight.intensity;
+      spotPoses.spotAngle = spotLight.angle;
     }
-    if (ee && eu && ec) {
-      let e = hub.homeStackLightPosesLiveRef.current;
-      eu.position.toArray(e.keyPos);
-      eu.target.position.toArray(e.keyTarget);
-      e.keyColor = eu.color.getHex();
-      e.keyIntensity = eu.intensity;
-      ec.position.toArray(e.sunPos);
-      e.sunColor = ec.color.getHex();
-      e.sunIntensity = ec.intensity;
-      e.ambientColor = ee.color.getHex();
-      e.ambientIntensity = ee.intensity;
-      e.darkBlend = L.current;
-      e.lookInsideBlend = v.current;
-      e.valid = true;
+    if (ambientLight && keyLight && sunLight) {
+      let lightPoses = hub.homeStackLightPosesLiveRef.current;
+      keyLight.position.toArray(lightPoses.keyPos);
+      keyLight.target.position.toArray(lightPoses.keyTarget);
+      lightPoses.keyColor = keyLight.color.getHex();
+      lightPoses.keyIntensity = keyLight.intensity;
+      sunLight.position.toArray(lightPoses.sunPos);
+      lightPoses.sunColor = sunLight.color.getHex();
+      lightPoses.sunIntensity = sunLight.intensity;
+      lightPoses.ambientColor = ambientLight.color.getHex();
+      lightPoses.ambientIntensity = ambientLight.intensity;
+      lightPoses.darkBlend = darkBlendRef.current;
+      lightPoses.lookInsideBlend = lookInsideBlendRef.current;
+      lightPoses.valid = true;
     }
   });
   return jsxs(Fragment, {
     children: [jsx("ambientLight", {
-      ref: d,
+      ref: ambientLightRef,
       color: hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.ambientColor,
       intensity: hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.ambientIntensity
     }), jsx("directionalLight", {
-      ref: h,
+      ref: keyLightRef,
       castShadow: true,
       color: hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.keyColor,
       intensity: hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.keyIntensity,
       position: [hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.keyPositionX, hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.keyPositionY, hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.keyPositionZ]
     }), jsx("directionalLight", {
-      ref: I,
+      ref: sunLightRef,
       castShadow: false,
       color: hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.sunColor,
       intensity: hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.sunIntensity,
       position: [hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.sunPositionX, hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.sunPositionY, hub.HOME_STACK_LIGHTS_TUNING_DEFAULT.sunPositionZ]
     }), jsx("spotLight", {
-      ref: p,
+      ref: spotLightRef,
       castShadow: false,
       color: 16777215,
       intensity: 30,
@@ -3247,18 +3234,18 @@ const _x4 = ({
       "shadow-camera-near": hub.MOUSE_SPOT_SHADOW_TUNING_DEFAULT.cameraNear,
       "shadow-camera-far": hub.MOUSE_SPOT_SHADOW_TUNING_DEFAULT.cameraFar
     }), jsx("object3D", {
-      ref: C
+      ref: spotTargetRef
     })]
   });
 };
 export function m41585$(name) {
   switch (name) {
     case "O":
-      return _x;
+      return REFERENCE_BOOK_THICKNESS;
     case "b":
-      return _x2;
+      return BookMesh;
     case "$":
-      return _x3;
+      return setTextureFocusIndex;
   }
   return undefined;
 }
@@ -3268,7 +3255,7 @@ export function m76246$(name) {
     case "loadBookModel":
       return loadBookModel;
     case "f":
-      return _x4;
+      return HomeStackLights;
   }
   return undefined;
 }

@@ -195,3 +195,13 @@ export const headerTiming = {
   typedLeaveReleaseMs: 720,
   hoverDelayMs: 200
 } as const;
+
+/**
+ * The two layers over the Invitation's footer flame (teaser/narrative.tsx): the backdrop's opacity and the grey veil
+ * over the canvas. The owner keeps both (2 Dec: "decrease their opacity if need be"); they dim less so the flame reads
+ * (was 0.85 and 0.15, which left about 72 % of the flame's contrast and lifted its blacks to grey).
+ */
+export const footerFlameLayers = {
+  backdropOpacity: 0.95,
+  veilOpacity: 0.05
+} as const;

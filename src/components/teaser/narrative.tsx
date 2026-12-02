@@ -10,6 +10,7 @@ import { sectionHeightVh } from "@/lib/teaser/step-motion";
 import { useFooterPlayback } from "@/hooks/use-footer-playback";
 import { useTeaserContent } from "./content-provider";
 import { Button } from "@/components/core/Button";
+import { footerFlameLayers } from "@/lib/motion-tokens";
 
 export { Hero } from "./hero";
 export { Orbit } from "./orbit";
@@ -102,13 +103,13 @@ export function Invitation({
       aria-labelledby="invitation-heading"
       style={{ minHeight: `${sectionHeightVh(0)}svh` }}
     >
-      <div data-footer-backdrop aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-clip opacity-85 [clip-path:inset(0)]">
+      <div data-footer-backdrop aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-clip [clip-path:inset(0)]" style={{ opacity: footerFlameLayers.backdropOpacity }}>
         {/* The small viewport (svh), so the whole flame shows with the browser bars out (owner, 2 Dec: "the whole flame", "it
           shouldn't look clipped"); the clip-path reveal stays (owner: "its reveal is nice"). */}
         <div data-footer-viewport className="fixed inset-x-0 top-0 h-svh">
           {/* Mounted early so the field is ready; it stays dark until the line has typed out. */}
           {footerPlayback.visited && renderBackdrop?.(footerPlayback.active && lit)}
-          <div className="absolute inset-0 bg-card/15" />
+          <div className="absolute inset-0 bg-card" style={{ opacity: footerFlameLayers.veilOpacity }} />
         </div>
       </div>
       <div className="mx-auto my-auto flex w-full max-w-160 flex-col items-center gap-10 py-20 text-center md:gap-12 md:py-25">

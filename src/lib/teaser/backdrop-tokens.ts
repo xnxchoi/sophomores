@@ -6,7 +6,8 @@ export const backdropTokens = {
   paletteTransition: 0,
   footerMaterial: "aurora",
   footerEntrySeconds: 3.6,
-  // Legacy/inactive token: do not apply an extra scene-opacity multiplier.
+  // Inactive: nothing reads this. The live layers over the footer flame are motion-tokens footerFlameLayers (the
+  // backdrop's opacity and the grey veil, applied in teaser/narrative.tsx).
   footerOpacity: FLAME_APPEARANCE.legacy.footerOpacity,
   footerVerticalStretch: FLAME_APPEARANCE.presentation.verticalStretch,
   footerComposition: { widthRatio: 1.2, heightRatio: 1.9 },

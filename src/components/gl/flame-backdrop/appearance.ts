@@ -148,7 +148,7 @@ export const FLAME_APPEARANCE = Object.freeze({
     verticalStretch: 1.45,
   }),
   legacy: Object.freeze({
-    /** INACTIVE footer token, normalized 0–1. No current production consumer; changing it does not change live opacity. */
+    /** INACTIVE footer token, normalized 0–1. No consumer; the live footer layers are motion-tokens footerFlameLayers. */
     footerOpacity: .85,
     /** INACTIVE rejected visibility experiment, multiplier. Former .15 sharply narrowed fronts; do not silently apply. */
     visibilitySoftnessScale: .15,

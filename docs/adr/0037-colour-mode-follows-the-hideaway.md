@@ -52,8 +52,9 @@ layers, as The Hideaway does (owner, 2026-11-16):
   only the theme provider (`src/providers/Theme`) writes `data-theme`; every switch goes through its store.
 - What makes it work comes along with it (owner, 2026-11-16): the colour fade (The Hideaway's
   `html.theme-animating [data-themed]` rule, in the theme layer of `globals.css`, with `data-themed` on `<body>`),
-  armed by the provider for the fade's length; and the home page's black ground kept to the home page
-  (`html:has(.teaser)`, `body:has(.teaser)` in `teaser.css`), so other pages take the theme's ground.
+  armed by the provider for the fade's length. The Teaser (`/pre-launch`) holds dark through `pageThemes` (owner,
+  2026-12-02: "We will lock the theme to darkmode"); its ground and ink are mode tokens, so no rule pins a black
+  ground in `teaser.css` and other pages take the theme's ground.
 
 ## Alternatives considered
 

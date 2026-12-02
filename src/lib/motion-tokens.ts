@@ -174,3 +174,24 @@ export const orbitTextTiming = {
     opacity: { duration: 0.45, ease: motionTokens.easing.linear }
   }
 } as const;
+
+/**
+ * The site header's tweens and timers (src/components/shell/site-header.tsx), as The Hideaway sets them
+ * (src/hideaway/components/Shells/Header/HeaderClient.tsx). Their eases stay The Hideaway's TWEEN_EASE curves at the
+ * call sites (settle power1.out, toFull power3.inOut).
+ * - `settle`: the scrub's tween to the scroll's position. On mount it runs from 0 (the header's entrance, as The
+ *   Hideaway); on a later resize it runs from where the scrub is, so a resize (or a phone's toolbar changing the
+ *   height) no longer snaps the scrolled header to full first.
+ * - `toFull`: the scrub's tween to full (menu open, leaving a page).
+ * - `lerpPerFrame`: the scroll-back lerp's share per 60 Hz frame (scaled by the frame delta).
+ */
+export const headerTiming = {
+  settle: { duration: 0.6 },
+  toFull: { duration: 0.96 },
+  lerpPerFrame: 0.08,
+  lerpMaxMs: 1000,
+  doneDelayMs: 20,
+  leaveDelayMs: 50,
+  typedLeaveReleaseMs: 720,
+  hoverDelayMs: 200
+} as const;

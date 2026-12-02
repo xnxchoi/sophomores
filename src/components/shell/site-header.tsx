@@ -14,6 +14,7 @@ import { useMotionTemplate, useMotionValue, useMotionValueEvent, useSpring, useT
 import type { HeaderTransitionType } from "@/stores/RP_Ui";
 import * as m from "motion/react-m";
 import { SPRING_EASE, TWEEN_EASE } from "@/constants/animations";
+import { headerTiming } from "@/lib/motion-tokens";
 import { useTransitionState } from "next-transition-router";
 import { useWindowResize } from "@/utilities/use_window_resize";
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -40,7 +41,7 @@ export function getHeaderScrollProgress(latestScroll: number) {
 export function getNextHeaderScrubPosition({
   currentScrub,
   latestScroll,
-  amount = 0.08
+  amount = headerTiming.lerpPerFrame
 }: {
   currentScrub: number;
   latestScroll: number;
@@ -266,7 +267,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hover = (next: boolean) => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
-    hoverTimer.current = setTimeout(() => setHovered(next), 200);
+    hoverTimer.current = setTimeout(() => setHovered(next), headerTiming.hoverDelayMs);
   };
   // Touch has no hover: a tap on the hidden header shows it at once, for a few seconds or until the page scrolls
   // (owner, 2 Dec: "if you touch the header, around the header will be shown").
@@ -467,15 +468,24 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     []
   );
 
-  // Mount and every debounced resize: tween from 0 to the scroll's position (HeaderClient.tsx:376-387). The footer
-  // cap depends on the window's size, so the position is re-read first.
+  // Mount and every debounced resize: tween to the scroll's position (HeaderClient.tsx:376-387). The footer cap
+  // depends on the window's size, so the position is re-read first. The Hideaway tweens from 0 every time; here only
+  // the mount does (the header's entrance). A resize tweens from where the scrub is: from 0 it snapped a scrolled
+  // header to full and grew it back, on every window resize and on a phone whose toolbar changes the height.
   const lastResize = useWindowResize({ debounce: 50, detectHeightChange: true });
+  const settled = useRef(false);
   const instantiator = useEffectEvent(() => {
     windowWidth.set(window.innerWidth);
     if (!halted.current) track(lenis?.animatedScroll ?? window.scrollY);
     const target = getHeaderScrollProgress(tweenNumber.current);
     stopLerp();
-    animate(scrubPosition, [0, target], { duration: 0.6, type: "tween", ease: TWEEN_EASE.power1.out });
+    const from = settled.current ? scrubPosition.get() : 0;
+    settled.current = true;
+    animate(scrubPosition, [from, target], {
+      duration: headerTiming.settle.duration,
+      type: "tween",
+      ease: TWEEN_EASE.power1.out
+    });
   });
   useLayoutEffect(() => {
     windowWidth.set(window.innerWidth);
@@ -492,7 +502,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     if (transitionType === "transition-wipe") return;
     if (transitionType === "animate-to-full") {
       running.current = animate(scrubPosition, 0, {
-        duration: 0.96,
+        duration: headerTiming.toFull.duration,
         type: "tween",
         ease: TWEEN_EASE.power3.inOut,
         onComplete: () => {
@@ -509,12 +519,12 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
       scrubPosition.set(getNextHeaderScrubPosition({
         currentScrub: scrubPosition.get(),
         latestScroll: tweenNumber.current,
-        amount: 1 - Math.pow(1 - 0.08, frameData.delta / (1000 / 60))
+        amount: 1 - Math.pow(1 - headerTiming.lerpPerFrame, frameData.delta / (1000 / 60))
       }));
     });
     frame.update(stepScrubPosition, true);
     lerpStep.current = stepScrubPosition;
-    lerpTimer.current = setTimeout(() => cancelFrame(stepScrubPosition), 1000);
+    lerpTimer.current = setTimeout(() => cancelFrame(stepScrubPosition), headerTiming.lerpMaxMs);
   });
 
   // HeaderClient.tsx:452-491: 20 ms after the menu or a page transition changes. A wipe holds the scroll (and, as in
@@ -539,7 +549,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
         // The destination page starts at scroll 0.
         tweenNumber.current = 0;
         setHeaderState("animate-to-full");
-        setTimeout(enable, 720);
+        setTimeout(enable, headerTiming.typedLeaveReleaseMs);
         return;
       default:
         setHeaderState("animate-to-previous", enable);
@@ -548,23 +558,29 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (doneTimer.current) clearTimeout(doneTimer.current);
-    doneTimer.current = setTimeout(headerDone, 20);
+    doneTimer.current = setTimeout(headerDone, headerTiming.doneDelayMs);
   }, [open, outType, headerTransition, wipe]);
 
   // Leaving a page (HeaderClient.tsx:261-291): after 50 ms the hover reveal and header transition reset, the header is
   // set visible, and it tweens to full with the scroll held. The Hideaway's theme and cursor resets there belong to other owners here.
+  // A leave without a leave animation (a link in the open menu) arrives before the 50 ms are up, and the arriving
+  // page has already set its own header state (client-layout); resetting it then showed the header on the team page,
+  // which slides it away. So the reset runs only while the page being left is still the current one.
+  const leavingFrom = useRef<string | null>(null);
   const animateBye = useEffectEvent(() => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
     hoverTimer.current = null;
     setHovered(false);
     tweenNumber.current = 0;
-    setHeaderTransition(null);
-    setHeaderVisibility(true);
+    if (window.location.pathname === leavingFrom.current) {
+      setHeaderTransition(null);
+      setHeaderVisibility(true);
+    }
     halted.current = true;
     running.current?.stop();
     stopLerp();
     running.current = animate(scrubPosition, 0, {
-      duration: 0.96,
+      duration: headerTiming.toFull.duration,
       type: "tween",
       ease: TWEEN_EASE.power3.inOut,
       onComplete: () => {
@@ -574,7 +590,9 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     });
   });
   useEffect(() => {
-    if (stage === "leaving") setTimeout(animateBye, 50);
+    if (stage !== "leaving") return;
+    leavingFrom.current = window.location.pathname;
+    setTimeout(animateBye, headerTiming.leaveDelayMs);
   }, [stage]);
 
   // Unitless numbers for the token formulas on the header's class (calc and color-mix take them as written).

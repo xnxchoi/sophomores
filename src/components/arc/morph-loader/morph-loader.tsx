@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { animate, motion, motionValue, useAnimationFrame, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { animate, motion, motionValue, useAnimationFrame, useMotionValue, useTransform } from "motion/react";
 import type { AnimationPlaybackControls, MotionValue, Transition } from "motion/react";
 import { motionTokens } from "../_shared/motion-tokens";
 import styles from "./morph-loader.module.css";
@@ -81,11 +81,7 @@ function nearestAngle(from: number, to: number, symmetric: boolean) {
   return to + Math.round((from - to) / period) * period;
 }
 
-const subscribe = () => () => {};
-function useReducedFlag() {
-  const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
-  return !!useReducedMotion() && hydrated;
-}
+// Sophomores: full motion, no reduced-motion branch (AGENTS.md, "User rules: motion and completion").
 
 /** Stroke characters restated as stiffness and damping so a retarget keeps its velocity mid flight. */
 const physical = (visualDuration: number, bounce: number): Transition => {
@@ -112,7 +108,6 @@ export function MorphLoader({
   variant = "dots", status = "loading", size = 24, strokeWidth = 2.5, tone = true,
   label = "Loading", successLabel = "Done", errorLabel = "Failed", decorative = false, className, style,
 }: MorphLoaderProps) {
-  const reduced = useReducedFlag();
   const shape = status === "loading" ? variant : status;
 
   // Four strokes, seven values each. They spring independently, so an interruption keeps every value's velocity.
@@ -138,13 +133,11 @@ export function MorphLoader({
         const value = values[key];
         let to = pose[key];
         if (key === "ang") to = nearestAngle(value.get(), to, pose.bend === 0 && values.bend.get() < .004);
-        if (reduced) { value.set(to); return; }
         // The check draws itself in stroke order; loading shapes gather all at once.
         const delay = settling ? index * .035 : 0;
         controls.push(animate(value, to, { ...(settling ? SETTLE : MORPH), delay }));
       });
     });
-    if (reduced) { amount.set(shape === "success" || shape === "error" ? 0 : 1); rotate.set(0); return; }
     controls.push(animate(amount, settling ? 0 : 1, settling ? { duration: motionTokens.duration.exit, ease: motionTokens.ease.standard } : { duration: motionTokens.duration.standard, ease: motionTokens.ease.standard }));
     if (settling) {
       // The finished mark lands upright: the turn carries on forward to the next full revolution, and the mark pops once.
@@ -154,10 +147,9 @@ export function MorphLoader({
       controls.push(animate(pop, [1, 1.14, 1], { duration: .42, times: [0, .35, 1], ease: ["easeOut", "easeInOut"] }));
     }
     return () => controls.forEach(control => control.stop());
-  }, [shape, strokeWidth, reduced, amount, pop, rotate, strokes]);
+  }, [shape, strokeWidth, amount, pop, rotate, strokes]);
 
   useAnimationFrame((_, delta) => {
-    if (reduced) return;
     const loading = shapeRef.current !== "success" && shapeRef.current !== "error";
     const k = amount.get();
     if (!loading && k < .001) return;

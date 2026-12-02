@@ -1915,7 +1915,6 @@
       "contact": {
         "title": "Contact the seller",
         "description": "For an order, have its number ready. Never share passwords, verification codes or card details.",
-        "unavailable": "Contact details aren't available right now.",
         "phone": "Phone",
         "email": "Email"
       }
@@ -1928,11 +1927,9 @@
       "shippingDescription": "For a past order, see that order's details.",
       "fee": "Delivery charge",
       "dispatch": "Dispatch schedule",
-      "shippingUnavailable": "Shipping details aren't available right now. For a past order, see that order's details.",
       "shop": "Browse the shop",
       "returnsTitle": "Returns and refunds",
       "effectiveDate": "Effective date: {date}",
-      "returnsUnavailable": "The returns policy isn't available right now.",
       "refund": "Open the returns policy"
     },
     "components_tickets_ticket_account_entry": {
@@ -2083,7 +2080,6 @@
       "rateLimited": "Too many requests. Wait a moment, then refresh.",
       "readFailed": "We couldn't load your order records. Refresh to try again.",
       "signIn": "Sign in",
-      "orderUnavailable": "This order is not available to this account. Check the account you used for the purchase, or visit Help.",
       "orderPlaced": "Order placed {date}",
       "orderNumber": "Order {id}",
       "recordStatus": "Order status: {status}",
@@ -2328,6 +2324,7 @@
       "previewLoading": "Loading preview…",
       "previewError": "Preview couldn’t play. Try again.",
       "setlistPreviewIntro": "{count, plural, =1 {# track} other {# tracks}}. Play a preview where available.",
+      "nominationsUnavailable": "We couldn’t load your nominations.",
       "publicArchive": "Public archive",
       "collaborativeSetlist": "Collaborative setlist",
       "archiveReadOnly": "Listen to the setlist. Nominations aren’t available in the archive.",

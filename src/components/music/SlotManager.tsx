@@ -4,6 +4,7 @@ import { ActionButton, Button } from "@/components/core/Button";
 import { useState } from "react";
 import { Link } from "@/components/core/Link/Link";
 import { useTranslations } from "next-intl";
+import { LoadFailure } from "@/components/core/LoadFailure/LoadFailure";
 import Image from "next/image";
 import {
   ArrowsClockwiseIcon,
@@ -40,6 +41,7 @@ export function SlotManager({
   isPastDeadline
 }: SlotManagerProps) {
   const t = useTranslations("Interface.radio");
+  const retry = useTranslations("InlineRetry");
   // Sign in opens the in-place sheet; the href is the no-JS and modifier-click path (owner, 24 Nov).
   const signIn = useAccountSheetTrigger();
   const [editingNoteSlot, setEditingNoteSlot] = useState<number | null>(null);
@@ -128,9 +130,11 @@ export function SlotManager({
     );
   }
 
-  // A signed-in visitor always gets slot state with the setlist (the page fails whole if it can't be read), so this
-  // is only a defensive edge: the setlist stays and the panel steps aside, with no apology line (owner, 1-2 Dec).
-  if (!userSlotState) return null;
+  // A signed-in member whose slot read failed (the setlist itself loaded): the shared LoadFailure, retried in place.
+  if (!userSlotState) {
+    return <LoadFailure title={t("nominationsUnavailable")} retry="refresh"
+      retryLabel={retry("retry")} pendingLabel={retry("retrying")} />;
+  }
 
   // 3. Eligible state: 2 nomination slots
   const slots = userSlotState.slots;

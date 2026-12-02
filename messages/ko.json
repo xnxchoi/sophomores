@@ -1915,7 +1915,6 @@
       "contact": {
         "title": "판매자 문의",
         "description": "주문 문의라면 주문 번호를 준비해 주세요. 비밀번호, 인증 코드, 카드 정보는 절대 알려 주지 마세요.",
-        "unavailable": "지금은 연락처를 볼 수 없어요.",
         "phone": "전화",
         "email": "이메일"
       }
@@ -1928,11 +1927,9 @@
       "shippingDescription": "지난 주문은 주문 상세에서 확인해 주세요.",
       "fee": "배송비",
       "dispatch": "발송 일정",
-      "shippingUnavailable": "지금은 배송 정보를 볼 수 없어요. 지난 주문은 주문 상세에서 확인해 주세요.",
       "shop": "상품 안내 보기",
       "returnsTitle": "반품·환불",
       "effectiveDate": "시행일: {date}",
-      "returnsUnavailable": "지금은 반품 정책을 볼 수 없어요.",
       "refund": "반품 정책 보기"
     },
     "components_tickets_ticket_account_entry": {
@@ -2083,7 +2080,6 @@
       "rateLimited": "",
       "readFailed": "",
       "signIn": "",
-      "orderUnavailable": "",
       "orderPlaced": "",
       "orderNumber": "",
       "recordStatus": "",
@@ -2328,6 +2324,7 @@
       "previewLoading": "",
       "previewError": "",
       "setlistPreviewIntro": "",
+      "nominationsUnavailable": "추천한 곡을 불러오지 못했어요.",
       "publicArchive": "",
       "collaborativeSetlist": "",
       "archiveReadOnly": "",

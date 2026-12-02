@@ -41,11 +41,12 @@ export async function HelpContact({ contact, seller }: {
 }) {
   const t = await getTranslations("Customer.app_site_help_page");
   const channel = contact !== undefined ? contact : selectHelpContact(null, seller);
-  const dial = channel?.phone ? dialTarget(channel.phone) : null;
+  // No published contact: the section steps aside, never an "aren't available" line (owner, 1-2 Dec).
+  if (!channel) return null;
+  const dial = channel.phone ? dialTarget(channel.phone) : null;
   return <section className="mt-14 scroll-mt-header border-t border-border pt-10" id="help-contact-section" aria-labelledby="help-contact">
     <h2 id="help-contact" className="scroll-mt-header font-heading text-2xl tracking-tight sm:text-3xl">{t("contact.title")}</h2>
-    {channel ? <>
-      <p className="mt-4 text-base leading-relaxed text-muted-foreground">{t("contact.description")}</p>
+    <p className="mt-4 text-base leading-relaxed text-muted-foreground">{t("contact.description")}</p>
       <p className="mt-8 text-sm">{channel.name}</p>
       <dl className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2">
         {channel.phone && <div>
@@ -64,6 +65,5 @@ export async function HelpContact({ contact, seller }: {
           </dd>
         </div>}
       </dl>
-    </> : <p className="mt-4 border-l-2 border-border pl-5 text-base leading-relaxed text-muted-foreground">{t("contact.unavailable")}</p>}
   </section>;
 }

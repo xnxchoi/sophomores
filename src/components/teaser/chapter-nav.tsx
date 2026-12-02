@@ -278,7 +278,8 @@ export function ChapterNav({
           </div>
         </ControlbarCentre>
       )}
-      <AnimatePresence>
+      {/* propagate: the nav's own exit (Warp's presence) still fades the skip link with it. */}
+      <AnimatePresence propagate>
       {nextChapter && !inStrip && (
         <motion.a
           key="skip-chapter"

@@ -247,7 +247,9 @@ export const heroStepTiming = { duration: 0.5, ease: [0.25, 1, 0.5, 1] as const 
  */
 export const orbitCompletion = {
   settleMs: orbitRotationTokens.duration * 1000,
-  gestureGraceMs: 200
+  gestureGraceMs: 200,
+  /** A wheel is a new gesture only after this much quiet (a trackpad flick's own momentum keeps streaming). */
+  wheelGapMs: 120
 } as const;
 
 /**
@@ -264,13 +266,15 @@ export const conversationTyping = {
 /**
  * The texts' completion hold (see orbitCompletion): the settle is the card's re-pose plus the arriving line's typing,
  * so the last text has typed out before the page moves on (motion audit, 2 Dec: the section left at 2.2 s with text 3
- * of 4 still typing).
+ * of 4 still typing). Once every text has typed (texts never retype), only the re-pose is left to wait for (`moveMs`).
  */
 export const textsCompletion = {
   settleMs: Math.round(
     Math.max(conversationTiming.move.duration, conversationTyping.startDelay + conversationTyping.lineMax) * 1000
   ),
-  gestureGraceMs: orbitCompletion.gestureGraceMs
+  moveMs: Math.round(conversationTiming.move.duration * 1000),
+  gestureGraceMs: orbitCompletion.gestureGraceMs,
+  wheelGapMs: orbitCompletion.wheelGapMs
 } as const;
 
 /**

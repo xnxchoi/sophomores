@@ -195,20 +195,22 @@ export function Conversation({
 
   // The page holds at the first and last text until the display has caught up and the text has typed out
   // (textsCompletion), as the orbit does.
+  // The furthest text revealed while the stage is on screen: each text types once, on its first forward reveal.
+  const [typedThrough, setTypedThrough] = useState(-1);
+  if (activeViewport && displayedStep > typedThrough) setTypedThrough(displayedStep);
+
   useCompletionHold({
     progressMotion,
     steps,
     shown: displayedStep,
     scrollYForStep,
     stepMs: chapterStepTokens.texts,
-    settleMs: textsCompletion.settleMs,
+    // With every text typed, only the re-pose is left to wait for.
+    settleMs: typedThrough >= steps - 1 ? textsCompletion.moveMs : textsCompletion.settleMs,
     gestureGraceMs: textsCompletion.gestureGraceMs,
+    wheelGapMs: textsCompletion.wheelGapMs,
     skipWait
   });
-
-  // The furthest text revealed while the stage is on screen: each text types once, on its first forward reveal.
-  const [typedThrough, setTypedThrough] = useState(-1);
-  if (activeViewport && displayedStep > typedThrough) setTypedThrough(displayedStep);
 
   const position = useMotionValue(displayedStep);
   useEffect(() => {

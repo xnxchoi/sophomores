@@ -151,6 +151,7 @@ export function useCompletionHold({
   stepMs,
   settleMs,
   gestureGraceMs,
+  wheelGapMs,
   skipWait
 }: {
   progressMotion: MotionValue<number>;
@@ -160,6 +161,7 @@ export function useCompletionHold({
   stepMs: number;
   settleMs: number;
   gestureGraceMs: number;
+  wheelGapMs: number;
   skipWait: () => void;
 }) {
   const shownRef = useRef(shown);
@@ -190,7 +192,8 @@ export function useCompletionHold({
         if (hold.current === entry) hold.current = null;
       },
       onGesture: skipWait,
-      gestureGraceMs
+      gestureGraceMs,
+      wheelGapMs
     });
     if (!release) return;
     entry.release = release;

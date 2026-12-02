@@ -80,15 +80,16 @@ function releaseCompletionHold() {
  * is clipped. `snapTo` moves the page, while held, to a resting place inside the chapter (invisible: the stage is
  * sticky), so a flick's remaining travel can't carry it out. It is a scroll hold, so a beat lock ending doesn't
  * restart Lenis underneath it. `onRelease` runs however the hold ends (its own release, a key, a press, navigation).
- * `onGesture` runs for each wheel or touch that starts after `gestureGraceMs` (so a flick's own tail doesn't count): the
+ * `onGesture` runs for a touch, or a wheel after `wheelGapMs` of quiet, that starts after `gestureGraceMs`: the
  * chapter can hurry its display along, but the hold only ends through its release.
  * Returns the release, or null when no hold was taken.
  */
-export function holdForCompletion({ snapTo, onRelease, onGesture, gestureGraceMs = 0 }: {
+export function holdForCompletion({ snapTo, onRelease, onGesture, gestureGraceMs = 0, wheelGapMs = 0 }: {
   snapTo?: number;
   onRelease?: () => void;
   onGesture?: () => void;
   gestureGraceMs?: number;
+  wheelGapMs?: number;
 } = {}): (() => void) | null {
   const lenis = beatLenis;
   if (!lenis || isNavigating() || performance.now() - gestureAt > gestureWindowMs) return null;
@@ -100,17 +101,26 @@ export function holdForCompletion({ snapTo, onRelease, onGesture, gestureGraceMs
   if (snapTo !== undefined) lenis.scrollTo(snapTo, { immediate: true, force: true });
   document.documentElement.style.setProperty("overflow", "clip");
   const heldAt = performance.now();
-  const onInput = () => {
+  // A wheel counts as a new gesture only after a quiet gap: a trackpad flick keeps sending its own momentum for a
+  // second or more, and that is the flick that made the hold, not a new one.
+  let lastWheelAt = heldAt;
+  const onWheel = () => {
+    const now = performance.now();
+    const quiet = now - lastWheelAt >= wheelGapMs;
+    lastWheelAt = now;
+    if (quiet && now - heldAt >= gestureGraceMs) onGesture?.();
+  };
+  const onTouch = () => {
     if (performance.now() - heldAt >= gestureGraceMs) onGesture?.();
   };
   if (onGesture) {
-    window.addEventListener("wheel", onInput, { passive: true });
-    window.addEventListener("touchstart", onInput, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("touchstart", onTouch, { passive: true });
   }
   const release = () => {
     if (releaseCompletion === release) releaseCompletion = null;
-    window.removeEventListener("wheel", onInput);
-    window.removeEventListener("touchstart", onInput);
+    window.removeEventListener("wheel", onWheel);
+    window.removeEventListener("touchstart", onTouch);
     if (!scrollHolds.delete(hold)) return;
     if (!releaseBeat) document.documentElement.style.removeProperty("overflow");
     if (scrollHolds.size === 0) lenis.start();

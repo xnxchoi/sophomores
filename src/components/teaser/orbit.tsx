@@ -102,6 +102,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     stepMs: chapterStepTokens.orbit,
     settleMs: orbitCompletion.settleMs,
     gestureGraceMs: orbitCompletion.gestureGraceMs,
+    wheelGapMs: orbitCompletion.wheelGapMs,
     skipWait
   });
 

@@ -102,7 +102,7 @@ function Notification({
       data-notification=""
       aria-hidden={!shown}
       className={cn(
-        "flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] px-5 pt-4 pb-4.5 backdrop-blur-xl md:min-w-(--notification-width)",
+        "flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] px-5 pt-4 pb-4.5 backdrop-blur-md md:min-w-(--notification-width)",
         !shown && "pointer-events-none",
         className
       )}

@@ -30,6 +30,7 @@ import {
   useInView,
   useMotionValue,
   useMotionValueEvent,
+  useMotionTemplate,
   useSpring,
   useTransform
 } from "motion/react";
@@ -502,7 +503,10 @@ export const Warp = () => {
     return studyFrame.get().passageOpacity * ready.get();
   });
 
-  const passageLift = useTransform(() => {
+  // The passage rides the headline's spring, so on a fast wheel the two move as one instead of the raw-scroll passage
+  // drifting from the spring-smoothed headline (motion audit, 2 Dec). The spring runs on the number; the svh unit is
+  // added after.
+  const passageLiftVh = useTransform(() => {
     const travel = draftRef.current.clips.passageTravel;
     const windowVh =
       (((travel.end - travel.start) / 100) * (analogueRunwayHeightVh() - 100)) /
@@ -511,8 +515,10 @@ export const Warp = () => {
       0,
       (overallProgress.get() * 100 - travel.end) / (travel.end - travel.start)
     );
-    return `calc(${100 - (studyFrame.get().passageLift + past) * windowVh}svh)`;
+    return 100 - (studyFrame.get().passageLift + past) * windowVh;
   });
+  const passageLiftSpring = useSpring(passageLiftVh, headlineSpring);
+  const passageLift = useMotionTemplate`${passageLiftSpring}svh`;
 
   const [passageScope, animatePassage] = useAnimate<HTMLParagraphElement>();
   const passageShown = useRef({ 1: false, 2: false });
@@ -562,9 +568,76 @@ export const Warp = () => {
     }
   });
 
-  // Track warp section boundary for Lenis options and ChapterNav visibility.
+  // The warp runway scrolls on analogue's Lenis options, the rest of the teaser on the site's. They switch in the scroll
+  // frame that crosses the boundary (was a React effect after the next render, at least a frame late, mid-gesture),
+  // and the touch mode (syncTouch) only between touches, so a finger already on the glass keeps the behaviour it
+  // started with (motion audit, 2 Dec).
+  // Lenis's options object is Lenis's own, written in place (its API); held in a ref so the scroll frame can reach it.
+  const lenisRef = useRef<typeof lenis>(undefined);
+  const lenisMode = useRef<boolean | null>(null);
+  const pendingTouchMode = useRef<boolean | null>(null);
+  const touching = useRef(false);
+  const applyScrollMode = useCallback(
+    (warp: boolean) => {
+      const target = lenisRef.current;
+      if (!target || lenisMode.current === warp) return;
+      lenisMode.current = warp;
+      const options: Partial<LenisOptions> = warp
+        ? warpScroll
+        : {
+            duration: siteScroll.duration,
+            easing: siteScroll.easing,
+            syncTouch: siteScroll.syncTouch,
+            wheelMultiplier: siteScroll.wheelMultiplier
+          };
+      const { syncTouch, ...rest } = options;
+      Object.assign(target.options, rest);
+      if (syncTouch === undefined) return;
+      if (touching.current) pendingTouchMode.current = syncTouch;
+      else target.options.syncTouch = syncTouch;
+    },
+    []
+  );
+  useEffect(() => {
+    if (!lenis) return;
+    lenisRef.current = lenis;
+    const target = lenis;
+    const onTouchStart = () => {
+      touching.current = true;
+    };
+    const onTouchEnd = (event: TouchEvent) => {
+      if (event.touches.length > 0) return;
+      touching.current = false;
+      if (pendingTouchMode.current === null) return;
+      target.options.syncTouch = pendingTouchMode.current;
+      pendingTouchMode.current = null;
+    };
+    // Capture phase, so a descendant stopping a touch can't leave the bookkeeping stuck mid-touch.
+    window.addEventListener("touchstart", onTouchStart, { passive: true, capture: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true, capture: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true, capture: true });
+    applyScrollMode(runwayProgress.get() > 0 && runwayProgress.get() < 1);
+    return () => {
+      window.removeEventListener("touchstart", onTouchStart, { capture: true });
+      window.removeEventListener("touchend", onTouchEnd, { capture: true });
+      window.removeEventListener("touchcancel", onTouchEnd, { capture: true });
+      lenisMode.current = null;
+      pendingTouchMode.current = null;
+      if (lenisRef.current === target) lenisRef.current = undefined;
+      Object.assign(target.options, {
+        duration: siteScroll.duration,
+        easing: siteScroll.easing,
+        syncTouch: siteScroll.syncTouch,
+        wheelMultiplier: siteScroll.wheelMultiplier
+      });
+    };
+  }, [lenis, applyScrollMode, runwayProgress]);
+
+  // Track the warp section boundary for the scroll mode (above, in this frame) and ChapterNav visibility.
   useMotionValueEvent(runwayProgress, "change", (value) => {
-    setInWarp(value > 0 && value < 1);
+    const warp = value > 0 && value < 1;
+    applyScrollMode(warp);
+    setInWarp(warp);
     if (value < 0.5) {
       setCurrent((prev) => (prev === "hero" ? "orbit" : prev));
     }
@@ -573,32 +646,6 @@ export const Warp = () => {
     const value = runwayProgress.get();
     setInWarp(value > 0 && value < 1);
   }, [runwayProgress]);
-
-  // Switch Lenis options at the warp runway boundaries using Lenis's own options object.
-  useEffect(() => {
-    if (!lenis) return;
-    const apply = (options: LenisOptions) => {
-      Object.assign(lenis.options, options);
-    };
-    apply(
-      inWarp
-        ? warpScroll
-        : {
-            duration: siteScroll.duration,
-            easing: siteScroll.easing,
-            syncTouch: siteScroll.syncTouch,
-            wheelMultiplier: siteScroll.wheelMultiplier
-          }
-    );
-    return () => {
-      apply({
-        duration: siteScroll.duration,
-        easing: siteScroll.easing,
-        syncTouch: siteScroll.syncTouch,
-        wheelMultiplier: siteScroll.wheelMultiplier
-      });
-    };
-  }, [lenis, inWarp]);
 
   const updatePhase = useCallback(() => {
     const r = runwayProgress.get();

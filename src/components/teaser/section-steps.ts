@@ -6,7 +6,6 @@ import { holdForCompletion, isNavigating } from "@/components/shell/site-scroll"
 import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 
 export type SectionStepsResult = {
-  progress: number;
   progressMotion: MotionValue<number>;
   step: number;
   active: boolean;
@@ -16,7 +15,7 @@ export type SectionStepsResult = {
 /**
  * Blink's section progress and step hook F (tToSm3dq.js @3230).
  * Splits a pinned/sticky section's scroll travel into equal slices, one per step.
- * - progress: continuous 0..1 through the section
+ * - progressMotion: continuous 0..1 through the section (a motion value, never React state)
  * - step: integer 0..steps - 1 (equal slices: clamp(floor(progress * steps), 0, steps - 1))
  * - active: true while progress is strictly inside (0, 1)
  * The position comes from Lenis in the frame it moves (useLenisScrollProgress), not from the window's scroll event a
@@ -26,7 +25,8 @@ export function useSectionSteps(
   ref: React.RefObject<HTMLElement | null>,
   steps: number = 1
 ): SectionStepsResult {
-  const [progress, setProgress] = useState(0);
+  // No continuous progress state: a state set every scroll frame re-rendered the whole caller (all of <Warp> through
+  // the hero) once per frame. Callers that need the position read `progressMotion`.
   const [step, setStep] = useState(0);
   const [active, setActive] = useState(false);
   const { scrollYProgress: progressMotion, range } = useLenisScrollProgress(ref, ["start start", "end end"]);
@@ -34,7 +34,6 @@ export function useSectionSteps(
   const update = (value: number) => {
     const computedStep = Math.min(Math.max(Math.floor(value * steps), 0), steps - 1);
     const isActive = value > 0 && value < 1;
-    setProgress((prev) => (Math.abs(prev - value) > 0.001 ? value : prev));
     setStep((prev) => (prev !== computedStep ? computedStep : prev));
     setActive((prev) => (prev !== isActive ? isActive : prev));
   };
@@ -47,7 +46,7 @@ export function useSectionSteps(
   const scrollYForStep = (stepIndex: number) =>
     range.current.from + (range.current.to - range.current.from) * ((stepIndex + 0.5) / steps);
 
-  return { progress, progressMotion, step, active, scrollYForStep };
+  return { progressMotion, step, active, scrollYForStep };
 }
 
 /**

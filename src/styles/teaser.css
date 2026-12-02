@@ -9,14 +9,15 @@
     margin: 0;
   }
 
-  /* The home page's black ground, kept to the home page (owner, 2026-11-16); other pages take the theme's. */
+  /* The Teaser's ground follows the mode, like every page (owner, 2 Dec: "the teaser follows the mode"); in dark it is
+     noir as before (owner, 2026-11-16). */
   html:has(.teaser) {
-    background: var(--noir);
+    background: var(--background);
   }
 
   body:has(.teaser) {
-    background: var(--noir);
-    color: var(--blanc);
+    background: var(--background);
+    color: var(--foreground);
   }
 
   .teaser *,

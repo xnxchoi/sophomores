@@ -33,8 +33,8 @@ three, drei and R3F, drawn on the page clock (gsap.ticker, `src/components/gl/ti
 | 36604 | 510 KB | shaders and geometry data (375 GLSL hits) |
 | 67168 | 416 KB | catalogue and book data |
 | 91519 | 227 KB | scene part with live refs and shaders |
-| 10174 | 194 KB | the book component |
-| 2449 | 108 KB | spine-row seat helpers (106 live-ref uses) |
+| 10174 | 194 KB | group of 20 ids: mostly HUDs and effects (first read as the book; the book is 2449) |
+| 2449 | 108 KB | `Book`: one book on the shelf, with its spine-row seat, hero fit and zine fan (106 live-ref uses) |
 | 76509 | 82 KB | canvas-side scene part |
 | 41585 | 80 KB | scene part with shaders |
 | 76489 | 70 KB | BookStack: owns the canvas (`frameloop: "never"`) and its render driver (`books.advance`) |
@@ -120,7 +120,11 @@ one is deleted.
   own modules), its helpers, BookStack's state and handlers, and the modules it reads by role. Done by script
   (rename.js: props | imports | map), every pass checked with normalize.js, whose canonical print of the module (imports
   read through to the export they reach, locals renamed $1…) must not change. Types and the other modules' letters come
-  with steps 2 (the book group, 10174, with the shaders) and 3 (the scene group, 91519).
+  with steps 2 (the book, 2449, and its model, materials and lights, 41585) and 3 (the scene group, 91519).
+- 2 Dec: readable modules, step 2. The book (2449, `Book`) and its model, mesh and lights (41585: `BookMesh`,
+  `HomeStackLights`) have real names, by the same script and check. Their 2449 names: the zine fan, spine-row maths, the
+  row gate / assemble / exit state and the `?copydbg` logging helpers. Left as found: exports nothing imports
+  (spineRowEndProgress, …Live, …At), duplicate helpers (two angle wraps, two quaternion resets) and a `* 0` no-op.
 ## Stage 2 map: what BookStack (76489) pulls in
 
 BookStack reaches 144 module ids in 81 factories. Each factory was classed as theirs or a library by fingerprint (its long
@@ -136,7 +140,7 @@ their `o.H5`-style calls map onto `three` exactly.
   jsx-runtime and process (91398, 91788, 68489, 52659, 91604, 81912, 30943, 50461).
 - Their data, refused (stand-ins): cover asset registry 48585, catalogue 62202 and its accessors 78480, home 3D assets 82297.
 - Their debug HUDs, dropped: 65249, 97564.
-- Theirs, to convert (about 40): BookStack 76489; the book group 10174 (20 ids); the scene group 91519 (22 ids; 11743 and
+- Theirs, to convert (about 40): BookStack 76489; the group 10174 (20 ids, mostly HUDs and effects); the book 2449; the scene group 91519 (22 ids; 11743 and
   15124 already split out); shaders 41585, 69444, 23736, 95516; leaves and page geometry 11566, 63320, 67291, 76471, 73726;
   and the small helpers (64691, 28810, 55946, 19592, 1364, 62178, 60444, 72646, 94086, 97967, 88739, 72889, 43612, 32770,
   63862, 64284, 92209, 39123, 79211, 17667, 36205, 68529, 98203, 82747, 70841, 84856).

@@ -1,5 +1,6 @@
-// @ts-nocheck -- mechanical port of stripe.press module 2449 (spine-row seat helpers),
-// unminified with webcrack and converted by scripts/stripe-press-port/convert-group.js; typed and renamed as it is rewritten.
+// @ts-nocheck -- port of stripe.press module 2449: `Book`, one book on the shelf (cover, spine row seat, hero fit, zine fan),
+// unminified with webcrack, converted by scripts/stripe-press-port/convert-group.js and renamed with rename.js
+// (every pass checked with normalize.js). Types are still to come.
 // Plan and status: docs/stripe-port/PLAN.md.
 import { useFrame } from "@react-three/fiber";
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -36,75 +37,75 @@ import { m72889$ } from "./m72889";
 import { m97967$ } from "./m97967";
 import { m17736$ } from "./m91519";
 import { m88739$ } from "./m88739";
-let t;
-var l = __ns(m41585$);
-var o = __ns(m3055$);
-var s = __ns(m1364$);
-var u = __ns(m76765$);
-var c = __ns(m70841$);
-var d = __ns(m45610$);
-var p = __ns(m62178$);
-var f = __ns(m60444$);
-var m = __ns(m76805$);
-var g = __ns(m94086$);
-var x = __ns(m82747$);
-var y = __ns(m98203$);
-var b = __ns(m76489$);
-var M = __ns(m19592$);
-var S = __ns(m64691$);
-var E = __ns(m72646$);
-var C = __ns(m68529$);
-var P = __ns(m1895$);
-var L = __ns(m50883$);
-var I = __ns(m43612$);
-var _ = __ns(m72889$);
-var j = __ns(m97967$);
-var T = __ns(m17736$);
-var A = __ns(m88739$);
-let O = Math.PI * 11 / 180;
-let D = j.T;
-let B = (e, t, r) => {
-  let n = Math.max(0, Math.min(1, (r - e) / (t - e)));
-  return n * n * (3 - n * 2);
+let firstSpineBookIndex;
+var bookMesh = __ns(m41585$);
+var scrollActivity = __ns(m3055$);
+var scrollPosition = __ns(m1364$);
+var elementRects = __ns(m76765$);
+var offscreenEntry = __ns(m70841$);
+var detailBounds = __ns(m45610$);
+var scrollPin = __ns(m62178$);
+var cartEntryTiming = __ns(m60444$);
+var shadowEdgeFit = __ns(m76805$);
+var cartLayoutMath = __ns(m94086$);
+var stackConstants = __ns(m82747$);
+var solitaireBounce = __ns(m98203$);
+var bookStack = __ns(m76489$);
+var pageTurnState = __ns(m19592$);
+var pageTextureCache = __ns(m64691$);
+var cartTiming = __ns(m72646$);
+var balloonTrigger = __ns(m68529$);
+var shadowReceiver = __ns(m1895$);
+var hitRectState = __ns(m50883$);
+var poseOffsets = __ns(m43612$);
+var textureLoader = __ns(m72889$);
+var zineConstants = __ns(m97967$);
+var zineGeometry = __ns(m17736$);
+var zineMaterialKit = __ns(m88739$);
+let ZINE_FAN_STEP_RAD = Math.PI * 11 / 180;
+let ZINE_THICKNESS = zineConstants.T;
+let smoothstepRange = (edge0, edge1, x) => {
+  let progress = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return progress * progress * (3 - progress * 2);
 };
-function z(e, t) {
-  let r = t - e;
-  while (r > Math.PI) {
-    r -= Math.PI * 2;
+function shortestAngleDelta(fromAngle, toAngle) {
+  let delta = toAngle - fromAngle;
+  while (delta > Math.PI) {
+    delta -= Math.PI * 2;
   }
-  while (r < -Math.PI) {
-    r += Math.PI * 2;
+  while (delta < -Math.PI) {
+    delta += Math.PI * 2;
   }
-  return r;
+  return delta;
 }
-function N(e, t, r, n, a) {
-  let i = t + (-a * (e - r) - t * 3.4) * n;
-  return [e + i * n, i];
+function zineSpringStep(value, velocity, target, dt, stiffness) {
+  let newVelocity = velocity + (-stiffness * (value - target) - velocity * 3.4) * dt;
+  return [value + newVelocity * dt, newVelocity];
 }
-let H = ({
+let ZineCoverMesh = ({
   pages,
   geometry,
   stock,
   threadColor,
   meshRef
 }) => {
-  let [o, s] = (0, _.f)([pages[0], pages[pages.length - 1]]);
-  let u = useMemo(() => (0, A.m)({
-    front: o,
-    back: s
-  }, stock, threadColor), [o, s, stock, threadColor]);
+  let [frontTexture, backTexture] = (0, textureLoader.f)([pages[0], pages[pages.length - 1]]);
+  let zineMaterials = useMemo(() => (0, zineMaterialKit.m)({
+    front: frontTexture,
+    back: backTexture
+  }, stock, threadColor), [frontTexture, backTexture, stock, threadColor]);
   useEffect(() => () => {
-    u.dispose();
-  }, [u]);
+    zineMaterials.dispose();
+  }, [zineMaterials]);
   return jsx("mesh", {
     ref: meshRef,
     geometry,
-    material: u.materials,
+    material: zineMaterials.materials,
     castShadow: true,
     receiveShadow: true
   });
 };
-let X = ({
+let CoversReadyNotifier = ({
   onReady
 }) => {
   useEffect(() => {
@@ -112,7 +113,7 @@ let X = ({
   }, [onReady]);
   return null;
 };
-let W = ({
+let ZineFan = ({
   bookIds,
   index,
   scrollProgressRef,
@@ -120,55 +121,55 @@ let W = ({
   stackMode,
   onCoversReady
 }) => {
-  let u = useMemo(() => bookIds.map(e => (0, T.r)((0, T.t)(e))), [bookIds]);
-  let c = useMemo(() => (0, A.k)(), []);
+  let zineGeometries = useMemo(() => bookIds.map(e => (0, zineGeometry.r)((0, zineGeometry.t)(e))), [bookIds]);
+  let zineStock = useMemo(() => (0, zineMaterialKit.k)(), []);
   useEffect(() => () => {
-    u.forEach(e => e.dispose());
-  }, [u]);
+    zineGeometries.forEach(e => e.dispose());
+  }, [zineGeometries]);
   useEffect(() => () => {
-    c.forEach(e => e.dispose());
-  }, [c]);
-  let d = useRef([]);
-  let p = useRef(0);
-  let h = useRef([]);
-  let f = useRef(null);
-  let m = (0, catalogue.D)(index);
-  useFrame((t, r) => {
-    var n;
-    let a = Math.min(r || 0.016, 0.1);
-    let s = stackMode === "browse" ? (n = scrollProgressRef.current - m) < 0 ? B(-0.6, -0.1, n) : 1 - B(0.08, 0.45, n) : 0;
-    let u = p.current;
-    let c = u + (s - u) * (1 - Math.exp(a * -6));
-    if (Math.abs(s - c) < 0.0001) {
-      c = s;
+    zineStock.forEach(e => e.dispose());
+  }, [zineStock]);
+  let meshRefs = useRef([]);
+  let spreadRef = useRef(0);
+  let springsRef = useRef([]);
+  let lastRotRef = useRef(null);
+  let bookScrollPos = (0, catalogue.D)(index);
+  useFrame((frameState, delta) => {
+    var scrollOffset;
+    let dt = Math.min(delta || 0.016, 0.1);
+    let targetSpread = stackMode === "browse" ? (scrollOffset = scrollProgressRef.current - bookScrollPos) < 0 ? smoothstepRange(-0.6, -0.1, scrollOffset) : 1 - smoothstepRange(0.08, 0.45, scrollOffset) : 0;
+    let prevSpread = spreadRef.current;
+    let nextSpread = prevSpread + (targetSpread - prevSpread) * (1 - Math.exp(dt * -6));
+    if (Math.abs(targetSpread - nextSpread) < 0.0001) {
+      nextSpread = targetSpread;
     }
-    p.current = c;
-    if (c !== u) {
-      (0, b.J)();
+    spreadRef.current = nextSpread;
+    if (nextSpread !== prevSpread) {
+      (0, bookStack.J)();
     }
-    let g = bookRotRef.current;
-    let x = f.current;
-    let v = x && a > 0.00001 ? z(x.x, g.x) / a : 0;
-    let y = x && a > 0.00001 ? z(x.y, g.y) / a : 0;
-    f.current = {
-      x: g.x,
-      y: g.y
+    let bookRot = bookRotRef.current;
+    let prevRot = lastRotRef.current;
+    let pitchVelocity = prevRot && dt > 0.00001 ? shortestAngleDelta(prevRot.x, bookRot.x) / dt : 0;
+    let yawVelocity = prevRot && dt > 0.00001 ? shortestAngleDelta(prevRot.y, bookRot.y) / dt : 0;
+    lastRotRef.current = {
+      x: bookRot.x,
+      y: bookRot.y
     };
-    let w = Math.max(-1, Math.min(1, v / 20));
-    let M = Math.max(-1, Math.min(1, y / 20));
-    let S = Math.cos(g.y) >= 0 ? 1 : -1;
-    let R = Math.min(1, Math.abs(w) + Math.abs(M));
-    let k = bookIds.length;
-    let E = -(j.Z / 2 * 0.9);
-    for (let e = 0; e < k; e += 1) {
-      let t = d.current[e];
-      if (!t) {
+    let pitchSwing = Math.max(-1, Math.min(1, pitchVelocity / 20));
+    let yawSwing = Math.max(-1, Math.min(1, yawVelocity / 20));
+    let facingSign = Math.cos(bookRot.y) >= 0 ? 1 : -1;
+    let swingMagnitude = Math.min(1, Math.abs(pitchSwing) + Math.abs(yawSwing));
+    let zineCount = bookIds.length;
+    let fanPivotY = -(zineConstants.Z / 2 * 0.9);
+    for (let e = 0; e < zineCount; e += 1) {
+      let zineMesh = meshRefs.current[e];
+      if (!zineMesh) {
         continue;
       }
-      let r = e - (k - 1) / 2;
-      let n = h.current[e];
-      if (!n) {
-        n = {
+      let fanOffset = e - (zineCount - 1) / 2;
+      let zineSpring = springsRef.current[e];
+      if (!zineSpring) {
+        zineSpring = {
           fan: 0,
           fanV: 0,
           y: 0,
@@ -176,176 +177,176 @@ let W = ({
           x: 0,
           xV: 0
         };
-        h.current[e] = n;
+        springsRef.current[e] = zineSpring;
       }
-      let i = 70 / (1 + Math.abs(r) * 0.5);
-      [n.fan, n.fanV] = N(n.fan, n.fanV, M * 1.1, a, i);
-      [n.y, n.yV] = N(n.y, n.yV, w * 0.6 * r * S, a, i);
-      [n.x, n.xV] = N(n.x, n.xV, R * 0.18 * r, a, i);
-      if (Math.abs(n.fanV) + Math.abs(n.yV) + Math.abs(n.xV) > 0.0001 || Math.abs(n.fan) + Math.abs(n.y) + Math.abs(n.x) > 0.0001) {
-        (0, b.J)();
+      let springStiffness = 70 / (1 + Math.abs(fanOffset) * 0.5);
+      [zineSpring.fan, zineSpring.fanV] = zineSpringStep(zineSpring.fan, zineSpring.fanV, yawSwing * 1.1, dt, springStiffness);
+      [zineSpring.y, zineSpring.yV] = zineSpringStep(zineSpring.y, zineSpring.yV, pitchSwing * 0.6 * fanOffset * facingSign, dt, springStiffness);
+      [zineSpring.x, zineSpring.xV] = zineSpringStep(zineSpring.x, zineSpring.xV, swingMagnitude * 0.18 * fanOffset, dt, springStiffness);
+      if (Math.abs(zineSpring.fanV) + Math.abs(zineSpring.yV) + Math.abs(zineSpring.xV) > 0.0001 || Math.abs(zineSpring.fan) + Math.abs(zineSpring.y) + Math.abs(zineSpring.x) > 0.0001) {
+        (0, bookStack.J)();
       }
-      let l = c + n.fan;
-      let o = -r * O * l;
-      let s = Math.cos(o);
-      let u = Math.sin(o);
-      t.position.set(r * D + n.x, E - E * s + n.y, -E * u - r * 1.6 * l);
-      t.rotation.set(o, 0, 0);
+      let fanSpread = nextSpread + zineSpring.fan;
+      let fanAngle = -fanOffset * ZINE_FAN_STEP_RAD * fanSpread;
+      let fanCos = Math.cos(fanAngle);
+      let fanSin = Math.sin(fanAngle);
+      zineMesh.position.set(fanOffset * ZINE_THICKNESS + zineSpring.x, fanPivotY - fanPivotY * fanCos + zineSpring.y, -fanPivotY * fanSin - fanOffset * 1.6 * fanSpread);
+      zineMesh.rotation.set(fanAngle, 0, 0);
     }
   });
   return jsx("group", {
     children: jsxs(Suspense, {
       fallback: null,
       children: [bookIds.map((e, t) => {
-        let n = (0, zineAssets.f)(e);
-        return jsx(H, {
-          pages: n,
-          geometry: u[t],
-          stock: c,
-          threadColor: (0, T.w)(e),
+        let zinePages = (0, zineAssets.f)(e);
+        return jsx(ZineCoverMesh, {
+          pages: zinePages,
+          geometry: zineGeometries[t],
+          stock: zineStock,
+          threadColor: (0, zineGeometry.w)(e),
           meshRef: e => {
-            d.current[t] = e;
+            meshRefs.current[t] = e;
           }
         }, e);
-      }), jsx(X, {
+      }), jsx(CoversReadyNotifier, {
         onReady: onCoversReady
       })]
     })
   });
 };
-let U = new URLSearchParams(window.location.search).get("rowcull") !== "0";
-let Y = new THREE.Vector3(0, 0, 1);
-let V = new THREE.Quaternion();
-let $ = new THREE.Vector3();
-let G = (e, t, r) => e + (t - e) * r;
-let K = Math.PI * 2;
+let ROW_CULL_ENABLED = new URLSearchParams(window.location.search).get("rowcull") !== "0";
+let COVER_FORWARD_AXIS = new THREE.Vector3(0, 0, 1);
+let coverWorldQuat = new THREE.Quaternion();
+let coverNormalScratch = new THREE.Vector3();
+let lerpScalar = (e, t, r) => e + (t - e) * r;
+let TAU = Math.PI * 2;
 new THREE.Euler(0, 0, 0);
 new THREE.Vector3(0, 1, 0);
 new THREE.Euler();
-let Z = new THREE.Vector3();
-let q = new THREE.Vector3();
-let Q = new THREE.Vector3();
+let pointerRayOrigin = new THREE.Vector3();
+let pointerRayDir = new THREE.Vector3();
+let stackProjectedPoint = new THREE.Vector3();
 new THREE.Vector3(0, 1, 0);
 new THREE.Vector3(1, 0, 0);
 new THREE.Quaternion();
 new THREE.Vector3();
 new THREE.Quaternion();
 new THREE.Quaternion();
-let J = x.d * 1.5;
-let ee = Math.PI * 5 / 180;
-let et = new THREE.Matrix4();
-let er = Math.PI * 30 / 180;
-let en = Math.PI * 60 / 180;
-let ea = g.i * 15.88;
-let ei = g.i * 11.84;
-let el = new THREE.Vector3(1, 0, 0);
-let eo = new THREE.Vector3(0, 1, 0);
-let es = new THREE.Quaternion();
-let eu = new THREE.Quaternion();
-let ec = new THREE.Quaternion();
-let ed = new THREE.Quaternion();
-let ep = new THREE.Euler();
-let eh = 1 / 120;
-let ef = 1 / 240;
-function em(e, t, r, n) {
-  let a = t + ((e - r) * -80 - t * 11) * n;
-  return [e + a * n, a];
+let BROWSE_HOVER_PUSH_Z = stackConstants.d * 1.5;
+let FRONT_COVER_PEEK_RAD = Math.PI * 5 / 180;
+let stackWorldInverse = new THREE.Matrix4();
+let COPY_FAN_YAW_RAD = Math.PI * 30 / 180;
+let COPY_FAN_TILT_RAD = Math.PI * 60 / 180;
+let COPY_CLEARANCE_YAW_FACTOR = cartLayoutMath.i * 15.88;
+let COPY_CLEARANCE_ROLL_FACTOR = cartLayoutMath.i * 11.84;
+let X_AXIS = new THREE.Vector3(1, 0, 0);
+let Y_AXIS = new THREE.Vector3(0, 1, 0);
+let dragQuat = new THREE.Quaternion();
+let dragPitchQuat = new THREE.Quaternion();
+let bookWorldQuat = new THREE.Quaternion();
+let bookWorldQuatInverse = new THREE.Quaternion();
+let restEuler = new THREE.Euler();
+let ROTATION_STEP_IDLE_S = 1 / 120;
+let ROTATION_STEP_DRAG_S = 1 / 240;
+function copySpringStep(value, velocity, target, dt) {
+  let newVelocity = velocity + ((value - target) * -80 - velocity * 11) * dt;
+  return [value + newVelocity * dt, newVelocity];
 }
-let eg = new THREE.Box3();
-let ex = new THREE.Box3();
-let ev = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
-let ey = new THREE.Quaternion();
-function eb(e, t) {
-  let r = t - e;
-  while (r > Math.PI) {
-    r -= K;
+let shadowCatcherBox = new THREE.Box3();
+let stackBox = new THREE.Box3();
+let ZINE_COVER_YAW_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
+let zineCoverWorldQuat = new THREE.Quaternion();
+function signedAngleDelta(fromAngle, toAngle) {
+  let delta = toAngle - fromAngle;
+  while (delta > Math.PI) {
+    delta -= TAU;
   }
-  while (r < -Math.PI) {
-    r += K;
+  while (delta < -Math.PI) {
+    delta += TAU;
   }
-  return r;
+  return delta;
 }
-function ew(e) {
-  return e - K * Math.round(e / K);
+function wrapAngleToPi(angle) {
+  return angle - TAU * Math.round(angle / TAU);
 }
-let eM = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI * 75 / 180, 0)).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)));
-let eS = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI * 155 / 180, 0)).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)));
-let eR = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (90 - x.k) * Math.PI / 180, 0)).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)));
-let ek = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI * -28 / 180, Math.PI * 32 / 180, Math.PI * 12 / 180));
-let eE = new THREE.Quaternion();
-let eC = new THREE.Quaternion();
-let eP = new THREE.Euler();
-let eL = {
+let SPINE_QUAT_AHEAD = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI * 75 / 180, 0)).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)));
+let SPINE_QUAT_BEHIND = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI * 155 / 180, 0)).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)));
+let CART_LINE_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (90 - stackConstants.k) * Math.PI / 180, 0)).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)));
+let SHELF_REST_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI * -28 / 180, Math.PI * 32 / 180, Math.PI * 12 / 180));
+let userRotatedRestQuat = new THREE.Quaternion();
+let userRotationQuat = new THREE.Quaternion();
+let userRotationEuler = new THREE.Euler();
+let FRONT_FACING_ROTATION = {
   x: 0,
   y: -(Math.PI * 0.5),
   z: 0
 };
-let eI = new THREE.Quaternion();
-let e_ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0));
-let eF = new THREE.Quaternion();
-let ej = new THREE.Quaternion();
-let eT = new THREE.Quaternion();
-let eA = new THREE.Quaternion();
-let eO = new THREE.Euler();
-let eD = new THREE.Quaternion();
-let eB = new THREE.Vector3();
-let ez = (() => {
+let IDENTITY_QUAT = new THREE.Quaternion();
+let QUARTER_TURN_YAW_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0));
+let shelfYawedQuat = new THREE.Quaternion();
+let spineYawQuat = new THREE.Quaternion();
+let restBlendQuat = new THREE.Quaternion();
+let restRotationQuat = new THREE.Quaternion();
+let restRotationEuler = new THREE.Euler();
+let footprintQuat = new THREE.Quaternion();
+let footprintAxis = new THREE.Vector3();
+let spineRowCenters = (() => {
   let e = hub.spineDisplayOrder.map(e => catalogue.I[e].material.material.thickness);
-  let t = (0, g.c)(e);
-  let r = Array(catalogue.I.length);
+  let centers = (0, cartLayoutMath.c)(e);
+  let centersByBook = Array(catalogue.I.length);
   for (let e = 0; e < hub.spineDisplayOrder.length; e++) {
-    r[hub.spineDisplayOrder[e]] = t[e];
+    centersByBook[hub.spineDisplayOrder[e]] = centers[e];
   }
-  return r;
+  return centersByBook;
 })();
-let eN = ez.map(e => e - (ez[catalogue.J] ?? 0));
-let eH = hub.MOBILE_BOOK_SCALE * hub.MOBILE_SPINE_BOOK_SCALE_BOOST * hub.MOBILE_SPINE_ROW_SCALE;
-let eX = (() => {
-  let e = hub.spineDisplayOrder.map(e => catalogue.I[e].material.material.thickness * eH);
-  let t = (0, g.c)(e, hub.SPINE_ROW_GAP_MOBILE_WORLD);
-  let r = Array(catalogue.I.length);
+let spineRowOffsets = spineRowCenters.map(e => e - (spineRowCenters[catalogue.J] ?? 0));
+let MOBILE_SPINE_SCALE = hub.MOBILE_BOOK_SCALE * hub.MOBILE_SPINE_BOOK_SCALE_BOOST * hub.MOBILE_SPINE_ROW_SCALE;
+let mobileSpineRowCenters = (() => {
+  let e = hub.spineDisplayOrder.map(e => catalogue.I[e].material.material.thickness * MOBILE_SPINE_SCALE);
+  let centers = (0, cartLayoutMath.c)(e, hub.SPINE_ROW_GAP_MOBILE_WORLD);
+  let centersByBook = Array(catalogue.I.length);
   for (let e = 0; e < hub.spineDisplayOrder.length; e++) {
-    r[hub.spineDisplayOrder[e]] = t[e];
+    centersByBook[hub.spineDisplayOrder[e]] = centers[e];
   }
-  return r;
+  return centersByBook;
 })();
-let eW = eX.map(e => e - (eX[catalogue.J] ?? 0));
-let eU = catalogue.I.map(e => (0, g.F)(e.material.material.thickness));
-let eY = eU.map(e => e * eH);
-let eV = Math.max(0, ...eU);
-let e$ = Math.max(0, ...eY);
-let eG = (eN[t = hub.spineDisplayOrder[0]] ?? 0) - (eU[t] ?? 0) / 2;
-function eK(e) {
-  if (e) {
+let mobileSpineRowOffsets = mobileSpineRowCenters.map(e => e - (mobileSpineRowCenters[catalogue.J] ?? 0));
+let spineThicknesses = catalogue.I.map(e => (0, cartLayoutMath.F)(e.material.material.thickness));
+let mobileSpineThicknesses = spineThicknesses.map(e => e * MOBILE_SPINE_SCALE);
+let maxSpineThickness = Math.max(0, ...spineThicknesses);
+let mobileMaxSpineThickness = Math.max(0, ...mobileSpineThicknesses);
+let spineRowStartOffset = (spineRowOffsets[firstSpineBookIndex = hub.spineDisplayOrder[0]] ?? 0) - (spineThicknesses[firstSpineBookIndex] ?? 0) / 2;
+function spineRowScrollSpeed(isMobile) {
+  if (isMobile) {
     return hub.SPINE_ROW_SCROLL_SPEED;
   } else {
-    return hub.SPINE_ROW_SCROLL_SPEED * eZ;
+    return hub.SPINE_ROW_SCROLL_SPEED * DESKTOP_SPINE_SPEED_MULT;
   }
 }
-let eZ = 1.5;
-function eq(e) {
-  let t = (0, hub.spineRowTravelInverse)(0.48);
-  return hub.SPINE_ROW_SEAT_SEGMENT_FRAC + 1.5 - t / eK(e);
+let DESKTOP_SPINE_SPEED_MULT = 1.5;
+function spineRowSeatLead(isMobile) {
+  let travelAtSeat = (0, hub.spineRowTravelInverse)(0.48);
+  return hub.SPINE_ROW_SEAT_SEGMENT_FRAC + 1.5 - travelAtSeat / spineRowScrollSpeed(isMobile);
 }
-function eQ(e) {
-  return (0, hub.spineRowTravelInverse)(0.48) / eK(e) + (catalogue.K - 1.5) + eq(e);
+function spineRowEndProgress(isMobile) {
+  return (0, hub.spineRowTravelInverse)(0.48) / spineRowScrollSpeed(isMobile) + (catalogue.K - 1.5) + spineRowSeatLead(isMobile);
 }
-function eJ(e) {
-  return (0, hub.spineRowTravelInverse)(0.48) / eK(e) + (catalogue.K - hub.spineRowEarlyStartLiveRef.current) + eq(e) - !e * 0.3;
+function spineRowEndProgressLive(isMobile) {
+  return (0, hub.spineRowTravelInverse)(0.48) / spineRowScrollSpeed(isMobile) + (catalogue.K - hub.spineRowEarlyStartLiveRef.current) + spineRowSeatLead(isMobile) - !isMobile * 0.3;
 }
-function e0(e, t) {
-  let r = Math.max(0, Math.min(1, e));
-  let n = r < 0.5 ? Math.sqrt(r / 2) : 1 - Math.sqrt((1 - r) * 2) / 2;
-  return (0, hub.spineRowTravelInverse)(0.48 + n * 0.52) / eK(t) + (catalogue.K - hub.spineRowEarlyStartLiveRef.current) + eq(t) - !t * 0.3;
+function spineRowEndProgressAt(fraction, isMobile) {
+  let clamped = Math.max(0, Math.min(1, fraction));
+  let easedFraction = clamped < 0.5 ? Math.sqrt(clamped / 2) : 1 - Math.sqrt((1 - clamped) * 2) / 2;
+  return (0, hub.spineRowTravelInverse)(0.48 + easedFraction * 0.52) / spineRowScrollSpeed(isMobile) + (catalogue.K - hub.spineRowEarlyStartLiveRef.current) + spineRowSeatLead(isMobile) - !isMobile * 0.3;
 }
-let e1 = {
+let rowAssembleSpring = {
   value: 0,
   vel: {
     v: 0
   },
   t: -1
 };
-let e2 = {
+let rowGate = {
   value: 0,
   vel: {
     v: 0
@@ -358,24 +359,24 @@ let e2 = {
   peakT: 0,
   leaveAtT: 0
 };
-function e5() {
+function titlesClearLift() {
   if ((window.innerWidth || 0) < 900) {
     return 0;
   }
-  let e = hub.homeTitlesClearLinePxLiveRef.current;
-  let t = hub.spineRowSeatGeomLiveRef.current;
-  if (e != null && t.valid && t.exitTarget > 0) {
-    return Math.max(0, (0, hub.spineRowLiftForTopPx)(e));
+  let titlesClearLinePx = hub.homeTitlesClearLinePxLiveRef.current;
+  let seatGeom = hub.spineRowSeatGeomLiveRef.current;
+  if (titlesClearLinePx != null && seatGeom.valid && seatGeom.exitTarget > 0) {
+    return Math.max(0, (0, hub.spineRowLiftForTopPx)(titlesClearLinePx));
   } else {
     return 0;
   }
 }
-function e4(e) {
-  let t;
-  let r;
-  return 1 - ((r = (t = e2.leaveAtT) - 0) > 0.001 ? Math.max(0, Math.min(1, (t - e) / r)) : +(t > 0));
+function rowGateCeiling(rotateProgress) {
+  let leaveAt;
+  let leaveSpan;
+  return 1 - ((leaveSpan = (leaveAt = rowGate.leaveAtT) - 0) > 0.001 ? Math.max(0, Math.min(1, (leaveAt - rotateProgress) / leaveSpan)) : +(leaveAt > 0));
 }
-let e3 = {
+let rowExitFollow = {
   value: 0,
   vel: {
     v: 0
@@ -385,90 +386,90 @@ let e3 = {
   fastW: 0,
   goal: 0
 };
-function e8(e) {
-  return Math.max(hub.SPINE_ROW_FOLLOW_LAG_MIN_S, (0, hub.bookFollowTime)(e) * hub.spineRowFollowTuneLiveRef.current.lagMul);
+function spineRowFollowTime(baseSeconds) {
+  return Math.max(hub.SPINE_ROW_FOLLOW_LAG_MIN_S, (0, hub.bookFollowTime)(baseSeconds) * hub.spineRowFollowTuneLiveRef.current.lagMul);
 }
-function e6(e) {
-  return e8(0.025 + Math.min(Math.abs(e), e9) / e9 * 0.425);
+function slotFollowTime(slotDelta) {
+  return spineRowFollowTime(0.025 + Math.min(Math.abs(slotDelta), MAX_SLOT_DISTANCE) / MAX_SLOT_DISTANCE * 0.425);
 }
-function e7(e) {
-  return 1 - Math.exp(-Math.abs(e) / 8);
+function slotDistanceWeight(slotDelta) {
+  return 1 - Math.exp(-Math.abs(slotDelta) / 8);
 }
-let e9 = 12;
-function te(e, t) {
-  let r = Math.min(Math.abs(t), e9) / e9;
-  return (0, sceneMath.j)(0.12 + r * -0.039999999999999994, 1, e);
+let MAX_SLOT_DISTANCE = 12;
+function slotStaggerRamp(progress, slotDelta) {
+  let distanceFraction = Math.min(Math.abs(slotDelta), MAX_SLOT_DISTANCE) / MAX_SLOT_DISTANCE;
+  return (0, sceneMath.j)(0.12 + distanceFraction * -0.039999999999999994, 1, progress);
 }
-let tt = catalogue.I.findIndex(e => e.id === "pca");
-let tr = new THREE.Vector3();
-let tn = new THREE.Vector3();
-let ta = new THREE.Vector3();
-let ti = new THREE.Vector3();
-let tl = new THREE.Vector3();
-let to = e => e < 0.5 ? e * 2 * e : 1 - (e * -2 + 2) ** 2 / 2;
-let ts = to(Math.min(1, hub.LAST_FEATURED_BG_LIFT_RAMP_PROGRESS / 0.68));
-let tu = Math.min(1, ts + 0.02);
-let tc = Math.min(1, hub.LAST_FEATURED_BG_LIFT_RAMP_PROGRESS / 0.68);
-let td = e => e * e * e * (e * (e * 6 - 15) + 10);
-let tp = new THREE.Vector3();
-let th = new THREE.Quaternion();
-let tf = new THREE.Vector3();
-let tm = new THREE.Euler();
-let tg = 0;
-let tx = (() => {
-  let e = new URLSearchParams(window.location.search).get("copydbg");
-  if (e == null) {
+let balloonBookIndex = catalogue.I.findIndex(e => e.id === "pca");
+let viewportProbe = new THREE.Vector3();
+let viewportProbeAtBook = new THREE.Vector3();
+let projectedPoint = new THREE.Vector3();
+let unprojectedPoint = new THREE.Vector3();
+let unprojectedRay = new THREE.Vector3();
+let easeInOutQuad = e => e < 0.5 ? e * 2 * e : 1 - (e * -2 + 2) ** 2 / 2;
+let ROW_LEAVE_PROGRESS = easeInOutQuad(Math.min(1, hub.LAST_FEATURED_BG_LIFT_RAMP_PROGRESS / 0.68));
+let ROW_REARM_PROGRESS = Math.min(1, ROW_LEAVE_PROGRESS + 0.02);
+let LAST_FEATURED_RAMP_FRACTION = Math.min(1, hub.LAST_FEATURED_BG_LIFT_RAMP_PROGRESS / 0.68);
+let smootherstep = e => e * e * e * (e * (e * 6 - 15) + 10);
+let jumpPosition = new THREE.Vector3();
+let jumpQuat = new THREE.Quaternion();
+let jumpScale = new THREE.Vector3();
+let jumpEuler = new THREE.Euler();
+let debugFrame = 0;
+let COPY_DEBUG_BOOK_INDEX = (() => {
+  let param = new URLSearchParams(window.location.search).get("copydbg");
+  if (param == null) {
     return -1;
   }
-  let t = parseInt(e, 10);
-  if (Number.isFinite(t)) {
-    return t;
+  let parsed = parseInt(param, 10);
+  if (Number.isFinite(parsed)) {
+    return parsed;
   } else {
     return -1;
   }
 })();
-let tv = "";
-let ty = new THREE.Vector3();
-function tb(e, t, r, n, a, i, l, o) {
-  return Math.acos(Math.min(1, Math.abs(e * a + t * i + r * l + n * o))) * 2 * 180 / Math.PI;
+let copyDebugText = "";
+let copyDebugProbe = new THREE.Vector3();
+function quatAngleDeg(ax, ay, az, aw, bx, by, bz, bw) {
+  return Math.acos(Math.min(1, Math.abs(ax * bx + ay * by + az * bz + aw * bw))) * 2 * 180 / Math.PI;
 }
-let tw = ek.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2));
-let tM = new THREE.Matrix4();
-let tS = new THREE.Vector3();
-let tR = new THREE.Vector3();
-let tk = e => +(1 - to((0, hub.scrollRotationProgress)(Math.abs(e), true)));
-let tE = {
+let HERO_FIT_QUAT = SHELF_REST_QUAT.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2));
+let heroFitInverse = new THREE.Matrix4();
+let heroFitPoint = new THREE.Vector3();
+let heroFitCameraPoint = new THREE.Vector3();
+let spineRotationRemaining = e => +(1 - easeInOutQuad((0, hub.scrollRotationProgress)(Math.abs(e), true)));
+let scrollSpeedSampler = {
   t: -1,
   y: -1,
   speed: 0,
   w: 0
 };
-function tC(e) {
-  return (1 + function (e) {
-    if (tE.t === e) {
-      return tE.w;
+function scrollSpeedBoost(elapsedSeconds) {
+  return (1 + function (now) {
+    if (scrollSpeedSampler.t === now) {
+      return scrollSpeedSampler.w;
     }
-    let t = (0, s.j)();
-    let r = tE.t < 0 ? 0 : e - tE.t;
-    if (tE.y >= 0 && r > 0) {
-      let e = Math.abs(t - tE.y) / r / Math.max(1, window.innerHeight);
-      tE.speed += (e - tE.speed) * (1 - Math.exp(-r / 0.12));
+    let scrollY = (0, scrollPosition.j)();
+    let dt = scrollSpeedSampler.t < 0 ? 0 : now - scrollSpeedSampler.t;
+    if (scrollSpeedSampler.y >= 0 && dt > 0) {
+      let instantSpeed = Math.abs(scrollY - scrollSpeedSampler.y) / dt / Math.max(1, window.innerHeight);
+      scrollSpeedSampler.speed += (instantSpeed - scrollSpeedSampler.speed) * (1 - Math.exp(-dt / 0.12));
     }
-    tE.t = e;
-    tE.y = t;
-    let n = (0, sceneMath.j)(1, 2.5, tE.speed);
-    tE.w = Math.max(n, tE.w - r / 0.6);
-    return tE.w;
-  }(e) * 0.5) * 2.06;
+    scrollSpeedSampler.t = now;
+    scrollSpeedSampler.y = scrollY;
+    let speedWeight = (0, sceneMath.j)(1, 2.5, scrollSpeedSampler.speed);
+    scrollSpeedSampler.w = Math.max(speedWeight, scrollSpeedSampler.w - dt / 0.6);
+    return scrollSpeedSampler.w;
+  }(elapsedSeconds) * 0.5) * 2.06;
 }
-let tP = new THREE.Quaternion();
-let tL = new THREE.Quaternion();
-let tI = new THREE.Quaternion();
-let t_ = new THREE.Euler();
-let tF = new THREE.Quaternion();
-let tj = new THREE.Quaternion();
-let tT = new THREE.Quaternion();
-let tA = React.memo(({
+let restQuatInverse = new THREE.Quaternion();
+let returnBlendFromQuat = new THREE.Quaternion();
+let returnBlendQuat = new THREE.Quaternion();
+let poseDebugEuler = new THREE.Euler();
+let poseDebugQuat = new THREE.Quaternion();
+let detailBookQuat = new THREE.Quaternion();
+let lookInsideTargetQuat = new THREE.Quaternion();
+let Book = React.memo(({
   config,
   index,
   scrollProgressRef,
@@ -483,7 +484,7 @@ let tA = React.memo(({
   detailBookIndex,
   lookInsideWireframe = false,
   introBookIndex = 0,
-  introDuration = x.s,
+  introDuration = stackConstants.s,
   skipIntro = false,
   onReady,
   deferTextures = false,
@@ -508,7 +509,7 @@ let tA = React.memo(({
   cartMotionRef,
   cartInShelf = true,
   veiled = false,
-  cartLineCenterY = g.V,
+  cartLineCenterY = cartLayoutMath.V,
   cartRevealed = true,
   cartRevealInPlace = false,
   cartRevealRiseWorld = hub.CART_REVEAL_ENTER_BELOW_WORLD,
@@ -539,67 +540,67 @@ let tA = React.memo(({
   coverDiagHudKb,
   coverDiagnosticsSnapshotOutRef
 }) => {
-  let rv = catalogShelfIndex ?? index;
-  let ry = stackMode === "cart" ? cartDetailBookIndex : detailBookIndex;
-  let rb = isDetailOpen && !homeLookInside || stackMode === "cart" && cartDetailBookIndex != null;
-  let rw = cartLayoutBlend ?? 0;
-  let rM = useRef(null);
-  let rS = useRef(false);
-  let rR = useRef([]);
-  let rk = useRef(new THREE.Quaternion());
-  let rE = useRef(new THREE.Vector3());
-  let rC = useRef(null);
-  let rP = useRef(null);
-  let rL = useRef(false);
-  let rI = useRef(0);
-  let r_ = useRef(0);
-  let rF = useRef({
+  let shelfIndex = catalogShelfIndex ?? index;
+  let detailTargetIndex = stackMode === "cart" ? cartDetailBookIndex : detailBookIndex;
+  let isDetailView = isDetailOpen && !homeLookInside || stackMode === "cart" && cartDetailBookIndex != null;
+  let cartLayoutBlendValue = cartLayoutBlend ?? 0;
+  let bookGroupRef = useRef(null);
+  let shadowsOffRef = useRef(false);
+  let shadowlessMeshesRef = useRef([]);
+  let scrollPoseQuatRef = useRef(new THREE.Quaternion());
+  let basePositionRef = useRef(new THREE.Vector3());
+  let cartRemoveSlideTargetXRef = useRef(null);
+  let cartNonShelfModeRef = useRef(null);
+  let shownInBrowseRef = useRef(false);
+  let cartRemoveSlideOffsetXRef = useRef(0);
+  let cartLayoutBlendBeforeReturnRef = useRef(0);
+  let cartEntryFrameRef = useRef({
     entry: null,
     y: null,
     framed: true
   });
-  let rj = useRef(1);
-  let rT = useRef(null);
-  let rA = useRef(null);
-  let rO = useRef(false);
-  let rD = useRef(0);
-  let rB = useRef(0.5);
-  let rz = useRef(0);
-  let rN = useRef(0);
-  let rH = useRef(false);
-  let rX = useRef(null);
-  let rW = useRef(null);
-  let rU = useRef(null);
-  let rY = useRef(0);
-  let rV = useRef(0);
-  let r$ = useRef(new THREE.Quaternion());
-  let rG = useRef(new THREE.Quaternion());
-  let rK = useRef(+(index === introBookIndex));
-  let rZ = useRef({
+  let appearScaleRef = useRef(1);
+  let cartRemoveStartPoseRef = useRef(null);
+  let cartRemovePhaseRef = useRef(null);
+  let wasInCartShelfRef = useRef(false);
+  let lookInsideOpenOutRef = useRef(0);
+  let lookInsideReadingHoldRef = useRef(0.5);
+  let zineBackShiftRef = useRef(0);
+  let zineSlideXRef = useRef(0);
+  let zineShadowsOffRef = useRef(false);
+  let cartFlyBounceStartRef = useRef(null);
+  let cartSpinStartRef = useRef(null);
+  let cartSpinKindRef = useRef(null);
+  let lastCartFlyTriggerRef = useRef(0);
+  let lastCartRemoveTriggerRef = useRef(0);
+  let poseQuatRef = useRef(new THREE.Quaternion());
+  let leanQuatRef = useRef(new THREE.Quaternion());
+  let scrollRotateProgressRef = useRef(+(index === introBookIndex));
+  let coverflowYawSpringRef = useRef({
     value: 0,
     vel: {
       v: 0
     }
   });
-  let rq = useRef(0);
-  let rQ = useRef({
+  let prevRawRotateProgressRef = useRef(0);
+  let seatHoldSpringRef = useRef({
     value: 0,
     vel: {
       v: 0
     }
   });
-  let rJ = useRef(false);
-  let r0 = useRef({
+  let spineUnwindRef = useRef(false);
+  let featuredCarryRef = useRef({
     k: 0,
     w: 0,
     dy: 0,
     quat: new THREE.Quaternion()
   });
-  let r1 = useRef({
+  let featuredBlendRef = useRef({
     w: 0,
     quat: new THREE.Quaternion()
   });
-  let r2 = useRef({
+  let jumpDebugLastPoseRef = useRef({
     has: false,
     px: 0,
     py: 0,
@@ -609,25 +610,25 @@ let tA = React.memo(({
     qz: 0,
     qw: 1
   });
-  let r5 = useRef(null);
-  let r4 = useRef({
+  let jumpDebugRecoveryRef = useRef(null);
+  let moveClampRef = useRef({
     pos: null,
     refused: 0
   });
-  let r3 = useRef({
+  let pageTurnHoldRef = useRef({
     offset: new THREE.Vector3(),
     hold: false
   });
-  let r8 = useRef({
+  let readZoomPanRef = useRef({
     scale: 1,
     dx: 0,
     dy: 0
   });
-  let r6 = useRef({
+  let blockBaseRotRef = useRef({
     node: null,
     quaternion: new THREE.Quaternion()
   });
-  let r7 = useRef({
+  let poseDebugTermsRef = useRef({
     mode: "",
     rotT: 0,
     rawRotT: 0,
@@ -666,15 +667,15 @@ let tA = React.memo(({
     has: false,
     velY: 0
   });
-  let r9 = useRef(0);
-  let ne = useRef({
+  let lastSlotYawRef = useRef(0);
+  let rowSlotFollowRef = useRef({
     value: 0,
     vel: {
       v: 0
     },
     t: -1
   });
-  let nt = useRef({
+  let shelfSlideSpringRef = useRef({
     active: false,
     goal: 0,
     value: 0,
@@ -683,22 +684,22 @@ let tA = React.memo(({
     },
     t: -1
   });
-  let nr = useRef(+(index === introBookIndex));
-  let nn = useRef((index !== 0) * 0.5);
-  let na = useRef({
+  let prevScrollRotateRef = useRef(+(index === introBookIndex));
+  let leanSideRef = useRef((index !== 0) * 0.5);
+  let bookEulerRef = useRef({
     x: userRotation.x,
     y: userRotation.y,
     z: 0
   });
-  let ni = useRef({
+  let pointerTiltRef = useRef({
     x: 0,
     y: 0
   });
-  let nl = useRef({
+  let rotationVelocityRef = useRef({
     x: 0,
     y: 0
   });
-  let no = useRef({
+  let unwoundTargetRef = useRef({
     tx: 0,
     ty: 0,
     px: 0,
@@ -706,163 +707,163 @@ let tA = React.memo(({
     seq: -1,
     has: false
   });
-  let ns = useRef(0);
-  let nu = useRef(null);
-  let nc = useRef({
+  let dragSpeedRef = useRef(0);
+  let stackBlockRef = useRef(null);
+  let cartZineAnchorRef = useRef({
     group: null,
     block: null,
     renderedThickness: 0,
     cartPose: null
   });
   useEffect(() => {
-    let t = nc.current;
-    hub.cartZineAnchorsLiveRef.current.set(config.id, t);
+    let zineAnchor = cartZineAnchorRef.current;
+    hub.cartZineAnchorsLiveRef.current.set(config.id, zineAnchor);
     return () => {
-      if (hub.cartZineAnchorsLiveRef.current.get(config.id) === t) {
+      if (hub.cartZineAnchorsLiveRef.current.get(config.id) === zineAnchor) {
         hub.cartZineAnchorsLiveRef.current.delete(config.id);
       }
     };
   }, [config.id]);
-  let nd = useRef(null);
-  let np = useRef(null);
-  let nh = useRef(0);
-  let nf = useRef(0);
-  let nm = useRef(hub.LOOK_INSIDE_BACK_PITCH_RAD);
-  let ng = useRef({
+  let scaleGroupRef = useRef(null);
+  let mobileDetailShrinkRef = useRef(null);
+  let readingYawRadRef = useRef(0);
+  let readingPitchRadRef = useRef(0);
+  let readingPitchEasedRef = useRef(hub.LOOK_INSIDE_BACK_PITCH_RAD);
+  let prevBookRotRef = useRef({
     x: 0,
     y: 0,
     hasPrev: false
   });
-  let nx = useRef([]);
-  let nv = useRef(-1);
-  let ny = useRef(null);
-  let nb = useRef(0);
-  let nw = useRef(false);
-  let nM = useRef(null);
-  let nS = useRef(0);
-  let nR = useRef(false);
-  let nk = useRef(false);
-  let nE = useRef(false);
-  let nC = useRef(0);
-  let nP = useRef(1);
-  let nL = useRef(0);
-  let nI = useRef(null);
-  let n_ = useRef(false);
-  let nF = useRef(0);
-  let nj = useRef(false);
-  let nT = useRef(false);
-  let nA = useRef(false);
-  let nO = useRef(-1);
-  let nD = useRef({
+  let stackCopyPhysicsRef = useRef([]);
+  let lastHitVersionRef = useRef(-1);
+  let lastHitKindRef = useRef(null);
+  let frameCountRef = useRef(0);
+  let hitRecheckPendingRef = useRef(false);
+  let lastWorldMatrixRef = useRef(null);
+  let lastShadowDistanceRef = useRef(0);
+  let lastWorldMatrixValidRef = useRef(false);
+  let stackAnimatingRef = useRef(false);
+  let extraCopiesVisibleRef = useRef(false);
+  let prevChildCountRef = useRef(0);
+  let lateSlideInRef = useRef(1);
+  let dragTurnAccumRef = useRef(0);
+  let prevBookYawRef = useRef(null);
+  let dragTurnActiveRef = useRef(false);
+  let detailSettleRef = useRef(0);
+  let wasDetailOpenForSettleRef = useRef(false);
+  let wasHomeLookInsideRef = useRef(false);
+  let spineEntryTriggeredRef = useRef(false);
+  let hoveredStackCopyRef = useRef(-1);
+  let lastPointerRef = useRef({
     x: 0,
     y: 0
   });
-  let nB = useRef(-1);
-  let nz = useRef(false);
-  let nN = useRef(1);
-  let [nH, nX] = useState(stackedMeshCount);
-  let [nW, nU] = useState(false);
-  let nY = useRef(!deferTextures);
-  let nV = useRef((0, c.f)());
+  let collapseKeepIndexRef = useRef(-1);
+  let prevCollapseStackRef = useRef(false);
+  let stackScaleRef = useRef(1);
+  let [renderedMeshCount, setRenderedMeshCount] = useState(stackedMeshCount);
+  let [deferredLoadReleased, setDeferredLoadReleased] = useState(false);
+  let coverAppliedRef = useRef(!deferTextures);
+  let detailEntranceRef = useRef((0, offscreenEntry.f)());
   React.useLayoutEffect(() => {
     if (!isDetailOpen) {
       hub.detailExitAnimatingLiveRef.current = false;
     }
   }, [isDetailOpen]);
-  let n$ = useRef(0);
-  let nG = useRef((0, I.h)());
-  let nK = useRef(null);
-  let nZ = useRef(-1.7);
-  let nq = useRef(null);
-  let nQ = useRef(0);
-  let nJ = useRef(new THREE.Quaternion());
-  let n0 = useRef(null);
-  let n1 = useRef({
+  let appliedCompensationYRef = useRef(0);
+  let poseOffsetRef = useRef((0, poseOffsets.h)());
+  let boundsPointsCacheRef = useRef(null);
+  let heroAlignYRef = useRef(-1.7);
+  let returnYOffsetRef = useRef(null);
+  let frozenScrollProgressRef = useRef(0);
+  let frameStartQuatRef = useRef(new THREE.Quaternion());
+  let returnRotDeltaQuatRef = useRef(null);
+  let returnYGuardRef = useRef({
     dir: 0,
     lastY: null
   });
-  let n2 = useRef({
+  let detailExitLastRef = useRef({
     slide: 0,
     rot: 0,
     reveal: 0
   });
-  let n5 = useRef(null);
-  let n4 = useRef(0);
-  let n3 = useRef(-1);
-  let n8 = useRef(new THREE.Vector3());
-  let n6 = useRef({
+  let detailExitAnimRef = useRef(null);
+  let detailRevealRef = useRef(0);
+  let detailRoleKeyRef = useRef(-1);
+  let worldPosScratchRef = useRef(new THREE.Vector3());
+  let shelfOffsetRef = useRef({
     bsp: 0,
     rowPitch: hub.SHELF_ROW_PITCH_WORLD
   });
-  let n7 = useCallback(e => {
-    let t = rM.current;
-    if (!t) {
+  let applyScrollRotationForOffset = useCallback(e => {
+    let offsetGroup = bookGroupRef.current;
+    if (!offsetGroup) {
       return;
     }
     let {
       bsp,
       rowPitch
-    } = n6.current;
-    let a = bsp + e / rowPitch;
-    let i = Math.max(rK.current, to((0, hub.scrollRotationProgress)(Math.abs(a), hub.homeStackIsMobileLiveRef.current, a > 0)));
-    t.quaternion.slerpQuaternions(ek, a > 0 ? eM : eS, i);
+    } = shelfOffsetRef.current;
+    let shelfOffset = bsp + e / rowPitch;
+    let offsetRotateProgress = Math.max(scrollRotateProgressRef.current, easeInOutQuad((0, hub.scrollRotationProgress)(Math.abs(shelfOffset), hub.homeStackIsMobileLiveRef.current, shelfOffset > 0)));
+    offsetGroup.quaternion.slerpQuaternions(SHELF_REST_QUAT, shelfOffset > 0 ? SPINE_QUAT_AHEAD : SPINE_QUAT_BEHIND, offsetRotateProgress);
   }, []);
-  let n9 = useCallback(() => {
-    nY.current = true;
+  let handleCoverApplied = useCallback(() => {
+    coverAppliedRef.current = true;
     onCoverApplied?.();
   }, [onCoverApplied]);
-  let ae = useCallback(() => {
-    n9();
+  let handleCoverLoaded = useCallback(() => {
+    handleCoverApplied();
     onCoverLoaded?.();
-  }, [n9, onCoverLoaded]);
-  let at = useSyncExternalStore(hub.subscribeDeferLoadAllowed, () => hub.deferLoadAllowedLiveRef.current, () => hub.deferLoadAllowedLiveRef.current);
+  }, [handleCoverApplied, onCoverLoaded]);
+  let deferLoadAllowed = useSyncExternalStore(hub.subscribeDeferLoadAllowed, () => hub.deferLoadAllowedLiveRef.current, () => hub.deferLoadAllowedLiveRef.current);
   useEffect(() => {
-    if (deferTextures && at) {
-      nU(true);
+    if (deferTextures && deferLoadAllowed) {
+      setDeferredLoadReleased(true);
     }
-  }, [deferTextures, at]);
-  let ar = useSyncExternalStore(hub.subscribeSpineRowCoverBatch, () => hub.spineRowCoverBatchReleasedLiveRef.current, () => hub.spineRowCoverBatchReleasedLiveRef.current);
+  }, [deferTextures, deferLoadAllowed]);
+  let spineRowCoverBatchReleased = useSyncExternalStore(hub.subscribeSpineRowCoverBatch, () => hub.spineRowCoverBatchReleasedLiveRef.current, () => hub.spineRowCoverBatchReleasedLiveRef.current);
   let an = index >= catalogue.V;
-  let aa = nW && (ar || !an || stackMode === "cart" || rb || isActive || isDetailOpen && detailBookIndex === index);
-  let [ai, al] = useState(false);
-  let ao = useRef(false);
-  let [as, au] = useState(false);
-  let ac = useRef(false);
-  let [ad, ap] = useState(() => window.matchMedia("(max-width: 899px)").matches);
+  let deferApplyAllowed = deferredLoadReleased && (spineRowCoverBatchReleased || !an || stackMode === "cart" || isDetailView || isActive || isDetailOpen && detailBookIndex === index);
+  let [staticPageStackBuilt, setStaticPageStackBuilt] = useState(false);
+  let staticPageStackBuiltRef = useRef(false);
+  let [coversEvicted, setCoversEvicted] = useState(false);
+  let coversEvictedRef = useRef(false);
+  let [isMobileViewport, setIsMobileViewport] = useState(() => window.matchMedia("(max-width: 899px)").matches);
   useEffect(() => {
-    let e = window.matchMedia("(max-width: 899px)");
-    let t = () => ap(e.matches);
-    t();
-    e.addEventListener("change", t);
-    return () => e.removeEventListener("change", t);
+    let mobileQuery = window.matchMedia("(max-width: 899px)");
+    let syncIsMobileViewport = () => setIsMobileViewport(mobileQuery.matches);
+    syncIsMobileViewport();
+    mobileQuery.addEventListener("change", syncIsMobileViewport);
+    return () => mobileQuery.removeEventListener("change", syncIsMobileViewport);
   }, []);
   useEffect(() => {
-    if (stackedMeshCount > nH) {
-      nX(stackedMeshCount);
+    if (stackedMeshCount > renderedMeshCount) {
+      setRenderedMeshCount(stackedMeshCount);
     }
-  }, [stackedMeshCount, nH]);
+  }, [stackedMeshCount, renderedMeshCount]);
   useEffect(() => {
-    (0, b.J)();
-  }, [stackedMeshCount, nH]);
-  let ah = useRef(null);
-  let af = useRef(false);
-  let am = useRef(false);
-  let ag = useRef(+(stackMode === "spine"));
-  let ax = useRef(+(stackMode === "spine"));
-  let av = useRef(false);
-  let ay = useRef(false);
-  let ab = useRef((0, y.f)());
-  let aw = useRef(false);
-  let aM = useRef(stackedMeshCount <= 1 || isActive || isDetailOpen && detailBookIndex === index ? 1 : 0);
-  let aS = useRef((stackedMeshCount - 1) / 2);
-  let aR = useRef(stackedMeshCount);
+    (0, bookStack.J)();
+  }, [stackedMeshCount, renderedMeshCount]);
+  let cartRevealYRef = useRef(null);
+  let cartRevealedPrevRef = useRef(false);
+  let cartRevealedOnceRef = useRef(false);
+  let spineBlendRef = useRef(+(stackMode === "spine"));
+  let featuredStackCollapseRef = useRef(+(stackMode === "spine"));
+  let culledLastFrameRef = useRef(false);
+  let spineRowAnimatingRef = useRef(false);
+  let cartAnimStateRef = useRef((0, solitaireBounce.f)());
+  let cartAnimActiveRef = useRef(false);
+  let stackSpreadRef = useRef(stackedMeshCount <= 1 || isActive || isDetailOpen && detailBookIndex === index ? 1 : 0);
+  let stackCenterRef = useRef((stackedMeshCount - 1) / 2);
+  let prevStackedMeshCountRef = useRef(stackedMeshCount);
   useRef(+!!isActive);
-  let ak = useRef(skipIntro ? introDuration : 0);
-  let aE = useRef(0);
-  let aC = useRef(0);
-  let aP = useRef(0);
-  let aL = useRef(0);
-  let aI = useRef({
+  let introElapsedRef = useRef(skipIntro ? introDuration : 0);
+  let frontOpenRadOutRef = useRef(0);
+  let backOpenRadOutRef = useRef(0);
+  let spineTiltOutRef = useRef(0);
+  let pointerTiltDampRef = useRef(0);
+  let pointerNdcRef = useRef({
     x: 0,
     y: 0
   });
@@ -879,2039 +880,2039 @@ let tA = React.memo(({
   useRef(new THREE.Quaternion());
   useRef(new THREE.Quaternion());
   useRef(new THREE.Quaternion());
-  let a_ = productionViewerActive && detailBookIndex === index;
+  let isProductionViewerBook = productionViewerActive && detailBookIndex === index;
   useEffect(() => {
-    if (!a_) {
+    if (!isProductionViewerBook) {
       return;
     }
     let e = e => {
-      aI.current.x = e.clientX / Math.max(1, window.innerWidth) * 2 - 1;
-      aI.current.y = -(e.clientY / Math.max(1, window.innerHeight) * 2 - 1);
+      pointerNdcRef.current.x = e.clientX / Math.max(1, window.innerWidth) * 2 - 1;
+      pointerNdcRef.current.y = -(e.clientY / Math.max(1, window.innerHeight) * 2 - 1);
     };
     window.addEventListener("pointermove", e);
     return () => window.removeEventListener("pointermove", e);
-  }, [a_]);
-  let aF = useRef(0);
-  let aj = useRef(false);
-  let aT = useRef(false);
-  let aA = useRef(false);
-  let [aO, aD] = useState(false);
-  let aB = useRef(null);
-  let az = useRef(0);
-  let aN = useMemo(() => stackMode === "cart" ? {} : (0, M.D)(config.pageCount, config.pageImages), [stackMode, config.pageCount, config.pageImages]);
-  let aH = useRef(null);
-  let aX = useRef(null);
-  let aW = useRef(false);
-  let aU = useRef(new THREE.Quaternion());
-  let aY = useRef(new THREE.Quaternion());
-  let aV = useRef(0);
-  let a$ = useRef({
+  }, [isProductionViewerBook]);
+  let frontHoverRadOutRef = useRef(0);
+  let coverHoverSuppressedRef = useRef(false);
+  let shelfPointerWasDownRef = useRef(false);
+  let coverFlapsPrimedRef = useRef(false);
+  let [coverFlapsPrimed, setCoverFlapsPrimed] = useState(false);
+  let coverImagesReadyAtRef = useRef(null);
+  let coverImagesFadeRef = useRef(0);
+  let coverPageImages = useMemo(() => stackMode === "cart" ? {} : (0, pageTurnState.D)(config.pageCount, config.pageImages), [stackMode, config.pageCount, config.pageImages]);
+  let lookInsideStartRotRef = useRef(null);
+  let lookInsideBaseQuatRef = useRef(null);
+  let homeLookInsideLatchedRef = useRef(false);
+  let preLookInsideQuatRef = useRef(new THREE.Quaternion());
+  let lookInsideQuatRef = useRef(new THREE.Quaternion());
+  let lookInsidePrevProgressRef = useRef(0);
+  let detailRestPoseRef = useRef({
     pos: new THREE.Vector3(),
     quat: new THREE.Quaternion()
   });
-  let aG = useRef(false);
-  let aK = useRef(0);
-  let aZ = useRef(false);
-  let aq = useRef(false);
-  let aQ = useRef(null);
-  let aJ = useRef(null);
-  let a0 = useRef(0);
-  let a1 = useRef(null);
-  let a2 = useRef(0);
-  let a5 = useRef(null);
-  let a4 = useRef(1);
-  let a3 = useRef(false);
-  let a8 = useRef(false);
-  let a6 = useRef(0);
-  let a7 = useRef(0);
+  let skipRotationEaseOnceRef = useRef(false);
+  let browseHoverLiftRef = useRef(0);
+  let hoverLiftSuppressedRef = useRef(false);
+  let detailWasOpenRef = useRef(false);
+  let cartRotQuatRef = useRef(null);
+  let rowAssembleBaselineRef = useRef(null);
+  let detailExitSlideRef = useRef(0);
+  let lastVisibleRef = useRef(null);
+  let detailExitRotRef = useRef(0);
+  let landingExitsRef = useRef(null);
+  let landingSpineBlendRef = useRef(1);
+  let wasInSpineRowRef = useRef(false);
+  let resetMoveClampRef = useRef(false);
+  let rowExitOffsetXRef = useRef(0);
+  let rowExitZRef = useRef(0);
   useRef(0);
-  let a9 = useRef(false);
-  let ie = useRef(0);
-  let it = useRef(0);
-  let ir = useRef(hub.BROWSE_PLANE_Z);
-  let ia = useRef(0);
-  let ii = useRef(false);
-  let il = useRef(false);
-  let io = useRef(null);
-  let is = useRef(0);
-  let iu = useRef(0);
-  let ic = useRef(0);
-  let id = useRef(null);
+  let rowExitZActiveRef = useRef(false);
+  let lookInsideLiftRef = useRef(0);
+  let lookInsidePageShiftRef = useRef(0);
+  let rowEnterZRef = useRef(hub.BROWSE_PLANE_Z);
+  let rowEnterYRef = useRef(0);
+  let rowEnterBlendingRef = useRef(false);
+  let wasDetailForReturnRef = useRef(false);
+  let detailReturnYRef = useRef(null);
+  let detailBaseYRef = useRef(0);
+  let detailReturnElapsedRef = useRef(0);
+  let detailLastYRef = useRef(0);
+  let detailReturnSettleYRef = useRef(null);
   useRef(0);
-  let ip = useRef(0);
+  let bookYawOffsetRef = useRef(0);
   useRef(0);
-  let ih = useRef(0);
-  let im = useRef(false);
+  let dragLiftRef = useRef(0);
+  let dragLiftWasActiveRef = useRef(false);
   useEffect(() => {
     if (cartFlyTrigger !== undefined && cartFlyBookIndex === index) {
-      if (rY.current !== cartFlyTrigger) {
-        rY.current = cartFlyTrigger;
-        rX.current = performance.now();
-        rW.current = performance.now();
-        rU.current = "add";
+      if (lastCartFlyTriggerRef.current !== cartFlyTrigger) {
+        lastCartFlyTriggerRef.current = cartFlyTrigger;
+        cartFlyBounceStartRef.current = performance.now();
+        cartSpinStartRef.current = performance.now();
+        cartSpinKindRef.current = "add";
       }
     }
   }, [cartFlyTrigger, cartFlyBookIndex, index]);
   useEffect(() => {
     if (cartRemoveTrigger !== undefined && cartRemoveBookIndex === index) {
-      if (rV.current !== cartRemoveTrigger) {
-        rV.current = cartRemoveTrigger;
+      if (lastCartRemoveTriggerRef.current !== cartRemoveTrigger) {
+        lastCartRemoveTriggerRef.current = cartRemoveTrigger;
       }
     }
   }, [cartRemoveTrigger, cartRemoveBookIndex, index]);
   useEffect(() => () => {
-    L.i.current.delete(index);
+    hitRectState.i.current.delete(index);
   }, [index]);
-  let ig = (0, debugScroll.G)("books.transforms", (r, n) => {
-    let a = cartMotionRef?.current;
-    let l = a != null && a.active;
-    let c = l ? a.shelfSlide : cartShelfSlideProgress;
-    let M = nt.current;
-    let T = c == null && l && M.active && M.goal >= 0.5 && stackMode !== "cart" ? 1 : c;
-    let A = l ? a.stackExit : cartStackExitProgress;
-    let H = l ? T != null ? 0 : a.layout : cartLayoutBlend ?? 0;
-    let W = l ? T != null ? 0 : a.nonCartSlide : cartNonCartSlideBlend ?? 0;
-    let Y = Math.min(n, 0.064);
-    if (nd.current) {
-      nd.current.visible = !veiled;
+  let updateBookTransforms = (0, debugScroll.G)("books.transforms", (frameState, frameDelta) => {
+    let cartMotion = cartMotionRef?.current;
+    let cartMotionActive = cartMotion != null && cartMotion.active;
+    let shelfSlideTarget = cartMotionActive ? cartMotion.shelfSlide : cartShelfSlideProgress;
+    let shelfSlideState = shelfSlideSpringRef.current;
+    let shelfSlideProgress = shelfSlideTarget == null && cartMotionActive && shelfSlideState.active && shelfSlideState.goal >= 0.5 && stackMode !== "cart" ? 1 : shelfSlideTarget;
+    let stackExitProgress = cartMotionActive ? cartMotion.stackExit : cartStackExitProgress;
+    let cartLayoutProgress = cartMotionActive ? shelfSlideProgress != null ? 0 : cartMotion.layout : cartLayoutBlend ?? 0;
+    let nonCartSlideProgress = cartMotionActive ? shelfSlideProgress != null ? 0 : cartMotion.nonCartSlide : cartNonCartSlideBlend ?? 0;
+    let stepDelta = Math.min(frameDelta, 0.064);
+    if (scaleGroupRef.current) {
+      scaleGroupRef.current.visible = !veiled;
     }
-    if (rM.current && n$.current !== 0) {
-      rM.current.position.y -= n$.current;
-      n$.current = 0;
+    if (bookGroupRef.current && appliedCompensationYRef.current !== 0) {
+      bookGroupRef.current.position.y -= appliedCompensationYRef.current;
+      appliedCompensationYRef.current = 0;
     }
-    (0, I.M)(rM.current, nG.current);
-    let V = rM.current ? rM.current.position.y : 0;
-    if (rM.current) {
-      nJ.current.copy(rM.current.quaternion);
+    (0, poseOffsets.M)(bookGroupRef.current, poseOffsetRef.current);
+    let startY = bookGroupRef.current ? bookGroupRef.current.position.y : 0;
+    if (bookGroupRef.current) {
+      frameStartQuatRef.current.copy(bookGroupRef.current.quaternion);
     }
-    let $ = 0;
-    if (hub.detailExitAnimatingLiveRef.current && rb) {
-      if (n5.current == null) {
-        n5.current = {
+    let mobileDetailCompensationY = 0;
+    if (hub.detailExitAnimatingLiveRef.current && isDetailView) {
+      if (detailExitAnimRef.current == null) {
+        detailExitAnimRef.current = {
           t0: performance.now(),
-          slide: n2.current.slide,
-          rot: n2.current.rot,
-          reveal: n2.current.reveal
+          slide: detailExitLastRef.current.slide,
+          rot: detailExitLastRef.current.rot,
+          reveal: detailExitLastRef.current.reveal
         };
       }
     } else {
-      n5.current = null;
+      detailExitAnimRef.current = null;
     }
-    let eX = n5.current;
-    let eZ = eX ? 1 - to(Math.min(1, Math.max(0, (performance.now() - eX.t0) / hub.DETAIL_EXIT_SLIDE_MS))) : 1;
-    if (eX && eZ > 0) {
-      (0, b.J)();
+    let detailExitAnim = detailExitAnimRef.current;
+    let detailExitRemain = detailExitAnim ? 1 - easeInOutQuad(Math.min(1, Math.max(0, (performance.now() - detailExitAnim.t0) / hub.DETAIL_EXIT_SLIDE_MS))) : 1;
+    if (detailExitAnim && detailExitRemain > 0) {
+      (0, bookStack.J)();
     }
-    let eJ = stackMode === "cart" && cartInShelf && cartEntry ? (0, f.x)(cartEntry, index, cartEntryClockRef?.current ?? null) : null;
-    let e9 = eJ != null && cartEntry != null && !cartEntry.visibleBookIndices.includes(index);
+    let cartEntryProgress = stackMode === "cart" && cartInShelf && cartEntry ? (0, cartEntryTiming.x)(cartEntry, index, cartEntryClockRef?.current ?? null) : null;
+    let cartEntryNotVisible = cartEntryProgress != null && cartEntry != null && !cartEntry.visibleBookIndices.includes(index);
     if (!cartReturning) {
-      r_.current = H;
+      cartLayoutBlendBeforeReturnRef.current = cartLayoutProgress;
     }
-    if (eJ != null && eJ > 0 && eJ < 1) {
-      (0, b.J)();
+    if (cartEntryProgress != null && cartEntryProgress > 0 && cartEntryProgress < 1) {
+      (0, bookStack.J)();
     }
-    if (stackMode === "cart" && cartReturning && !cartInShelf && (A == null || A >= 1)) {
-      rO.current = false;
-      rA.current = "slide";
-      rT.current = null;
+    if (stackMode === "cart" && cartReturning && !cartInShelf && (stackExitProgress == null || stackExitProgress >= 1)) {
+      wasInCartShelfRef.current = false;
+      cartRemovePhaseRef.current = "slide";
+      cartRemoveStartPoseRef.current = null;
     }
-    let tE = stackMode === "cart" && !cartInShelf && rO.current;
+    let cartRemoving = stackMode === "cart" && !cartInShelf && wasInCartShelfRef.current;
     {
-      let t = nc.current;
-      t.group = rM.current;
-      t.block = nu.current;
-      t.renderedThickness = (0, g.F)(config.material.material.thickness);
-      t.cartPose = stackMode === "cart" && cartInShelf ? "shelf" : tE ? "removing" : null;
+      let cartAnchor = cartZineAnchorRef.current;
+      cartAnchor.group = bookGroupRef.current;
+      cartAnchor.block = stackBlockRef.current;
+      cartAnchor.renderedThickness = (0, cartLayoutMath.F)(config.material.material.thickness);
+      cartAnchor.cartPose = stackMode === "cart" && cartInShelf ? "shelf" : cartRemoving ? "removing" : null;
     }
     if (index === 0) {
-      let e = r.viewport.getCurrentViewport(r.camera, tr.set(0, 0, hub.BROWSE_PLANE_Z));
-      let t = hub.detailCanvasShiftVwLiveRef.current / 100 * e.width;
-      let n = hub.sceneShiftAnimRef.current;
-      if (n) {
-        let e = Math.min(1, (performance.now() - n.startTime) / n.duration);
-        let r = e < 0.5 ? e * 2 * e : 1 - (e * -2 + 2) ** 2 / 2;
-        hub.sceneShiftXWorldLiveRef.current = n.startValue + (t - n.startValue) * r;
-        if (e >= 1) {
-          hub.sceneShiftXWorldLiveRef.current = t;
+      let browseViewport = frameState.viewport.getCurrentViewport(frameState.camera, viewportProbe.set(0, 0, hub.BROWSE_PLANE_Z));
+      let detailShiftWorld = hub.detailCanvasShiftVwLiveRef.current / 100 * browseViewport.width;
+      let sceneShiftAnim = hub.sceneShiftAnimRef.current;
+      if (sceneShiftAnim) {
+        let shiftT = Math.min(1, (performance.now() - sceneShiftAnim.startTime) / sceneShiftAnim.duration);
+        let shiftEase = shiftT < 0.5 ? shiftT * 2 * shiftT : 1 - (shiftT * -2 + 2) ** 2 / 2;
+        hub.sceneShiftXWorldLiveRef.current = sceneShiftAnim.startValue + (detailShiftWorld - sceneShiftAnim.startValue) * shiftEase;
+        if (shiftT >= 1) {
+          hub.sceneShiftXWorldLiveRef.current = detailShiftWorld;
           hub.sceneShiftAnimRef.current = null;
         }
       } else {
-        hub.sceneShiftXWorldLiveRef.current = t;
+        hub.sceneShiftXWorldLiveRef.current = detailShiftWorld;
       }
       hub.bookOpenTransitionLiveRef.current.advance?.(performance.now());
     }
-    let tA = scrollProgressRef.current;
-    let tO = rb && hub.bookOpenTransitionLiveRef.current.active && hub.bookOpenTransitionLiveRef.current.returning;
-    if (!tO) {
-      nQ.current = tA;
+    let scrollProgress = scrollProgressRef.current;
+    let detailReturnActive = isDetailView && hub.bookOpenTransitionLiveRef.current.active && hub.bookOpenTransitionLiveRef.current.returning;
+    if (!detailReturnActive) {
+      frozenScrollProgressRef.current = scrollProgress;
     }
-    let tN = tO ? nQ.current : tA;
-    nk.current = false;
-    let tX = rb && stackMode !== "cart" && !hub.bookOpenTransitionLiveRef.current.active;
-    let t2 = rb ? detailBookIndex === index ? 1 : 2 : 0;
-    if (n3.current !== t2) {
-      n3.current = t2;
-      nV.current.reset();
+    let effectiveScroll = detailReturnActive ? frozenScrollProgressRef.current : scrollProgress;
+    stackAnimatingRef.current = false;
+    let detailIdle = isDetailView && stackMode !== "cart" && !hub.bookOpenTransitionLiveRef.current.active;
+    let detailRoleKey = isDetailView ? detailBookIndex === index ? 1 : 2 : 0;
+    if (detailRoleKeyRef.current !== detailRoleKey) {
+      detailRoleKeyRef.current = detailRoleKey;
+      detailEntranceRef.current.reset();
     }
-    if (rM.current) {
-      let e = stackMode === "cart" || H > 0.001 || W > 0.001;
-      let t = isActive || cartLineCount > 0 && cartInShelf || tE && rj.current > 0.001;
-      let r = e && !t;
-      if (r !== rS.current) {
-        if (r) {
-          let e = [];
-          rM.current.traverse(t => {
+    if (bookGroupRef.current) {
+      let cartTransitioning = stackMode === "cart" || cartLayoutProgress > 0.001 || nonCartSlideProgress > 0.001;
+      let keepsShadow = isActive || cartLineCount > 0 && cartInShelf || cartRemoving && appearScaleRef.current > 0.001;
+      let shouldDisableShadows = cartTransitioning && !keepsShadow;
+      if (shouldDisableShadows !== shadowsOffRef.current) {
+        if (shouldDisableShadows) {
+          let shadowCasters = [];
+          bookGroupRef.current.traverse(t => {
             if (t.isMesh && t.castShadow) {
               t.castShadow = false;
-              e.push(t);
+              shadowCasters.push(t);
             }
           });
-          rR.current = e;
+          shadowlessMeshesRef.current = shadowCasters;
         } else {
-          for (let e = 0; e < rR.current.length; e += 1) {
-            rR.current[e].castShadow = true;
+          for (let e = 0; e < shadowlessMeshesRef.current.length; e += 1) {
+            shadowlessMeshesRef.current[e].castShadow = true;
           }
-          rR.current = [];
+          shadowlessMeshesRef.current = [];
         }
-        rS.current = r;
+        shadowsOffRef.current = shouldDisableShadows;
       }
     }
-    if (rM.current) {
-      let e = tN - (rb ? rv : (0, catalogue.D)(rv));
-      let n = stackMode !== "cart" && !homeLookInside && (0, o.N)();
-      if (!n) {
-        let e = hub.spineBuildScheduleLiveRef.current;
-        if (!e.seeded && at) {
-          e.seeded = true;
+    if (bookGroupRef.current) {
+      let slotOffset = effectiveScroll - (isDetailView ? shelfIndex : (0, catalogue.D)(shelfIndex));
+      let loadingSuspended = stackMode !== "cart" && !homeLookInside && (0, scrollActivity.N)();
+      if (!loadingSuspended) {
+        let buildSchedule = hub.spineBuildScheduleLiveRef.current;
+        if (!buildSchedule.seeded && deferLoadAllowed) {
+          buildSchedule.seeded = true;
           for (let e = 0; e < catalogue.I.length; e += 1) {
             (0, hub.requestSpineBuild)(e);
           }
         }
-        if (e.seeded && !rb) {
-          let e = Math.max(0, Math.min(catalogue.J, Math.floor(tN)));
-          for (let t = 1; t <= e; t += 1) {
+        if (buildSchedule.seeded && !isDetailView) {
+          let spineBuildReach = Math.max(0, Math.min(catalogue.J, Math.floor(effectiveScroll)));
+          for (let t = 1; t <= spineBuildReach; t += 1) {
             (0, hub.requestSpineBuild)(catalogue.V + t - 1);
           }
-          if (tN >= catalogue.J) {
+          if (effectiveScroll >= catalogue.J) {
             for (let e = 0; e < catalogue.I.length; e += 1) {
               (0, hub.requestSpineBuild)(e);
             }
           }
         }
-        if (e.queue.length > 0) {
-          let t = r.clock.elapsedTime * 1000;
-          if (t - e.lastDripMs >= hub.SPINE_BUILD_DRIP_MS) {
-            let r = 0;
-            if (rb && detailBookIndex != null) {
-              for (let t = 1; t < e.queue.length; t += 1) {
-                if (Math.abs(e.queue[t] - detailBookIndex) < Math.abs(e.queue[r] - detailBookIndex)) {
-                  r = t;
+        if (buildSchedule.queue.length > 0) {
+          let buildNowMs = frameState.clock.elapsedTime * 1000;
+          if (buildNowMs - buildSchedule.lastDripMs >= hub.SPINE_BUILD_DRIP_MS) {
+            let buildPickIndex = 0;
+            if (isDetailView && detailBookIndex != null) {
+              for (let t = 1; t < buildSchedule.queue.length; t += 1) {
+                if (Math.abs(buildSchedule.queue[t] - detailBookIndex) < Math.abs(buildSchedule.queue[buildPickIndex] - detailBookIndex)) {
+                  buildPickIndex = t;
                 }
               }
             }
-            e.cleared.add(e.queue.splice(r, 1)[0]);
-            e.lastDripMs = t;
+            buildSchedule.cleared.add(buildSchedule.queue.splice(buildPickIndex, 1)[0]);
+            buildSchedule.lastDripMs = buildNowMs;
           }
         }
       }
-      let a = hub.spineWakeGateLiveRef.current;
-      let i = catalogue.J + hub.SPINE_WAKE_IMMEDIATE_AFTER_LAST;
-      let l = tN >= hub.SPINE_WAKE_APPROACH_INDEX;
-      if (!n && !rb && tN >= hub.SPINE_WAKE_DRIP_FROM_INDEX && i + a.unlocked < catalogue.I.length) {
-        let e = r.clock.elapsedTime * 1000;
-        if (e - a.lastAdvanceMs >= hub.SPINE_WAKE_DRIP_MS) {
-          a.unlocked += 1;
-          a.lastAdvanceMs = e;
+      let wakeGate = hub.spineWakeGateLiveRef.current;
+      let wakeImmediateCount = catalogue.J + hub.SPINE_WAKE_IMMEDIATE_AFTER_LAST;
+      let wakeApproaching = effectiveScroll >= hub.SPINE_WAKE_APPROACH_INDEX;
+      if (!loadingSuspended && !isDetailView && effectiveScroll >= hub.SPINE_WAKE_DRIP_FROM_INDEX && wakeImmediateCount + wakeGate.unlocked < catalogue.I.length) {
+        let wakeNowMs = frameState.clock.elapsedTime * 1000;
+        if (wakeNowMs - wakeGate.lastAdvanceMs >= hub.SPINE_WAKE_DRIP_MS) {
+          wakeGate.unlocked += 1;
+          wakeGate.lastAdvanceMs = wakeNowMs;
         }
       }
-      let s = stackMode === "spine" && (rb || (0, catalogue.R)(rv, tN)) ? l && index <= i + a.unlocked : index < catalogue.t ? e > -1.8 && (e < 1.8 || rM.current.position.y < 16) : Math.abs(e) < 1.8;
-      if (!nA.current && s && stackMode === "spine") {
-        nA.current = true;
-        if (index > i) {
-          nP.current = 0;
+      let nearViewport = stackMode === "spine" && (isDetailView || (0, catalogue.R)(shelfIndex, effectiveScroll)) ? wakeApproaching && index <= wakeImmediateCount + wakeGate.unlocked : index < catalogue.t ? slotOffset > -1.8 && (slotOffset < 1.8 || bookGroupRef.current.position.y < 16) : Math.abs(slotOffset) < 1.8;
+      if (!spineEntryTriggeredRef.current && nearViewport && stackMode === "spine") {
+        spineEntryTriggeredRef.current = true;
+        if (index > wakeImmediateCount) {
+          lateSlideInRef.current = 0;
         }
       }
-      if (nP.current < 1) {
-        nP.current = Math.min(1, nP.current + Y / 0.4);
-        nk.current = true;
+      if (lateSlideInRef.current < 1) {
+        lateSlideInRef.current = Math.min(1, lateSlideInRef.current + stepDelta / 0.4);
+        stackAnimatingRef.current = true;
       }
       if (stackMode !== "cart") {
-        rP.current = null;
-      } else if (!cartInShelf && !tE && rP.current == null) {
-        rP.current = rL.current && rM.current.visible && !av.current ? "slide" : "hidden";
+        cartNonShelfModeRef.current = null;
+      } else if (!cartInShelf && !cartRemoving && cartNonShelfModeRef.current == null) {
+        cartNonShelfModeRef.current = shownInBrowseRef.current && bookGroupRef.current.visible && !culledLastFrameRef.current ? "slide" : "hidden";
       }
-      let u = cartReturning && (A == null || A >= 1);
-      let c = (stackMode === "cart" ? cartInShelf || tE || rP.current === "slide" || u && s : isActive || isDetailOpen && detailBookIndex === index || hub.bookOpenTransitionLiveRef.current.active && hub.bookOpenTransitionLiveRef.current.index === index || s) && index < b.G.current;
-      if (!n && !ao.current) {
+      let cartReturnDone = cartReturning && (stackExitProgress == null || stackExitProgress >= 1);
+      let shouldBeVisible = (stackMode === "cart" ? cartInShelf || cartRemoving || cartNonShelfModeRef.current === "slide" || cartReturnDone && nearViewport : isActive || isDetailOpen && detailBookIndex === index || hub.bookOpenTransitionLiveRef.current.active && hub.bookOpenTransitionLiveRef.current.index === index || nearViewport) && index < bookStack.G.current;
+      if (!loadingSuspended && !staticPageStackBuiltRef.current) {
         if (isActive || isDetailOpen && detailBookIndex === index || hub.spineBuildScheduleLiveRef.current.cleared.has(index)) {
-          ao.current = true;
-          al(true);
-        } else if (c) {
+          staticPageStackBuiltRef.current = true;
+          setStaticPageStackBuilt(true);
+        } else if (shouldBeVisible) {
           (0, hub.requestSpineBuild)(index);
         }
       }
-      if (!n && hub.homeStackIsMobileLiveRef.current && stackMode !== "spine") {
-        let r = Math.abs(e);
-        let n = isActive || isDetailOpen && detailBookIndex === index;
-        if (ac.current || n || !(r > hub.MOBILE_BOOK_ASSET_EVICT_WINDOW)) {
-          if (ac.current && (n || r < hub.MOBILE_BOOK_ASSET_BUILD_WINDOW)) {
-            ac.current = false;
-            au(false);
+      if (!loadingSuspended && hub.homeStackIsMobileLiveRef.current && stackMode !== "spine") {
+        let absSlotOffset = Math.abs(slotOffset);
+        let isFocusedBook = isActive || isDetailOpen && detailBookIndex === index;
+        if (coversEvictedRef.current || isFocusedBook || !(absSlotOffset > hub.MOBILE_BOOK_ASSET_EVICT_WINDOW)) {
+          if (coversEvictedRef.current && (isFocusedBook || absSlotOffset < hub.MOBILE_BOOK_ASSET_BUILD_WINDOW)) {
+            coversEvictedRef.current = false;
+            setCoversEvicted(false);
           }
         } else {
-          ac.current = true;
+          coversEvictedRef.current = true;
           if (deferTextures) {
-            nY.current = false;
+            coverAppliedRef.current = false;
           }
-          au(true);
+          setCoversEvicted(true);
         }
-      } else if (!n && ac.current) {
-        ac.current = false;
-        au(false);
+      } else if (!loadingSuspended && coversEvictedRef.current) {
+        coversEvictedRef.current = false;
+        setCoversEvicted(false);
       }
-      if (eJ === 0) {
-        rM.current.visible = false;
-        L.i.current.delete(index);
-        af.current = false;
-        ah.current = null;
-        r4.current.pos = null;
-        r4.current.refused = 0;
+      if (cartEntryProgress === 0) {
+        bookGroupRef.current.visible = false;
+        hitRectState.i.current.delete(index);
+        cartRevealedPrevRef.current = false;
+        cartRevealYRef.current = null;
+        moveClampRef.current.pos = null;
+        moveClampRef.current.refused = 0;
         return;
       }
-      if (!c) {
-        if (tX && detailBookIndex !== index) {
-          nV.current.markOffscreen(e > 0);
+      if (!shouldBeVisible) {
+        if (detailIdle && detailBookIndex !== index) {
+          detailEntranceRef.current.markOffscreen(slotOffset > 0);
         }
-        rM.current.visible = false;
-        L.i.current.delete(index);
-        av.current = true;
-        r4.current.pos = null;
-        r4.current.refused = 0;
-        ne.current.t = -1;
-        let n = hub.poseDebugLiveRef.current;
-        if (n.enabled && (n.indices.length === 0 || n.indices.includes(index)) && n.samples.length < hub.POSE_DEBUG_MAX_SAMPLES) {
-          let e = rM.current.position;
-          n.samples.push({
-            t: r.clock.elapsedTime,
+        bookGroupRef.current.visible = false;
+        hitRectState.i.current.delete(index);
+        culledLastFrameRef.current = true;
+        moveClampRef.current.pos = null;
+        moveClampRef.current.refused = 0;
+        rowSlotFollowRef.current.t = -1;
+        let poseDebug = hub.poseDebugLiveRef.current;
+        if (poseDebug.enabled && (poseDebug.indices.length === 0 || poseDebug.indices.includes(index)) && poseDebug.samples.length < hub.POSE_DEBUG_MAX_SAMPLES) {
+          let culledPosition = bookGroupRef.current.position;
+          poseDebug.samples.push({
+            t: frameState.clock.elapsedTime,
             i: index,
-            x: e.x,
-            y: e.y,
-            z: e.z,
+            x: culledPosition.x,
+            y: culledPosition.y,
+            z: culledPosition.z,
             vis: false,
             culled: true,
             rel: false,
             aIdx: isActive,
             dIdx: detailBookIndex,
-            ent: nV.current.debugState(),
-            pin: (0, p.n)()
+            ent: detailEntranceRef.current.debugState(),
+            pin: (0, scrollPin.n)()
           });
         }
         return;
       }
-      rM.current.visible = true;
+      bookGroupRef.current.visible = true;
       if (stackMode !== "cart") {
-        rL.current = true;
+        shownInBrowseRef.current = true;
       }
-      if (av.current) {
-        av.current = false;
-        let e = tN - (rb ? rv : (0, catalogue.D)(rv));
-        rK.current = to((0, hub.scrollRotationProgress)(Math.abs(e), hub.homeStackIsMobileLiveRef.current, e > 0));
+      if (culledLastFrameRef.current) {
+        culledLastFrameRef.current = false;
+        let resumeSlotOffset = effectiveScroll - (isDetailView ? shelfIndex : (0, catalogue.D)(shelfIndex));
+        scrollRotateProgressRef.current = easeInOutQuad((0, hub.scrollRotationProgress)(Math.abs(resumeSlotOffset), hub.homeStackIsMobileLiveRef.current, resumeSlotOffset > 0));
       }
     }
-    let t5 = 1 - Math.exp(-x.I * Y);
-    let rt = 1 - Math.exp(-x.j * Y);
-    if (rM.current) {
-      var ru;
-      let a;
-      let o;
-      let c;
-      let p;
-      let y;
-      let eQ = rb ? rv : (0, catalogue.D)(rv);
-      let tp = rv === introBookIndex;
-      if (tp) {
-        if (ak.current < introDuration) {
-          ak.current = Math.min(ak.current + n, introDuration);
+    let stackSpacingLerp = 1 - Math.exp(-stackConstants.I * stepDelta);
+    let stackSpreadLerp = 1 - Math.exp(-stackConstants.j * stepDelta);
+    if (bookGroupRef.current) {
+      var slotEaseInput;
+      let coverflowBlend;
+      let bookTargetY;
+      let hitRegionKind;
+      let hitRegionInteractive;
+      let slotEaseFalloff;
+      let shelfSlotScroll = isDetailView ? shelfIndex : (0, catalogue.D)(shelfIndex);
+      let isIntroBook = shelfIndex === introBookIndex;
+      if (isIntroBook) {
+        if (introElapsedRef.current < introDuration) {
+          introElapsedRef.current = Math.min(introElapsedRef.current + frameDelta, introDuration);
         }
-        if (ak.current >= introDuration) {
+        if (introElapsedRef.current >= introDuration) {
           hub.heroIntroSettledLiveRef.current = true;
         }
       }
-      let th = tp ? to(Math.min(ak.current / introDuration, 1)) : 1;
-      let tf = 0;
-      if (tp) {
-        tf = G(hub.INTRO_SCROLL_OFFSET_START, 0, th);
+      let introProgress = isIntroBook ? easeInOutQuad(Math.min(introElapsedRef.current / introDuration, 1)) : 1;
+      let introScrollOffset = 0;
+      if (isIntroBook) {
+        introScrollOffset = lerpScalar(hub.INTRO_SCROLL_OFFSET_START, 0, introProgress);
       }
-      let tm = tN + tf;
-      let tg = rv === catalogue.J;
-      let tb = catalogue.Z && rv === catalogue.V;
-      let t_ = eq(hub.homeStackIsMobileLiveRef.current);
-      let tF = hub.scrollProgressEasedLiveRef.current;
-      let tj = Math.max(0, Math.min(1, (tF - catalogue.J) / 0.68));
-      let tA = (0, catalogue.u)(tN, hub.firstPostArriveLeadProgressLiveRef.current);
-      let tO = rb ? stackMode === "spine" : tg && (0, catalogue.R)(rv, tF) || (0, catalogue.R)(rv, tN);
-      let tH = to(tj);
-      let tW = rQ.current;
-      if (tg && tO && !rb) {
-        let e = stackMode === "spine" && T == null && hub.spineSelectionLiveRef.current.settled ? 1 : 0;
-        tW.value = (0, sceneMath.I)(tW.value, e, tW.vel, (0, hub.bookFollowTime)(e ? 0.25 : 0.5), Y);
-        if (Math.abs(tW.value - e) > 0.0001) {
-          (0, b.J)();
+      let scrollWithIntro = effectiveScroll + introScrollOffset;
+      let isLeadBook = shelfIndex === catalogue.J;
+      let isFirstSpineBook = catalogue.Z && shelfIndex === catalogue.V;
+      let rowStartLead = spineRowSeatLead(hub.homeStackIsMobileLiveRef.current);
+      let easedScroll = hub.scrollProgressEasedLiveRef.current;
+      let rawRotateProgress = Math.max(0, Math.min(1, (easedScroll - catalogue.J) / 0.68));
+      let arriveProgress = (0, catalogue.u)(effectiveScroll, hub.firstPostArriveLeadProgressLiveRef.current);
+      let inSpineRow = isDetailView ? stackMode === "spine" : isLeadBook && (0, catalogue.R)(shelfIndex, easedScroll) || (0, catalogue.R)(shelfIndex, effectiveScroll);
+      let rowRotateProgress = easeInOutQuad(rawRotateProgress);
+      let seatHoldSpring = seatHoldSpringRef.current;
+      if (isLeadBook && inSpineRow && !isDetailView) {
+        let seatHoldGoal = stackMode === "spine" && shelfSlideProgress == null && hub.spineSelectionLiveRef.current.settled ? 1 : 0;
+        seatHoldSpring.value = (0, sceneMath.I)(seatHoldSpring.value, seatHoldGoal, seatHoldSpring.vel, (0, hub.bookFollowTime)(seatHoldGoal ? 0.25 : 0.5), stepDelta);
+        if (Math.abs(seatHoldSpring.value - seatHoldGoal) > 0.0001) {
+          (0, bookStack.J)();
         }
       } else {
-        tW.value = 0;
-        tW.vel.v = 0;
+        seatHoldSpring.value = 0;
+        seatHoldSpring.vel.v = 0;
       }
-      let tU = tj + (1 - tj) * tW.value * Math.min(1, tH / 0.18);
-      let tY = to(tU);
-      if (tg && tO && !rb) {
-        let e = hub.spineSelectionLiveRef.current.settled;
-        if (e && !hub.spineRowReleasedLiveRef.current || !e && tW.value > 0.001) {
-          rJ.current = true;
-        } else if (e && hub.spineRowReleasedLiveRef.current && tU >= 0.999) {
-          rJ.current = false;
+      let seatRawProgress = rawRotateProgress + (1 - rawRotateProgress) * seatHoldSpring.value * Math.min(1, rowRotateProgress / 0.18);
+      let seatProgress = easeInOutQuad(seatRawProgress);
+      if (isLeadBook && inSpineRow && !isDetailView) {
+        let selectionSettled = hub.spineSelectionLiveRef.current.settled;
+        if (selectionSettled && !hub.spineRowReleasedLiveRef.current || !selectionSettled && seatHoldSpring.value > 0.001) {
+          spineUnwindRef.current = true;
+        } else if (selectionSettled && hub.spineRowReleasedLiveRef.current && seatRawProgress >= 0.999) {
+          spineUnwindRef.current = false;
         }
       } else {
-        rJ.current = false;
+        spineUnwindRef.current = false;
       }
-      if (tg && debugScroll.D) {
-        (0, debugScroll.T)("tadse.seatHold", tW.value);
-        (0, debugScroll.T)("tadse.seatRawT", tU);
-        (0, debugScroll.T)("tadse.rawRotateT", tj);
-        (0, debugScroll.T)("tadse.unwind", rJ.current);
+      if (isLeadBook && debugScroll.D) {
+        (0, debugScroll.T)("tadse.seatHold", seatHoldSpring.value);
+        (0, debugScroll.T)("tadse.seatRawT", seatRawProgress);
+        (0, debugScroll.T)("tadse.rawRotateT", rawRotateProgress);
+        (0, debugScroll.T)("tadse.unwind", spineUnwindRef.current);
       }
-      let tG = Math.min(1, tU * 1.1);
-      let tK = to(tG);
-      let t2 = hub.spineSelectionLiveRef.current;
-      let rm = r.clock.elapsedTime;
-      let rg = hub.homeStackIsMobileLiveRef.current ? eW : eN;
-      (0, hub.advanceSpineYaws)(rm, Y, rg.length);
-      let rx = (0, hub.spineSlotYaw)(rv) * (rv === catalogue.J ? tK : 1);
-      r9.current = rx;
-      let rw = e => (0, hub.spineSlotYaw)(e);
-      let rS = hub.coverflowCenterLiftLiveRef.current * to(tH);
-      if (tg) {
-        let e = rZ.current;
-        let t = tj > rq.current + 0.000001;
-        rq.current = tj;
-        let r = t2.settled ? +(rv === t2.to) : t ? 0 : e.value;
-        let n = Math.max(0, tU - tj);
-        e.value = (0, sceneMath.I)(e.value, r, e.vel, (0, hub.bookFollowTime)(0.2) * (1 + n * 2), Y);
-        a = e.value;
+      let seatProgressBoosted = Math.min(1, seatRawProgress * 1.1);
+      let seatProgressEased = easeInOutQuad(seatProgressBoosted);
+      let spineSelection = hub.spineSelectionLiveRef.current;
+      let clockTime = frameState.clock.elapsedTime;
+      let rowSlotsX = hub.homeStackIsMobileLiveRef.current ? mobileSpineRowOffsets : spineRowOffsets;
+      (0, hub.advanceSpineYaws)(clockTime, stepDelta, rowSlotsX.length);
+      let slotYaw = (0, hub.spineSlotYaw)(shelfIndex) * (shelfIndex === catalogue.J ? seatProgressEased : 1);
+      lastSlotYawRef.current = slotYaw;
+      let slotYawOf = e => (0, hub.spineSlotYaw)(e);
+      let coverflowLift = hub.coverflowCenterLiftLiveRef.current * easeInOutQuad(rowRotateProgress);
+      if (isLeadBook) {
+        let coverflowYawSpring = coverflowYawSpringRef.current;
+        let rotatingForward = rawRotateProgress > prevRawRotateProgressRef.current + 0.000001;
+        prevRawRotateProgressRef.current = rawRotateProgress;
+        let coverflowYawGoal = spineSelection.settled ? +(shelfIndex === spineSelection.to) : rotatingForward ? 0 : coverflowYawSpring.value;
+        let seatLag = Math.max(0, seatRawProgress - rawRotateProgress);
+        coverflowYawSpring.value = (0, sceneMath.I)(coverflowYawSpring.value, coverflowYawGoal, coverflowYawSpring.vel, (0, hub.bookFollowTime)(0.2) * (1 + seatLag * 2), stepDelta);
+        coverflowBlend = coverflowYawSpring.value;
       } else {
-        a = (0, hub.spineSlotYaw)(rv);
+        coverflowBlend = (0, hub.spineSlotYaw)(shelfIndex);
       }
-      ej.copy(eI).slerp(e_, a ** 1.6);
-      let rR = hub.SPINE_COVERFLOW_WIDTH_WORLD * (0, hub.spineCoverflowWidthScale)() * (hub.homeStackIsMobileLiveRef.current ? eH : 1);
-      let rL = rR * (hub.homeStackIsMobileLiveRef.current ? hub.MOBILE_COVERFLOW_SLOT_SCALE : 1);
-      let rY = hub.homeStackIsMobileLiveRef.current ? eY : eU;
-      if (tg) {
-        if (rb || stackMode === "cart" || T != null || hub.bookOpenTransitionLiveRef.current.active && !hub.bookOpenTransitionLiveRef.current.returning || hub.spineViewRestoringLiveRef.current || !rM.current) {
+      spineYawQuat.copy(IDENTITY_QUAT).slerp(QUARTER_TURN_YAW_QUAT, coverflowBlend ** 1.6);
+      let coverflowWidth = hub.SPINE_COVERFLOW_WIDTH_WORLD * (0, hub.spineCoverflowWidthScale)() * (hub.homeStackIsMobileLiveRef.current ? MOBILE_SPINE_SCALE : 1);
+      let coverflowSlotWidth = coverflowWidth * (hub.homeStackIsMobileLiveRef.current ? hub.MOBILE_COVERFLOW_SLOT_SCALE : 1);
+      let spineWidths = hub.homeStackIsMobileLiveRef.current ? mobileSpineThicknesses : spineThicknesses;
+      if (isLeadBook) {
+        if (isDetailView || stackMode === "cart" || shelfSlideProgress != null || hub.bookOpenTransitionLiveRef.current.active && !hub.bookOpenTransitionLiveRef.current.returning || hub.spineViewRestoringLiveRef.current || !bookGroupRef.current) {
           hub.lastFeaturedFootprintYawLiveRef.current = null;
         } else {
-          eD.copy(rM.current.quaternion);
-          let e = nu.current;
-          if (e) {
-            eD.multiply(e.quaternion);
+          footprintQuat.copy(bookGroupRef.current.quaternion);
+          let featuredBlock = stackBlockRef.current;
+          if (featuredBlock) {
+            footprintQuat.multiply(featuredBlock.quaternion);
           }
-          let t = Math.abs(eB.set(1, 0, 0).applyQuaternion(eD).x);
-          let r = Math.abs(eB.set(0, 0, 1).applyQuaternion(eD).x);
-          let n = rY[rv] ?? 0;
-          hub.lastFeaturedFootprintYawLiveRef.current = Math.max(0, Math.min(1, (n * t + rR * r - n) / Math.max(0.001, rR - n)));
+          let footprintAlongX = Math.abs(footprintAxis.set(1, 0, 0).applyQuaternion(footprintQuat).x);
+          let footprintAlongZ = Math.abs(footprintAxis.set(0, 0, 1).applyQuaternion(footprintQuat).x);
+          let spineWidthHere = spineWidths[shelfIndex] ?? 0;
+          hub.lastFeaturedFootprintYawLiveRef.current = Math.max(0, Math.min(1, (spineWidthHere * footprintAlongX + coverflowWidth * footprintAlongZ - spineWidthHere) / Math.max(0.001, coverflowWidth - spineWidthHere)));
         }
       }
-      let rV = e => {
-        let t = rw(e);
-        if (t <= 0) {
+      let coverflowGapOf = e => {
+        let slotYawValue = slotYawOf(e);
+        if (slotYawValue <= 0) {
           return 0;
         } else {
-          return (rL - (rY[e] ?? 0)) * 0.5 * t;
+          return (coverflowSlotWidth - (spineWidths[e] ?? 0)) * 0.5 * slotYawValue;
         }
       };
-      let r2 = e => G((rY[e] ?? 0) * 0.5, rR * 0.5, rw(e));
-      let r5 = e => {
-        let t = hub.spineSlotForIndex[e] ?? e;
-        let r = 0;
-        for (let n = 0; n < rg.length; n += 1) {
+      let halfWidthOf = e => lerpScalar((spineWidths[e] ?? 0) * 0.5, coverflowWidth * 0.5, slotYawOf(e));
+      let coverflowShiftOf = e => {
+        let slotOfIndex = hub.spineSlotForIndex[e] ?? e;
+        let shiftSum = 0;
+        for (let n = 0; n < rowSlotsX.length; n += 1) {
           if (n === e) {
             continue;
           }
-          let a = rV(n);
-          if (a !== 0) {
-            r += t > (hub.spineSlotForIndex[n] ?? n) ? a : -a;
+          let gapOfOther = coverflowGapOf(n);
+          if (gapOfOther !== 0) {
+            shiftSum += slotOfIndex > (hub.spineSlotForIndex[n] ?? n) ? gapOfOther : -gapOfOther;
           }
         }
-        return r;
+        return shiftSum;
       };
-      let r4 = r5(rv) + hub.SPINE_COVERFLOW_X_NUDGE_WORLD * rx;
-      let r3 = eK(hub.homeStackIsMobileLiveRef.current);
-      let nt = hub.scrollProgressBridgedLiveRef.current;
-      let nc = to(Math.max(0, Math.min(1, ((0, hub.spineRowTravel)(Math.max(0, Math.min(1, (nt - (catalogue.K - hub.spineRowEarlyStartLiveRef.current) - t_ + !hub.homeStackIsMobileLiveRef.current * 0.3) * r3))) - 0.48) / 0.52)));
-      let nA = r.clock.elapsedTime;
-      let nW = hub.bookRowSeedLiveRef.current > 0;
-      if (e1.t !== nA) {
-        let e;
-        let t;
-        let r = e1.t;
-        let n = nW || r < 0 ? 0 : Math.min(0.05, Math.max(0, nA - r));
-        if (nW) {
-          e1.vel.v = 0;
-          e3.vel.v = 0;
-          e2.vel.v = 0;
+      let coverflowShift = coverflowShiftOf(shelfIndex) + hub.SPINE_COVERFLOW_X_NUDGE_WORLD * slotYaw;
+      let rowTravelScale = spineRowScrollSpeed(hub.homeStackIsMobileLiveRef.current);
+      let bridgedScroll = hub.scrollProgressBridgedLiveRef.current;
+      let rowAssembleByScroll = easeInOutQuad(Math.max(0, Math.min(1, ((0, hub.spineRowTravel)(Math.max(0, Math.min(1, (bridgedScroll - (catalogue.K - hub.spineRowEarlyStartLiveRef.current) - rowStartLead + !hub.homeStackIsMobileLiveRef.current * 0.3) * rowTravelScale))) - 0.48) / 0.52)));
+      let nA = frameState.clock.elapsedTime;
+      let bookRowSeeded = hub.bookRowSeedLiveRef.current > 0;
+      if (rowAssembleSpring.t !== nA) {
+        let liveSeatGeom;
+        let websitesSectionEl;
+        let prevClockSeconds = rowAssembleSpring.t;
+        let rowDt = bookRowSeeded || prevClockSeconds < 0 ? 0 : Math.min(0.05, Math.max(0, nA - prevClockSeconds));
+        if (bookRowSeeded) {
+          rowAssembleSpring.vel.v = 0;
+          rowExitFollow.vel.v = 0;
+          rowGate.vel.v = 0;
         }
-        e1.t = nA;
-        if ((stackMode === "spine" || nW && !rb) && T == null && !hub.bookOpenTransitionLiveRef.current.active && !hub.spineViewRestoringLiveRef.current) {
-          if (hub.spineSelectionLiveRef.current.settled && tH >= ts) {
-            e2.activated = true;
+        rowAssembleSpring.t = nA;
+        if ((stackMode === "spine" || bookRowSeeded && !isDetailView) && shelfSlideProgress == null && !hub.bookOpenTransitionLiveRef.current.active && !hub.spineViewRestoringLiveRef.current) {
+          if (hub.spineSelectionLiveRef.current.settled && rowRotateProgress >= ROW_LEAVE_PROGRESS) {
+            rowGate.activated = true;
           }
-          if (e2.released) {
-            e2.peakT = Math.max(e2.peakT, tH);
+          if (rowGate.released) {
+            rowGate.peakT = Math.max(rowGate.peakT, rowRotateProgress);
           }
-          let e = e2.activated ? ts : Math.min(ts, e2.peakT - 0.1);
-          if (e2.released && tH < e && tH >= 0.18) {
-            e2.released = false;
-            e2.activated = false;
-            e2.leaving = true;
-            e2.leaveAtT = tH;
-          } else if (tH < 0.18) {
-            if (e2.released) {
-              e2.leaveAtT = Math.max(0.001, tH);
+          let rowReleaseFloor = rowGate.activated ? ROW_LEAVE_PROGRESS : Math.min(ROW_LEAVE_PROGRESS, rowGate.peakT - 0.1);
+          if (rowGate.released && rowRotateProgress < rowReleaseFloor && rowRotateProgress >= 0.18) {
+            rowGate.released = false;
+            rowGate.activated = false;
+            rowGate.leaving = true;
+            rowGate.leaveAtT = rowRotateProgress;
+          } else if (rowRotateProgress < 0.18) {
+            if (rowGate.released) {
+              rowGate.leaveAtT = Math.max(0.001, rowRotateProgress);
             }
-            e2.released = false;
-            e2.activated = false;
-            e2.leaving = false;
-            e2.peakT = 0;
-          } else if (!e2.released && tH >= 0.28 && (!e2.leaving || tH >= Math.min(tu, e2.leaveAtT + 0.1))) {
-            e2.released = true;
-            e2.leaving = false;
-            e2.peakT = tH;
+            rowGate.released = false;
+            rowGate.activated = false;
+            rowGate.leaving = false;
+            rowGate.peakT = 0;
+          } else if (!rowGate.released && rowRotateProgress >= 0.28 && (!rowGate.leaving || rowRotateProgress >= Math.min(ROW_REARM_PROGRESS, rowGate.leaveAtT + 0.1))) {
+            rowGate.released = true;
+            rowGate.leaving = false;
+            rowGate.peakT = rowRotateProgress;
           }
         }
-        let a = +!!e2.released;
-        if (n <= 0) {
-          e2.value = a;
-          e2.vel.v = 0;
-          e2.leaveStartT = -1;
-        } else if (e2.released) {
-          e2.leaveStartT = -1;
-          e2.value = (0, sceneMath.I)(e2.value, 1, e2.vel, 0.22, n);
-          if (Math.abs(e2.value - 1) < 0.0001 && Math.abs(e2.vel.v) < 0.0001) {
-            e2.value = 1;
+        let releasedFlag = +!!rowGate.released;
+        if (rowDt <= 0) {
+          rowGate.value = releasedFlag;
+          rowGate.vel.v = 0;
+          rowGate.leaveStartT = -1;
+        } else if (rowGate.released) {
+          rowGate.leaveStartT = -1;
+          rowGate.value = (0, sceneMath.I)(rowGate.value, 1, rowGate.vel, 0.22, rowDt);
+          if (Math.abs(rowGate.value - 1) < 0.0001 && Math.abs(rowGate.vel.v) < 0.0001) {
+            rowGate.value = 1;
           }
-        } else if (e2.value > 0 || e2.leaving) {
-          if (e2.leaveStartT < 0) {
-            e2.leaveStartT = nA;
-            e2.leaveFrom = e2.value;
+        } else if (rowGate.value > 0 || rowGate.leaving) {
+          if (rowGate.leaveStartT < 0) {
+            rowGate.leaveStartT = nA;
+            rowGate.leaveFrom = rowGate.value;
           }
-          e2.value = e2.leaveFrom * e4(tH);
-          e2.vel.v = 0;
+          rowGate.value = rowGate.leaveFrom * rowGateCeiling(rowRotateProgress);
+          rowGate.vel.v = 0;
         } else {
-          e2.leaveStartT = -1;
+          rowGate.leaveStartT = -1;
         }
-        e1.value = n > 0 ? (0, sceneMath.I)(e1.value, e2.value, e1.vel, e8(0.85), n) : e2.value;
-        if (!e2.released) {
-          let e = e4(tH);
-          e2.value = Math.min(e2.value, e);
-          e1.value = Math.min(e1.value, e);
+        rowAssembleSpring.value = rowDt > 0 ? (0, sceneMath.I)(rowAssembleSpring.value, rowGate.value, rowAssembleSpring.vel, spineRowFollowTime(0.85), rowDt) : rowGate.value;
+        if (!rowGate.released) {
+          let rowGateCap = rowGateCeiling(rowRotateProgress);
+          rowGate.value = Math.min(rowGate.value, rowGateCap);
+          rowAssembleSpring.value = Math.min(rowAssembleSpring.value, rowGateCap);
         }
-        let i = (0, s.j)();
-        let l = r < 0 ? 0 : nA - r;
-        if (e3.y >= 0 && l > 0) {
-          let e = Math.abs(i - e3.y) / l / Math.max(1, window.innerHeight);
-          e3.speed += (e - e3.speed) * (1 - Math.exp(-l / 0.12));
+        let scrollYNow = (0, scrollPosition.j)();
+        let scrollDt = prevClockSeconds < 0 ? 0 : nA - prevClockSeconds;
+        if (rowExitFollow.y >= 0 && scrollDt > 0) {
+          let scrollSpeedSample = Math.abs(scrollYNow - rowExitFollow.y) / scrollDt / Math.max(1, window.innerHeight);
+          rowExitFollow.speed += (scrollSpeedSample - rowExitFollow.speed) * (1 - Math.exp(-scrollDt / 0.12));
         }
-        e3.y = i;
-        let o = (0, sceneMath.j)(1, 2.5, e3.speed);
-        e3.fastW = Math.max(o, e3.fastW - (l > 0 ? l : 0) / 0.6);
-        let c = e8(G(0.3, 0.1275, e3.fastW));
-        let d = (rb || stackMode === "cart" || T != null && !cartReturning || hub.bookOpenTransitionLiveRef.current.active && !hub.bookOpenTransitionLiveRef.current.returning || hub.spineViewRestoringLiveRef.current ? null : (e = hub.spineRowSeatGeomLiveRef.current, t = hub.homeWebsitesSectionElLiveRef.current, e.valid && e.lock && !(nA - e.t > 0.25) && t && t.isConnected && e.exitTarget > 0 ? Math.min(1, (0, hub.spineRowLiftForWebsitesTop)((0, u._)(t)) / e.exitTarget) : null)) ?? nc;
-        e3.goal = d;
-        e3.value = n > 0 ? (0, sceneMath.I)(e3.value, d, e3.vel, c, n) : d;
-        if (Math.abs(e3.value - d) > 0.0001) {
-          (0, b.J)();
+        rowExitFollow.y = scrollYNow;
+        let fastWeightRaw = (0, sceneMath.j)(1, 2.5, rowExitFollow.speed);
+        rowExitFollow.fastW = Math.max(fastWeightRaw, rowExitFollow.fastW - (scrollDt > 0 ? scrollDt : 0) / 0.6);
+        let exitFollowTime = spineRowFollowTime(lerpScalar(0.3, 0.1275, rowExitFollow.fastW));
+        let exitGoal = (isDetailView || stackMode === "cart" || shelfSlideProgress != null && !cartReturning || hub.bookOpenTransitionLiveRef.current.active && !hub.bookOpenTransitionLiveRef.current.returning || hub.spineViewRestoringLiveRef.current ? null : (liveSeatGeom = hub.spineRowSeatGeomLiveRef.current, websitesSectionEl = hub.homeWebsitesSectionElLiveRef.current, liveSeatGeom.valid && liveSeatGeom.lock && !(nA - liveSeatGeom.t > 0.25) && websitesSectionEl && websitesSectionEl.isConnected && liveSeatGeom.exitTarget > 0 ? Math.min(1, (0, hub.spineRowLiftForWebsitesTop)((0, elementRects._)(websitesSectionEl)) / liveSeatGeom.exitTarget) : null)) ?? rowAssembleByScroll;
+        rowExitFollow.goal = exitGoal;
+        rowExitFollow.value = rowDt > 0 ? (0, sceneMath.I)(rowExitFollow.value, exitGoal, rowExitFollow.vel, exitFollowTime, rowDt) : exitGoal;
+        if (Math.abs(rowExitFollow.value - exitGoal) > 0.0001) {
+          (0, bookStack.J)();
         }
       }
-      let nU = e1.value;
-      hub.spineRowAssembleLiveRef.current = nU;
-      hub.spineRowReleasedLiveRef.current = e2.released;
-      let nY = e2.value;
-      let n$ = ne.current;
-      let nQ = nW || n$.t < 0 ? 0 : Math.min(0.05, Math.max(0, nA - n$.t));
-      if (nW) {
-        n$.vel.v = 0;
+      let rowAssembleT = rowAssembleSpring.value;
+      hub.spineRowAssembleLiveRef.current = rowAssembleT;
+      hub.spineRowReleasedLiveRef.current = rowGate.released;
+      let rowGateValue = rowGate.value;
+      let slotFollow = rowSlotFollowRef.current;
+      let slotDt = bookRowSeeded || slotFollow.t < 0 ? 0 : Math.min(0.05, Math.max(0, nA - slotFollow.t));
+      if (bookRowSeeded) {
+        slotFollow.vel.v = 0;
       }
-      n$.t = nA;
-      n$.value = nQ > 0 ? (0, sceneMath.I)(n$.value, nY, n$.vel, e6((hub.spineSlotForIndex[rv] ?? 0) - (hub.spineSlotForIndex[catalogue.J] ?? 0)), nQ) : nY;
-      if (!e2.released) {
-        n$.value = Math.min(n$.value, e4(tH));
+      slotFollow.t = nA;
+      slotFollow.value = slotDt > 0 ? (0, sceneMath.I)(slotFollow.value, rowGateValue, slotFollow.vel, slotFollowTime((hub.spineSlotForIndex[shelfIndex] ?? 0) - (hub.spineSlotForIndex[catalogue.J] ?? 0)), slotDt) : rowGateValue;
+      if (!rowGate.released) {
+        slotFollow.value = Math.min(slotFollow.value, rowGateCeiling(rowRotateProgress));
       }
-      let n5 = n$.value;
-      ay.current = tO && !rb && stackMode === "spine" && !tg && T == null && !hub.bookOpenTransitionLiveRef.current.active && (Math.abs(n$.vel.v) > 0.0001 || e2.value > 0 && e2.value < 1);
-      let n3 = e3.value;
-      if (tg) {
-        (0, debugScroll.T)("books.exitTarget", e3.goal);
-        (0, debugScroll.T)("books.exitFollow", e3.value);
-        (0, debugScroll.T)("books.exitT", n3);
-        (0, debugScroll.T)("books.rowLeaveT", ts);
-        (0, debugScroll.T)("books.rowRotateT", tH);
-        (0, debugScroll.T)("books.rowGate", e2.value);
+      let slotSelfProgress = slotFollow.value;
+      spineRowAnimatingRef.current = inSpineRow && !isDetailView && stackMode === "spine" && !isLeadBook && shelfSlideProgress == null && !hub.bookOpenTransitionLiveRef.current.active && (Math.abs(slotFollow.vel.v) > 0.0001 || rowGate.value > 0 && rowGate.value < 1);
+      let exitProgress = rowExitFollow.value;
+      if (isLeadBook) {
+        (0, debugScroll.T)("books.exitTarget", rowExitFollow.goal);
+        (0, debugScroll.T)("books.exitFollow", rowExitFollow.value);
+        (0, debugScroll.T)("books.exitT", exitProgress);
+        (0, debugScroll.T)("books.rowLeaveT", ROW_LEAVE_PROGRESS);
+        (0, debugScroll.T)("books.rowRotateT", rowRotateProgress);
+        (0, debugScroll.T)("books.rowGate", rowGate.value);
         (0, debugScroll.T)("books.rowAssemble", hub.spineRowAssembleLiveRef.current);
         if (debugScroll.D) {
-          (0, debugScroll.T)("books.rowGateState", `${e2.released ? "released" : "held"}${e2.activated ? " activated" : ""}${e2.leaving ? " leaving" : ""} peak=${e2.peakT.toFixed(2)} at=${e2.leaveAtT.toFixed(2)}`);
+          (0, debugScroll.T)("books.rowGateState", `${rowGate.released ? "released" : "held"}${rowGate.activated ? " activated" : ""}${rowGate.leaving ? " leaving" : ""} peak=${rowGate.peakT.toFixed(2)} at=${rowGate.leaveAtT.toFixed(2)}`);
         }
       }
-      let n8 = hub.bookOpenTransitionLiveRef.current;
-      let n7 = n8.active && n8.returning && n8.index === index;
-      let n9 = tO ? n7 ? Math.max(0, Math.min(1, 1 - n8.activeProgress)) : tg ? tY : tb ? 1 - to(tA) : 1 : 0;
-      ag.current = n9;
-      if (stackMode === "spine" && T == null) {
-        if (nU > 0.6 && tH >= 0.28 && (0, hub.setSpineSelectionSettled)(true)) {
+      let bookOpen = hub.bookOpenTransitionLiveRef.current;
+      let openReturningThis = bookOpen.active && bookOpen.returning && bookOpen.index === index;
+      let spineBlend = inSpineRow ? openReturningThis ? Math.max(0, Math.min(1, 1 - bookOpen.activeProgress)) : isLeadBook ? seatProgress : isFirstSpineBook ? 1 - easeInOutQuad(arriveProgress) : 1 : 0;
+      spineBlendRef.current = spineBlend;
+      if (stackMode === "spine" && shelfSlideProgress == null) {
+        if (rowAssembleT > 0.6 && rowRotateProgress >= 0.28 && (0, hub.setSpineSelectionSettled)(true)) {
           (0, soundBridge.t)(0);
-        } else if (tH < 0.18) {
+        } else if (rowRotateProgress < 0.18) {
           (0, hub.setSpineSelectionSettled)(false);
         }
       }
-      let ae = stackMode !== "cart" && tg && tO && !rb && stackedMeshCount > 1;
-      ax.current = Math.max(0, Math.min(1, ax.current + Y * 1000 * (ae ? 1 : -1) / 300));
-      let at = ax.current;
-      if (at > 0 && at < 1) {
-        (0, b.J)();
+      let isStackedLead = stackMode !== "cart" && isLeadBook && inSpineRow && !isDetailView && stackedMeshCount > 1;
+      featuredStackCollapseRef.current = Math.max(0, Math.min(1, featuredStackCollapseRef.current + stepDelta * 1000 * (isStackedLead ? 1 : -1) / 300));
+      let stackCollapse = featuredStackCollapseRef.current;
+      if (stackCollapse > 0 && stackCollapse < 1) {
+        (0, bookStack.J)();
       }
-      let ar = G(hub.SHELF_ROW_PITCH_WORLD, hub.SPINE_VIEW_ROW_PITCH_WORLD, n9);
-      let an = e => (r.camera.position.z - hub.BROWSE_PLANE_Z) * (1 / hub.SPINE_SHELF_BOOK_SCALE - 1) * hub.SPINE_SHELF_CLOSER_FACTOR * e + (hub.homeStackIsMobileLiveRef.current ? e * 5 : 0);
-      let aa = an(n9);
-      let ai = hub.BROWSE_PLANE_Z - aa;
-      let al = g.V + -2.2 + !!hub.homeStackIsMobileLiveRef.current * 2;
-      let ao = tO && !rb ? r.viewport.getCurrentViewport(r.camera, tr.set(0, 0, hub.BROWSE_PLANE_Z)).height / 2 : 0;
-      let as = r.size.height > 0 ? (r.camera.position.z - ai) / Math.max(0.001, r.camera.position.z - hub.BROWSE_PLANE_Z) * (ao * 2 / r.size.height) : 0;
-      let au = (0, hub.spineRowSeatTrimPx)(window.innerHeight || 1, hub.homeStackIsMobileLiveRef.current) * as + (hub.homeStackIsMobileLiveRef.current ? hub.spineRowTitleClearTrimLiveRef.current : 0);
-      let ac = al + rS - au;
-      let ad = ao * (r.camera.position.z - ai) / Math.max(0.001, r.camera.position.z - hub.BROWSE_PLANE_Z);
-      let ap = ad - ac + 10 + (500 + r.size.height * 0.2) * as;
-      let av = n3 * ap;
-      let ab = hub.spineRowSeatGeomLiveRef.current;
-      if (tO && !rb && !tg && !tb && n9 >= 1 && ab.t !== nA) {
-        let e = (0, u.Z)(r.gl.domElement);
-        ab.lock = true;
-        if (e.height > 1) {
-          let t = hub.homeStackIsMobileLiveRef.current ? eH : 1;
-          let n = t * 10.06;
+      let shelfRowPitch = lerpScalar(hub.SHELF_ROW_PITCH_WORLD, hub.SPINE_VIEW_ROW_PITCH_WORLD, spineBlend);
+      let seatCloserOffsetOf = e => (frameState.camera.position.z - hub.BROWSE_PLANE_Z) * (1 / hub.SPINE_SHELF_BOOK_SCALE - 1) * hub.SPINE_SHELF_CLOSER_FACTOR * e + (hub.homeStackIsMobileLiveRef.current ? e * 5 : 0);
+      let seatCloserOffset = seatCloserOffsetOf(spineBlend);
+      let seatPlaneZ = hub.BROWSE_PLANE_Z - seatCloserOffset;
+      let seatBaseY = cartLayoutMath.V + -2.2 + !!hub.homeStackIsMobileLiveRef.current * 2;
+      let halfViewportHeight = inSpineRow && !isDetailView ? frameState.viewport.getCurrentViewport(frameState.camera, viewportProbe.set(0, 0, hub.BROWSE_PLANE_Z)).height / 2 : 0;
+      let worldPerPx = frameState.size.height > 0 ? (frameState.camera.position.z - seatPlaneZ) / Math.max(0.001, frameState.camera.position.z - hub.BROWSE_PLANE_Z) * (halfViewportHeight * 2 / frameState.size.height) : 0;
+      let seatTrimWorld = (0, hub.spineRowSeatTrimPx)(window.innerHeight || 1, hub.homeStackIsMobileLiveRef.current) * worldPerPx + (hub.homeStackIsMobileLiveRef.current ? hub.spineRowTitleClearTrimLiveRef.current : 0);
+      let seatY = seatBaseY + coverflowLift - seatTrimWorld;
+      let offscreenHalfHeight = halfViewportHeight * (frameState.camera.position.z - seatPlaneZ) / Math.max(0.001, frameState.camera.position.z - hub.BROWSE_PLANE_Z);
+      let exitDistance = offscreenHalfHeight - seatY + 10 + (500 + frameState.size.height * 0.2) * worldPerPx;
+      let exitOffsetY = exitProgress * exitDistance;
+      let seatGeom = hub.spineRowSeatGeomLiveRef.current;
+      if (inSpineRow && !isDetailView && !isLeadBook && !isFirstSpineBook && spineBlend >= 1 && seatGeom.t !== nA) {
+        let canvasRect = (0, elementRects.Z)(frameState.gl.domElement);
+        seatGeom.lock = true;
+        if (canvasRect.height > 1) {
+          let mobileSeatScale = hub.homeStackIsMobileLiveRef.current ? MOBILE_SPINE_SCALE : 1;
+          let bookHeight = mobileSeatScale * 10.06;
           let a = (t, a) => {
-            let i = ac + a * n;
-            let l = ta.set(0, i, t).project(r.camera).y;
-            let o = ta.set(0, i + 1, t).project(r.camera).y;
+            let i = seatY + a * bookHeight;
+            let l = projectedPoint.set(0, i, t).project(frameState.camera).y;
+            let o = projectedPoint.set(0, i + 1, t).project(frameState.camera).y;
             return {
-              px: e.top + (1 - l) * 0.5 * e.height,
-              perWorld: (o - l) * 0.5 * e.height
+              px: canvasRect.top + (1 - l) * 0.5 * canvasRect.height,
+              perWorld: (o - l) * 0.5 * canvasRect.height
             };
           };
-          let i = hub.homeStackIsMobileLiveRef.current ? e$ : eV;
-          [ai + (0, hub.spineCoverflowZ)(1, n9) + i * 0.5, ai + (0, hub.spineCoverflowZ)(0, n9) - hub.SPINE_COVERFLOW_WIDTH_WORLD * t * 0.5].forEach((e, t) => {
+          let edgeSpanWidth = hub.homeStackIsMobileLiveRef.current ? mobileMaxSpineThickness : maxSpineThickness;
+          [seatPlaneZ + (0, hub.spineCoverflowZ)(1, spineBlend) + edgeSpanWidth * 0.5, seatPlaneZ + (0, hub.spineCoverflowZ)(0, spineBlend) - hub.SPINE_COVERFLOW_WIDTH_WORLD * mobileSeatScale * 0.5].forEach((e, t) => {
             let r = a(e, -1);
             let n = a(e, 1);
-            ab.edges[t].seatBottomPx = r.px;
-            ab.edges[t].pxPerWorld = r.perWorld;
-            ab.topEdges[t].seatTopPx = n.px;
-            ab.topEdges[t].pxPerWorld = n.perWorld;
+            seatGeom.edges[t].seatBottomPx = r.px;
+            seatGeom.edges[t].pxPerWorld = r.perWorld;
+            seatGeom.topEdges[t].seatTopPx = n.px;
+            seatGeom.topEdges[t].pxPerWorld = n.perWorld;
           });
-          ab.seatBottomPx = Math.max(ab.edges[0].seatBottomPx, ab.edges[1].seatBottomPx);
-          let l = hub.homeTitlesClearLinePxLiveRef.current;
-          if (hub.homeStackIsMobileLiveRef.current && l != null) {
-            let e = ao * 2;
-            hub.spineRowTitleClearTrimLiveRef.current = Math.max(-e, Math.min(e, hub.spineRowTitleClearTrimLiveRef.current - (0, hub.spineRowLiftForTopPx)(l)));
+          seatGeom.seatBottomPx = Math.max(seatGeom.edges[0].seatBottomPx, seatGeom.edges[1].seatBottomPx);
+          let titleClearLinePx = hub.homeTitlesClearLinePxLiveRef.current;
+          if (hub.homeStackIsMobileLiveRef.current && titleClearLinePx != null) {
+            let titleClearRange = halfViewportHeight * 2;
+            hub.spineRowTitleClearTrimLiveRef.current = Math.max(-titleClearRange, Math.min(titleClearRange, hub.spineRowTitleClearTrimLiveRef.current - (0, hub.spineRowLiftForTopPx)(titleClearLinePx)));
           } else if (!hub.homeStackIsMobileLiveRef.current) {
             hub.spineRowTitleClearTrimLiveRef.current = 0;
           }
-          ab.exitTarget = ap;
-          ab.valid = ab.edges[0].pxPerWorld > 0 && ab.edges[1].pxPerWorld > 0 && ap > 0;
-          ab.t = nA;
+          seatGeom.exitTarget = exitDistance;
+          seatGeom.valid = seatGeom.edges[0].pxPerWorld > 0 && seatGeom.edges[1].pxPerWorld > 0 && exitDistance > 0;
+          seatGeom.t = nA;
         }
       }
-      if (tg && tO) {
-        if (nU > 0.6 && tH >= 0.28 && (0, hub.setSpineSelectionSettled)(true)) {
+      if (isLeadBook && inSpineRow) {
+        if (rowAssembleT > 0.6 && rowRotateProgress >= 0.28 && (0, hub.setSpineSelectionSettled)(true)) {
           (0, soundBridge.t)(0);
-        } else if (tH < 0.18) {
+        } else if (rowRotateProgress < 0.18) {
           (0, hub.setSpineSelectionSettled)(false);
         }
       }
-      if (tg && tO && aJ.current === null) {
-        aJ.current = n5 >= 0.99 ? 0 : n5;
+      if (isLeadBook && inSpineRow && rowAssembleBaselineRef.current === null) {
+        rowAssembleBaselineRef.current = slotSelfProgress >= 0.99 ? 0 : slotSelfProgress;
       }
-      let aw = aJ.current ?? 0;
-      let aI = tg ? to(Math.max(0, Math.min(1, (n5 - aw) / Math.max(0.001, 1 - aw)))) * tY : 0;
+      let joinBaseline = rowAssembleBaselineRef.current ?? 0;
+      let joinProgress = isLeadBook ? easeInOutQuad(Math.max(0, Math.min(1, (slotSelfProgress - joinBaseline) / Math.max(0.001, 1 - joinBaseline)))) * seatProgress : 0;
       if ((0, hub.poseTermsWanted)()) {
-        let e = r7.current;
-        e.mode = stackMode;
-        e.rotT = tH;
-        e.rawRotT = tj;
-        e.shelf = rv;
-        e.isLF = tg;
-        e.spineB = ag.current;
-        e.selfT = n5;
-        e.joinT = aI;
-        e.asmT = nU;
+        let poseTerms = poseDebugTermsRef.current;
+        poseTerms.mode = stackMode;
+        poseTerms.rotT = rowRotateProgress;
+        poseTerms.rawRotT = rawRotateProgress;
+        poseTerms.shelf = shelfIndex;
+        poseTerms.isLF = isLeadBook;
+        poseTerms.spineB = spineBlendRef.current;
+        poseTerms.selfT = slotSelfProgress;
+        poseTerms.joinT = joinProgress;
+        poseTerms.asmT = rowAssembleT;
       }
-      let a_ = Math.min(ac - hub.SHELF_ROW_PITCH_WORLD - hub.SPINE_ROW_START_LOWER_PX * as + hub.SPINE_ROW_ASSEMBLE_RAISE_WORLD, -ad - hub.SPINE_ROW_START_CLEAR_WORLD);
-      let aO = hub.spineSlotForIndex[catalogue.J] ?? 0;
-      let a$ = (hub.spineSlotForIndex[rv] ?? 0) - aO;
-      let a1 = e7(a$);
-      let ig = te(1 - n5, a$);
-      let ix = (ac - a_) * (1 - n5) + as * 3744 * a1 * ig;
-      let iv = ac - ix * (ru = 1 - n5, (y = 1 - Math.exp(-Math.abs(a$) / 2.5)) + (1 - y) * Math.pow(Math.max(0, Math.min(1, ru)), 2));
-      let iy = stackMode !== "cart";
-      if (tO && !rb) {
-        if (tg) {
-          let e = al + rS - au + Math.max(av, e5());
-          o = G(-eQ * ar + Math.min(tm, eQ) * ar + g.V, e, n9);
-          if (iy && n3 >= 0.98) {
-            rM.current.visible = false;
+      let rowStartY = Math.min(seatY - hub.SHELF_ROW_PITCH_WORLD - hub.SPINE_ROW_START_LOWER_PX * worldPerPx + hub.SPINE_ROW_ASSEMBLE_RAISE_WORLD, -offscreenHalfHeight - hub.SPINE_ROW_START_CLEAR_WORLD);
+      let leadSlot = hub.spineSlotForIndex[catalogue.J] ?? 0;
+      let slotDelta = (hub.spineSlotForIndex[shelfIndex] ?? 0) - leadSlot;
+      let slotRise = slotDistanceWeight(slotDelta);
+      let slotSpreadEase = slotStaggerRamp(1 - slotSelfProgress, slotDelta);
+      let rowEnterDrop = (seatY - rowStartY) * (1 - slotSelfProgress) + worldPerPx * 3744 * slotRise * slotSpreadEase;
+      let rowEnterY = seatY - rowEnterDrop * (slotEaseInput = 1 - slotSelfProgress, (slotEaseFalloff = 1 - Math.exp(-Math.abs(slotDelta) / 2.5)) + (1 - slotEaseFalloff) * Math.pow(Math.max(0, Math.min(1, slotEaseInput)), 2));
+      let isNotCart = stackMode !== "cart";
+      if (inSpineRow && !isDetailView) {
+        if (isLeadBook) {
+          let leadY = seatBaseY + coverflowLift - seatTrimWorld + Math.max(exitOffsetY, titlesClearLift());
+          bookTargetY = lerpScalar(-shelfSlotScroll * shelfRowPitch + Math.min(scrollWithIntro, shelfSlotScroll) * shelfRowPitch + cartLayoutMath.V, leadY, spineBlend);
+          if (isNotCart && exitProgress >= 0.98) {
+            bookGroupRef.current.visible = false;
           }
-        } else if (tb) {
-          let e = al + rS - au;
-          let t = e;
-          if (ao > 0) {
-            let n = (0, u.Z)(r.gl.domElement);
-            if (n.height > 1) {
-              let a = 1 - (window.innerHeight * 0.5 - n.top) / n.height * 2;
-              ti.set(0, a, 0.5).unproject(r.camera);
-              tl.copy(ti).sub(r.camera.position);
-              if (Math.abs(tl.z) > 0.00001) {
-                let n = (ai - r.camera.position.z) / tl.z;
-                t = Math.max(e, r.camera.position.y + tl.y * n);
+        } else if (isFirstSpineBook) {
+          let firstSpineBaseY = seatBaseY + coverflowLift - seatTrimWorld;
+          let firstSpineFloorY = firstSpineBaseY;
+          if (halfViewportHeight > 0) {
+            let firstSpineRect = (0, elementRects.Z)(frameState.gl.domElement);
+            if (firstSpineRect.height > 1) {
+              let firstSpineNdcY = 1 - (window.innerHeight * 0.5 - firstSpineRect.top) / firstSpineRect.height * 2;
+              unprojectedPoint.set(0, firstSpineNdcY, 0.5).unproject(frameState.camera);
+              unprojectedRay.copy(unprojectedPoint).sub(frameState.camera.position);
+              if (Math.abs(unprojectedRay.z) > 0.00001) {
+                let firstSpineRayT = (seatPlaneZ - frameState.camera.position.z) / unprojectedRay.z;
+                firstSpineFloorY = Math.max(firstSpineBaseY, frameState.camera.position.y + unprojectedRay.y * firstSpineRayT);
               }
             }
           }
-          let n = (o = G(Math.min(iv + av, t), g.V, to(tA))) > -(ao * 1.5) && o < ao * 1.5;
-          let a = tF - (0, catalogue.D)(catalogue.V) > 1;
-          if (iy) {
-            rM.current.visible = !a && (tA > 0 || n3 < 0.98 && (nU > 0.0005 || n));
+          let firstSpineOnScreen = (bookTargetY = lerpScalar(Math.min(rowEnterY + exitOffsetY, firstSpineFloorY), cartLayoutMath.V, easeInOutQuad(arriveProgress))) > -(halfViewportHeight * 1.5) && bookTargetY < halfViewportHeight * 1.5;
+          let firstSpineScrolledPast = easedScroll - (0, catalogue.D)(catalogue.V) > 1;
+          if (isNotCart) {
+            bookGroupRef.current.visible = !firstSpineScrolledPast && (arriveProgress > 0 || exitProgress < 0.98 && (rowAssembleT > 0.0005 || firstSpineOnScreen));
           }
         } else {
-          let e = (o = iv + Math.max(av, e5() * n5)) > -(ao * 1.5) && o < ao * 1.5;
-          if (iy) {
-            rM.current.visible = n3 < 0.98 && (nU > 0.0005 || e);
+          let rowBookOnScreen = (bookTargetY = rowEnterY + Math.max(exitOffsetY, titlesClearLift() * slotSelfProgress)) > -(halfViewportHeight * 1.5) && bookTargetY < halfViewportHeight * 1.5;
+          if (isNotCart) {
+            bookGroupRef.current.visible = exitProgress < 0.98 && (rowAssembleT > 0.0005 || rowBookOnScreen);
           }
         }
       } else {
-        o = -eQ * ar + tm * ar + g.V;
+        bookTargetY = -shelfSlotScroll * shelfRowPitch + scrollWithIntro * shelfRowPitch + cartLayoutMath.V;
       }
-      let ib = tm - eQ;
-      let iw = 0;
-      if (rX.current !== null) {
-        let e = performance.now() - rX.current;
-        if (e < x.G) {
-          let t = Math.sin(Math.PI * e / x.G);
-          iw = -x.h * t;
+      let scrollSlotOffset = scrollWithIntro - shelfSlotScroll;
+      let cartFlyLift = 0;
+      if (cartFlyBounceStartRef.current !== null) {
+        let flyElapsed = performance.now() - cartFlyBounceStartRef.current;
+        if (flyElapsed < stackConstants.G) {
+          let flySin = Math.sin(Math.PI * flyElapsed / stackConstants.G);
+          cartFlyLift = -stackConstants.h * flySin;
         } else {
-          rX.current = null;
+          cartFlyBounceStartRef.current = null;
         }
       }
-      let iM = hub.BROWSE_PLANE_Z + iw;
-      let iS = cartReturning ? r_.current > 0 ? H / r_.current : 0 : 1;
-      let iR = to(Math.min(1, Math.max(0, iS)));
-      let ik = eJ == null ? H : eJ * iS;
-      let iE = e9 ? eJ * iR : to(Math.min(1, Math.max(0, ik)));
+      let bookPlaneZ = hub.BROWSE_PLANE_Z + cartFlyLift;
+      let cartReturnRatio = cartReturning ? cartLayoutBlendBeforeReturnRef.current > 0 ? cartLayoutProgress / cartLayoutBlendBeforeReturnRef.current : 0 : 1;
+      let cartReturnEase = easeInOutQuad(Math.min(1, Math.max(0, cartReturnRatio)));
+      let cartEntryBlendRaw = cartEntryProgress == null ? cartLayoutProgress : cartEntryProgress * cartReturnRatio;
+      let cartBlend = cartEntryNotVisible ? cartEntryProgress * cartReturnEase : easeInOutQuad(Math.min(1, Math.max(0, cartEntryBlendRaw)));
       if (hub.poseDebugLiveRef.current.enabled) {
-        let e = r7.current;
-        e.cbt = iE;
-        e.clb = H;
-        e.ep = eJ ?? -1;
-        e.ma = l;
+        let poseTermsCart = poseDebugTermsRef.current;
+        poseTermsCart.cbt = cartBlend;
+        poseTermsCart.clb = cartLayoutProgress;
+        poseTermsCart.ep = cartEntryProgress ?? -1;
+        poseTermsCart.ma = cartMotionActive;
       }
-      let iC = Math.min(1, Math.max(0, lookInsideOpenProgressRef?.current ?? 0));
-      let iP = hub.homeStackIsMobileLiveRef.current ? tk(ib) : 0;
-      let iL = ((e, t, r, n) => {
-        let a = hub.heroCardCenterPxLiveRef.current == null ? null : hub.heroCardCenterPxLiveRef.current - (hub.homeStackIsMobileLiveRef.current ? 8 : e.size.height * 0.016);
-        let i = nu.current;
-        let l = nd.current;
-        let o = e.camera;
-        if (a == null || !i || !l || !o.isPerspectiveCamera || !(e.size.height > 0)) {
+      let lookInsideOpen = Math.min(1, Math.max(0, lookInsideOpenProgressRef?.current ?? 0));
+      let mobileLandingOffsetY = hub.homeStackIsMobileLiveRef.current ? spineRotationRemaining(scrollSlotOffset) : 0;
+      let heroAlignY = ((e, t, r, n) => {
+        let heroCardY = hub.heroCardCenterPxLiveRef.current == null ? null : hub.heroCardCenterPxLiveRef.current - (hub.homeStackIsMobileLiveRef.current ? 8 : e.size.height * 0.016);
+        let alignBlock = stackBlockRef.current;
+        let alignScaleGroup = scaleGroupRef.current;
+        let alignCamera = e.camera;
+        if (heroCardY == null || !alignBlock || !alignScaleGroup || !alignCamera.isPerspectiveCamera || !(e.size.height > 0)) {
           return -1.7;
         }
-        let s = nK.current;
-        if (!s) {
-          i.updateWorldMatrix(true, true);
-          tM.copy(i.matrixWorld).invert();
-          let e = [];
-          let t = r => {
-            if (r.userData[d.N]) {
+        let boundsCache = boundsPointsCacheRef.current;
+        if (!boundsCache) {
+          alignBlock.updateWorldMatrix(true, true);
+          heroFitInverse.copy(alignBlock.matrixWorld).invert();
+          let boundsPoints = [];
+          let collectBoundsPoints = r => {
+            if (r.userData[detailBounds.N]) {
               return;
             }
-            let n = r.isMesh ? r.geometry : undefined;
-            if (n) {
-              if (!n.boundingBox) {
-                n.computeBoundingBox();
+            let boundsGeometry = r.isMesh ? r.geometry : undefined;
+            if (boundsGeometry) {
+              if (!boundsGeometry.boundingBox) {
+                boundsGeometry.computeBoundingBox();
               }
-              let t = n.boundingBox;
-              if (t && !t.isEmpty()) {
+              let boundsBox = boundsGeometry.boundingBox;
+              if (boundsBox && !boundsBox.isEmpty()) {
                 for (let n = 0; n < 8; n += 1) {
-                  tS.set(n & 1 ? t.max.x : t.min.x, n & 2 ? t.max.y : t.min.y, n & 4 ? t.max.z : t.min.z).applyMatrix4(r.matrixWorld).applyMatrix4(tM);
-                  e.push(tS.x, tS.y, tS.z);
+                  heroFitPoint.set(n & 1 ? boundsBox.max.x : boundsBox.min.x, n & 2 ? boundsBox.max.y : boundsBox.min.y, n & 4 ? boundsBox.max.z : boundsBox.min.z).applyMatrix4(r.matrixWorld).applyMatrix4(heroFitInverse);
+                  boundsPoints.push(heroFitPoint.x, heroFitPoint.y, heroFitPoint.z);
                 }
               }
             }
             for (let e of r.children) {
-              t(e);
+              collectBoundsPoints(e);
             }
           };
-          t(i);
-          if (e.length === 0) {
+          collectBoundsPoints(alignBlock);
+          if (boundsPoints.length === 0) {
             return -1.7;
           }
-          nK.current = s = {
-            pts: e
+          boundsPointsCacheRef.current = boundsCache = {
+            pts: boundsPoints
           };
         }
-        let u = Infinity;
-        let c = -Infinity;
+        let pointsMinY = Infinity;
+        let pointsMaxY = -Infinity;
         let {
           pts
-        } = s;
+        } = boundsCache;
         for (let e = 0; e < pts.length; e += 3) {
-          tS.set(pts[e] * r, pts[e + 1] * r, pts[e + 2] * r).applyQuaternion(tw);
-          if (tS.y < u) {
-            u = tS.y;
+          heroFitPoint.set(pts[e] * r, pts[e + 1] * r, pts[e + 2] * r).applyQuaternion(HERO_FIT_QUAT);
+          if (heroFitPoint.y < pointsMinY) {
+            pointsMinY = heroFitPoint.y;
           }
-          if (tS.y > c) {
-            c = tS.y;
+          if (heroFitPoint.y > pointsMaxY) {
+            pointsMaxY = heroFitPoint.y;
           }
         }
-        let h = (u + c) / 2;
-        let f = 1 - a * 2 / e.size.height;
-        tR.set(0, o.position.y + f * Math.tan(o.fov * Math.PI / 360) * (o.position.z - t), t);
-        rM.current?.parent?.worldToLocal(tR);
-        return tR.y - h - g.V - n;
-      })(r, hub.BROWSE_PLANE_Z, (hub.homeStackIsMobileLiveRef.current ? hub.MOBILE_BOOK_SCALE : 1) * (1 + ((globalThis.__SPCARDFIT ?? 1) - 1) * (1 - n9)), +!!hub.homeStackIsMobileLiveRef.current); // vendor change 12
-      nZ.current = iL;
-      let iI = (iL + iP) * (1 - iC);
-      let i_ = tg && tO ? iI * (1 - n9) : tb && tO ? iI * to(tA) : tO ? 0 : iI;
-      let iF = tO ? 0 : iC * -1.5;
-      let ij = o + i_ + iF;
+        let pointsMidY = (pointsMinY + pointsMaxY) / 2;
+        let heroCardNdcY = 1 - heroCardY * 2 / e.size.height;
+        heroFitCameraPoint.set(0, alignCamera.position.y + heroCardNdcY * Math.tan(alignCamera.fov * Math.PI / 360) * (alignCamera.position.z - t), t);
+        bookGroupRef.current?.parent?.worldToLocal(heroFitCameraPoint);
+        return heroFitCameraPoint.y - pointsMidY - cartLayoutMath.V - n;
+      })(frameState, hub.BROWSE_PLANE_Z, (hub.homeStackIsMobileLiveRef.current ? hub.MOBILE_BOOK_SCALE : 1) * (1 + ((globalThis.__SPCARDFIT ?? 1) - 1) * (1 - spineBlend)), +!!hub.homeStackIsMobileLiveRef.current); // vendor change 12
+      heroAlignYRef.current = heroAlignY;
+      let alignedY = (heroAlignY + mobileLandingOffsetY) * (1 - lookInsideOpen);
+      let alignOffsetY = isLeadBook && inSpineRow ? alignedY * (1 - spineBlend) : isFirstSpineBook && inSpineRow ? alignedY * easeInOutQuad(arriveProgress) : inSpineRow ? 0 : alignedY;
+      let lookInsideDropY = inSpineRow ? 0 : lookInsideOpen * -1.5;
+      let bookY = bookTargetY + alignOffsetY + lookInsideDropY;
       if ((0, hub.poseTermsWanted)()) {
-        r7.current.nby = ij;
-        r7.current.exitA = a9.current;
-        r7.current.bsp = ib;
-        r7.current.boost = 0;
-        r7.current.bpy = o;
-        r7.current.cny = i_;
-        r7.current.liDrop = iF;
-        r7.current.liP = iC;
-        r7.current.pfy = tm;
-        r7.current.pitch = ar;
+        poseDebugTermsRef.current.nby = bookY;
+        poseDebugTermsRef.current.exitA = rowExitZActiveRef.current;
+        poseDebugTermsRef.current.bsp = scrollSlotOffset;
+        poseDebugTermsRef.current.boost = 0;
+        poseDebugTermsRef.current.bpy = bookTargetY;
+        poseDebugTermsRef.current.cny = alignOffsetY;
+        poseDebugTermsRef.current.liDrop = lookInsideDropY;
+        poseDebugTermsRef.current.liP = lookInsideOpen;
+        poseDebugTermsRef.current.pfy = scrollWithIntro;
+        poseDebugTermsRef.current.pitch = shelfRowPitch;
       }
-      let iT = isDetailOpen && detailBookIndex === index;
-      let iA = rb && ry === index;
-      let iO = iT && homeLookInside;
+      let isDetailBook = isDetailOpen && detailBookIndex === index;
+      let isDetailTarget = isDetailView && detailTargetIndex === index;
+      let isHomeLookInsideBook = isDetailBook && homeLookInside;
       let iD = hub.frozenLookInsideLiveRef.current;
-      let iB = iD.index === index && iD.value > 0.001;
-      let iz = iT && hub.homeLookInsideActiveLiveRef.current ? iC : iB ? iD.value : 0;
-      let iN = iT && !hub.homeLookInsideActiveLiveRef.current ? iC : 0;
-      if (nd.current) {
-        let e = hub.homeStackIsMobileLiveRef.current;
-        let r = hub.bookOpenTransitionLiveRef.current.active && !hub.bookOpenTransitionLiveRef.current.returning && hub.bookOpenTransitionLiveRef.current.index === index && !!hub.bookOpenTransitionLiveRef.current.landingExits;
-        let n = r ? Math.max(0, Math.min(1, hub.bookOpenTransitionLiveRef.current.activeProgress)) : 0;
-        a4.current = r ? G(a4.current, 0, n) : 1;
-        let a = n9 * a4.current;
-        let i = G(1, hub.MOBILE_SPINE_ROW_SCALE, a * (1 - iz));
-        let l = e && (isDetailOpen && !homeLookInside || r) && stackMode !== "cart" ? 1 : 0;
-        let o = np.current ?? l;
-        np.current = r ? o + (1 - o) * n : o + (l - o) * (1 - Math.exp(-Y / hub.MOBILE_DETAIL_BOOK_SHRINK_TAU_SEC));
-        if (Math.abs(l - np.current) > 0.001) {
-          (0, b.J)();
+      let hasFrozenLookInside = iD.index === index && iD.value > 0.001;
+      let homeLookInsideAmount = isDetailBook && hub.homeLookInsideActiveLiveRef.current ? lookInsideOpen : hasFrozenLookInside ? iD.value : 0;
+      let detailLookInsideAmount = isDetailBook && !hub.homeLookInsideActiveLiveRef.current ? lookInsideOpen : 0;
+      if (scaleGroupRef.current) {
+        let isMobileHome = hub.homeStackIsMobileLiveRef.current;
+        let landingExitActive = hub.bookOpenTransitionLiveRef.current.active && !hub.bookOpenTransitionLiveRef.current.returning && hub.bookOpenTransitionLiveRef.current.index === index && !!hub.bookOpenTransitionLiveRef.current.landingExits;
+        let landingProgress = landingExitActive ? Math.max(0, Math.min(1, hub.bookOpenTransitionLiveRef.current.activeProgress)) : 0;
+        landingSpineBlendRef.current = landingExitActive ? lerpScalar(landingSpineBlendRef.current, 0, landingProgress) : 1;
+        let spineScaleBlend = spineBlend * landingSpineBlendRef.current;
+        let spineRowScale = lerpScalar(1, hub.MOBILE_SPINE_ROW_SCALE, spineScaleBlend * (1 - homeLookInsideAmount));
+        let mobileDetailShrinkGoal = isMobileHome && (isDetailOpen && !homeLookInside || landingExitActive) && stackMode !== "cart" ? 1 : 0;
+        let mobileDetailShrinkPrev = mobileDetailShrinkRef.current ?? mobileDetailShrinkGoal;
+        mobileDetailShrinkRef.current = landingExitActive ? mobileDetailShrinkPrev + (1 - mobileDetailShrinkPrev) * landingProgress : mobileDetailShrinkPrev + (mobileDetailShrinkGoal - mobileDetailShrinkPrev) * (1 - Math.exp(-stepDelta / hub.MOBILE_DETAIL_BOOK_SHRINK_TAU_SEC));
+        if (Math.abs(mobileDetailShrinkGoal - mobileDetailShrinkRef.current) > 0.001) {
+          (0, bookStack.J)();
         } else {
-          np.current = l;
+          mobileDetailShrinkRef.current = mobileDetailShrinkGoal;
         }
-        let s = G(1, hub.MOBILE_DETAIL_BOOK_SCALE, np.current * (1 - iN));
-        let u = hub.MOBILE_BOOK_SCALE * (1 + (hub.MOBILE_SPINE_BOOK_SCALE_BOOST - 1) * a) * i;
-        let c = hub.bookOpenTransitionLiveRef.current.active && hub.bookOpenTransitionLiveRef.current.index === index;
-        let p = e ? c ? r ? 1 : n4.current : rb ? eX ? eX.reveal * eZ : hub.detailRevealByIndexLiveRef.current[index] ?? 1 : 0 : 0;
-        if (!eX) {
-          n2.current.reveal = p;
+        let mobileDetailScale = lerpScalar(1, hub.MOBILE_DETAIL_BOOK_SCALE, mobileDetailShrinkRef.current * (1 - detailLookInsideAmount));
+        let mobileSpineScale = hub.MOBILE_BOOK_SCALE * (1 + (hub.MOBILE_SPINE_BOOK_SCALE_BOOST - 1) * spineScaleBlend) * spineRowScale;
+        let bookOpenForThis = hub.bookOpenTransitionLiveRef.current.active && hub.bookOpenTransitionLiveRef.current.index === index;
+        let revealGoal = isMobileHome ? bookOpenForThis ? landingExitActive ? 1 : detailRevealRef.current : isDetailView ? detailExitAnim ? detailExitAnim.reveal * detailExitRemain : hub.detailRevealByIndexLiveRef.current[index] ?? 1 : 0 : 0;
+        if (!detailExitAnim) {
+          detailExitLastRef.current.reveal = revealGoal;
         }
-        if (r) {
-          n4.current = p;
+        if (landingExitActive) {
+          detailRevealRef.current = revealGoal;
         }
-        n4.current += (p - n4.current) * (1 - Math.exp(Y * -12));
-        if (Math.abs(p - n4.current) < 0.001) {
-          n4.current = p;
+        detailRevealRef.current += (revealGoal - detailRevealRef.current) * (1 - Math.exp(stepDelta * -12));
+        if (Math.abs(revealGoal - detailRevealRef.current) < 0.001) {
+          detailRevealRef.current = revealGoal;
         }
-        if (e && s < 0.99999 && nu.current) {
-          let e = (0, d._)(nu.current, nd.current);
-          if (e != null) {
-            $ = u * (1 - s) * e * (1 - n4.current);
+        if (isMobileHome && mobileDetailScale < 0.99999 && stackBlockRef.current) {
+          let scaleCompensation = (0, detailBounds._)(stackBlockRef.current, scaleGroupRef.current);
+          if (scaleCompensation != null) {
+            mobileDetailCompensationY = mobileSpineScale * (1 - mobileDetailScale) * scaleCompensation * (1 - detailRevealRef.current);
           }
         }
-        nd.current.scale.setScalar((e ? u * s : 1) * (1 + ((globalThis.__SPCARDFIT ?? 1) - 1) * (1 - n9))); // vendor change 12
+        scaleGroupRef.current.scale.setScalar((isMobileHome ? mobileSpineScale * mobileDetailScale : 1) * (1 + ((globalThis.__SPCARDFIT ?? 1) - 1) * (1 - spineBlend))); // vendor change 12
       }
-      let iH = hub.homeStackIsMobileLiveRef.current;
-      let iX = iH ? 1 : 1 + iz * 0.1;
-      let iW = iz * hub.lookInsideBookCenterXLiveRef.current;
-      let iU = iz * 1.47 + iN * 0.2;
+      let isMobileHomeStack = hub.homeStackIsMobileLiveRef.current;
+      let lookInsideScale = isMobileHomeStack ? 1 : 1 + homeLookInsideAmount * 0.1;
+      let lookInsideShiftX = homeLookInsideAmount * hub.lookInsideBookCenterXLiveRef.current;
+      let lookInsideLiftY = homeLookInsideAmount * 1.47 + detailLookInsideAmount * 0.2;
       if ((0, hub.poseTermsWanted)()) {
-        r7.current.oyl = iU;
+        poseDebugTermsRef.current.oyl = lookInsideLiftY;
       }
-      let iY = iz * (iH ? -13.9 : 14) + iN * (iH ? -13.9 : 5);
-      let iV = r8.current;
-      iV.scale = 1;
-      iV.dx = 0;
-      iV.dy = 0;
-      let i$ = e => {
-        let t = rM.current;
-        let n = iT ? hub.lookInsideReadAppliedLiveRef.current : null;
-        if (n) {
-          n.openP = e;
-          n.zoom = 1;
-          n.panX = 0;
-          n.panY = 0;
+      let lookInsideZPush = homeLookInsideAmount * (isMobileHomeStack ? -13.9 : 14) + detailLookInsideAmount * (isMobileHomeStack ? -13.9 : 5);
+      let zoomPan = readZoomPanRef.current;
+      zoomPan.scale = 1;
+      zoomPan.dx = 0;
+      zoomPan.dy = 0;
+      let applyReadZoomPan = e => {
+        let zoomGroup = bookGroupRef.current;
+        let readApplied = isDetailBook ? hub.lookInsideReadAppliedLiveRef.current : null;
+        if (readApplied) {
+          readApplied.openP = e;
+          readApplied.zoom = 1;
+          readApplied.panX = 0;
+          readApplied.panY = 0;
         }
-        if (!t || e <= 0.0001) {
+        if (!zoomGroup || e <= 0.0001) {
           return;
         }
-        let a = 1 + (hub.lookInsideReadZoomLiveRef.current - 1) * e;
-        if (a !== 1) {
-          t.scale.multiplyScalar(a);
+        let readZoom = 1 + (hub.lookInsideReadZoomLiveRef.current - 1) * e;
+        if (readZoom !== 1) {
+          zoomGroup.scale.multiplyScalar(readZoom);
         }
-        iV.scale = a;
-        let i = hub.lookInsideReadPanPxLiveRef.current;
-        if (n) {
-          n.zoom = a;
-          n.panX = i.x * e;
-          n.panY = i.y * e;
+        zoomPan.scale = readZoom;
+        let readPanPx = hub.lookInsideReadPanPxLiveRef.current;
+        if (readApplied) {
+          readApplied.zoom = readZoom;
+          readApplied.panX = readPanPx.x * e;
+          readApplied.panY = readPanPx.y * e;
         }
-        if (i.x === 0 && i.y === 0) {
+        if (readPanPx.x === 0 && readPanPx.y === 0) {
           return;
         }
-        let l = r.viewport.getCurrentViewport(r.camera, tn.set(0, 0, t.position.z)).height / Math.max(1, r.size.height);
-        iV.dx = i.x * l * e;
-        iV.dy = -i.y * l * e;
-        t.position.x += iV.dx;
-        t.position.y += iV.dy;
+        let pxToWorld = frameState.viewport.getCurrentViewport(frameState.camera, viewportProbeAtBook.set(0, 0, zoomGroup.position.z)).height / Math.max(1, frameState.size.height);
+        zoomPan.dx = readPanPx.x * pxToWorld * e;
+        zoomPan.dy = -readPanPx.y * pxToWorld * e;
+        zoomGroup.position.x += zoomPan.dx;
+        zoomGroup.position.y += zoomPan.dy;
       };
-      let iG = rb && ry != null && index < ry;
-      let iK = 0;
-      if (rb && !hub.detailExitAnimatingLiveRef.current) {
-        let e = hub.detailPraiseExitByIndexLiveRef.current[index];
-        iK = e ?? +!!iG;
-        let r = a5.current;
-        if (r) {
-          a5.current = null;
-          a0.current = r.slide;
-          a2.current = r.rot;
+      let precedesDetail = isDetailView && detailTargetIndex != null && index < detailTargetIndex;
+      let exitSlideTarget = 0;
+      if (isDetailView && !hub.detailExitAnimatingLiveRef.current) {
+        let praiseExit = hub.detailPraiseExitByIndexLiveRef.current[index];
+        exitSlideTarget = praiseExit ?? +!!precedesDetail;
+        let pendingLanding = landingExitsRef.current;
+        if (pendingLanding) {
+          landingExitsRef.current = null;
+          detailExitSlideRef.current = pendingLanding.slide;
+          detailExitRotRef.current = pendingLanding.rot;
         }
-      } else if (eX) {
-        iK = eX.slide * eZ;
+      } else if (detailExitAnim) {
+        exitSlideTarget = detailExitAnim.slide * detailExitRemain;
       }
       if (!(0, debugScroll.F)("books.detailExit")) {
-        iK = a0.current;
+        exitSlideTarget = detailExitSlideRef.current;
       }
-      a0.current += (iK - a0.current) * (1 - Math.exp(Y * -12));
-      if (Math.abs(iK - a0.current) < 0.00001) {
-        a0.current = iK;
+      detailExitSlideRef.current += (exitSlideTarget - detailExitSlideRef.current) * (1 - Math.exp(stepDelta * -12));
+      if (Math.abs(exitSlideTarget - detailExitSlideRef.current) < 0.00001) {
+        detailExitSlideRef.current = exitSlideTarget;
       }
-      let iZ = a0.current;
-      let iq = rb && !hub.detailExitAnimatingLiveRef.current ? hub.detailRotExitByIndexLiveRef.current[index] : undefined;
-      let iQ = iq ?? (eX ? eX.rot * eZ : iK);
-      if (!eX) {
-        n2.current.slide = iK;
-        n2.current.rot = iQ;
+      let exitSlide = detailExitSlideRef.current;
+      let rotExitOverride = isDetailView && !hub.detailExitAnimatingLiveRef.current ? hub.detailRotExitByIndexLiveRef.current[index] : undefined;
+      let exitRotTarget = rotExitOverride ?? (detailExitAnim ? detailExitAnim.rot * detailExitRemain : exitSlideTarget);
+      if (!detailExitAnim) {
+        detailExitLastRef.current.slide = exitSlideTarget;
+        detailExitLastRef.current.rot = exitRotTarget;
       }
-      a2.current += (iQ - a2.current) * (1 - Math.exp(Y * -12));
-      if (Math.abs(iQ - a2.current) < 0.001) {
-        a2.current = iQ;
+      detailExitRotRef.current += (exitRotTarget - detailExitRotRef.current) * (1 - Math.exp(stepDelta * -12));
+      if (Math.abs(exitRotTarget - detailExitRotRef.current) < 0.001) {
+        detailExitRotRef.current = exitRotTarget;
       }
       if ((0, hub.poseTermsWanted)()) {
-        r7.current.sprog = iZ;
+        poseDebugTermsRef.current.sprog = exitSlide;
       }
-      if (iT && iZ < 0.02) {
-        is.current = ij;
+      if (isDetailBook && exitSlide < 0.02) {
+        detailBaseYRef.current = bookY;
       }
-      let iJ = rE.current;
+      let basePosition = basePositionRef.current;
       if (stackMode !== "cart") {
-        rO.current = false;
-        rA.current = null;
-        rT.current = null;
-        rC.current = null;
-        rI.current = 0;
-      } else if (!cartInShelf && rA.current === null) {
-        rA.current = rO.current ? "scale" : "slide";
-        if (tE) {
-          rT.current = {
-            position: rM.current.position.clone(),
-            quaternion: rM.current.quaternion.clone()
+        wasInCartShelfRef.current = false;
+        cartRemovePhaseRef.current = null;
+        cartRemoveStartPoseRef.current = null;
+        cartRemoveSlideTargetXRef.current = null;
+        cartRemoveSlideOffsetXRef.current = 0;
+      } else if (!cartInShelf && cartRemovePhaseRef.current === null) {
+        cartRemovePhaseRef.current = wasInCartShelfRef.current ? "scale" : "slide";
+        if (cartRemoving) {
+          cartRemoveStartPoseRef.current = {
+            position: bookGroupRef.current.position.clone(),
+            quaternion: bookGroupRef.current.quaternion.clone()
           };
-          rT.current.position.x -= hub.sceneShiftXWorldLiveRef.current;
+          cartRemoveStartPoseRef.current.position.x -= hub.sceneShiftXWorldLiveRef.current;
         }
       }
-      if (rb) {
-        let e = hub.homeStackIsMobileLiveRef.current ? iZ : to(iZ);
-        let t = iH ? iM + iY : Math.max(hub.BOOK_STACK_SHADOW_CATCHER_PLANE_Z + 15, iM + iY);
-        if (iZ > 0.0001) {
-          let n = r.viewport.getCurrentViewport(r.camera, tr.set(0, 0, iM)).height / 2 - ij + hub.DETAIL_BOOK_EXIT_UP_CLEAR_WORLD;
-          rM.current.position.x = iW;
-          rM.current.position.y = ij + iU + e * n;
-          rM.current.position.z = t;
-          rM.current.scale.setScalar(iX);
+      if (isDetailView) {
+        let detailExitEase = hub.homeStackIsMobileLiveRef.current ? exitSlide : easeInOutQuad(exitSlide);
+        let detailZ = isMobileHomeStack ? bookPlaneZ + lookInsideZPush : Math.max(hub.BOOK_STACK_SHADOW_CATCHER_PLANE_Z + 15, bookPlaneZ + lookInsideZPush);
+        if (exitSlide > 0.0001) {
+          let exitTravel = frameState.viewport.getCurrentViewport(frameState.camera, viewportProbe.set(0, 0, bookPlaneZ)).height / 2 - bookY + hub.DETAIL_BOOK_EXIT_UP_CLEAR_WORLD;
+          bookGroupRef.current.position.x = lookInsideShiftX;
+          bookGroupRef.current.position.y = bookY + lookInsideLiftY + detailExitEase * exitTravel;
+          bookGroupRef.current.position.z = detailZ;
+          bookGroupRef.current.scale.setScalar(lookInsideScale);
         } else {
-          rM.current.position.x = iW;
-          rM.current.position.y = ij + iU;
-          rM.current.position.z = t;
-          rM.current.scale.setScalar(iX);
+          bookGroupRef.current.position.x = lookInsideShiftX;
+          bookGroupRef.current.position.y = bookY + lookInsideLiftY;
+          bookGroupRef.current.position.z = detailZ;
+          bookGroupRef.current.scale.setScalar(lookInsideScale);
         }
-        i$(Math.max(iz, iN));
-        if (iT) {
-          let e = !!zineOpen * 18;
-          rz.current += (e - rz.current) * (1 - Math.exp(Y * -5));
-          if (Math.abs(e - rz.current) < 0.01) {
-            rz.current = e;
+        applyReadZoomPan(Math.max(homeLookInsideAmount, detailLookInsideAmount));
+        if (isDetailBook) {
+          let zineShiftZGoal = !!zineOpen * 18;
+          zineBackShiftRef.current += (zineShiftZGoal - zineBackShiftRef.current) * (1 - Math.exp(stepDelta * -5));
+          if (Math.abs(zineShiftZGoal - zineBackShiftRef.current) < 0.01) {
+            zineBackShiftRef.current = zineShiftZGoal;
           }
-          let t = zineOpen ? -30 : 0;
-          rN.current += (t - rN.current) * (1 - Math.exp(Y * -5));
-          if (Math.abs(t - rN.current) < 0.01) {
-            rN.current = t;
+          let zineShiftXGoal = zineOpen ? -30 : 0;
+          zineSlideXRef.current += (zineShiftXGoal - zineSlideXRef.current) * (1 - Math.exp(stepDelta * -5));
+          if (Math.abs(zineShiftXGoal - zineSlideXRef.current) < 0.01) {
+            zineSlideXRef.current = zineShiftXGoal;
           }
-          rM.current.position.x += rN.current;
-          let r = rM.current.position.z;
-          rM.current.position.z = r - rz.current;
-          let n = iH ? Math.max(0, hub.BOOK_STACK_SHADOW_CATCHER_PLANE_Z - rM.current.position.z + 15) : 0;
-          hub.activeBookZBackLiveRef.current = Math.max(rz.current, n);
+          bookGroupRef.current.position.x += zineSlideXRef.current;
+          let zineBaseZ = bookGroupRef.current.position.z;
+          bookGroupRef.current.position.z = zineBaseZ - zineBackShiftRef.current;
+          let zineBackZ = isMobileHomeStack ? Math.max(0, hub.BOOK_STACK_SHADOW_CATCHER_PLANE_Z - bookGroupRef.current.position.z + 15) : 0;
+          hub.activeBookZBackLiveRef.current = Math.max(zineBackShiftRef.current, zineBackZ);
           if (zineOpen) {
             hub.zineFrontPortalOffsetLiveRef.current = {
               x: 0,
-              y: rM.current.position.y,
-              z: r
+              y: bookGroupRef.current.position.y,
+              z: zineBaseZ
             };
             hub.zineFrontPortalScaleLiveRef.current = 0.897;
-            let e = nu.current;
-            if (e) {
-              e.getWorldQuaternion(ey).multiply(ev);
-              let t = hub.zineBookPoseLiveRef.current;
-              t.coverQuat.x = ey.x;
-              t.coverQuat.y = ey.y;
-              t.coverQuat.z = ey.z;
-              t.coverQuat.w = ey.w;
-              t.openYLift = 0.2;
-              t.openForwardZ = !iH * 5;
-              t.valid = true;
+            let zineBlock = stackBlockRef.current;
+            if (zineBlock) {
+              zineBlock.getWorldQuaternion(zineCoverWorldQuat).multiply(ZINE_COVER_YAW_QUAT);
+              let zinePose = hub.zineBookPoseLiveRef.current;
+              zinePose.coverQuat.x = zineCoverWorldQuat.x;
+              zinePose.coverQuat.y = zineCoverWorldQuat.y;
+              zinePose.coverQuat.z = zineCoverWorldQuat.z;
+              zinePose.coverQuat.w = zineCoverWorldQuat.w;
+              zinePose.openYLift = 0.2;
+              zinePose.openForwardZ = !isMobileHomeStack * 5;
+              zinePose.valid = true;
             }
           }
-          let a = Math.abs(rN.current) > 1;
-          if (a !== rH.current) {
-            rH.current = a;
-            rM.current.traverse(e => {
+          let zineSlidAway = Math.abs(zineSlideXRef.current) > 1;
+          if (zineSlidAway !== zineShadowsOffRef.current) {
+            zineShadowsOffRef.current = zineSlidAway;
+            bookGroupRef.current.traverse(e => {
               if (e.isMesh) {
-                e.castShadow = !a;
+                e.castShadow = !zineSlidAway;
               }
             });
           }
         }
       }
-      if (!rb) {
+      if (!isDetailView) {
         if (stackMode !== "cart") {
-          rj.current = Math.min(1, rj.current + Y / 0.3);
+          appearScaleRef.current = Math.min(1, appearScaleRef.current + stepDelta / 0.3);
         }
-        rM.current.scale.setScalar(stackMode === "cart" ? 1 : rj.current);
-        if (tO) {
-          let e = !a3.current;
-          a3.current = true;
-          if (e) {
-            a9.current = false;
-            if (tg) {
-              r0.current.k = 0;
+        bookGroupRef.current.scale.setScalar(stackMode === "cart" ? 1 : appearScaleRef.current);
+        if (inSpineRow) {
+          let justEnteredRow = !wasInSpineRowRef.current;
+          wasInSpineRowRef.current = true;
+          if (justEnteredRow) {
+            rowExitZActiveRef.current = false;
+            if (isLeadBook) {
+              featuredCarryRef.current.k = 0;
             }
-            if (tg || tb) {
-              let e = rM.current.position.z || hub.BROWSE_PLANE_Z;
-              let t = rM.current.position.y;
-              ir.current = e;
-              ia.current = t;
-              ii.current = Math.abs(e - iM) > 0.05 || Math.abs(t - ij) > 0.05;
+            if (isLeadBook || isFirstSpineBook) {
+              let enterStartZ = bookGroupRef.current.position.z || hub.BROWSE_PLANE_Z;
+              let enterStartY = bookGroupRef.current.position.y;
+              rowEnterZRef.current = enterStartZ;
+              rowEnterYRef.current = enterStartY;
+              rowEnterBlendingRef.current = Math.abs(enterStartZ - bookPlaneZ) > 0.05 || Math.abs(enterStartY - bookY) > 0.05;
             } else {
-              ii.current = false;
-              if (rv < catalogue.J) {
-                a8.current = true;
+              rowEnterBlendingRef.current = false;
+              if (shelfIndex < catalogue.J) {
+                resetMoveClampRef.current = true;
               }
             }
           }
-          let t = hub.homeStackIsMobileLiveRef.current ? eW : eN;
-          let n = t[rv] ?? 0;
-          let i = e => {
-            ta.set(e, ij, ai).project(r.camera);
-            return (ta.x * 0.5 + 0.5) * r.size.width;
+          let rowSlotsHere = hub.homeStackIsMobileLiveRef.current ? mobileSpineRowOffsets : spineRowOffsets;
+          let slotXHere = rowSlotsHere[shelfIndex] ?? 0;
+          let slotXToPx = e => {
+            projectedPoint.set(e, bookY, seatPlaneZ).project(frameState.camera);
+            return (projectedPoint.x * 0.5 + 0.5) * frameState.size.width;
           };
-          let l = i(eG);
-          let o = i(eG + 1) - l;
-          let s = o !== 0 ? eG + (0 - l) / o : 0;
-          let u = o !== 0 ? eG + (r.size.width - l) / o : 0;
-          let c = hub.spineDisplayOrder[0];
-          let d = hub.spineDisplayOrder[hub.spineDisplayOrder.length - 1];
-          let p = (t[c] ?? 0) + r5(c) - r2(c);
-          let h = (t[d] ?? 0) + r5(d) + r2(d);
-          let f = (rY[c] ?? 0) * hub.SPINE_ROW_EDGE_GAP_SPINES + hub.SPINE_ROW_EDGE_GAP_EXTRA_WORLD;
-          let m = (rY[d] ?? 0) * hub.SPINE_ROW_EDGE_GAP_SPINES + hub.SPINE_ROW_EDGE_GAP_EXTRA_WORLD;
-          let x = s + f - p;
-          let y = u - m - h;
-          hub.spinePxPerWorldXLiveRef.current = o;
-          hub.spineRowSlotsXLiveRef.current = t;
-          if (stackMode !== "cart" && T == null) {
-            (0, hub.advanceSpineDrag)(rm, Y);
+          let refPx = slotXToPx(spineRowStartOffset);
+          let pxPerWorldX = slotXToPx(spineRowStartOffset + 1) - refPx;
+          let screenLeftX = pxPerWorldX !== 0 ? spineRowStartOffset + (0 - refPx) / pxPerWorldX : 0;
+          let screenRightX = pxPerWorldX !== 0 ? spineRowStartOffset + (frameState.size.width - refPx) / pxPerWorldX : 0;
+          let firstDisplaySlot = hub.spineDisplayOrder[0];
+          let lastDisplaySlot = hub.spineDisplayOrder[hub.spineDisplayOrder.length - 1];
+          let rowLeftX = (rowSlotsHere[firstDisplaySlot] ?? 0) + coverflowShiftOf(firstDisplaySlot) - halfWidthOf(firstDisplaySlot);
+          let rowRightX = (rowSlotsHere[lastDisplaySlot] ?? 0) + coverflowShiftOf(lastDisplaySlot) + halfWidthOf(lastDisplaySlot);
+          let leftEdgeGap = (spineWidths[firstDisplaySlot] ?? 0) * hub.SPINE_ROW_EDGE_GAP_SPINES + hub.SPINE_ROW_EDGE_GAP_EXTRA_WORLD;
+          let rightEdgeGap = (spineWidths[lastDisplaySlot] ?? 0) * hub.SPINE_ROW_EDGE_GAP_SPINES + hub.SPINE_ROW_EDGE_GAP_EXTRA_WORLD;
+          let minRowOffset = screenLeftX + leftEdgeGap - rowLeftX;
+          let maxRowOffset = screenRightX - rightEdgeGap - rowRightX;
+          hub.spinePxPerWorldXLiveRef.current = pxPerWorldX;
+          hub.spineRowSlotsXLiveRef.current = rowSlotsHere;
+          if (stackMode !== "cart" && shelfSlideProgress == null) {
+            (0, hub.advanceSpineDrag)(clockTime, stepDelta);
           }
-          let b = Math.max(0, Math.min(t.length - 1, t2.to));
-          let w = (t2.settled ? -(t[b] ?? 0) : 0) + hub.spineDragLiveRef.current.offset;
-          let M = y > x ? (y + x) / 2 : Math.max(y, Math.min(x, w));
-          let S = Math.abs(M - w) > 0.0001;
-          if (stackMode !== "cart" && T == null) {
-            (0, hub.advanceSpineRowOffset)(rm, Y, M, S);
+          let selectedSlotIndex = Math.max(0, Math.min(rowSlotsHere.length - 1, spineSelection.to));
+          let dragTargetOffset = (spineSelection.settled ? -(rowSlotsHere[selectedSlotIndex] ?? 0) : 0) + hub.spineDragLiveRef.current.offset;
+          let clampedRowOffset = maxRowOffset > minRowOffset ? (maxRowOffset + minRowOffset) / 2 : Math.max(maxRowOffset, Math.min(minRowOffset, dragTargetOffset));
+          let rowOffsetClamped = Math.abs(clampedRowOffset - dragTargetOffset) > 0.0001;
+          if (stackMode !== "cart" && shelfSlideProgress == null) {
+            (0, hub.advanceSpineRowOffset)(clockTime, stepDelta, clampedRowOffset, rowOffsetClamped);
           }
-          if (rv === t2.to) {
-            let e = (rL - (rY[b] ?? 0)) * 0.5;
-            let n = t => t === b ? 0 : (hub.spineSlotForIndex[t] ?? t) > (hub.spineSlotForIndex[b] ?? b) ? e : -e;
-            let a = e => e === b ? rR * 0.5 : (rY[e] ?? 0) * 0.5;
-            let i = (t[c] ?? 0) + n(c) - a(c);
-            let l = (t[d] ?? 0) + n(d) + a(d);
-            let o = hub.BROWSE_PLANE_Z - an(1);
-            let s = e => {
-              ta.set(e, ij, o).project(r.camera);
-              return (ta.x * 0.5 + 0.5) * r.size.width;
+          if (shelfIndex === spineSelection.to) {
+            let settledGapHalf = (coverflowSlotWidth - (spineWidths[selectedSlotIndex] ?? 0)) * 0.5;
+            let settledShiftOf = t => t === selectedSlotIndex ? 0 : (hub.spineSlotForIndex[t] ?? t) > (hub.spineSlotForIndex[selectedSlotIndex] ?? selectedSlotIndex) ? settledGapHalf : -settledGapHalf;
+            let settledHalfWidthOf = e => e === selectedSlotIndex ? coverflowWidth * 0.5 : (spineWidths[e] ?? 0) * 0.5;
+            let settledLeftX = (rowSlotsHere[firstDisplaySlot] ?? 0) + settledShiftOf(firstDisplaySlot) - settledHalfWidthOf(firstDisplaySlot);
+            let settledRightX = (rowSlotsHere[lastDisplaySlot] ?? 0) + settledShiftOf(lastDisplaySlot) + settledHalfWidthOf(lastDisplaySlot);
+            let settledPlaneZ = hub.BROWSE_PLANE_Z - seatCloserOffsetOf(1);
+            let settledXToPx = e => {
+              projectedPoint.set(e, bookY, settledPlaneZ).project(frameState.camera);
+              return (projectedPoint.x * 0.5 + 0.5) * frameState.size.width;
             };
-            let u = s(eG);
-            let p = s(eG + 1) - u;
-            let h = p !== 0 ? eG + (0 - u) / p : 0;
-            let g = p !== 0 ? eG + (r.size.width - u) / p : 0;
-            let x = h + f - i;
-            let y = g - m - l;
-            let w = -(t[b] ?? 0);
-            let M = y > x ? (y + x) / 2 : Math.max(y, Math.min(x, w));
-            let S = (t[b] ?? 0) + M;
-            let R = a(b);
-            let k = hub.spineSelectedSettledLiveRef.current;
-            let E = o + (0, hub.spineCoverflowZ)(1, 1);
-            let C = e => {
-              ta.set(e, ij, E).project(r.camera);
-              return (ta.x * 0.5 + 0.5) * r.size.width;
+            let settledRefPx = settledXToPx(spineRowStartOffset);
+            let settledPxPerWorld = settledXToPx(spineRowStartOffset + 1) - settledRefPx;
+            let settledScreenLeftX = settledPxPerWorld !== 0 ? spineRowStartOffset + (0 - settledRefPx) / settledPxPerWorld : 0;
+            let settledScreenRightX = settledPxPerWorld !== 0 ? spineRowStartOffset + (frameState.size.width - settledRefPx) / settledPxPerWorld : 0;
+            let settledMinOffset = settledScreenLeftX + leftEdgeGap - settledLeftX;
+            let settledMaxOffset = settledScreenRightX - rightEdgeGap - settledRightX;
+            let settledTargetOffset = -(rowSlotsHere[selectedSlotIndex] ?? 0);
+            let settledClampedOffset = settledMaxOffset > settledMinOffset ? (settledMaxOffset + settledMinOffset) / 2 : Math.max(settledMaxOffset, Math.min(settledMinOffset, settledTargetOffset));
+            let selectedCenterX = (rowSlotsHere[selectedSlotIndex] ?? 0) + settledClampedOffset;
+            let selectedHalfWidth = settledHalfWidthOf(selectedSlotIndex);
+            let selectedSettled = hub.spineSelectedSettledLiveRef.current;
+            let readPlaneZ = settledPlaneZ + (0, hub.spineCoverflowZ)(1, 1);
+            let readXToPx = e => {
+              projectedPoint.set(e, bookY, readPlaneZ).project(frameState.camera);
+              return (projectedPoint.x * 0.5 + 0.5) * frameState.size.width;
             };
-            k.leftPx = C(S - R);
-            k.rightPx = C(S + R);
-            k.centerPx = C(S);
-            let P = ai + (0, hub.spineCoverflowZ)(rx, n9);
-            ta.set(S, ij, P).project(r.camera);
-            let L = ta.y;
-            ta.set(S, ac, P).project(r.camera);
-            k.seatDyPx = (ta.y - L) * 0.5 * r.size.height;
-            k.nonce = t2.nonce;
-            k.to = t2.to;
-            k.valid = true;
+            selectedSettled.leftPx = readXToPx(selectedCenterX - selectedHalfWidth);
+            selectedSettled.rightPx = readXToPx(selectedCenterX + selectedHalfWidth);
+            selectedSettled.centerPx = readXToPx(selectedCenterX);
+            let selectedSeatPlaneZ = seatPlaneZ + (0, hub.spineCoverflowZ)(slotYaw, spineBlend);
+            projectedPoint.set(selectedCenterX, bookY, selectedSeatPlaneZ).project(frameState.camera);
+            let selectedNdcTop = projectedPoint.y;
+            projectedPoint.set(selectedCenterX, seatY, selectedSeatPlaneZ).project(frameState.camera);
+            selectedSettled.seatDyPx = (projectedPoint.y - selectedNdcTop) * 0.5 * frameState.size.height;
+            selectedSettled.nonce = spineSelection.nonce;
+            selectedSettled.to = spineSelection.to;
+            selectedSettled.valid = true;
           }
-          let k = (0, hub.spineRowOffset)();
-          let E = 0;
-          if (nP.current < 1 && !hub.homeStackIsMobileLiveRef.current) {
-            let e = 1 - (1 - nP.current) ** 3;
-            E = Math.max(0, u - k + hub.SPINE_LATE_SLIDE_IN_MARGIN_WORLD - n) * (1 - e);
+          let rowOffsetX = (0, hub.spineRowOffset)();
+          let lateSlideX = 0;
+          if (lateSlideInRef.current < 1 && !hub.homeStackIsMobileLiveRef.current) {
+            let lateSlideEase = 1 - (1 - lateSlideInRef.current) ** 3;
+            lateSlideX = Math.max(0, screenRightX - rowOffsetX + hub.SPINE_LATE_SLIDE_IN_MARGIN_WORLD - slotXHere) * (1 - lateSlideEase);
           }
-          let C = tg ? tY * tY * (3 - tY * 2) : tb ? 1 - to(tA) : 1;
+          let rowXBlend = isLeadBook ? seatProgress * seatProgress * (3 - seatProgress * 2) : isFirstSpineBook ? 1 - easeInOutQuad(arriveProgress) : 1;
           if ((0, hub.poseTermsWanted)()) {
-            r7.current.xBlend = C;
+            poseDebugTermsRef.current.xBlend = rowXBlend;
           }
-          rM.current.position.x = (n * (1 + ig * 0.1) + r4 + k + E + 0) * C;
-          rM.current.position.y = ij;
-          if (iy && !tg && !tb && o !== 0 && U) {
-            let e = (u - s) * 0.25;
-            let t = rM.current.position.x;
-            if (t < s - e || t > u + e) {
-              rM.current.visible = false;
+          bookGroupRef.current.position.x = (slotXHere * (1 + slotSpreadEase * 0.1) + coverflowShift + rowOffsetX + lateSlideX + 0) * rowXBlend;
+          bookGroupRef.current.position.y = bookY;
+          if (isNotCart && !isLeadBook && !isFirstSpineBook && pxPerWorldX !== 0 && ROW_CULL_ENABLED) {
+            let slideMargin = (screenRightX - screenLeftX) * 0.25;
+            let bookXNow = bookGroupRef.current.position.x;
+            if (bookXNow < screenLeftX - slideMargin || bookXNow > screenRightX + slideMargin) {
+              bookGroupRef.current.visible = false;
             }
           }
-          if (ii.current) {
-            ia.current += (ij - ia.current) * (1 - Math.exp(Y * -12));
-            rM.current.position.y = ia.current;
+          if (rowEnterBlendingRef.current) {
+            rowEnterYRef.current += (bookY - rowEnterYRef.current) * (1 - Math.exp(stepDelta * -12));
+            bookGroupRef.current.position.y = rowEnterYRef.current;
           }
-          let P = ai + (tg && !rb ? (0, hub.spineCoverflowZ)(a, n9) * n9 : (0, hub.spineCoverflowZ)(rx, n9) * (tb ? n9 : 1));
-          if (ii.current) {
-            ir.current += (P - ir.current) * (1 - Math.exp(Y * -12));
-            if (Math.abs(P - ir.current) < 0.01 && Math.abs(ij - ia.current) < 0.01) {
-              ir.current = P;
-              ia.current = ij;
-              rM.current.position.y = ij;
-              ii.current = false;
+          let rowBookZ = seatPlaneZ + (isLeadBook && !isDetailView ? (0, hub.spineCoverflowZ)(coverflowBlend, spineBlend) * spineBlend : (0, hub.spineCoverflowZ)(slotYaw, spineBlend) * (isFirstSpineBook ? spineBlend : 1));
+          if (rowEnterBlendingRef.current) {
+            rowEnterZRef.current += (rowBookZ - rowEnterZRef.current) * (1 - Math.exp(stepDelta * -12));
+            if (Math.abs(rowBookZ - rowEnterZRef.current) < 0.01 && Math.abs(bookY - rowEnterYRef.current) < 0.01) {
+              rowEnterZRef.current = rowBookZ;
+              rowEnterYRef.current = bookY;
+              bookGroupRef.current.position.y = bookY;
+              rowEnterBlendingRef.current = false;
             }
-            rM.current.position.z = ir.current;
+            bookGroupRef.current.position.z = rowEnterZRef.current;
           } else {
-            rM.current.position.z = P;
+            bookGroupRef.current.position.z = rowBookZ;
           }
-          let L = rM.current.position.x;
-          if (iO) {
-            rM.current.position.x += iW;
-            let e = iH ? iU : (g.V + -1.5 + 1.47 - rM.current.position.y) * iz;
-            rM.current.position.y += e;
+          let rowBookX = bookGroupRef.current.position.x;
+          if (isHomeLookInsideBook) {
+            bookGroupRef.current.position.x += lookInsideShiftX;
+            let lookInsideCoverLift = isMobileHomeStack ? lookInsideLiftY : (cartLayoutMath.V + -1.5 + 1.47 - bookGroupRef.current.position.y) * homeLookInsideAmount;
+            bookGroupRef.current.position.y += lookInsideCoverLift;
             if ((0, hub.poseTermsWanted)()) {
-              r7.current.oyl = e;
+              poseDebugTermsRef.current.oyl = lookInsideCoverLift;
             }
-            rM.current.scale.setScalar(iX);
+            bookGroupRef.current.scale.setScalar(lookInsideScale);
           }
-          let I = Y * 1000 / Math.max(1, hub.LOOK_INSIDE_OPEN_DELAY_MS);
-          ie.current = Math.max(0, Math.min(1, ie.current + (iO ? I : -I)));
-          if (iO || ie.current > 0.0001) {
-            let e = iz * (hub.SPINE_COVERFLOW_READ_POP_WORLD - hub.SPINE_COVERFLOW_Z_WORLD);
-            let t = rM.current.position.z + (iO ? iY + e : 0);
-            if (iH) {
-              let n = rM.current.position.z + (iO ? iz * 8 + e : 0);
-              let a = r.camera.position.z;
-              rM.current.scale.multiplyScalar(Math.max(0.001, a - n) / Math.max(0.001, a - t));
-              rM.current.position.z = n;
+          let lookInsideStep = stepDelta * 1000 / Math.max(1, hub.LOOK_INSIDE_OPEN_DELAY_MS);
+          lookInsideLiftRef.current = Math.max(0, Math.min(1, lookInsideLiftRef.current + (isHomeLookInsideBook ? lookInsideStep : -lookInsideStep)));
+          if (isHomeLookInsideBook || lookInsideLiftRef.current > 0.0001) {
+            let readPop = homeLookInsideAmount * (hub.SPINE_COVERFLOW_READ_POP_WORLD - hub.SPINE_COVERFLOW_Z_WORLD);
+            let popZ = bookGroupRef.current.position.z + (isHomeLookInsideBook ? lookInsideZPush + readPop : 0);
+            if (isMobileHomeStack) {
+              let mobilePopZ = bookGroupRef.current.position.z + (isHomeLookInsideBook ? homeLookInsideAmount * 8 + readPop : 0);
+              let cameraZ = frameState.camera.position.z;
+              bookGroupRef.current.scale.multiplyScalar(Math.max(0.001, cameraZ - mobilePopZ) / Math.max(0.001, cameraZ - popZ));
+              bookGroupRef.current.position.z = mobilePopZ;
             } else {
-              rM.current.position.z = G(t, Math.max(hub.BOOK_STACK_SHADOW_CATCHER_PLANE_Z + 15, t), to(ie.current));
+              bookGroupRef.current.position.z = lerpScalar(popZ, Math.max(hub.BOOK_STACK_SHADOW_CATCHER_PLANE_Z + 15, popZ), easeInOutQuad(lookInsideLiftRef.current));
             }
           }
-          let _ = iO && lookInsidePageInteractionOpen;
-          let F = Y * 1000 / Math.max(1, _ ? hub.LOOK_INSIDE_OPEN_DELAY_MS : hub.LOOK_INSIDE_COVER_MS);
-          it.current = Math.max(0, Math.min(1, it.current + (_ ? F : -F)));
-          if (it.current > 0.0001) {
-            let e = rM.current.position.y;
-            let t = rM.current.position.z;
-            let n = ta.set(L, e, t).project(r.camera).x;
-            let a = ta.set(L + 1, e, t).project(r.camera).x - n;
-            if (Math.abs(a) > 0.000001) {
-              rM.current.position.x += -n / a * to(it.current);
+          let pageInteractionOpen = isHomeLookInsideBook && lookInsidePageInteractionOpen;
+          let pageInteractionStep = stepDelta * 1000 / Math.max(1, pageInteractionOpen ? hub.LOOK_INSIDE_OPEN_DELAY_MS : hub.LOOK_INSIDE_COVER_MS);
+          lookInsidePageShiftRef.current = Math.max(0, Math.min(1, lookInsidePageShiftRef.current + (pageInteractionOpen ? pageInteractionStep : -pageInteractionStep)));
+          if (lookInsidePageShiftRef.current > 0.0001) {
+            let pageBookY = bookGroupRef.current.position.y;
+            let pageBookZ = bookGroupRef.current.position.z;
+            let pageProjX = projectedPoint.set(rowBookX, pageBookY, pageBookZ).project(frameState.camera).x;
+            let pagePxPerWorldX = projectedPoint.set(rowBookX + 1, pageBookY, pageBookZ).project(frameState.camera).x - pageProjX;
+            if (Math.abs(pagePxPerWorldX) > 0.000001) {
+              bookGroupRef.current.position.x += -pageProjX / pagePxPerWorldX * easeInOutQuad(lookInsidePageShiftRef.current);
             }
           }
-          i$(iz);
+          applyReadZoomPan(homeLookInsideAmount);
         } else {
-          if (a3.current) {
-            ii.current = false;
-            if (rv < catalogue.J) {
-              a6.current = 0;
-              a9.current = false;
-              a8.current = true;
+          if (wasInSpineRowRef.current) {
+            rowEnterBlendingRef.current = false;
+            if (shelfIndex < catalogue.J) {
+              rowExitOffsetXRef.current = 0;
+              rowExitZActiveRef.current = false;
+              resetMoveClampRef.current = true;
             } else {
-              a6.current = rM.current.position.x;
-              if (tg) {
-                a7.current = rM.current.position.z;
-                a9.current = Math.abs(rM.current.position.z - iM) > 0.05;
-                let e = r0.current;
-                e.w = r1.current.w;
-                e.quat.copy(r1.current.quat);
-                e.dy = rM.current.position.y - ij;
-                e.k = +(!!(e.w > 0.001) || !!(Math.abs(e.dy) > 0.05));
+              rowExitOffsetXRef.current = bookGroupRef.current.position.x;
+              if (isLeadBook) {
+                rowExitZRef.current = bookGroupRef.current.position.z;
+                rowExitZActiveRef.current = Math.abs(bookGroupRef.current.position.z - bookPlaneZ) > 0.05;
+                let carryCapture = featuredCarryRef.current;
+                carryCapture.w = featuredBlendRef.current.w;
+                carryCapture.quat.copy(featuredBlendRef.current.quat);
+                carryCapture.dy = bookGroupRef.current.position.y - bookY;
+                carryCapture.k = +(!!(carryCapture.w > 0.001) || !!(Math.abs(carryCapture.dy) > 0.05));
               } else {
-                a9.current = false;
+                rowExitZActiveRef.current = false;
               }
             }
-            if (tb) {
-              rK.current = 0;
-              na.current.x = eL.x;
-              na.current.y = eL.y;
-              na.current.z = eL.z;
+            if (isFirstSpineBook) {
+              scrollRotateProgressRef.current = 0;
+              bookEulerRef.current.x = FRONT_FACING_ROTATION.x;
+              bookEulerRef.current.y = FRONT_FACING_ROTATION.y;
+              bookEulerRef.current.z = FRONT_FACING_ROTATION.z;
             }
-            if (tb || catalogue.Z && rv === catalogue.t - 1) {
-              a8.current = true;
+            if (isFirstSpineBook || catalogue.Z && shelfIndex === catalogue.t - 1) {
+              resetMoveClampRef.current = true;
             }
           }
-          a3.current = false;
-          if (!tg && !tb) {
-            rM.current.rotation.set(0, 0, 0);
+          wasInSpineRowRef.current = false;
+          if (!isLeadBook && !isFirstSpineBook) {
+            bookGroupRef.current.rotation.set(0, 0, 0);
           }
-          if (Math.abs(a6.current) > 0.01) {
-            a6.current += (0 - a6.current) * (1 - Math.exp(Y * -12));
-            if (Math.abs(a6.current) < 0.01) {
-              a6.current = 0;
+          if (Math.abs(rowExitOffsetXRef.current) > 0.01) {
+            rowExitOffsetXRef.current += (0 - rowExitOffsetXRef.current) * (1 - Math.exp(stepDelta * -12));
+            if (Math.abs(rowExitOffsetXRef.current) < 0.01) {
+              rowExitOffsetXRef.current = 0;
             }
-            rM.current.position.x = a6.current;
+            bookGroupRef.current.position.x = rowExitOffsetXRef.current;
           } else {
-            rM.current.position.x = 0;
+            bookGroupRef.current.position.x = 0;
           }
-          if (stackMode !== "cart" && T == null) {
+          if (stackMode !== "cart" && shelfSlideProgress == null) {
             (0, hub.resetSpineSelection)();
           }
-          let e = g.V + i_;
-          let r = hub.detailReturnSettleLiveRef.current === index;
-          if (!r) {
-            id.current = null;
+          let detailReturnTargetY = cartLayoutMath.V + alignOffsetY;
+          let isDetailReturnSettling = hub.detailReturnSettleLiveRef.current === index;
+          if (!isDetailReturnSettling) {
+            detailReturnSettleYRef.current = null;
           }
-          if (r) {
-            io.current = null;
-            if (id.current === null) {
-              id.current = ic.current;
+          if (isDetailReturnSettling) {
+            detailReturnYRef.current = null;
+            if (detailReturnSettleYRef.current === null) {
+              detailReturnSettleYRef.current = detailLastYRef.current;
             }
-            let t = 1 - Math.pow(1 - hub.DETAIL_POSITION_LERP, Y * 60);
-            id.current += (e - id.current) * t;
-            rM.current.position.y = id.current;
-          } else if (il.current && io.current === null) {
-            io.current = rM.current.position.y;
-            iu.current = 0;
+            let detailLerpAlpha = 1 - Math.pow(1 - hub.DETAIL_POSITION_LERP, stepDelta * 60);
+            detailReturnSettleYRef.current += (detailReturnTargetY - detailReturnSettleYRef.current) * detailLerpAlpha;
+            bookGroupRef.current.position.y = detailReturnSettleYRef.current;
+          } else if (wasDetailForReturnRef.current && detailReturnYRef.current === null) {
+            detailReturnYRef.current = bookGroupRef.current.position.y;
+            detailReturnElapsedRef.current = 0;
           }
-          if (r || io.current === null) {
-            if (!r) {
-              rM.current.position.y = ij;
+          if (isDetailReturnSettling || detailReturnYRef.current === null) {
+            if (!isDetailReturnSettling) {
+              bookGroupRef.current.position.y = bookY;
             }
           } else {
-            iu.current += Y;
-            let e = 1 - Math.pow(1 - hub.DETAIL_POSITION_LERP, Y * 60);
-            let t = io.current + (ij - io.current) * e;
-            io.current = t;
-            rM.current.position.y = t;
-            if (Math.abs(ij - t) < 0.01 || iu.current > 1.5) {
-              io.current = null;
-              rM.current.position.y = ij;
+            detailReturnElapsedRef.current += stepDelta;
+            let returnLerpAlpha = 1 - Math.pow(1 - hub.DETAIL_POSITION_LERP, stepDelta * 60);
+            let returnedY = detailReturnYRef.current + (bookY - detailReturnYRef.current) * returnLerpAlpha;
+            detailReturnYRef.current = returnedY;
+            bookGroupRef.current.position.y = returnedY;
+            if (Math.abs(bookY - returnedY) < 0.01 || detailReturnElapsedRef.current > 1.5) {
+              detailReturnYRef.current = null;
+              bookGroupRef.current.position.y = bookY;
             }
           }
-          if (a9.current) {
-            a7.current += (iM - a7.current) * (1 - Math.exp(Y * -12));
-            if (Math.abs(iM - a7.current) < 0.01) {
-              a7.current = iM;
-              a9.current = false;
+          if (rowExitZActiveRef.current) {
+            rowExitZRef.current += (bookPlaneZ - rowExitZRef.current) * (1 - Math.exp(stepDelta * -12));
+            if (Math.abs(bookPlaneZ - rowExitZRef.current) < 0.01) {
+              rowExitZRef.current = bookPlaneZ;
+              rowExitZActiveRef.current = false;
             }
-            rM.current.position.z = a7.current;
+            bookGroupRef.current.position.z = rowExitZRef.current;
           } else {
-            rM.current.position.z = iM;
+            bookGroupRef.current.position.z = bookPlaneZ;
           }
-          if (tg && r0.current.k > 0) {
-            rM.current.position.y += r0.current.dy * r0.current.k;
+          if (isLeadBook && featuredCarryRef.current.k > 0) {
+            bookGroupRef.current.position.y += featuredCarryRef.current.dy * featuredCarryRef.current.k;
           }
         }
       }
-      iJ.copy(rM.current.position);
+      basePosition.copy(bookGroupRef.current.position);
       if (stackMode === "cart") {
         if (cartLineCount > 0 && cartInShelf) {
-          let e = iM + cartStackFitZ;
-          let n = cartReturning && e9 ? (1 - eJ) * iR : 0;
-          let a = !cartReturning && e9 ? 0 : iJ.x;
-          rM.current.position.x = G(a, 0, iE) - iJ.x * n;
-          if (A != null) {
-            let t = r.viewport.getCurrentViewport(r.camera, tr.set(0, 0, e));
-            let n = Math.max(-g.v, t.width);
-            let a = cartEntry?.fromShelf ? 1 : iE;
-            rM.current.position.x -= n * A * a;
+          let cartStackZ = bookPlaneZ + cartStackFitZ;
+          let hiddenReturnWeight = cartReturning && cartEntryNotVisible ? (1 - cartEntryProgress) * cartReturnEase : 0;
+          let cartFromX = !cartReturning && cartEntryNotVisible ? 0 : basePosition.x;
+          bookGroupRef.current.position.x = lerpScalar(cartFromX, 0, cartBlend) - basePosition.x * hiddenReturnWeight;
+          if (stackExitProgress != null) {
+            let cartViewport = frameState.viewport.getCurrentViewport(frameState.camera, viewportProbe.set(0, 0, cartStackZ));
+            let exitSlideDistance = Math.max(-cartLayoutMath.v, cartViewport.width);
+            let exitSlideBlend = cartEntry?.fromShelf ? 1 : cartBlend;
+            bookGroupRef.current.position.x -= exitSlideDistance * stackExitProgress * exitSlideBlend;
           }
-          let i = cartLineCenterY + hub.cartPanYLiveRef.current;
-          if (rF.current.entry !== cartEntry) {
-            let n = r.viewport.getCurrentViewport(r.camera, tr.set(0, 0, e));
-            rF.current = {
+          let cartLineY = cartLineCenterY + hub.cartPanYLiveRef.current;
+          if (cartEntryFrameRef.current.entry !== cartEntry) {
+            let entryViewport = frameState.viewport.getCurrentViewport(frameState.camera, viewportProbe.set(0, 0, cartStackZ));
+            cartEntryFrameRef.current = {
               entry: cartEntry,
-              y: cartEntry ? (0, f.P)(cartEntry, index, i, n.height / 2, 0) : null,
+              y: cartEntry ? (0, cartEntryTiming.P)(cartEntry, index, cartLineY, entryViewport.height / 2, 0) : null,
               framed: false
             };
           }
-          let l = rF.current.y;
-          let o = cartRevealed && !af.current;
-          af.current = cartRevealed;
-          if (cartEntry?.visibleBookIndices.includes(index) && !cartReturning && H < 1 || o && cartRevealInPlace) {
-            ah.current = i;
-          } else if (o) {
-            ah.current = i + (l != null && cartEntry?.bookIndex != null && index < cartEntry.bookIndex ? 1 : -1) * cartRevealRiseWorld;
-          } else if (ah.current === null) {
-            ah.current = i;
+          let entryFramedY = cartEntryFrameRef.current.y;
+          let justRevealed = cartRevealed && !cartRevealedPrevRef.current;
+          cartRevealedPrevRef.current = cartRevealed;
+          if (cartEntry?.visibleBookIndices.includes(index) && !cartReturning && cartLayoutProgress < 1 || justRevealed && cartRevealInPlace) {
+            cartRevealYRef.current = cartLineY;
+          } else if (justRevealed) {
+            cartRevealYRef.current = cartLineY + (entryFramedY != null && cartEntry?.bookIndex != null && index < cartEntry.bookIndex ? 1 : -1) * cartRevealRiseWorld;
+          } else if (cartRevealYRef.current === null) {
+            cartRevealYRef.current = cartLineY;
           }
-          ah.current += (i - ah.current) * (1 - Math.exp(-(3 / hub.CART_REVEAL_RISE_S) * Y));
-          if (Math.abs(i - ah.current) < 0.002) {
-            ah.current = i;
+          cartRevealYRef.current += (cartLineY - cartRevealYRef.current) * (1 - Math.exp(-(3 / hub.CART_REVEAL_RISE_S) * stepDelta));
+          if (Math.abs(cartLineY - cartRevealYRef.current) < 0.002) {
+            cartRevealYRef.current = cartLineY;
           }
-          let s = cartReturning || l == null ? iJ.y : l;
-          let u = cartReturning && l != null && eJ != null ? (l - iJ.y) * (1 - eJ) * iR : 0;
-          rM.current.position.y = G(s, ah.current, iE) + u;
-          rj.current = 1;
-          rM.current.scale.setScalar(1);
-          rO.current = true;
-          rA.current = null;
-          rT.current = null;
-          let c = !cartReturning && e9 ? iM : iJ.z;
-          rM.current.position.z = G(c, e, iE) + (iM - iJ.z) * n;
-        } else if (rA.current === "slide") {
-          let e = Math.min(1, Math.max(0, W));
-          rj.current = 1;
-          rM.current.scale.setScalar(1);
-          let t = r.viewport.getCurrentViewport(r.camera, tr.set(0, 0, iJ.z));
-          if (tO || rC.current != null || rP.current !== "hidden") {
-            if (!tO && rC.current == null) {
-              ex.setFromObject(nu.current ?? rM.current);
-              let e = r.camera.position.x - t.width / 2;
-              rC.current = ex.isEmpty() ? g.v : -Math.max(0, ex.max.x - e + t.width * 0.12);
+          let cartFromY = cartReturning || entryFramedY == null ? basePosition.y : entryFramedY;
+          let returnYOffset = cartReturning && entryFramedY != null && cartEntryProgress != null ? (entryFramedY - basePosition.y) * (1 - cartEntryProgress) * cartReturnEase : 0;
+          bookGroupRef.current.position.y = lerpScalar(cartFromY, cartRevealYRef.current, cartBlend) + returnYOffset;
+          appearScaleRef.current = 1;
+          bookGroupRef.current.scale.setScalar(1);
+          wasInCartShelfRef.current = true;
+          cartRemovePhaseRef.current = null;
+          cartRemoveStartPoseRef.current = null;
+          let cartFromZ = !cartReturning && cartEntryNotVisible ? bookPlaneZ : basePosition.z;
+          bookGroupRef.current.position.z = lerpScalar(cartFromZ, cartStackZ, cartBlend) + (bookPlaneZ - basePosition.z) * hiddenReturnWeight;
+        } else if (cartRemovePhaseRef.current === "slide") {
+          let slideBlend = Math.min(1, Math.max(0, nonCartSlideProgress));
+          appearScaleRef.current = 1;
+          bookGroupRef.current.scale.setScalar(1);
+          let slideViewport = frameState.viewport.getCurrentViewport(frameState.camera, viewportProbe.set(0, 0, basePosition.z));
+          if (inSpineRow || cartRemoveSlideTargetXRef.current != null || cartNonShelfModeRef.current !== "hidden") {
+            if (!inSpineRow && cartRemoveSlideTargetXRef.current == null) {
+              stackBox.setFromObject(stackBlockRef.current ?? bookGroupRef.current);
+              let viewportLeftX = frameState.camera.position.x - slideViewport.width / 2;
+              cartRemoveSlideTargetXRef.current = stackBox.isEmpty() ? cartLayoutMath.v : -Math.max(0, stackBox.max.x - viewportLeftX + slideViewport.width * 0.12);
             }
           } else {
-            rC.current = -t.width;
+            cartRemoveSlideTargetXRef.current = -slideViewport.width;
           }
-          let n = tO ? (iJ.x > 0 ? 1 : -1) * Math.max(-g.v, t.width) : rC.current ?? g.v;
-          if (!tO && !cartReturning) {
-            if (e >= 1) {
-              let e = t.width * -0.3;
-              let r = Math.abs(n) * 3 / (E.h / 1000);
-              if (rI.current > e) {
-                rI.current = Math.max(e, rI.current - r * Y);
-                (0, b.J)();
+          let slideTargetX = inSpineRow ? (basePosition.x > 0 ? 1 : -1) * Math.max(-cartLayoutMath.v, slideViewport.width) : cartRemoveSlideTargetXRef.current ?? cartLayoutMath.v;
+          if (!inSpineRow && !cartReturning) {
+            if (slideBlend >= 1) {
+              let driftLimitX = slideViewport.width * -0.3;
+              let driftSpeedX = Math.abs(slideTargetX) * 3 / (cartTiming.h / 1000);
+              if (cartRemoveSlideOffsetXRef.current > driftLimitX) {
+                cartRemoveSlideOffsetXRef.current = Math.max(driftLimitX, cartRemoveSlideOffsetXRef.current - driftSpeedX * stepDelta);
+                (0, bookStack.J)();
               }
             } else {
-              rI.current = 0;
+              cartRemoveSlideOffsetXRef.current = 0;
             }
           }
-          rM.current.position.x = iJ.x + (n + (tO ? 0 : rI.current)) * e;
-          rM.current.position.y = iJ.y;
-          rM.current.position.z = iJ.z;
-          if (e >= 1) {
-            rM.current.visible = false;
+          bookGroupRef.current.position.x = basePosition.x + (slideTargetX + (inSpineRow ? 0 : cartRemoveSlideOffsetXRef.current)) * slideBlend;
+          bookGroupRef.current.position.y = basePosition.y;
+          bookGroupRef.current.position.z = basePosition.z;
+          if (slideBlend >= 1) {
+            bookGroupRef.current.visible = false;
           }
         } else {
-          rM.current.scale.setScalar(1);
-          if (rT.current) {
-            rM.current.position.copy(rT.current.position);
+          bookGroupRef.current.scale.setScalar(1);
+          if (cartRemoveStartPoseRef.current) {
+            bookGroupRef.current.position.copy(cartRemoveStartPoseRef.current.position);
           }
         }
       }
-      if (iT) {
-        io.current = null;
+      if (isDetailBook) {
+        detailReturnYRef.current = null;
       }
-      il.current = iT;
-      let i0 = (lookInsideOpenProgressRef?.current ?? 0) > 0.1;
-      let i1 = stackMode === "spine" && browseHoverIndex === index;
-      if (((isActive || isDetailOpen && detailBookIndex === index) && stackMode !== "cart" && stackMode !== "spine" || i1) && !i0) {
-        im.current = dragLiftActive;
+      wasDetailForReturnRef.current = isDetailBook;
+      let lookInsideBlocksLift = (lookInsideOpenProgressRef?.current ?? 0) > 0.1;
+      let isHoveredSpineBook = stackMode === "spine" && browseHoverIndex === index;
+      if (((isActive || isDetailOpen && detailBookIndex === index) && stackMode !== "cart" && stackMode !== "spine" || isHoveredSpineBook) && !lookInsideBlocksLift) {
+        dragLiftWasActiveRef.current = dragLiftActive;
         if (dragLiftActive) {
-          ih.current = Math.min(1, ih.current + 1 / 0.3 * Y);
+          dragLiftRef.current = Math.min(1, dragLiftRef.current + 1 / 0.3 * stepDelta);
         } else {
-          ih.current = Math.max(0, ih.current - Y * 2);
+          dragLiftRef.current = Math.max(0, dragLiftRef.current - stepDelta * 2);
         }
-        let e = ih.current;
-        let t = Math.sin(e * Math.PI) * (1 - e) * 0.12;
-        rM.current.position.z += (e * e * (3 - e * 2) + t) * 1;
+        let liftProgress = dragLiftRef.current;
+        let liftOvershoot = Math.sin(liftProgress * Math.PI) * (1 - liftProgress) * 0.12;
+        bookGroupRef.current.position.z += (liftProgress * liftProgress * (3 - liftProgress * 2) + liftOvershoot) * 1;
       } else {
-        im.current = false;
-        if (ih.current > 0) {
-          ih.current = Math.max(0, ih.current - Y * 2);
-          let e = ih.current;
-          let t = Math.sin(e * Math.PI) * (1 - e) * 0.12;
-          if (!tE) {
-            rM.current.position.z += (e * e * (3 - e * 2) + t) * 1;
+        dragLiftWasActiveRef.current = false;
+        if (dragLiftRef.current > 0) {
+          dragLiftRef.current = Math.max(0, dragLiftRef.current - stepDelta * 2);
+          let liftFadeProgress = dragLiftRef.current;
+          let liftFadeOvershoot = Math.sin(liftFadeProgress * Math.PI) * (1 - liftFadeProgress) * 0.12;
+          if (!cartRemoving) {
+            bookGroupRef.current.position.z += (liftFadeProgress * liftFadeProgress * (3 - liftFadeProgress * 2) + liftFadeOvershoot) * 1;
           }
         }
       }
-      if ((!isDetailOpen || detailBookIndex !== index) && stackMode !== "cart" && !tO && ib > 0.6) {
-        let e = Math.min(1, (ib - 0.6) / 0.4);
-        let t = e * e * e * hub.SHELF_ROW_PITCH_WORLD * 2.25;
-        rM.current.position.y += t;
+      if ((!isDetailOpen || detailBookIndex !== index) && stackMode !== "cart" && !inSpineRow && scrollSlotOffset > 0.6) {
+        let rowBoostProgress = Math.min(1, (scrollSlotOffset - 0.6) / 0.4);
+        let rowBoostY = rowBoostProgress * rowBoostProgress * rowBoostProgress * hub.SHELF_ROW_PITCH_WORLD * 2.25;
+        bookGroupRef.current.position.y += rowBoostY;
         if ((0, hub.poseTermsWanted)()) {
-          r7.current.boost = t;
+          poseDebugTermsRef.current.boost = rowBoostY;
         }
       }
-      if (iT) {
-        ic.current = rM.current.position.y;
+      if (isDetailBook) {
+        detailLastYRef.current = bookGroupRef.current.position.y;
       }
-      let i2 = Math.abs(ib);
-      let i5 = to((0, hub.scrollRotationProgress)(i2, hub.homeStackIsMobileLiveRef.current, ib > 0));
-      if (rb && (iA || iG)) {
-        i5 = Math.max(i5, to(Math.max(0, Math.min(1, a2.current))));
+      let rowDistance = Math.abs(scrollSlotOffset);
+      let scrollRotationTarget = easeInOutQuad((0, hub.scrollRotationProgress)(rowDistance, hub.homeStackIsMobileLiveRef.current, scrollSlotOffset > 0));
+      if (isDetailView && (isDetailTarget || precedesDetail)) {
+        scrollRotationTarget = Math.max(scrollRotationTarget, easeInOutQuad(Math.max(0, Math.min(1, detailExitRotRef.current))));
       }
-      if (tg && (tO || tH > 0) && !rb && !isDetailOpen) {
-        i5 = 0;
+      if (isLeadBook && (inSpineRow || rowRotateProgress > 0) && !isDetailView && !isDetailOpen) {
+        scrollRotationTarget = 0;
       }
-      if (tb && tO && !isDetailOpen) {
-        i5 = 0;
+      if (isFirstSpineBook && inSpineRow && !isDetailOpen) {
+        scrollRotationTarget = 0;
       }
-      let i4 = Math.min(1, hub.SCROLL_ROTATION_MOMENTUM * tC(r.clock.elapsedTime));
+      let rotationFollowRate = Math.min(1, hub.SCROLL_ROTATION_MOMENTUM * scrollSpeedBoost(frameState.clock.elapsedTime));
       if (!isDetailOpen || !hub.bookOpenTransitionLiveRef.current.active || !hub.bookOpenTransitionLiveRef.current.returning || hub.bookOpenTransitionLiveRef.current.index !== index) {
-        rK.current = G(rK.current, i5, i4);
+        scrollRotateProgressRef.current = lerpScalar(scrollRotateProgressRef.current, scrollRotationTarget, rotationFollowRate);
       }
-      n6.current.bsp = ib;
-      n6.current.rowPitch = ar;
-      let i3 = tX ? nV.current.remainingY(r.clock.elapsedTime * 1000) : 0;
-      let i8 = ib + i3 / ar;
-      if (i3 !== 0) {
-        rK.current = Math.max(rK.current, to((0, hub.scrollRotationProgress)(Math.abs(i8), hub.homeStackIsMobileLiveRef.current, i8 > 0)));
+      shelfOffsetRef.current.bsp = scrollSlotOffset;
+      shelfOffsetRef.current.rowPitch = shelfRowPitch;
+      let detailEntryRemainingY = detailIdle ? detailEntranceRef.current.remainingY(frameState.clock.elapsedTime * 1000) : 0;
+      let rowOffsetWithEntry = scrollSlotOffset + detailEntryRemainingY / shelfRowPitch;
+      if (detailEntryRemainingY !== 0) {
+        scrollRotateProgressRef.current = Math.max(scrollRotateProgressRef.current, easeInOutQuad((0, hub.scrollRotationProgress)(Math.abs(rowOffsetWithEntry), hub.homeStackIsMobileLiveRef.current, rowOffsetWithEntry > 0)));
       }
       if (hub.bookOpenTransitionLiveRef.current.active && hub.bookOpenTransitionLiveRef.current.index === index && !isDetailOpen) {
-        rK.current = 0;
+        scrollRotateProgressRef.current = 0;
       }
       {
-        let e = nr.current;
-        let t = rK.current;
-        nr.current = t;
-        let r = Math.abs(t - e) < 0.2;
-        if (e < 0.5 != t < 0.5 && r && stackMode !== "cart" && stackMode !== "spine") {
+        let prevRotationProgress = prevScrollRotateRef.current;
+        let rotationProgress = scrollRotateProgressRef.current;
+        prevScrollRotateRef.current = rotationProgress;
+        let smallRotationStep = Math.abs(rotationProgress - prevRotationProgress) < 0.2;
+        if (prevRotationProgress < 0.5 != rotationProgress < 0.5 && smallRotationStep && stackMode !== "cart" && stackMode !== "spine") {
           (0, soundBridge.t)(0);
         }
       }
-      let i6 = (lookInsideOpenProgressRef?.current ?? 0) > 0.001;
-      if (i6 && coverBoneLagRadRef) {
+      let lookInsideStarted = (lookInsideOpenProgressRef?.current ?? 0) > 0.001;
+      if (lookInsideStarted && coverBoneLagRadRef) {
         coverBoneLagRadRef.current.front = 0;
         coverBoneLagRadRef.current.back = 0;
       }
-      let i7 = isActive && stackMode !== "cart" && stackMode !== "spine" && !i6 ? coverBoneLagRadRef?.current ?? {
+      let coverLag = isActive && stackMode !== "cart" && stackMode !== "spine" && !lookInsideStarted ? coverBoneLagRadRef?.current ?? {
         front: 0,
         back: 0
       } : {
         front: 0,
         back: 0
       };
-      nn.current = G(nn.current, +(ib > 0), i4);
-      if (i3 !== 0) {
-        nn.current = +(i8 > 0);
+      leanSideRef.current = lerpScalar(leanSideRef.current, +(scrollSlotOffset > 0), rotationFollowRate);
+      if (detailEntryRemainingY !== 0) {
+        leanSideRef.current = +(rowOffsetWithEntry > 0);
       }
-      rG.current.slerpQuaternions(eS, eM, nn.current);
-      rk.current.slerpQuaternions(ek, rG.current, rK.current);
-      let i9 = i7.front > 0.000001 || i7.back > 0.000001;
-      if (!aA.current && (i9 || iT)) {
-        aA.current = true;
-        if (aN.front) {
-          (0, S.l)(aN.front, () => {});
+      leanQuatRef.current.slerpQuaternions(SPINE_QUAT_BEHIND, SPINE_QUAT_AHEAD, leanSideRef.current);
+      scrollPoseQuatRef.current.slerpQuaternions(SHELF_REST_QUAT, leanQuatRef.current, scrollRotateProgressRef.current);
+      let coverLagActive = coverLag.front > 0.000001 || coverLag.back > 0.000001;
+      if (!coverFlapsPrimedRef.current && (coverLagActive || isDetailBook)) {
+        coverFlapsPrimedRef.current = true;
+        if (coverPageImages.front) {
+          (0, pageTextureCache.l)(coverPageImages.front, () => {});
         }
-        if (aN.back) {
-          (0, S.l)(aN.back, () => {});
+        if (coverPageImages.back) {
+          (0, pageTextureCache.l)(coverPageImages.back, () => {});
         }
-        aD(true);
+        setCoverFlapsPrimed(true);
       }
-      if (aA.current && aB.current === null && (0, S.F)(aN.front) && (0, S.F)(aN.back)) {
-        aB.current = performance.now();
+      if (coverFlapsPrimedRef.current && coverImagesReadyAtRef.current === null && (0, pageTextureCache.F)(coverPageImages.front) && (0, pageTextureCache.F)(coverPageImages.back)) {
+        coverImagesReadyAtRef.current = performance.now();
       }
-      az.current = aB.current === null ? 0 : td(Math.min(1, (performance.now() - aB.current) / 1000));
-      aE.current = i7.front * az.current;
-      aC.current = i7.back * az.current;
-      if (aT.current && !shelfPointerDown) {
-        aj.current = true;
+      coverImagesFadeRef.current = coverImagesReadyAtRef.current === null ? 0 : smootherstep(Math.min(1, (performance.now() - coverImagesReadyAtRef.current) / 1000));
+      frontOpenRadOutRef.current = coverLag.front * coverImagesFadeRef.current;
+      backOpenRadOutRef.current = coverLag.back * coverImagesFadeRef.current;
+      if (shelfPointerWasDownRef.current && !shelfPointerDown) {
+        coverHoverSuppressedRef.current = true;
       }
-      aT.current = shelfPointerDown;
-      let le = detailHovered || coverflowPeekHovered;
-      if (!le) {
-        aj.current = false;
+      shelfPointerWasDownRef.current = shelfPointerDown;
+      let anyHover = detailHovered || coverflowPeekHovered;
+      if (!anyHover) {
+        coverHoverSuppressedRef.current = false;
       }
-      let lt = (isDetailOpen && detailBookIndex === index || coverflowPeekHovered && tO && !rb && t2.settled && t2.to === index) && le && stackMode !== "cart" && !shelfPointerDown && !productionViewerActive && !aj.current;
-      let lr = (lookInsideOpenProgressRef?.current ?? 0) * hub.LOOK_INSIDE_FRONT_COVER_OPEN_RAD;
-      let ln = lt ? Math.max(0, ee - lr) : 0;
-      aF.current += (ln - aF.current) * 0.075;
-      if (aF.current < 0.0001 && ln === 0) {
-        aF.current = 0;
+      let coverHoverWanted = (isDetailOpen && detailBookIndex === index || coverflowPeekHovered && inSpineRow && !isDetailView && spineSelection.settled && spineSelection.to === index) && anyHover && stackMode !== "cart" && !shelfPointerDown && !productionViewerActive && !coverHoverSuppressedRef.current;
+      let lookInsideCoverRad = (lookInsideOpenProgressRef?.current ?? 0) * hub.LOOK_INSIDE_FRONT_COVER_OPEN_RAD;
+      let coverHoverTargetRad = coverHoverWanted ? Math.max(0, FRONT_COVER_PEEK_RAD - lookInsideCoverRad) : 0;
+      frontHoverRadOutRef.current += (coverHoverTargetRad - frontHoverRadOutRef.current) * 0.075;
+      if (frontHoverRadOutRef.current < 0.0001 && coverHoverTargetRad === 0) {
+        frontHoverRadOutRef.current = 0;
       }
-      if (!tO && aQ.current !== null) {
-        aQ.current = null;
-        aJ.current = null;
-        rZ.current.value = 0;
-        rZ.current.vel.v = 0;
+      if (!inSpineRow && cartRotQuatRef.current !== null) {
+        cartRotQuatRef.current = null;
+        rowAssembleBaselineRef.current = null;
+        coverflowYawSpringRef.current.value = 0;
+        coverflowYawSpringRef.current.vel.v = 0;
       }
-      if (rb && (iA || iG)) {
-        r$.current.copy(rk.current);
-      } else if (tg && tO && !rb) {
+      if (isDetailView && (isDetailTarget || precedesDetail)) {
+        poseQuatRef.current.copy(scrollPoseQuatRef.current);
+      } else if (isLeadBook && inSpineRow && !isDetailView) {
         if (stackMode !== "cart") {
-          eP.set(na.current.x, na.current.y, na.current.z);
-          eE.copy(rk.current).multiply(eC.setFromEuler(eP));
+          userRotationEuler.set(bookEulerRef.current.x, bookEulerRef.current.y, bookEulerRef.current.z);
+          userRotatedRestQuat.copy(scrollPoseQuatRef.current).multiply(userRotationQuat.setFromEuler(userRotationEuler));
         } else {
-          if (aQ.current === null) {
-            let e = new THREE.Quaternion().setFromEuler(new THREE.Euler(na.current.x, na.current.y, na.current.z));
-            aQ.current = Math.abs(e.w) > 0.98 ? e_.clone() : e;
+          if (cartRotQuatRef.current === null) {
+            let userPoseQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(bookEulerRef.current.x, bookEulerRef.current.y, bookEulerRef.current.z));
+            cartRotQuatRef.current = Math.abs(userPoseQuat.w) > 0.98 ? QUARTER_TURN_YAW_QUAT.clone() : userPoseQuat;
           }
-          eE.copy(rk.current).multiply(aQ.current);
+          userRotatedRestQuat.copy(scrollPoseQuatRef.current).multiply(cartRotQuatRef.current);
         }
-        let e = to(tG);
-        let t = (0, sceneMath.j)(0, 0.4, tK);
-        let r = rJ.current ? Math.min(1, tj / tc) : Math.max(G(e, 1, aI), t);
-        r$.current.slerpQuaternions(eE, ej, r);
-        r1.current.w = r;
-        r1.current.quat.copy(ej);
-      } else if (tb && tO && !rb) {
-        eF.copy(ek).multiply(e_);
-        r$.current.slerpQuaternions(ej, eF, to(tA));
-      } else if (ag.current > 0.01) {
-        r$.current.slerpQuaternions(rk.current, ej, ag.current);
+        let turnEase = easeInOutQuad(seatProgressBoosted);
+        let turnFloor = (0, sceneMath.j)(0, 0.4, seatProgressEased);
+        let turnBlend = spineUnwindRef.current ? Math.min(1, rawRotateProgress / LAST_FEATURED_RAMP_FRACTION) : Math.max(lerpScalar(turnEase, 1, joinProgress), turnFloor);
+        poseQuatRef.current.slerpQuaternions(userRotatedRestQuat, spineYawQuat, turnBlend);
+        featuredBlendRef.current.w = turnBlend;
+        featuredBlendRef.current.quat.copy(spineYawQuat);
+      } else if (isFirstSpineBook && inSpineRow && !isDetailView) {
+        shelfYawedQuat.copy(SHELF_REST_QUAT).multiply(QUARTER_TURN_YAW_QUAT);
+        poseQuatRef.current.slerpQuaternions(spineYawQuat, shelfYawedQuat, easeInOutQuad(arriveProgress));
+      } else if (spineBlendRef.current > 0.01) {
+        poseQuatRef.current.slerpQuaternions(scrollPoseQuatRef.current, spineYawQuat, spineBlendRef.current);
       } else {
-        r$.current.copy(rk.current);
-        let e = r0.current;
-        if (tg && e.k > 0) {
-          e.k *= Math.exp(Y * -12);
-          if (e.k < 0.01) {
-            e.k = 0;
+        poseQuatRef.current.copy(scrollPoseQuatRef.current);
+        let carryDecay = featuredCarryRef.current;
+        if (isLeadBook && carryDecay.k > 0) {
+          carryDecay.k *= Math.exp(stepDelta * -12);
+          if (carryDecay.k < 0.01) {
+            carryDecay.k = 0;
           }
-          let t = e.w * e.k;
-          if (t > 0.0001) {
-            eA.setFromEuler(eO.set(na.current.x, na.current.y, na.current.z));
-            eT.copy(r$.current).multiply(eA).slerp(e.quat, t);
-            r$.current.copy(eT.multiply(eA.invert()));
+          let carryAmount = carryDecay.w * carryDecay.k;
+          if (carryAmount > 0.0001) {
+            restRotationQuat.setFromEuler(restRotationEuler.set(bookEulerRef.current.x, bookEulerRef.current.y, bookEulerRef.current.z));
+            restBlendQuat.copy(poseQuatRef.current).multiply(restRotationQuat).slerp(carryDecay.quat, carryAmount);
+            poseQuatRef.current.copy(restBlendQuat.multiply(restRotationQuat.invert()));
           }
         }
       }
-      if (tE && rT.current) {
-        r$.current.copy(rT.current.quaternion);
+      if (cartRemoving && cartRemoveStartPoseRef.current) {
+        poseQuatRef.current.copy(cartRemoveStartPoseRef.current.quaternion);
       } else if (stackMode === "cart" && cartLineCount > 0 && cartInShelf) {
-        r$.current.slerp(eR, iE);
+        poseQuatRef.current.slerp(CART_LINE_QUAT, cartBlend);
       }
-      let la = 0;
-      if (rW.current !== null && rU.current) {
-        let e = rU.current;
-        let t = e === "add" ? x.Z : x.a;
-        let r = performance.now() - rW.current;
-        if (r >= t) {
-          rW.current = null;
-          rU.current = null;
+      let flySpinRad = 0;
+      if (cartSpinStartRef.current !== null && cartSpinKindRef.current) {
+        let flyKind = cartSpinKindRef.current;
+        let flyDurationMs = flyKind === "add" ? stackConstants.Z : stackConstants.a;
+        let flyElapsedMs = performance.now() - cartSpinStartRef.current;
+        if (flyElapsedMs >= flyDurationMs) {
+          cartSpinStartRef.current = null;
+          cartSpinKindRef.current = null;
         } else if (!((lookInsideOpenProgressRef?.current ?? 0) > 0.1)) {
-          la = (e === "add" ? 1 : -1) * td(r / t) * Math.PI * 2;
+          flySpinRad = (flyKind === "add" ? 1 : -1) * smootherstep(flyElapsedMs / flyDurationMs) * Math.PI * 2;
         }
       }
-      let li = lookInsideOpenProgressRef?.current;
-      let ll = li !== undefined ? Math.min(1, Math.max(0, li)) : 0;
-      let lo = hub.frozenLookInsideLiveRef.current;
-      let ls = lo.index === index && lo.value > 0.001;
-      let lu = ls ? lo.value : ll;
-      if (!ls && lu > 0.000001) {
-        rB.current = hub.lookInsideReadingProgressLiveRef.current ?? lookInsideReadProgressRef?.current ?? 0.5;
+      let lookInsideRaw = lookInsideOpenProgressRef?.current;
+      let lookInsideLive = lookInsideRaw !== undefined ? Math.min(1, Math.max(0, lookInsideRaw)) : 0;
+      let frozenLookInside = hub.frozenLookInsideLiveRef.current;
+      let isLookInsideFrozen = frozenLookInside.index === index && frozenLookInside.value > 0.001;
+      let lookInsideValue = isLookInsideFrozen ? frozenLookInside.value : lookInsideLive;
+      if (!isLookInsideFrozen && lookInsideValue > 0.000001) {
+        lookInsideReadingHoldRef.current = hub.lookInsideReadingProgressLiveRef.current ?? lookInsideReadProgressRef?.current ?? 0.5;
       }
-      let lc = ls ? rB.current : hub.lookInsideReadingProgressLiveRef.current ?? lookInsideReadProgressRef?.current ?? 0.5;
-      rD.current = lu;
-      let ld = lookInsidePageProgressRef ? Math.min(1, Math.max(0, lookInsidePageProgressRef.current ?? 0)) : 1;
-      let lp = !isDetailOpen && (stackMode !== "cart" || rA.current === "slide") && !!lookInsidePortalMounted && lu > 0.000001;
-      let lh = isDetailOpen && stackMode !== "cart" && (ls || detailBookIndex === index || lu > 0.000001 && aX.current !== null) || lp;
-      let lf = lh && lu > 0.000001;
-      aU.current.copy(r$.current);
-      if (lf) {
-        let e = lu < aV.current;
-        if (aX.current === null || lu < 0.02 || lu > 0.9999 || lp || e) {
-          if (aX.current === null) {
-            aX.current = aU.current.clone();
+      let readingProgress = isLookInsideFrozen ? lookInsideReadingHoldRef.current : hub.lookInsideReadingProgressLiveRef.current ?? lookInsideReadProgressRef?.current ?? 0.5;
+      lookInsideOpenOutRef.current = lookInsideValue;
+      let pageProgress = lookInsidePageProgressRef ? Math.min(1, Math.max(0, lookInsidePageProgressRef.current ?? 0)) : 1;
+      let isHomeLookInsidePortal = !isDetailOpen && (stackMode !== "cart" || cartRemovePhaseRef.current === "slide") && !!lookInsidePortalMounted && lookInsideValue > 0.000001;
+      let lookInsideEngaged = isDetailOpen && stackMode !== "cart" && (isLookInsideFrozen || detailBookIndex === index || lookInsideValue > 0.000001 && lookInsideBaseQuatRef.current !== null) || isHomeLookInsidePortal;
+      let lookInsideTurning = lookInsideEngaged && lookInsideValue > 0.000001;
+      preLookInsideQuatRef.current.copy(poseQuatRef.current);
+      if (lookInsideTurning) {
+        let lookInsideClosing = lookInsideValue < lookInsidePrevProgressRef.current;
+        if (lookInsideBaseQuatRef.current === null || lookInsideValue < 0.02 || lookInsideValue > 0.9999 || isHomeLookInsidePortal || lookInsideClosing) {
+          if (lookInsideBaseQuatRef.current === null) {
+            lookInsideBaseQuatRef.current = preLookInsideQuatRef.current.clone();
           } else {
-            aX.current.copy(aU.current);
+            lookInsideBaseQuatRef.current.copy(preLookInsideQuatRef.current);
           }
         }
-        aY.current.copy(aX.current).slerp(tT, lu);
-        rM.current.quaternion.copy(aY.current);
-      } else if (lh && aX.current != null && lu <= 0.000001) {
-        rM.current.quaternion.copy(aX.current);
+        lookInsideQuatRef.current.copy(lookInsideBaseQuatRef.current).slerp(lookInsideTargetQuat, lookInsideValue);
+        bookGroupRef.current.quaternion.copy(lookInsideQuatRef.current);
+      } else if (lookInsideEngaged && lookInsideBaseQuatRef.current != null && lookInsideValue <= 0.000001) {
+        bookGroupRef.current.quaternion.copy(lookInsideBaseQuatRef.current);
       } else {
-        rM.current.quaternion.copy(aU.current);
-        if (aX.current !== null && lu <= 0.000001) {
-          aX.current = null;
-          aH.current = null;
+        bookGroupRef.current.quaternion.copy(preLookInsideQuatRef.current);
+        if (lookInsideBaseQuatRef.current !== null && lookInsideValue <= 0.000001) {
+          lookInsideBaseQuatRef.current = null;
+          lookInsideStartRotRef.current = null;
         }
       }
-      let lm = hub.bookOpenTransitionLiveRef.current;
-      if (!lm.active || lm.index !== index) {
-        nq.current = null;
-        n0.current = null;
-        n1.current.dir = 0;
-        n1.current.lastY = null;
-        if (!rb) {
-          a5.current = null;
+      let openTransition = hub.bookOpenTransitionLiveRef.current;
+      if (!openTransition.active || openTransition.index !== index) {
+        returnYOffsetRef.current = null;
+        returnRotDeltaQuatRef.current = null;
+        returnYGuardRef.current.dir = 0;
+        returnYGuardRef.current.lastY = null;
+        if (!isDetailView) {
+          landingExitsRef.current = null;
         }
       }
-      if (lm.active && !isDetailOpen && stackMode !== "cart") {
-        let e = Math.max(0, Math.min(1, lm.progress));
-        if (index === lm.index) {
-          let e = g.V + lm.landingFrac * hub.SHELF_ROW_PITCH_WORLD + nZ.current + (hub.homeStackIsMobileLiveRef.current ? tk(lm.landingFrac) : 0);
-          let t = !lm.returning && hub.homeStackIsMobileLiveRef.current ? lm.landingExits : undefined;
-          let n = 0;
-          if (t) {
-            let a = r.viewport.getCurrentViewport(r.camera, tr.set(0, 0, iM));
-            n = t.slide * (a.height / 2 - e + hub.DETAIL_BOOK_EXIT_UP_CLEAR_WORLD);
-            a5.current = {
-              slide: t.slide,
-              rot: t.rot
+      if (openTransition.active && !isDetailOpen && stackMode !== "cart") {
+        let openTransitionProgress = Math.max(0, Math.min(1, openTransition.progress));
+        if (index === openTransition.index) {
+          let landingY = cartLayoutMath.V + openTransition.landingFrac * hub.SHELF_ROW_PITCH_WORLD + heroAlignYRef.current + (hub.homeStackIsMobileLiveRef.current ? spineRotationRemaining(openTransition.landingFrac) : 0);
+          let landingExits = !openTransition.returning && hub.homeStackIsMobileLiveRef.current ? openTransition.landingExits : undefined;
+          let landingExitOffsetY = 0;
+          if (landingExits) {
+            let landingViewport = frameState.viewport.getCurrentViewport(frameState.camera, viewportProbe.set(0, 0, bookPlaneZ));
+            landingExitOffsetY = landingExits.slide * (landingViewport.height / 2 - landingY + hub.DETAIL_BOOK_EXIT_UP_CLEAR_WORLD);
+            landingExitsRef.current = {
+              slide: landingExits.slide,
+              rot: landingExits.rot
             };
           }
-          let a = e + n;
-          let l = Math.max(0, Math.min(1, lm.activeProgress));
-          let o = Math.max(0, Math.min(1, lm.activeProgressY ?? lm.activeProgress));
-          rM.current.position.x = G(rM.current.position.x, 0, l);
-          let s = rM.current.position.y;
-          if (lm.returning) {
-            s = ij;
+          let landingTargetY = landingY + landingExitOffsetY;
+          let activeBlendX = Math.max(0, Math.min(1, openTransition.activeProgress));
+          let activeBlendY = Math.max(0, Math.min(1, openTransition.activeProgressY ?? openTransition.activeProgress));
+          bookGroupRef.current.position.x = lerpScalar(bookGroupRef.current.position.x, 0, activeBlendX);
+          let fromY = bookGroupRef.current.position.y;
+          if (openTransition.returning) {
+            fromY = bookY;
           }
-          if (lm.returning) {
-            if (nq.current == null) {
-              n0.current = (n0.current ?? new THREE.Quaternion()).copy(nJ.current).multiply(tP.copy(ek).invert());
-              nq.current = V - a;
+          if (openTransition.returning) {
+            if (returnYOffsetRef.current == null) {
+              returnRotDeltaQuatRef.current = (returnRotDeltaQuatRef.current ?? new THREE.Quaternion()).copy(frameStartQuatRef.current).multiply(restQuatInverse.copy(SHELF_REST_QUAT).invert());
+              returnYOffsetRef.current = startY - landingTargetY;
             }
           } else {
-            nq.current = null;
-            n0.current = null;
+            returnYOffsetRef.current = null;
+            returnRotDeltaQuatRef.current = null;
           }
-          let u = G(s, a + (nq.current ?? 0), o);
-          if (lm.returning) {
-            let e = a + (nq.current ?? 0);
-            u = Math.min(Math.max(u, Math.min(e, s)), Math.max(e, s));
-            let t = n1.current;
-            if (t.dir === 0 && Math.abs(u - e) > 0.5) {
-              t.dir = Math.sign(u - e);
+          let blendedY = lerpScalar(fromY, landingTargetY + (returnYOffsetRef.current ?? 0), activeBlendY);
+          if (openTransition.returning) {
+            let returnTargetY = landingTargetY + (returnYOffsetRef.current ?? 0);
+            blendedY = Math.min(Math.max(blendedY, Math.min(returnTargetY, fromY)), Math.max(returnTargetY, fromY));
+            let exitYGuard = returnYGuardRef.current;
+            if (exitYGuard.dir === 0 && Math.abs(blendedY - returnTargetY) > 0.5) {
+              exitYGuard.dir = Math.sign(blendedY - returnTargetY);
             }
-            if (t.dir !== 0 && t.lastY != null && o > 0 && (u - t.lastY) * t.dir < 0) {
-              u = t.lastY;
+            if (exitYGuard.dir !== 0 && exitYGuard.lastY != null && activeBlendY > 0 && (blendedY - exitYGuard.lastY) * exitYGuard.dir < 0) {
+              blendedY = exitYGuard.lastY;
             }
-            t.lastY = u;
+            exitYGuard.lastY = blendedY;
           }
-          rM.current.position.y = u;
-          rM.current.position.z = G(rM.current.position.z, hub.BROWSE_PLANE_Z, l);
-          rM.current.quaternion.slerpQuaternions(ej, ek, l);
-          if (n0.current) {
-            rM.current.quaternion.premultiply(tI.slerpQuaternions(tL, n0.current, l));
+          bookGroupRef.current.position.y = blendedY;
+          bookGroupRef.current.position.z = lerpScalar(bookGroupRef.current.position.z, hub.BROWSE_PLANE_Z, activeBlendX);
+          bookGroupRef.current.quaternion.slerpQuaternions(spineYawQuat, SHELF_REST_QUAT, activeBlendX);
+          if (returnRotDeltaQuatRef.current) {
+            bookGroupRef.current.quaternion.premultiply(returnBlendQuat.slerpQuaternions(returnBlendFromQuat, returnRotDeltaQuatRef.current, activeBlendX));
           }
-          rM.current.visible = true;
+          bookGroupRef.current.visible = true;
         } else {
-          let t = e * e;
-          let r = te(t, rv - lm.index);
-          let n = eN[lm.index] ?? 0;
-          let a = eN[rv] ?? 0;
-          let i = as * 3744 * e7(rv - lm.index);
-          rM.current.position.x += (a - n) * 0.1 * r;
-          rM.current.position.y = G(ij, a_, t) - i * r;
-          rM.current.visible = rM.current.position.y + 10.06 > -ad;
+          let progressSquared = openTransitionProgress * openTransitionProgress;
+          let neighbourSpread = slotStaggerRamp(progressSquared, shelfIndex - openTransition.index);
+          let openedSlotX = spineRowOffsets[openTransition.index] ?? 0;
+          let ownSlotX = spineRowOffsets[shelfIndex] ?? 0;
+          let neighbourDropY = worldPerPx * 3744 * slotDistanceWeight(shelfIndex - openTransition.index);
+          bookGroupRef.current.position.x += (ownSlotX - openedSlotX) * 0.1 * neighbourSpread;
+          bookGroupRef.current.position.y = lerpScalar(bookY, rowStartY, progressSquared) - neighbourDropY * neighbourSpread;
+          bookGroupRef.current.visible = bookGroupRef.current.position.y + 10.06 > -offscreenHalfHeight;
         }
       }
-      let lg = isActive ? 1 : tC(r.clock.elapsedTime) * 0.12;
-      if (lh) {
-        let e = lu >= (aV.current ?? 0);
-        let t = aH.current;
-        if (lu > 0.000001 && aH.current === null) {
-          aH.current = {
-            x: na.current.x,
-            y: na.current.y,
-            z: na.current.z
+      let idleRotationEase = isActive ? 1 : scrollSpeedBoost(frameState.clock.elapsedTime) * 0.12;
+      if (lookInsideEngaged) {
+        let lookInsideOpening = lookInsideValue >= (lookInsidePrevProgressRef.current ?? 0);
+        let eulerAtEntry = lookInsideStartRotRef.current;
+        if (lookInsideValue > 0.000001 && lookInsideStartRotRef.current === null) {
+          lookInsideStartRotRef.current = {
+            x: bookEulerRef.current.x,
+            y: bookEulerRef.current.y,
+            z: bookEulerRef.current.z
           };
-        } else if (aH.current !== null && lu > 0.000001 && lu < 0.02 && e) {
-          aH.current.x = na.current.x;
-          aH.current.y = na.current.y;
-          aH.current.z = na.current.z;
+        } else if (lookInsideStartRotRef.current !== null && lookInsideValue > 0.000001 && lookInsideValue < 0.02 && lookInsideOpening) {
+          lookInsideStartRotRef.current.x = bookEulerRef.current.x;
+          lookInsideStartRotRef.current.y = bookEulerRef.current.y;
+          lookInsideStartRotRef.current.z = bookEulerRef.current.z;
         }
-        if (aH.current !== null) {
-          let e = aH.current;
-          let t = hub.LOOK_INSIDE_BOOK_STACK_EULER_OFFSET_RAD;
-          let r = (e, t) => e + eb(e, 0) * lu + t * lu;
-          na.current.x = r(e.x, t.x);
-          na.current.y = r(e.y, t.y);
-          na.current.z = r(e.z, t.z);
-          let n = Math.min(1, Math.max(0, lc + (ls ? 0 : hub.lookInsidePagePushLiveRef.current))) * ld;
-          let a = hub.LOOK_INSIDE_FRONT_COVER_OPEN_RAD;
-          let i = lu * a * (2 - n * 2);
-          aE.current = Math.max(i7.front * az.current, i);
-          aC.current = Math.max(i7.back * az.current, n * 2 * a);
-          aP.current = 0;
-          if (lu <= 0.000001) {
-            aH.current = null;
-            aX.current = null;
-            aG.current = true;
+        if (lookInsideStartRotRef.current !== null) {
+          let baseEuler = lookInsideStartRotRef.current;
+          let eulerOffset = hub.LOOK_INSIDE_BOOK_STACK_EULER_OFFSET_RAD;
+          let blendEulerAxis = (baseAngle, offsetAngle) => baseAngle + signedAngleDelta(baseAngle, 0) * lookInsideValue + offsetAngle * lookInsideValue;
+          bookEulerRef.current.x = blendEulerAxis(baseEuler.x, eulerOffset.x);
+          bookEulerRef.current.y = blendEulerAxis(baseEuler.y, eulerOffset.y);
+          bookEulerRef.current.z = blendEulerAxis(baseEuler.z, eulerOffset.z);
+          let pagePush = Math.min(1, Math.max(0, readingProgress + (isLookInsideFrozen ? 0 : hub.lookInsidePagePushLiveRef.current))) * pageProgress;
+          let frontCoverOpenMax = hub.LOOK_INSIDE_FRONT_COVER_OPEN_RAD;
+          let frontCoverOpenAngle = lookInsideValue * frontCoverOpenMax * (2 - pagePush * 2);
+          frontOpenRadOutRef.current = Math.max(coverLag.front * coverImagesFadeRef.current, frontCoverOpenAngle);
+          backOpenRadOutRef.current = Math.max(coverLag.back * coverImagesFadeRef.current, pagePush * 2 * frontCoverOpenMax);
+          spineTiltOutRef.current = 0;
+          if (lookInsideValue <= 0.000001) {
+            lookInsideStartRotRef.current = null;
+            lookInsideBaseQuatRef.current = null;
+            skipRotationEaseOnceRef.current = true;
           }
         }
         if (onLookInsideRotationSettled) {
-          let e = aV.current;
-          aV.current = lu;
-          let r = e < 0.98 && lu >= 0.98;
-          let n = e > 0.02 && lu <= 0.02;
-          if (r || n) {
-            onLookInsideRotationSettled(t ? {
-              x: t.x,
-              y: t.y
+          let previousLookInside = lookInsidePrevProgressRef.current;
+          lookInsidePrevProgressRef.current = lookInsideValue;
+          let crossedOpen = previousLookInside < 0.98 && lookInsideValue >= 0.98;
+          let crossedClosed = previousLookInside > 0.02 && lookInsideValue <= 0.02;
+          if (crossedOpen || crossedClosed) {
+            onLookInsideRotationSettled(eulerAtEntry ? {
+              x: eulerAtEntry.x,
+              y: eulerAtEntry.y
             } : {
-              x: na.current.x,
-              y: na.current.y
+              x: bookEulerRef.current.x,
+              y: bookEulerRef.current.y
             });
           }
         }
       } else {
-        aH.current = null;
-        aX.current = null;
-        aV.current = lu;
+        lookInsideStartRotRef.current = null;
+        lookInsideBaseQuatRef.current = null;
+        lookInsidePrevProgressRef.current = lookInsideValue;
       }
-      if (!lf || lf && lu <= 0.08) {
-        if (aG.current) {
-          aG.current = false;
+      if (!lookInsideTurning || lookInsideTurning && lookInsideValue <= 0.08) {
+        if (skipRotationEaseOnceRef.current) {
+          skipRotationEaseOnceRef.current = false;
         } else {
-          let e = stackMode === "cart" && (cartLineCount > 0 && cartInShelf || tE);
-          let r = e || tO;
-          if (nj.current && !isDetailOpen) {
-            nF.current = !nT.current * 0.45;
+          let inCartPose = stackMode === "cart" && (cartLineCount > 0 && cartInShelf || cartRemoving);
+          let followsShelfPose = inCartPose || inSpineRow;
+          if (wasDetailOpenForSettleRef.current && !isDetailOpen) {
+            detailSettleRef.current = !wasHomeLookInsideRef.current * 0.45;
           }
-          nj.current = isDetailOpen && detailBookIndex === index;
-          nT.current = isDetailOpen && detailBookIndex === index && homeLookInside;
-          if (nF.current > 0) {
-            nF.current = Math.max(0, nF.current - Y);
-            (0, b.J)();
+          wasDetailOpenForSettleRef.current = isDetailOpen && detailBookIndex === index;
+          wasHomeLookInsideRef.current = isDetailOpen && detailBookIndex === index && homeLookInside;
+          if (detailSettleRef.current > 0) {
+            detailSettleRef.current = Math.max(0, detailSettleRef.current - stepDelta);
+            (0, bookStack.J)();
           }
-          let n = userRotation.x;
-          let a = userRotation.y;
-          let i = 0;
-          if (r) {
-            let t = 1 - (e ? iE : n9);
-            n = eL.x + eb(eL.x, userRotation.x) * t;
-            a = eL.y + eb(eL.y, userRotation.y) * t;
-            i = eL.z + eb(eL.z, 0) * t;
+          let targetRotX = userRotation.x;
+          let targetRotY = userRotation.y;
+          let targetRotZ = 0;
+          if (followsShelfPose) {
+            let shelfPoseBlend = 1 - (inCartPose ? cartBlend : spineBlend);
+            targetRotX = FRONT_FACING_ROTATION.x + signedAngleDelta(FRONT_FACING_ROTATION.x, userRotation.x) * shelfPoseBlend;
+            targetRotY = FRONT_FACING_ROTATION.y + signedAngleDelta(FRONT_FACING_ROTATION.y, userRotation.y) * shelfPoseBlend;
+            targetRotZ = FRONT_FACING_ROTATION.z + signedAngleDelta(FRONT_FACING_ROTATION.z, 0) * shelfPoseBlend;
           }
-          let l = nF.current > 0 ? 1 - Math.exp(Y * -7) : r ? 1 : lg;
+          let rotationEase = detailSettleRef.current > 0 ? 1 - Math.exp(stepDelta * -7) : followsShelfPose ? 1 : idleRotationEase;
           if (hub.poseDebugLiveRef.current.enabled) {
-            let t = r7.current;
-            t.sy = na.current.y;
-            t.sx = na.current.x;
-            t.uy = userRotation.y;
-            t.ty = a;
-            t.rl = l;
-            t.settle = nF.current;
-            t.inCart = e;
-            t.spinY = spinTargetRef?.current?.y ?? 0 / 0;
-            t.uwTy = no.current.ty;
-            t.has = no.current.has;
-            t.velY = nl.current.y;
+            let poseTermsLive = poseDebugTermsRef.current;
+            poseTermsLive.sy = bookEulerRef.current.y;
+            poseTermsLive.sx = bookEulerRef.current.x;
+            poseTermsLive.uy = userRotation.y;
+            poseTermsLive.ty = targetRotY;
+            poseTermsLive.rl = rotationEase;
+            poseTermsLive.settle = detailSettleRef.current;
+            poseTermsLive.inCart = inCartPose;
+            poseTermsLive.spinY = spinTargetRef?.current?.y ?? 0 / 0;
+            poseTermsLive.uwTy = unwoundTargetRef.current.ty;
+            poseTermsLive.has = unwoundTargetRef.current.has;
+            poseTermsLive.velY = rotationVelocityRef.current.y;
           }
-          let o = tg && tO && !e && !rb;
-          if (isActive && (!r || o)) {
-            let e = nl.current;
-            let t = no.current;
-            let i = r ? undefined : spinTargetRef?.current;
-            let l = i ? i.x : n;
-            let o = i ? i.y : a;
-            let s = t.tx;
-            let u = t.ty;
-            let c = t.has;
-            if (t.has) {
-              if (i && i.seq === t.seq) {
-                t.tx += l - t.px;
-                t.ty += o - t.py;
+          let featuredRowSpin = isLeadBook && inSpineRow && !inCartPose && !isDetailView;
+          if (isActive && (!followsShelfPose || featuredRowSpin)) {
+            let spinVelocity = rotationVelocityRef.current;
+            let spinTarget = unwoundTargetRef.current;
+            let externalSpin = followsShelfPose ? undefined : spinTargetRef?.current;
+            let goalX = externalSpin ? externalSpin.x : targetRotX;
+            let goalY = externalSpin ? externalSpin.y : targetRotY;
+            let prevTargetX = spinTarget.tx;
+            let prevTargetY = spinTarget.ty;
+            let hadTarget = spinTarget.has;
+            if (spinTarget.has) {
+              if (externalSpin && externalSpin.seq === spinTarget.seq) {
+                spinTarget.tx += goalX - spinTarget.px;
+                spinTarget.ty += goalY - spinTarget.py;
               } else {
-                t.tx += eb(t.px, l);
-                t.ty += eb(t.py, o);
+                spinTarget.tx += signedAngleDelta(spinTarget.px, goalX);
+                spinTarget.ty += signedAngleDelta(spinTarget.py, goalY);
               }
             } else {
-              t.tx = na.current.x;
-              t.ty = na.current.y;
-              t.has = true;
+              spinTarget.tx = bookEulerRef.current.x;
+              spinTarget.ty = bookEulerRef.current.y;
+              spinTarget.has = true;
             }
-            t.px = l;
-            t.py = o;
-            t.seq = i ? i.seq : -1;
-            let d = e => Math.max(-16, Math.min(16, e));
-            let p = 480;
-            let h = 42;
+            spinTarget.px = goalX;
+            spinTarget.py = goalY;
+            spinTarget.seq = externalSpin ? externalSpin.seq : -1;
+            let clampSpinSpeed = speed => Math.max(-16, Math.min(16, speed));
+            let springStiffness = 480;
+            let springDamping = 42;
             if (shelfPointerDown) {
-              let e = c && Y > 0 ? Math.hypot(t.tx - s, t.ty - u) / Y : 0;
-              ns.current += (e - ns.current) * (1 - Math.exp(Y * -10));
-              let r = Math.min(1, ns.current / 8);
-              h = Math.sqrt(p = 900 + r * 2700 * r * (3 - r * 2)) * 2.2;
+              let dragSpeed = hadTarget && stepDelta > 0 ? Math.hypot(spinTarget.tx - prevTargetX, spinTarget.ty - prevTargetY) / stepDelta : 0;
+              dragSpeedRef.current += (dragSpeed - dragSpeedRef.current) * (1 - Math.exp(stepDelta * -10));
+              let dragSpeedNorm = Math.min(1, dragSpeedRef.current / 8);
+              springDamping = Math.sqrt(springStiffness = 900 + dragSpeedNorm * 2700 * dragSpeedNorm * (3 - dragSpeedNorm * 2)) * 2.2;
             } else {
-              ns.current = 0;
+              dragSpeedRef.current = 0;
             }
-            let f = Math.ceil(Y / (shelfPointerDown ? ef : eh));
-            let m = Y / f;
-            for (let r = 0; r < f; r++) {
-              let r = t.tx - na.current.x;
-              let n = t.ty - na.current.y;
-              e.x = d(e.x + (p * r - h * e.x) * m);
-              e.y = d(e.y + (p * n - h * e.y) * m);
-              na.current.x += e.x * m;
-              na.current.y += e.y * m;
+            let subStepCount = Math.ceil(stepDelta / (shelfPointerDown ? ROTATION_STEP_DRAG_S : ROTATION_STEP_IDLE_S));
+            let subStepDt = stepDelta / subStepCount;
+            for (let r = 0; r < subStepCount; r++) {
+              let errorX = spinTarget.tx - bookEulerRef.current.x;
+              let errorY = spinTarget.ty - bookEulerRef.current.y;
+              spinVelocity.x = clampSpinSpeed(spinVelocity.x + (springStiffness * errorX - springDamping * spinVelocity.x) * subStepDt);
+              spinVelocity.y = clampSpinSpeed(spinVelocity.y + (springStiffness * errorY - springDamping * spinVelocity.y) * subStepDt);
+              bookEulerRef.current.x += spinVelocity.x * subStepDt;
+              bookEulerRef.current.y += spinVelocity.y * subStepDt;
             }
             if (visibleRotVelRef) {
-              visibleRotVelRef.current.x = e.x;
-              visibleRotVelRef.current.y = e.y;
+              visibleRotVelRef.current.x = spinVelocity.x;
+              visibleRotVelRef.current.y = spinVelocity.y;
             }
-            if (Math.abs(e.x) > 0.02 || Math.abs(e.y) > 0.02) {
-              (0, b.J)();
+            if (Math.abs(spinVelocity.x) > 0.02 || Math.abs(spinVelocity.y) > 0.02) {
+              (0, bookStack.J)();
             }
           } else {
-            nl.current.x = 0;
-            nl.current.y = 0;
+            rotationVelocityRef.current.x = 0;
+            rotationVelocityRef.current.y = 0;
             if (isActive && visibleRotVelRef) {
               visibleRotVelRef.current.x = 0;
               visibleRotVelRef.current.y = 0;
             }
-            no.current.has = false;
-            na.current.x += eb(na.current.x, n) * l;
-            na.current.y += eb(na.current.y, a) * l;
+            unwoundTargetRef.current.has = false;
+            bookEulerRef.current.x += signedAngleDelta(bookEulerRef.current.x, targetRotX) * rotationEase;
+            bookEulerRef.current.y += signedAngleDelta(bookEulerRef.current.y, targetRotY) * rotationEase;
           }
-          if (!lh) {
-            na.current.z = G(na.current.z, i, l);
+          if (!lookInsideEngaged) {
+            bookEulerRef.current.z = lerpScalar(bookEulerRef.current.z, targetRotZ, rotationEase);
           }
         }
       }
-      if (index === tt) {
-        let e = na.current.y;
-        let t = nI.current === null ? 0 : e - nI.current;
-        nI.current = e;
+      if (index === balloonBookIndex) {
+        let currentYaw = bookEulerRef.current.y;
+        let yawStep = prevBookYawRef.current === null ? 0 : currentYaw - prevBookYawRef.current;
+        prevBookYawRef.current = currentYaw;
         if (shelfPointerDown) {
-          n_.current = true;
-        } else if (Math.abs(t) < 0.02) {
-          n_.current = false;
+          dragTurnActiveRef.current = true;
+        } else if (Math.abs(yawStep) < 0.02) {
+          dragTurnActiveRef.current = false;
         }
-        if (shelfPointerDown || n_.current) {
-          nL.current += Math.abs(t);
-          let e = C.P * K;
-          while (nL.current >= e) {
-            nL.current -= e;
-            (0, C.W)();
+        if (shelfPointerDown || dragTurnActiveRef.current) {
+          dragTurnAccumRef.current += Math.abs(yawStep);
+          let tickStepRad = balloonTrigger.P * TAU;
+          while (dragTurnAccumRef.current >= tickStepRad) {
+            dragTurnAccumRef.current -= tickStepRad;
+            (0, balloonTrigger.W)();
           }
         }
       }
-      let lx = nu.current;
-      if (lx) {
-        let n = 1 - aL.current;
-        let a = stackMode === "cart" ? 0 : tO && !rb ? tg ? 1 - aI * 0.75 : 0.25 : 1;
-        let i = hub.bookOpenTransitionLiveRef.current;
-        let l = a * n * (i.active && i.index === index && !isDetailOpen ? 1 - Math.max(0, Math.min(1, i.progress)) : 1) * (isActive || isDetailOpen && detailBookIndex === index ? 1 - iC : 1);
-        let o = hub.homeStackPointerLiveRef.current;
-        let s = o.x * 0.16 * l;
-        let u = -(o.y * 0.1) * l;
-        let c = 1 - Math.exp(Y * -4);
-        ni.current.y += (s - ni.current.y) * c;
-        ni.current.x += (u - ni.current.x) * c;
-        if (tO) {
-          let e = hub.bookOpenTransitionLiveRef.current;
-          let r = e.active && e.index === index;
-          let n = Math.max(0, Math.min(1, e.activeProgress));
-          if (iT && homeLookInside) {
-            aW.current = true;
-          } else if (lu <= 0.000001) {
-            aW.current = false;
+      let stackGroup = stackBlockRef.current;
+      if (stackGroup) {
+        let tiltFade = 1 - pointerTiltDampRef.current;
+        let tiltBase = stackMode === "cart" ? 0 : inSpineRow && !isDetailView ? isLeadBook ? 1 - joinProgress * 0.75 : 0.25 : 1;
+        let openTransitionForTilt = hub.bookOpenTransitionLiveRef.current;
+        let tiltWeight = tiltBase * tiltFade * (openTransitionForTilt.active && openTransitionForTilt.index === index && !isDetailOpen ? 1 - Math.max(0, Math.min(1, openTransitionForTilt.progress)) : 1) * (isActive || isDetailOpen && detailBookIndex === index ? 1 - lookInsideOpen : 1);
+        let tiltPointer = hub.homeStackPointerLiveRef.current;
+        let tiltYawTarget = tiltPointer.x * 0.16 * tiltWeight;
+        let tiltPitchTarget = -(tiltPointer.y * 0.1) * tiltWeight;
+        let tiltEase = 1 - Math.exp(stepDelta * -4);
+        pointerTiltRef.current.y += (tiltYawTarget - pointerTiltRef.current.y) * tiltEase;
+        pointerTiltRef.current.x += (tiltPitchTarget - pointerTiltRef.current.x) * tiltEase;
+        if (inSpineRow) {
+          let openTransitionRotation = hub.bookOpenTransitionLiveRef.current;
+          let isOpeningThisBook = openTransitionRotation.active && openTransitionRotation.index === index;
+          let openProgressActive = Math.max(0, Math.min(1, openTransitionRotation.activeProgress));
+          if (isDetailBook && homeLookInside) {
+            homeLookInsideLatchedRef.current = true;
+          } else if (lookInsideValue <= 0.000001) {
+            homeLookInsideLatchedRef.current = false;
           }
-          let a = r ? n : iT && aW.current ? lu : isDetailOpen && detailBookIndex === index || nF.current > 0 ? 1 : 0;
-          let i = tE ? 1 : stackMode === "cart" && cartInShelf ? G(a, 1, iE) : a;
-          lx.rotation.set(ew(na.current.x) * i, ew(na.current.y) * i, ew(na.current.z) * i);
-          ep.set(eL.x * i, eL.y * i, 0);
+          let rotationShare = isOpeningThisBook ? openProgressActive : isDetailBook && homeLookInsideLatchedRef.current ? lookInsideValue : isDetailOpen && detailBookIndex === index || detailSettleRef.current > 0 ? 1 : 0;
+          let rotationWeight = cartRemoving ? 1 : stackMode === "cart" && cartInShelf ? lerpScalar(rotationShare, 1, cartBlend) : rotationShare;
+          stackGroup.rotation.set(wrapAngleToPi(bookEulerRef.current.x) * rotationWeight, wrapAngleToPi(bookEulerRef.current.y) * rotationWeight, wrapAngleToPi(bookEulerRef.current.z) * rotationWeight);
+          restEuler.set(FRONT_FACING_ROTATION.x * rotationWeight, FRONT_FACING_ROTATION.y * rotationWeight, 0);
         } else {
-          lx.rotation.set(na.current.x * n, na.current.y * n + ip.current, na.current.z * n);
-          ep.set(eL.x * n, eL.y * n, 0);
+          stackGroup.rotation.set(bookEulerRef.current.x * tiltFade, bookEulerRef.current.y * tiltFade + bookYawOffsetRef.current, bookEulerRef.current.z * tiltFade);
+          restEuler.set(FRONT_FACING_ROTATION.x * tiltFade, FRONT_FACING_ROTATION.y * tiltFade, 0);
         }
-        r6.current.node = lx;
-        r6.current.quaternion.setFromEuler(ep);
-        let d = ni.current;
-        if (Math.abs(d.x) > 0.000001 || Math.abs(d.y) > 0.000001) {
-          let e = rM.current;
-          if (e.parent) {
-            e.parent.getWorldQuaternion(ec);
+        blockBaseRotRef.current.node = stackGroup;
+        blockBaseRotRef.current.quaternion.setFromEuler(restEuler);
+        let pointerTilt = pointerTiltRef.current;
+        if (Math.abs(pointerTilt.x) > 0.000001 || Math.abs(pointerTilt.y) > 0.000001) {
+          let tiltBookGroup = bookGroupRef.current;
+          if (tiltBookGroup.parent) {
+            tiltBookGroup.parent.getWorldQuaternion(bookWorldQuat);
           } else {
-            ec.identity();
+            bookWorldQuat.identity();
           }
-          ec.multiply(e.quaternion);
-          ed.copy(ec).invert();
-          es.setFromAxisAngle(eo, d.y).multiply(eu.setFromAxisAngle(el, d.x));
-          es.premultiply(ed).multiply(ec);
-          lx.quaternion.premultiply(es);
+          bookWorldQuat.multiply(tiltBookGroup.quaternion);
+          bookWorldQuatInverse.copy(bookWorldQuat).invert();
+          dragQuat.setFromAxisAngle(Y_AXIS, pointerTilt.y).multiply(dragPitchQuat.setFromAxisAngle(X_AXIS, pointerTilt.x));
+          dragQuat.premultiply(bookWorldQuatInverse).multiply(bookWorldQuat);
+          stackGroup.quaternion.premultiply(dragQuat);
         }
-        if (lh && lu > 0.000001) {
-          let e = Math.min(1, Math.max(0, lc + (ls ? 0 : hub.lookInsidePagePushLiveRef.current)));
-          let t = hub.LOOK_INSIDE_FACING_COUNTER_YAW_GAIN * (e * ld * 2 - 1) * lu;
-          nh.current = (lookInsideExtraYawRadRef?.current ?? 0) + t;
+        if (lookInsideEngaged && lookInsideValue > 0.000001) {
+          let readPagePosition = Math.min(1, Math.max(0, readingProgress + (isLookInsideFrozen ? 0 : hub.lookInsidePagePushLiveRef.current)));
+          let counterYawRad = hub.LOOK_INSIDE_FACING_COUNTER_YAW_GAIN * (readPagePosition * pageProgress * 2 - 1) * lookInsideValue;
+          readingYawRadRef.current = (lookInsideExtraYawRadRef?.current ?? 0) + counterYawRad;
           {
-            let e = hub.homeStackIsMobileLiveRef.current ? hub.LOOK_INSIDE_BACK_PITCH_MOBILE_DEG : -(hub.LOOK_INSIDE_BACK_PITCH_RAD * 180) / Math.PI;
-            let t = hub.homeStackIsMobileLiveRef.current ? 0 : hub.homeStackPointerLiveRef.current.y;
-            let r = -((t >= 0 ? e - t * hub.LOOK_INSIDE_PITCH_UP_DELTA_DEG : e - t * hub.LOOK_INSIDE_PITCH_DOWN_DELTA_DEG) * Math.PI) / 180;
-            nm.current += (r - nm.current) * (1 - Math.exp(-hub.LOOK_INSIDE_PITCH_MOUSE_EASE * Y));
+            let backPitchDeg = hub.homeStackIsMobileLiveRef.current ? hub.LOOK_INSIDE_BACK_PITCH_MOBILE_DEG : -(hub.LOOK_INSIDE_BACK_PITCH_RAD * 180) / Math.PI;
+            let pointerPitchInput = hub.homeStackIsMobileLiveRef.current ? 0 : hub.homeStackPointerLiveRef.current.y;
+            let pitchTargetRad = -((pointerPitchInput >= 0 ? backPitchDeg - pointerPitchInput * hub.LOOK_INSIDE_PITCH_UP_DELTA_DEG : backPitchDeg - pointerPitchInput * hub.LOOK_INSIDE_PITCH_DOWN_DELTA_DEG) * Math.PI) / 180;
+            readingPitchEasedRef.current += (pitchTargetRad - readingPitchEasedRef.current) * (1 - Math.exp(-hub.LOOK_INSIDE_PITCH_MOUSE_EASE * stepDelta));
           }
-          nf.current = (lookInsideExtraPitchRadRef?.current ?? 0) + nm.current * lu;
+          readingPitchRadRef.current = (lookInsideExtraPitchRadRef?.current ?? 0) + readingPitchEasedRef.current * lookInsideValue;
         } else {
-          nh.current = 0;
-          nf.current = 0;
+          readingYawRadRef.current = 0;
+          readingPitchRadRef.current = 0;
         }
-        let p = stackMode === "cart" ? 0 : g.G;
-        let h = (0, g.C)(config.material.material.thickness, p);
-        if (lookInsideCollapseStack && !nz.current) {
-          nB.current = nO.current >= 0 ? nO.current : Math.floor((stackedMeshCount - 1) / 2);
+        let stackGapFactor = stackMode === "cart" ? 0 : cartLayoutMath.G;
+        let copyStep = (0, cartLayoutMath.C)(config.material.material.thickness, stackGapFactor);
+        if (lookInsideCollapseStack && !prevCollapseStackRef.current) {
+          collapseKeepIndexRef.current = hoveredStackCopyRef.current >= 0 ? hoveredStackCopyRef.current : Math.floor((stackedMeshCount - 1) / 2);
         }
         if (!lookInsideCollapseStack) {
-          nB.current = -1;
+          collapseKeepIndexRef.current = -1;
         }
-        nz.current = lookInsideCollapseStack;
-        let f = Math.min(Math.floor(((tE ? nH : stackedMeshCount) - 1) / 2), Math.max(0, lx.children.length - 1));
-        let m = lookInsideCollapseStack && nB.current >= 0 && nB.current < stackedMeshCount ? nB.current : f;
-        let y = isDetailOpen && detailBookIndex === index;
-        let w = lookInsideCollapseStack ? 0 : stackedMeshCount <= 1 || y || isActive || stackMode === "cart" && cartInShelf ? 1 : 0;
-        let M = !lookInsideCollapseStack && stackedMeshCount > 1 && w === 0;
-        let S = stackMode === "spine" && !rb && !tg;
-        let E = stackMode === "cart" && cartReturning && cartInShelf && tO && !rb && (!tg || hub.spineSelectionLiveRef.current.settled || tF - catalogue.J >= 0.76);
-        let C = tg && !rb && stackMode !== "cart" && tj > 0;
-        let P = C ? Math.max(0, Math.min(1, (tF - catalogue.J) / 0.76)) : 0;
-        let L = C ? to(P) : 0;
-        let I = C ? (0, sceneMath.j)(0, 0.4, L) : 0;
-        let _ = C ? (0, sceneMath.j)(0.12, 1, L) : 0;
-        let j = _ >= 0.999;
-        if (w === 1 || M) {
-          aM.current = 1;
+        prevCollapseStackRef.current = lookInsideCollapseStack;
+        let centerIndex = Math.min(Math.floor(((cartRemoving ? renderedMeshCount : stackedMeshCount) - 1) / 2), Math.max(0, stackGroup.children.length - 1));
+        let primaryIndex = lookInsideCollapseStack && collapseKeepIndexRef.current >= 0 && collapseKeepIndexRef.current < stackedMeshCount ? collapseKeepIndexRef.current : centerIndex;
+        let isDetailBookCopy = isDetailOpen && detailBookIndex === index;
+        let spreadTarget = lookInsideCollapseStack ? 0 : stackedMeshCount <= 1 || isDetailBookCopy || isActive || stackMode === "cart" && cartInShelf ? 1 : 0;
+        let stackCollapsed = !lookInsideCollapseStack && stackedMeshCount > 1 && spreadTarget === 0;
+        let isSpineRowBook = stackMode === "spine" && !isDetailView && !isLeadBook;
+        let cartReturnShrinking = stackMode === "cart" && cartReturning && cartInShelf && inSpineRow && !isDetailView && (!isLeadBook || hub.spineSelectionLiveRef.current.settled || easedScroll - catalogue.J >= 0.76);
+        let lastFeaturedFolding = isLeadBook && !isDetailView && stackMode !== "cart" && rawRotateProgress > 0;
+        let foldProgress = lastFeaturedFolding ? Math.max(0, Math.min(1, (easedScroll - catalogue.J) / 0.76)) : 0;
+        let foldEase = lastFeaturedFolding ? easeInOutQuad(foldProgress) : 0;
+        let foldStageOne = lastFeaturedFolding ? (0, sceneMath.j)(0, 0.4, foldEase) : 0;
+        let foldStageTwo = lastFeaturedFolding ? (0, sceneMath.j)(0.12, 1, foldEase) : 0;
+        let foldDone = foldStageTwo >= 0.999;
+        if (spreadTarget === 1 || stackCollapsed) {
+          stackSpreadRef.current = 1;
         } else {
-          let e = lookInsideCollapseStack ? 1 - Math.exp(-(x.j * 3) * Y) : rt;
-          aM.current = G(aM.current, 0, e);
+          let spreadEase = lookInsideCollapseStack ? 1 - Math.exp(-(stackConstants.j * 3) * stepDelta) : stackSpreadLerp;
+          stackSpreadRef.current = lerpScalar(stackSpreadRef.current, 0, spreadEase);
         }
-        let T = aM.current;
-        let A = stackedMeshCount > aR.current;
-        aR.current = stackedMeshCount;
-        let O = lx.children.length;
-        let z = O > 1 && nC.current <= 1 && (lx.children[0]?.userData.reveal ?? 1) >= 0.999;
-        nC.current = O;
-        if (M || A) {
-          if (A) {
-            (0, b.J)();
+        let spread = stackSpreadRef.current;
+        let stackGrew = stackedMeshCount > prevStackedMeshCountRef.current;
+        prevStackedMeshCountRef.current = stackedMeshCount;
+        let childCount = stackGroup.children.length;
+        let stackJustExpanded = childCount > 1 && prevChildCountRef.current <= 1 && (stackGroup.children[0]?.userData.reveal ?? 1) >= 0.999;
+        prevChildCountRef.current = childCount;
+        if (stackCollapsed || stackGrew) {
+          if (stackGrew) {
+            (0, bookStack.J)();
           }
         } else {
-          let e = 1 - Math.exp(Y * -14);
-          aS.current += (m - aS.current) * e;
-          if (Math.abs(m - aS.current) < 0.001) {
-            aS.current = m;
+          let centerEase = 1 - Math.exp(stepDelta * -14);
+          stackCenterRef.current += (primaryIndex - stackCenterRef.current) * centerEase;
+          if (Math.abs(primaryIndex - stackCenterRef.current) < 0.001) {
+            stackCenterRef.current = primaryIndex;
           } else {
-            (0, b.J)();
+            (0, bookStack.J)();
           }
         }
-        if (z) {
-          aS.current = m;
+        if (stackJustExpanded) {
+          stackCenterRef.current = primaryIndex;
         }
-        if (at > 0 || C || S) {
-          aS.current = m;
+        if (stackCollapse > 0 || lastFeaturedFolding || isSpineRowBook) {
+          stackCenterRef.current = primaryIndex;
         }
-        let H = aS.current;
-        let X = h * T;
-        let W = lx.children.length;
-        let U = ng.current;
-        let V = 0;
-        let $ = 0;
-        if (U.hasPrev && Y > 0.00001) {
-          V = eb(U.x, na.current.x) / Y;
-          $ = eb(U.y, na.current.y) / Y;
+        let animatedCenter = stackCenterRef.current;
+        let spreadStep = copyStep * spread;
+        let meshCount = stackGroup.children.length;
+        let prevRotation = prevBookRotRef.current;
+        let yawVelocity = 0;
+        let pitchVelocity = 0;
+        if (prevRotation.hasPrev && stepDelta > 0.00001) {
+          yawVelocity = signedAngleDelta(prevRotation.x, bookEulerRef.current.x) / stepDelta;
+          pitchVelocity = signedAngleDelta(prevRotation.y, bookEulerRef.current.y) / stepDelta;
         }
-        U.x = na.current.x;
-        U.y = na.current.y;
-        U.hasPrev = true;
-        let K = true;
-        for (let e = 0; e < W; e += 1) {
-          let t = lx.children[e].userData.reveal;
-          if (typeof t == "number" && t < 0.999) {
-            K = false;
+        prevRotation.x = bookEulerRef.current.x;
+        prevRotation.y = bookEulerRef.current.y;
+        prevRotation.hasPrev = true;
+        let allRevealed = true;
+        for (let e = 0; e < meshCount; e += 1) {
+          let childReveal = stackGroup.children[e].userData.reveal;
+          if (typeof childReveal == "number" && childReveal < 0.999) {
+            allRevealed = false;
             break;
           }
         }
-        let J = stackedMeshCount > 1 && K;
-        let ee = J ? Math.max(-1, Math.min(1, V / 36)) : 0;
-        let eh = J ? Math.max(-1, Math.min(1, $ / 36)) : 0;
-        let ef = isActive || isDetailOpen && detailBookIndex === index;
-        let eg = stackMode === "cart" ? !hub.solitaireCartModeLiveRef.current && cartHoverHighlightIndex === index : stackMode !== "spine" && stackedMeshCount > 1 && ef && (activeStackHovered || detailHovered);
-        if (eg && stackedMeshCount > 1) {
-          let e = hub.homeStackPointerLiveRef.current;
-          let t = e.x - nD.current.x;
-          let n = e.y - nD.current.y;
-          if (t * t + n * n > 1e-8 || nO.current < 0) {
-            nD.current.x = e.x;
-            nD.current.y = e.y;
-            let t = r.camera;
-            et.copy(lx.matrixWorld).invert();
-            Z.setFromMatrixPosition(t.matrixWorld).applyMatrix4(et);
-            q.set(e.x, e.y, 0.5).unproject(t).applyMatrix4(et).sub(Z).normalize();
-            let n = q.z !== 0 ? Z.x + q.x * (-Z.z / q.z) : Z.x;
-            let a = -1;
-            let i = Infinity;
-            for (let e = 0; e < W; e += 1) {
-              let t = lx.children[e];
-              if (t.visible === false) {
+        let swayEnabled = stackedMeshCount > 1 && allRevealed;
+        let swayYawInput = swayEnabled ? Math.max(-1, Math.min(1, yawVelocity / 36)) : 0;
+        let swayPitchInput = swayEnabled ? Math.max(-1, Math.min(1, pitchVelocity / 36)) : 0;
+        let isFocusBook = isActive || isDetailOpen && detailBookIndex === index;
+        let isStackHovered = stackMode === "cart" ? !hub.solitaireCartModeLiveRef.current && cartHoverHighlightIndex === index : stackMode !== "spine" && stackedMeshCount > 1 && isFocusBook && (activeStackHovered || detailHovered);
+        if (isStackHovered && stackedMeshCount > 1) {
+          let stackPointer = hub.homeStackPointerLiveRef.current;
+          let pointerDx = stackPointer.x - lastPointerRef.current.x;
+          let pointerDy = stackPointer.y - lastPointerRef.current.y;
+          if (pointerDx * pointerDx + pointerDy * pointerDy > 1e-8 || hoveredStackCopyRef.current < 0) {
+            lastPointerRef.current.x = stackPointer.x;
+            lastPointerRef.current.y = stackPointer.y;
+            let activeCamera = frameState.camera;
+            stackWorldInverse.copy(stackGroup.matrixWorld).invert();
+            pointerRayOrigin.setFromMatrixPosition(activeCamera.matrixWorld).applyMatrix4(stackWorldInverse);
+            pointerRayDir.set(stackPointer.x, stackPointer.y, 0.5).unproject(activeCamera).applyMatrix4(stackWorldInverse).sub(pointerRayOrigin).normalize();
+            let rayHitX = pointerRayDir.z !== 0 ? pointerRayOrigin.x + pointerRayDir.x * (-pointerRayOrigin.z / pointerRayDir.z) : pointerRayOrigin.x;
+            let nearestIndex = -1;
+            let nearestDistance = Infinity;
+            for (let e = 0; e < meshCount; e += 1) {
+              let candidate = stackGroup.children[e];
+              if (candidate.visible === false) {
                 continue;
               }
-              let r = Math.abs(t.position.x - n);
-              if (r < i) {
-                i = r;
-                a = e;
+              let candidateDistance = Math.abs(candidate.position.x - rayHitX);
+              if (candidateDistance < nearestDistance) {
+                nearestDistance = candidateDistance;
+                nearestIndex = e;
               }
             }
-            nO.current = a;
+            hoveredStackCopyRef.current = nearestIndex;
           }
-        } else if (nO.current >= 0) {
-          let e = hub.homeStackPointerLiveRef.current;
-          let t = e.x - nD.current.x;
-          let r = e.y - nD.current.y;
-          if (t * t + r * r > 1e-8) {
-            nO.current = -1;
+        } else if (hoveredStackCopyRef.current >= 0) {
+          let pointerRecheck = hub.homeStackPointerLiveRef.current;
+          let pointerRecheckDx = pointerRecheck.x - lastPointerRef.current.x;
+          let pointerRecheckDy = pointerRecheck.y - lastPointerRef.current.y;
+          if (pointerRecheckDx * pointerRecheckDx + pointerRecheckDy * pointerRecheckDy > 1e-8) {
+            hoveredStackCopyRef.current = -1;
           }
         }
-        let ex = to(iZ);
-        let ev = 0;
-        let ey = false;
-        let eM = 0;
-        for (let e = 0; e < W; e += 1) {
-          let t = lx.children[e];
-          let n = e - m;
-          let a = Math.abs(n);
-          let i = nx.current[e];
-          if (!i) {
-            i = {
-              spacingX: t.position.x,
+        let spineProgressEase = easeInOutQuad(exitSlide);
+        let revealSum = 0;
+        let anyRevealing = false;
+        let removingRevealMax = 0;
+        for (let e = 0; e < meshCount; e += 1) {
+          let copyNode = stackGroup.children[e];
+          let offsetFromPrimary = e - primaryIndex;
+          let distFromPrimary = Math.abs(offsetFromPrimary);
+          let copyState = stackCopyPhysicsRef.current[e];
+          if (!copyState) {
+            copyState = {
+              spacingX: copyNode.position.x,
               rx: 0,
               rxv: 0,
               ry: 0,
@@ -2924,809 +2925,809 @@ let tA = React.memo(({
               pyv: 0,
               hz: 0
             };
-            nx.current[e] = i;
+            stackCopyPhysicsRef.current[e] = copyState;
           }
-          let l = tE || e >= stackedMeshCount;
-          let o = l || stackedMeshCount <= 1 || e === m || !M && X > x.t;
-          let s = M && e !== m && stackedMeshCount > 1;
-          let u = !l && !s && o;
-          let c = t.userData;
-          let d = c.shown === true;
-          let p = stackMode === "cart" && u && !d && typeof c.reveal == "number";
-          let f = u && !d && (stackedMeshCount > 1 || p);
-          let g = (e - H) * h * T;
-          let y = Math.cos(na.current.y) >= 0 ? 1 : -1;
-          let b = -eh * er * a;
-          let w = -ee * en * a * y;
-          let R = -eh * en * a * Math.sign(n) * y;
-          let k = eh * 0.4 * a;
-          let P = ee * 0.4 * a * Math.sign(n) * y;
-          [i.rx, i.rxv] = em(i.rx, i.rxv, w, Y);
-          [i.ry, i.ryv] = em(i.ry, i.ryv, b, Y);
-          [i.rz, i.rzv] = em(i.rz, i.rzv, R, Y);
-          [i.px, i.pxv] = em(i.px, i.pxv, k, Y);
-          [i.py, i.pyv] = em(i.py, i.pyv, P, Y);
-          let F = typeof c.reveal != "number";
-          let A = typeof c.reveal == "number" ? c.reveal : 1;
-          let O = Math.max(1, W - 1 - m, m);
-          if (f) {
-            A = p ? 1 - Math.sqrt(Math.max(0, 1 - A * A)) : 0;
-            c.revDelay = p ? 0 : a * 0.05;
-            c.adding = F && nE.current;
-          } else if (!u && d) {
-            c.revDelay = tE && W === 1 ? 0 : Math.max(0, O - a) * 0.05;
-            c.adding = false;
+          let isExtraCopy = cartRemoving || e >= stackedMeshCount;
+          let isWanted = isExtraCopy || stackedMeshCount <= 1 || e === primaryIndex || !stackCollapsed && spreadStep > stackConstants.t;
+          let isCollapsedAway = stackCollapsed && e !== primaryIndex && stackedMeshCount > 1;
+          let isShown = !isExtraCopy && !isCollapsedAway && isWanted;
+          let copyData = copyNode.userData;
+          let wasShown = copyData.shown === true;
+          let isCartAppear = stackMode === "cart" && isShown && !wasShown && typeof copyData.reveal == "number";
+          let isAppearing = isShown && !wasShown && (stackedMeshCount > 1 || isCartAppear);
+          let slotX = (e - animatedCenter) * copyStep * spread;
+          let facingSign = Math.cos(bookEulerRef.current.y) >= 0 ? 1 : -1;
+          let springRotYTarget = -swayPitchInput * COPY_FAN_YAW_RAD * distFromPrimary;
+          let springRotXTarget = -swayYawInput * COPY_FAN_TILT_RAD * distFromPrimary * facingSign;
+          let springRotZTarget = -swayPitchInput * COPY_FAN_TILT_RAD * distFromPrimary * Math.sign(offsetFromPrimary) * facingSign;
+          let springPosXTarget = swayPitchInput * 0.4 * distFromPrimary;
+          let springPosYTarget = swayYawInput * 0.4 * distFromPrimary * Math.sign(offsetFromPrimary) * facingSign;
+          [copyState.rx, copyState.rxv] = copySpringStep(copyState.rx, copyState.rxv, springRotXTarget, stepDelta);
+          [copyState.ry, copyState.ryv] = copySpringStep(copyState.ry, copyState.ryv, springRotYTarget, stepDelta);
+          [copyState.rz, copyState.rzv] = copySpringStep(copyState.rz, copyState.rzv, springRotZTarget, stepDelta);
+          [copyState.px, copyState.pxv] = copySpringStep(copyState.px, copyState.pxv, springPosXTarget, stepDelta);
+          [copyState.py, copyState.pyv] = copySpringStep(copyState.py, copyState.pyv, springPosYTarget, stepDelta);
+          let isNewlyAdded = typeof copyData.reveal != "number";
+          let revealValue = typeof copyData.reveal == "number" ? copyData.reveal : 1;
+          let farthestCopyDistance = Math.max(1, meshCount - 1 - primaryIndex, primaryIndex);
+          if (isAppearing) {
+            revealValue = isCartAppear ? 1 - Math.sqrt(Math.max(0, 1 - revealValue * revealValue)) : 0;
+            copyData.revDelay = isCartAppear ? 0 : distFromPrimary * 0.05;
+            copyData.adding = isNewlyAdded && extraCopiesVisibleRef.current;
+          } else if (!isShown && wasShown) {
+            copyData.revDelay = cartRemoving && meshCount === 1 ? 0 : Math.max(0, farthestCopyDistance - distFromPrimary) * 0.05;
+            copyData.adding = false;
           }
-          if (z && stackedMeshCount > 1) {
-            if (e === m) {
-              A = 1;
-              c.revDelay = 0;
+          if (stackJustExpanded && stackedMeshCount > 1) {
+            if (e === primaryIndex) {
+              revealValue = 1;
+              copyData.revDelay = 0;
             } else {
-              A = 0;
-              c.revDelay = a * 0.05;
+              revealValue = 0;
+              copyData.revDelay = distFromPrimary * 0.05;
             }
-            c.adding = false;
+            copyData.adding = false;
           }
-          let D = typeof c.revDelay == "number" ? c.revDelay : 0;
-          if (stackedMeshCount <= 1 && u && stackMode !== "cart") {
-            A = 1;
-          } else if (D > 0) {
-            c.revDelay = Math.max(0, D - Y);
+          let revealDelay = typeof copyData.revDelay == "number" ? copyData.revDelay : 0;
+          if (stackedMeshCount <= 1 && isShown && stackMode !== "cart") {
+            revealValue = 1;
+          } else if (revealDelay > 0) {
+            copyData.revDelay = Math.max(0, revealDelay - stepDelta);
           } else {
-            A = u ? Math.min(1, A + Y / 0.4) : Math.max(0, A - Y * (lookInsideCollapseStack ? 3 : 1) / 0.4);
+            revealValue = isShown ? Math.min(1, revealValue + stepDelta / 0.4) : Math.max(0, revealValue - stepDelta * (lookInsideCollapseStack ? 3 : 1) / 0.4);
           }
-          if (S && e !== m) {
-            A = 0;
+          if (isSpineRowBook && e !== primaryIndex) {
+            revealValue = 0;
           }
-          if (C && e !== m) {
-            let e = typeof c.reveal == "number" ? c.reveal : 0;
-            A = j || hub.spineSelectionLiveRef.current.settled ? Math.max(0, e - Y / 0.4) : Math.min(1, e + Y / 0.4);
+          if (lastFeaturedFolding && e !== primaryIndex) {
+            let previousReveal = typeof copyData.reveal == "number" ? copyData.reveal : 0;
+            revealValue = foldDone || hub.spineSelectionLiveRef.current.settled ? Math.max(0, previousReveal - stepDelta / 0.4) : Math.min(1, previousReveal + stepDelta / 0.4);
           }
-          if (A >= 0.999) {
-            c.adding = false;
+          if (revealValue >= 0.999) {
+            copyData.adding = false;
           }
-          c.reveal = A;
-          c.shown = u;
-          if (tE) {
-            eM = Math.max(eM, A);
+          copyData.reveal = revealValue;
+          copyData.shown = isShown;
+          if (cartRemoving) {
+            removingRevealMax = Math.max(removingRevealMax, revealValue);
           }
-          if (e !== m) {
-            ev += A;
+          if (e !== primaryIndex) {
+            revealSum += revealValue;
           }
-          if (A > 0.0008 && A < 0.999) {
-            ey = true;
-            nk.current = true;
+          if (revealValue > 0.0008 && revealValue < 0.999) {
+            anyRevealing = true;
+            stackAnimatingRef.current = true;
           }
-          let B = c.adding === true;
-          let N = u ? 1 - (1 - A) * (1 - A) : A * A;
-          let U = G((m - H) * h * T, g, B ? N : 0.5 + N * 0.5);
-          let V = S && e === m;
-          i.spacingX = f && !p || V ? U : G(i.spacingX, U, t5);
-          t.position.x = i.spacingX + i.px;
-          let $ = n !== 0 ? ex * (40 + a * 20) : 0;
-          let K = n !== 0 ? I * (40 / 3 + a * 20 / 3) + _ * (40 + a * 20) : 0;
-          let Z = !rb && n !== 0 && ib > 0.3 ? (ib - 0.3) * a * 3 * (C ? 1 - L : 1) : 0;
-          t.position.y = i.py + (stackMode === "cart" ? 0 : $ + K + Z);
-          let q = 0;
+          let isAddingCopy = copyData.adding === true;
+          let revealCurve = isShown ? 1 - (1 - revealValue) * (1 - revealValue) : revealValue * revealValue;
+          let spreadX = lerpScalar((primaryIndex - animatedCenter) * copyStep * spread, slotX, isAddingCopy ? revealCurve : 0.5 + revealCurve * 0.5);
+          let isSpinePrimary = isSpineRowBook && e === primaryIndex;
+          copyState.spacingX = isAppearing && !isCartAppear || isSpinePrimary ? spreadX : lerpScalar(copyState.spacingX, spreadX, stackSpacingLerp);
+          copyNode.position.x = copyState.spacingX + copyState.px;
+          let spineLiftY = offsetFromPrimary !== 0 ? spineProgressEase * (40 + distFromPrimary * 20) : 0;
+          let foldLiftY = offsetFromPrimary !== 0 ? foldStageOne * (40 / 3 + distFromPrimary * 20 / 3) + foldStageTwo * (40 + distFromPrimary * 20) : 0;
+          let rowBoostLiftY = !isDetailView && offsetFromPrimary !== 0 && scrollSlotOffset > 0.3 ? (scrollSlotOffset - 0.3) * distFromPrimary * 3 * (lastFeaturedFolding ? 1 - foldEase : 1) : 0;
+          copyNode.position.y = copyState.py + (stackMode === "cart" ? 0 : spineLiftY + foldLiftY + rowBoostLiftY);
+          let hoverAmount = 0;
           if (stackMode === "cart") {
-            q = 0;
+            hoverAmount = 0;
           } else if (stackedMeshCount === 1) {
-            q = +!!eg;
-          } else if (eg) {
-            let e = r.size.height > 0 ? r.size.width / r.size.height : 1;
-            let n = Q.set(t.position.x, t.position.y, 0).applyMatrix4(lx.matrixWorld).project(r.camera);
-            let a = hub.homeStackPointerLiveRef.current;
-            let i = (a.x - n.x) * e;
-            let l = a.y - n.y;
-            q = Math.exp(-(i * i + l * l) / (x.N * 2 * x.N));
+            hoverAmount = +!!isStackHovered;
+          } else if (isStackHovered) {
+            let viewAspect = frameState.size.height > 0 ? frameState.size.width / frameState.size.height : 1;
+            let copyScreenPos = stackProjectedPoint.set(copyNode.position.x, copyNode.position.y, 0).applyMatrix4(stackGroup.matrixWorld).project(frameState.camera);
+            let hoverPointerNdc = hub.homeStackPointerLiveRef.current;
+            let pointerDxAspect = (hoverPointerNdc.x - copyScreenPos.x) * viewAspect;
+            let pointerDyNdc = hoverPointerNdc.y - copyScreenPos.y;
+            hoverAmount = Math.exp(-(pointerDxAspect * pointerDxAspect + pointerDyNdc * pointerDyNdc) / (stackConstants.N * 2 * stackConstants.N));
           }
-          let J = u ? x.d * x.B * q : 0;
-          i.hz += (J - i.hz) * (1 - Math.exp(Y * -12));
-          if (J === 0 && Math.abs(i.hz) < 0.0001) {
-            i.hz = 0;
+          let hoverLiftZ = isShown ? stackConstants.d * stackConstants.B * hoverAmount : 0;
+          copyState.hz += (hoverLiftZ - copyState.hz) * (1 - Math.exp(stepDelta * -12));
+          if (hoverLiftZ === 0 && Math.abs(copyState.hz) < 0.0001) {
+            copyState.hz = 0;
           }
-          t.position.z = i.hz;
-          t.rotation.set(i.rx, i.ry, i.rz);
-          let et = Math.pow(0.99, a);
-          let ea = B ? et + (1 - et) * N : 0 + +N;
-          let ei = E && e !== m ? iR : 1;
-          t.scale.setScalar(ea * ei);
-          t.visible = A > 0.0008 && ei > 0.0008;
-          let el = t.children[0];
-          let eo = el?.children[0];
-          if (eo) {
-            eo.rotation.set(0, la, 0);
+          copyNode.position.z = copyState.hz;
+          copyNode.rotation.set(copyState.rx, copyState.ry, copyState.rz);
+          let distanceShrink = Math.pow(0.99, distFromPrimary);
+          let copyScale = isAddingCopy ? distanceShrink + (1 - distanceShrink) * revealCurve : 0 + +revealCurve;
+          let cartReturnScale = cartReturnShrinking && e !== primaryIndex ? cartReturnEase : 1;
+          copyNode.scale.setScalar(copyScale * cartReturnScale);
+          copyNode.visible = revealValue > 0.0008 && cartReturnScale > 0.0008;
+          let copyInner = copyNode.children[0];
+          let copySpinNode = copyInner?.children[0];
+          if (copySpinNode) {
+            copySpinNode.rotation.set(0, flySpinRad, 0);
           }
         }
-        if (tE) {
-          rj.current = eM * eM;
+        if (cartRemoving) {
+          appearScaleRef.current = removingRevealMax * removingRevealMax;
         }
-        let eS = nx.current;
-        let eR = e => Math.abs(Math.sin(eS[e]?.ry ?? 0));
-        let ek = (e, t) => {
-          let r = eS[e];
-          let n = eS[t];
-          let a = (eR(e) + eR(t)) * 2.6;
-          if (!r || !n) {
-            return a;
+        let copyStates = stackCopyPhysicsRef.current;
+        let absSinRotY = copyIdx => Math.abs(Math.sin(copyStates[copyIdx]?.ry ?? 0));
+        let copyGap = (lowerIdx, upperIdx) => {
+          let lowerState = copyStates[lowerIdx];
+          let upperState = copyStates[upperIdx];
+          let baseGap = (absSinRotY(lowerIdx) + absSinRotY(upperIdx)) * 2.6;
+          if (!lowerState || !upperState) {
+            return baseGap;
           }
-          let i = Math.sin(r.ry);
-          let l = Math.sin(n.ry);
-          let o = Math.cos(r.ry) * Math.sin(r.rz);
-          return Math.max(a, ea * Math.max(0, i - l) + ei * Math.abs(Math.cos(n.ry) * Math.sin(n.rz) - o) - (n.px - r.px));
+          let lowerSinY = Math.sin(lowerState.ry);
+          let upperSinY = Math.sin(upperState.ry);
+          let lowerSkewZ = Math.cos(lowerState.ry) * Math.sin(lowerState.rz);
+          return Math.max(baseGap, COPY_CLEARANCE_YAW_FACTOR * Math.max(0, lowerSinY - upperSinY) + COPY_CLEARANCE_ROLL_FACTOR * Math.abs(Math.cos(upperState.ry) * Math.sin(upperState.rz) - lowerSkewZ) - (upperState.px - lowerState.px));
         };
-        let eE = 0;
-        for (let e = m + 1; e < W; e += 1) {
-          let t = lx.children[e];
-          if (t) {
-            eE += ek(e - 1, e);
-            t.position.x += eE;
+        let rightOffsetAccum = 0;
+        for (let e = primaryIndex + 1; e < meshCount; e += 1) {
+          let rightCopy = stackGroup.children[e];
+          if (rightCopy) {
+            rightOffsetAccum += copyGap(e - 1, e);
+            rightCopy.position.x += rightOffsetAccum;
           }
         }
-        let eC = 0;
-        for (let e = Math.min(m - 1, W - 1); e >= 0; e -= 1) {
-          let t = lx.children[e];
-          if (t) {
-            eC += ek(e, e + 1);
-            t.position.x -= eC;
+        let leftOffsetAccum = 0;
+        for (let e = Math.min(primaryIndex - 1, meshCount - 1); e >= 0; e -= 1) {
+          let leftCopy = stackGroup.children[e];
+          if (leftCopy) {
+            leftOffsetAccum += copyGap(e, e + 1);
+            leftCopy.position.x -= leftOffsetAccum;
           }
         }
-        if (tx === index) {
-          let e = null;
-          let t = -1;
-          let r = [];
-          for (let n = 0; n < W; n += 1) {
-            let a = lx.children[n];
-            let i = a.userData.reveal ?? 1;
-            r.push(`${n}${n === m ? "*" : ""}:x=${a.position.x.toFixed(3)}:rev=${i.toFixed(2)}:${a.visible ? "V" : "-"}`);
-            if (a.visible && i > 0.5 && e == null) {
-              e = a.position.x;
-              t = n;
+        if (COPY_DEBUG_BOOK_INDEX === index) {
+          let firstDrawnX = null;
+          let firstDrawnIndex = -1;
+          let debugEntries = [];
+          for (let n = 0; n < meshCount; n += 1) {
+            let debugCopy = stackGroup.children[n];
+            let debugReveal = debugCopy.userData.reveal ?? 1;
+            debugEntries.push(`${n}${n === primaryIndex ? "*" : ""}:x=${debugCopy.position.x.toFixed(3)}:rev=${debugReveal.toFixed(2)}:${debugCopy.visible ? "V" : "-"}`);
+            if (debugCopy.visible && debugReveal > 0.5 && firstDrawnX == null) {
+              firstDrawnX = debugCopy.position.x;
+              firstDrawnIndex = n;
             }
           }
-          tv = `${stackMode} count=${stackedMeshCount} nCh=${W} primary=${m} halfStack=${H.toFixed(3)} spread=${T.toFixed(3)} step=${h.toFixed(3)} drawn=${t} drawnLocalX=${e == null ? "none" : e.toFixed(3)} | ${r.join(" ")}`;
+          copyDebugText = `${stackMode} count=${stackedMeshCount} nCh=${meshCount} primary=${primaryIndex} halfStack=${animatedCenter.toFixed(3)} spread=${spread.toFixed(3)} step=${copyStep.toFixed(3)} drawn=${firstDrawnIndex} drawnLocalX=${firstDrawnX == null ? "none" : firstDrawnX.toFixed(3)} | ${debugEntries.join(" ")}`;
         }
-        if (nH > stackedMeshCount) {
-          let e = true;
-          for (let t = tE ? 0 : stackedMeshCount; t < W; t += 1) {
-            let r = lx.children[t].userData.reveal;
-            if (typeof r == "number" && r > 0.01) {
-              e = false;
+        if (renderedMeshCount > stackedMeshCount) {
+          let extrasHidden = true;
+          for (let t = cartRemoving ? 0 : stackedMeshCount; t < meshCount; t += 1) {
+            let extraReveal = stackGroup.children[t].userData.reveal;
+            if (typeof extraReveal == "number" && extraReveal > 0.01) {
+              extrasHidden = false;
               break;
             }
           }
-          if (e) {
-            nX(stackedMeshCount);
+          if (extrasHidden) {
+            setRenderedMeshCount(stackedMeshCount);
           }
         }
-        let eP = 1;
+        let stackScaleTarget = 1;
         if (stackMode !== "cart" && !cartInShelf && stackedMeshCount > 5) {
-          eP = 1 - Math.min(1, (stackedMeshCount - 5) / 4) * 0;
+          stackScaleTarget = 1 - Math.min(1, (stackedMeshCount - 5) / 4) * 0;
         }
-        eP = G(eP, 1, Math.max(ex, L));
-        nN.current += (eP - nN.current) * 0.15;
-        lx.scale.setScalar(nN.current);
-        nE.current = W > 1 && ev > 0.01;
-        if (ey || Math.abs(eP - nN.current) > 0.001) {
-          (0, b.J)();
+        stackScaleTarget = lerpScalar(stackScaleTarget, 1, Math.max(spineProgressEase, foldEase));
+        stackScaleRef.current += (stackScaleTarget - stackScaleRef.current) * 0.15;
+        stackGroup.scale.setScalar(stackScaleRef.current);
+        extraCopiesVisibleRef.current = meshCount > 1 && revealSum > 0.01;
+        if (anyRevealing || Math.abs(stackScaleTarget - stackScaleRef.current) > 0.001) {
+          (0, bookStack.J)();
         }
       }
-      let lv = (iT || iG) && iZ >= 0.98;
-      if (stackMode !== "cart" && lv) {
-        rM.current.visible = false;
+      let slidAwayHidden = (isDetailBook || precedesDetail) && exitSlide >= 0.98;
+      if (stackMode !== "cart" && slidAwayHidden) {
+        bookGroupRef.current.visible = false;
       }
       if (cartRevealed) {
-        am.current = true;
+        cartRevealedOnceRef.current = true;
       }
-      if (stackMode === "cart" && cartInShelf && !am.current) {
-        rM.current.visible = false;
+      if (stackMode === "cart" && cartInShelf && !cartRevealedOnceRef.current) {
+        bookGroupRef.current.visible = false;
       }
-      let ly = hub.bookOpenTransitionLiveRef.current;
-      let lb = ly.active && ly.index === index;
-      let lw = stackMode === "spine" ? hub.spineSelectionLiveRef.current.to === index : isActive;
-      if (stackMode !== "cart" && !lv && (ly.active && !ly.returning ? lb : !lb && (lw || isDetailOpen && detailBookIndex === index))) {
-        let e;
-        rM.current.updateWorldMatrix(true, true);
-        let t = rM.current.matrixWorld;
-        let r = nk.current || lu > 0.001;
-        if (nM.current === null) {
-          nM.current = new THREE.Matrix4();
+      let openTransitionForShadow = hub.bookOpenTransitionLiveRef.current;
+      let isOpenTransitionBook = openTransitionForShadow.active && openTransitionForShadow.index === index;
+      let isFocusedForShadow = stackMode === "spine" ? hub.spineSelectionLiveRef.current.to === index : isActive;
+      if (stackMode !== "cart" && !slidAwayHidden && (openTransitionForShadow.active && !openTransitionForShadow.returning ? isOpenTransitionBook : !isOpenTransitionBook && (isFocusedForShadow || isDetailOpen && detailBookIndex === index))) {
+        let planeDistance;
+        bookGroupRef.current.updateWorldMatrix(true, true);
+        let worldMatrix = bookGroupRef.current.matrixWorld;
+        let isMoving = stackAnimatingRef.current || lookInsideValue > 0.001;
+        if (lastWorldMatrixRef.current === null) {
+          lastWorldMatrixRef.current = new THREE.Matrix4();
         }
-        let n = nM.current;
-        let a = nR.current && !r;
-        if (a) {
-          let e = t.elements;
-          let r = n.elements;
+        let lastMatrix = lastWorldMatrixRef.current;
+        let matrixUnchanged = lastWorldMatrixValidRef.current && !isMoving;
+        if (matrixUnchanged) {
+          let currentElements = worldMatrix.elements;
+          let lastElements = lastMatrix.elements;
           for (let t = 0; t < 16; t += 1) {
-            if (e[t] !== r[t]) {
-              a = false;
+            if (currentElements[t] !== lastElements[t]) {
+              matrixUnchanged = false;
               break;
             }
           }
         }
-        if (a) {
-          e = nS.current;
+        if (matrixUnchanged) {
+          planeDistance = lastShadowDistanceRef.current;
         } else {
           if (hub.BOOK_STACK_SHADOW_CATCHER_USE_VERT_HEAT_IN_SHADOW) {
-            (0, P.r)(rM.current);
+            (0, shadowReceiver.r)(bookGroupRef.current);
           }
-          let r = nu.current?.children?.[0] ?? rM.current;
-          eg.setFromObject(r);
-          let a = hub.BOOK_STACK_SHADOW_CATCHER_WORLD_PLANE_Z;
-          let i = eg.min.z;
-          let l = eg.max.z;
-          e = hub.homeStackShadowReceiverTuningLiveRef.current.shadowBookPlaneDistanceMetric === "near_gap" ? l < a ? a - l : i > a ? i - a : 0 : Math.max(Math.abs(i - a), Math.abs(l - a));
-          n.copy(t);
-          nS.current = e;
-          nR.current = true;
+          let bboxRoot = stackBlockRef.current?.children?.[0] ?? bookGroupRef.current;
+          shadowCatcherBox.setFromObject(bboxRoot);
+          let catcherPlaneZ = hub.BOOK_STACK_SHADOW_CATCHER_WORLD_PLANE_Z;
+          let bboxMinZ = shadowCatcherBox.min.z;
+          let bboxMaxZ = shadowCatcherBox.max.z;
+          planeDistance = hub.homeStackShadowReceiverTuningLiveRef.current.shadowBookPlaneDistanceMetric === "near_gap" ? bboxMaxZ < catcherPlaneZ ? catcherPlaneZ - bboxMaxZ : bboxMinZ > catcherPlaneZ ? bboxMinZ - catcherPlaneZ : 0 : Math.max(Math.abs(bboxMinZ - catcherPlaneZ), Math.abs(bboxMaxZ - catcherPlaneZ));
+          lastMatrix.copy(worldMatrix);
+          lastShadowDistanceRef.current = planeDistance;
+          lastWorldMatrixValidRef.current = true;
         }
         hub.homeStackActiveBookShadowPlaneDistanceLiveRef.current = {
-          planeDeltaZ: e,
+          planeDeltaZ: planeDistance,
           valid: true,
           distTApplied: 0
         };
       }
-      let lM = stackMode === "cart" || isDetailOpen || hub.homeLookInsideActiveLiveRef.current || stackMode !== "spine" || index === hub.spineSelectionLiveRef.current.to;
-      if (aq.current && !isDetailOpen) {
-        aZ.current = true;
+      let suppressHoverLift = stackMode === "cart" || isDetailOpen || hub.homeLookInsideActiveLiveRef.current || stackMode !== "spine" || index === hub.spineSelectionLiveRef.current.to;
+      if (detailWasOpenRef.current && !isDetailOpen) {
+        hoverLiftSuppressedRef.current = true;
       }
-      aq.current = isDetailOpen;
+      detailWasOpenRef.current = isDetailOpen;
       if (browseHoverIndex !== index) {
-        aZ.current = false;
+        hoverLiftSuppressedRef.current = false;
       }
-      let lS = browseHoverIndex !== index || lM || aZ.current || tg && !(ag.current >= 0.99) ? 0 : J;
-      aK.current += (lS - aK.current) * (1 - Math.exp(Y * -10));
-      if (Math.abs(aK.current) < 0.01) {
-        aK.current = 0;
+      let hoverLiftTarget = browseHoverIndex !== index || suppressHoverLift || hoverLiftSuppressedRef.current || isLeadBook && !(spineBlendRef.current >= 0.99) ? 0 : BROWSE_HOVER_PUSH_Z;
+      browseHoverLiftRef.current += (hoverLiftTarget - browseHoverLiftRef.current) * (1 - Math.exp(stepDelta * -10));
+      if (Math.abs(browseHoverLiftRef.current) < 0.01) {
+        browseHoverLiftRef.current = 0;
       }
-      if (!tE) {
-        rM.current.position.z += aK.current;
+      if (!cartRemoving) {
+        bookGroupRef.current.position.z += browseHoverLiftRef.current;
       }
-      rM.current.position.x += hub.sceneShiftXWorldLiveRef.current;
-      if (stackMode === "cart" && cartLineCount > 0 && cartInShelf && !tE) {
-        let e = r.viewport.getCurrentViewport(r.camera, tr.set(0, 0, hub.BROWSE_PLANE_Z));
-        let t = r.size.width > 0 ? (0, g.o)(r.size.width) * e.width / r.size.width : 0;
-        rM.current.position.x += iE * (0, g.H)(r.camera.position.x, r.camera.position.z, hub.sceneShiftXWorldLiveRef.current, rM.current.position.z, hub.BROWSE_PLANE_Z, t);
+      bookGroupRef.current.position.x += hub.sceneShiftXWorldLiveRef.current;
+      if (stackMode === "cart" && cartLineCount > 0 && cartInShelf && !cartRemoving) {
+        let browseViewport = frameState.viewport.getCurrentViewport(frameState.camera, viewportProbe.set(0, 0, hub.BROWSE_PLANE_Z));
+        let cartShiftWorld = frameState.size.width > 0 ? (0, cartLayoutMath.o)(frameState.size.width) * browseViewport.width / frameState.size.width : 0;
+        bookGroupRef.current.position.x += cartBlend * (0, cartLayoutMath.H)(frameState.camera.position.x, frameState.camera.position.z, hub.sceneShiftXWorldLiveRef.current, bookGroupRef.current.position.z, hub.BROWSE_PLANE_Z, cartShiftWorld);
       }
-      (0, I.o)(rM.current, nG.current, index, Y);
-      let lR = r.clock.elapsedTime;
-      let lk = M.t < 0 ? 0 : Math.min(0.05, Math.max(0, lR - M.t));
-      M.t = lR;
-      if (T != null) {
-        if (!M.active) {
-          M.active = true;
-          M.value = T;
-          M.vel.v = 0;
+      (0, poseOffsets.o)(bookGroupRef.current, poseOffsetRef.current, index, stepDelta);
+      let clockSeconds = frameState.clock.elapsedTime;
+      let selectionDt = shelfSlideState.t < 0 ? 0 : Math.min(0.05, Math.max(0, clockSeconds - shelfSlideState.t));
+      shelfSlideState.t = clockSeconds;
+      if (shelfSlideProgress != null) {
+        if (!shelfSlideState.active) {
+          shelfSlideState.active = true;
+          shelfSlideState.value = shelfSlideProgress;
+          shelfSlideState.vel.v = 0;
         }
-        M.goal = T;
-      } else if (M.active) {
-        if (M.goal >= 0.5) {
-          M.active = false;
+        shelfSlideState.goal = shelfSlideProgress;
+      } else if (shelfSlideState.active) {
+        if (shelfSlideState.goal >= 0.5) {
+          shelfSlideState.active = false;
         } else {
-          M.goal = 0;
+          shelfSlideState.goal = 0;
         }
       }
-      if (M.active) {
-        if (M.goal >= M.value || lk <= 0) {
-          M.value = M.goal;
-          M.vel.v = 0;
+      if (shelfSlideState.active) {
+        if (shelfSlideState.goal >= shelfSlideState.value || selectionDt <= 0) {
+          shelfSlideState.value = shelfSlideState.goal;
+          shelfSlideState.vel.v = 0;
         } else {
-          let e = hub.spineSelectionLiveRef.current.to;
-          let t = (hub.spineSlotForIndex[rv] ?? rv) - (hub.spineSlotForIndex[e] ?? e);
-          M.value = (0, sceneMath.I)(M.value, M.goal, M.vel, e6(t), lk);
+          let selectedIndex = hub.spineSelectionLiveRef.current.to;
+          let slotDistance = (hub.spineSlotForIndex[shelfIndex] ?? shelfIndex) - (hub.spineSlotForIndex[selectedIndex] ?? selectedIndex);
+          shelfSlideState.value = (0, sceneMath.I)(shelfSlideState.value, shelfSlideState.goal, shelfSlideState.vel, slotFollowTime(slotDistance), selectionDt);
         }
-        if (T == null && M.value < 0.0001) {
-          M.active = false;
-        }
-      }
-      if (M.active) {
-        let e = M.value;
-        let t = r.viewport.getCurrentViewport(r.camera, tr.set(0, 0, rM.current.position.z));
-        let n = Math.min(rM.current.position.y, -t.height / 2 - 20.12);
-        rM.current.position.y = G(rM.current.position.y, n, e);
-        if (e >= 1) {
-          rM.current.visible = false;
+        if (shelfSlideProgress == null && shelfSlideState.value < 0.0001) {
+          shelfSlideState.active = false;
         }
       }
-      let lE = rF.current;
-      if (stackMode === "cart" && cartInShelf && !cartReturning && lE.y != null && !lE.framed && iE < 0.999) {
-        let e = cartEntry?.bookIndex != null && index < cartEntry.bookIndex ? 1 : -1;
-        let n = (0, m.f)({
-          book: rM.current,
-          scene: r.scene,
-          camera: r.camera,
-          side: e,
-          viewportHeight: r.size.height
+      if (shelfSlideState.active) {
+        let slideOutBlend = shelfSlideState.value;
+        let dropViewport = frameState.viewport.getCurrentViewport(frameState.camera, viewportProbe.set(0, 0, bookGroupRef.current.position.z));
+        let dropTargetY = Math.min(bookGroupRef.current.position.y, -dropViewport.height / 2 - 20.12);
+        bookGroupRef.current.position.y = lerpScalar(bookGroupRef.current.position.y, dropTargetY, slideOutBlend);
+        if (slideOutBlend >= 1) {
+          bookGroupRef.current.visible = false;
+        }
+      }
+      let entryFrame = cartEntryFrameRef.current;
+      if (stackMode === "cart" && cartInShelf && !cartReturning && entryFrame.y != null && !entryFrame.framed && cartBlend < 0.999) {
+        let entrySide = cartEntry?.bookIndex != null && index < cartEntry.bookIndex ? 1 : -1;
+        let framedOffset = (0, shadowEdgeFit.f)({
+          book: bookGroupRef.current,
+          scene: frameState.scene,
+          camera: frameState.camera,
+          side: entrySide,
+          viewportHeight: frameState.size.height
         });
-        if (n != null) {
-          let t = lE.y + n / (1 - iE);
-          let r = cartLineCenterY + hub.cartPanYLiveRef.current;
-          let a = e > 0 ? Math.max(r, t) : Math.min(r, t);
-          rM.current.position.y += (a - lE.y) * (1 - iE);
-          lE.y = a;
-          lE.framed = true;
+        if (framedOffset != null) {
+          let framedY = entryFrame.y + framedOffset / (1 - cartBlend);
+          let cartLineYNow = cartLineCenterY + hub.cartPanYLiveRef.current;
+          let clampedFramedY = entrySide > 0 ? Math.max(cartLineYNow, framedY) : Math.min(cartLineYNow, framedY);
+          bookGroupRef.current.position.y += (clampedFramedY - entryFrame.y) * (1 - cartBlend);
+          entryFrame.y = clampedFramedY;
+          entryFrame.framed = true;
         }
       }
-      if (tx === index) {
-        let e = nu.current;
-        let t = null;
-        if (e) {
-          for (let r = 0; r < e.children.length; r += 1) {
-            let n = e.children[r];
-            let a = n.userData.reveal ?? 1;
-            if (n.visible && a > 0.5) {
-              n.updateWorldMatrix(true, false);
-              t = ty.setFromMatrixPosition(n.matrixWorld).x;
+      if (COPY_DEBUG_BOOK_INDEX === index) {
+        let debugStackGroup = stackBlockRef.current;
+        let lowestWorldX = null;
+        if (debugStackGroup) {
+          for (let r = 0; r < debugStackGroup.children.length; r += 1) {
+            let debugChild = debugStackGroup.children[r];
+            let debugChildReveal = debugChild.userData.reveal ?? 1;
+            if (debugChild.visible && debugChildReveal > 0.5) {
+              debugChild.updateWorldMatrix(true, false);
+              lowestWorldX = copyDebugProbe.setFromMatrixPosition(debugChild.matrixWorld).x;
               break;
             }
           }
         }
-        console.log(`[copydbg] sp=${scrollProgressRef.current.toFixed(4)} worldX=${t == null ? "  none" : t.toFixed(3)} grpX=${rM.current.position.x.toFixed(3)} ${tv}`);
+        console.log(`[copydbg] sp=${scrollProgressRef.current.toFixed(4)} worldX=${lowestWorldX == null ? "  none" : lowestWorldX.toFixed(3)} grpX=${bookGroupRef.current.position.x.toFixed(3)} ${copyDebugText}`);
       }
       if (veiled) {
-        c = "inactive";
-        p = false;
+        hitRegionKind = "inactive";
+        hitRegionInteractive = false;
       } else if (isDetailOpen && detailBookIndex === index) {
-        c = "detail";
-        p = true;
+        hitRegionKind = "detail";
+        hitRegionInteractive = true;
       } else if (stackMode === "cart" && cartInShelf && cartLineCount > 0) {
-        c = "cart";
-        p = true;
-      } else if (H > 0.5 && stackMode !== "cart") {
-        c = "browse";
-        p = true;
+        hitRegionKind = "cart";
+        hitRegionInteractive = true;
+      } else if (cartLayoutProgress > 0.5 && stackMode !== "cart") {
+        hitRegionKind = "browse";
+        hitRegionInteractive = true;
       } else if ((isDetailOpen || stackMode === "cart") && (stackMode !== "spine" || isDetailOpen)) {
-        c = "inactive";
-        p = false;
+        hitRegionKind = "inactive";
+        hitRegionInteractive = false;
       } else {
-        c = "browse";
-        p = true;
+        hitRegionKind = "browse";
+        hitRegionInteractive = true;
       }
-      let lC = p || L.o.current;
-      let lP = L.d.current;
-      let lL = lP !== nv.current;
-      let lI = c !== ny.current;
-      nb.current += 1;
-      let l_ = index === hub.spineSelectionLiveRef.current.to && hub.spineRowReleasedLiveRef.current && hub.spineRowAssembleLiveRef.current < 0.999;
-      let lF = L.R.current && (stackMode !== "spine" || index !== hub.spineSelectionLiveRef.current.to) && !l_;
-      if (lF) {
-        nw.current = true;
+      let publishHitRect = hitRegionInteractive || hitRectState.o.current;
+      let hitRectVersion = hitRectState.d.current;
+      let hitRectVersionChanged = hitRectVersion !== lastHitVersionRef.current;
+      let hitRectKindChanged = hitRegionKind !== lastHitKindRef.current;
+      frameCountRef.current += 1;
+      let isAssemblingSelectedSpine = index === hub.spineSelectionLiveRef.current.to && hub.spineRowReleasedLiveRef.current && hub.spineRowAssembleLiveRef.current < 0.999;
+      let scrollHitRectsBusy = hitRectState.R.current && (stackMode !== "spine" || index !== hub.spineSelectionLiveRef.current.to) && !isAssemblingSelectedSpine;
+      if (scrollHitRectsBusy) {
+        hitRecheckPendingRef.current = true;
       }
-      let lj = !lF && nw.current && (nb.current + index) % 3 == 0;
-      if (lj) {
-        nw.current = false;
+      let hitRectCatchUp = !scrollHitRectsBusy && hitRecheckPendingRef.current && (frameCountRef.current + index) % 3 == 0;
+      if (hitRectCatchUp) {
+        hitRecheckPendingRef.current = false;
       }
-      let lT = lj || !lF && (nb.current + index * 3) % 10 == 0;
-      let lA = stackMode === "spine" && (0, hub.spineCoverflowAnimating)() > 0;
-      let lO = c === "detail" && iT && iC > 0;
-      let lD = lO && hub.homeStackIsMobileLiveRef.current;
-      let lB = lC && (lL || lI || lT || lA || lD || l_);
-      if (lC) {
-        if (lB) {
-          let e;
-          if (tO) {
-            let t = (0, hub.spineCoverflowZ)(r9.current, n9);
-            e = (0, L.s)(rM.current, r.camera, r.gl.domElement, [ai + t]);
-          } else if (c === "cart") {
-            let t = nu.current;
-            let n = [];
-            if (t) {
-              for (let e = 0; e < t.children.length; e++) {
-                n[e] = t.children[e].position.z;
-                t.children[e].position.z = 0;
+      let hitRectPeriodic = hitRectCatchUp || !scrollHitRectsBusy && (frameCountRef.current + index * 3) % 10 == 0;
+      let coverflowAnimating = stackMode === "spine" && (0, hub.spineCoverflowAnimating)() > 0;
+      let isDetailLookInside = hitRegionKind === "detail" && isDetailBook && lookInsideOpen > 0;
+      let isDetailLookInsideMobile = isDetailLookInside && hub.homeStackIsMobileLiveRef.current;
+      let shouldRecomputeHitRect = publishHitRect && (hitRectVersionChanged || hitRectKindChanged || hitRectPeriodic || coverflowAnimating || isDetailLookInsideMobile || isAssemblingSelectedSpine);
+      if (publishHitRect) {
+        if (shouldRecomputeHitRect) {
+          let hitRect;
+          if (inSpineRow) {
+            let spineCoverflowOffsetZ = (0, hub.spineCoverflowZ)(lastSlotYawRef.current, spineBlend);
+            hitRect = (0, hitRectState.s)(bookGroupRef.current, frameState.camera, frameState.gl.domElement, [seatPlaneZ + spineCoverflowOffsetZ]);
+          } else if (hitRegionKind === "cart") {
+            let rectStackGroup = stackBlockRef.current;
+            let savedChildZ = [];
+            if (rectStackGroup) {
+              for (let e = 0; e < rectStackGroup.children.length; e++) {
+                savedChildZ[e] = rectStackGroup.children[e].position.z;
+                rectStackGroup.children[e].position.z = 0;
               }
             }
-            e = (0, L.E)(rM.current, r.camera, r.gl.domElement);
-            if (t) {
-              for (let e = 0; e < t.children.length; e++) {
-                t.children[e].position.z = n[e];
+            hitRect = (0, hitRectState.E)(bookGroupRef.current, frameState.camera, frameState.gl.domElement);
+            if (rectStackGroup) {
+              for (let e = 0; e < rectStackGroup.children.length; e++) {
+                rectStackGroup.children[e].position.z = savedChildZ[e];
               }
             }
           } else {
-            e = (0, L.E)(rM.current, r.camera, r.gl.domElement);
+            hitRect = (0, hitRectState.E)(bookGroupRef.current, frameState.camera, frameState.gl.domElement);
           }
-          if (e) {
+          if (hitRect) {
             let {
               leftPx,
               topPx,
               widthPx,
               heightPx
-            } = e;
-            if (c === "detail") {
+            } = hitRect;
+            if (hitRegionKind === "detail") {
               topPx -= 40;
               heightPx += 40;
             }
-            if (lO && iC > 0.5) {
-              let e = hub.lookInsideReadFrameLiveRef.current;
-              if (e) {
-                let t = Math.min(leftPx, e.box.left);
-                let l = Math.max(leftPx + widthPx, e.box.right);
-                let o = Math.min(topPx, e.box.top);
-                let s = Math.max(topPx + heightPx, e.box.bottom);
-                leftPx = t;
-                widthPx = l - t;
-                topPx = o;
-                heightPx = s - o;
+            if (isDetailLookInside && lookInsideOpen > 0.5) {
+              let readFrame = hub.lookInsideReadFrameLiveRef.current;
+              if (readFrame) {
+                let unionLeft = Math.min(leftPx, readFrame.box.left);
+                let unionRight = Math.max(leftPx + widthPx, readFrame.box.right);
+                let unionTop = Math.min(topPx, readFrame.box.top);
+                let unionBottom = Math.max(topPx + heightPx, readFrame.box.bottom);
+                leftPx = unionLeft;
+                widthPx = unionRight - unionLeft;
+                topPx = unionTop;
+                heightPx = unionBottom - unionTop;
               }
             }
-            L.i.current.set(index, {
+            hitRectState.i.current.set(index, {
               index,
-              kind: c,
+              kind: hitRegionKind,
               leftPx,
               topPx,
               widthPx,
               heightPx,
-              interactive: p,
+              interactive: hitRegionInteractive,
               spineRow: stackMode === "spine"
             });
-            nv.current = lP;
-            ny.current = c;
+            lastHitVersionRef.current = hitRectVersion;
+            lastHitKindRef.current = hitRegionKind;
           }
         }
       } else {
-        L.i.current.delete(index);
+        hitRectState.i.current.delete(index);
       }
     }
-    let rm = false;
-    if (rM.current) {
+    let solitairePlaced = false;
+    if (bookGroupRef.current) {
       if (hub.solitaireCartModeLiveRef.current && stackMode === "cart" && cartInShelf && cartLineCount > 0) {
-        if ((performance.now() - hub.solitaireStartTimeLiveRef.current) / 1000 < index * y.B) {
-          rM.current.visible = false;
-          aw.current = true;
-          (0, b.J)();
+        if ((performance.now() - hub.solitaireStartTimeLiveRef.current) / 1000 < index * solitaireBounce.B) {
+          bookGroupRef.current.visible = false;
+          cartAnimActiveRef.current = true;
+          (0, bookStack.J)();
         } else {
-          let e = (0, y.q)(ab.current, index, cartLineCenterY, Y);
-          rM.current.position.set(e.x, e.y, (0, y.e)(e, hub.BROWSE_PLANE_Z + cartStackFitZ));
-          rM.current.rotation.set(y.t, y.z + (0, y.k)(index), y.i);
-          rM.current.scale.setScalar(y.m);
-          rM.current.visible = true;
-          rm = true;
-          let r = nu.current;
-          if (r) {
-            for (let e = 0; e < r.children.length; e++) {
-              r.children[e].visible = e === 0;
+          let solitairePose = (0, solitaireBounce.q)(cartAnimStateRef.current, index, cartLineCenterY, stepDelta);
+          bookGroupRef.current.position.set(solitairePose.x, solitairePose.y, (0, solitaireBounce.e)(solitairePose, hub.BROWSE_PLANE_Z + cartStackFitZ));
+          bookGroupRef.current.rotation.set(solitaireBounce.t, solitaireBounce.z + (0, solitaireBounce.k)(index), solitaireBounce.i);
+          bookGroupRef.current.scale.setScalar(solitaireBounce.m);
+          bookGroupRef.current.visible = true;
+          solitairePlaced = true;
+          let solitaireStackGroup = stackBlockRef.current;
+          if (solitaireStackGroup) {
+            for (let e = 0; e < solitaireStackGroup.children.length; e++) {
+              solitaireStackGroup.children[e].visible = e === 0;
             }
           }
-          aw.current = true;
-          (0, b.J)();
+          cartAnimActiveRef.current = true;
+          (0, bookStack.J)();
         }
-      } else if (aw.current) {
-        let e = nu.current;
-        if (e) {
-          for (let t = 0; t < e.children.length; t++) {
-            e.children[t].visible = true;
+      } else if (cartAnimActiveRef.current) {
+        let restoreStackGroup = stackBlockRef.current;
+        if (restoreStackGroup) {
+          for (let t = 0; t < restoreStackGroup.children.length; t++) {
+            restoreStackGroup.children[t].visible = true;
           }
         }
-        aw.current = false;
-        (0, y.A)(ab.current, index, cartLineCenterY);
-        ab.current.started = false;
-        (0, b.J)();
+        cartAnimActiveRef.current = false;
+        (0, solitaireBounce.A)(cartAnimStateRef.current, index, cartLineCenterY);
+        cartAnimStateRef.current.started = false;
+        (0, bookStack.J)();
       }
     }
-    if ($ !== 0) {
-      rM.current.position.y += $;
-      n$.current = $;
+    if (mobileDetailCompensationY !== 0) {
+      bookGroupRef.current.position.y += mobileDetailCompensationY;
+      appliedCompensationYRef.current = mobileDetailCompensationY;
     }
     {
-      let e = rM.current.position;
-      let r = r4.current;
-      let a = hub.BOOK_MAX_MOVE_PER_FRAME_WORLD * Math.max(1, n / (1 / 60));
-      if (!rM.current.visible || rm || ay.current) {
-        if (r.pos) {
-          r.pos.copy(e);
+      let bookPosition = bookGroupRef.current.position;
+      let moveGuard = moveClampRef.current;
+      let maxMovePerFrame = hub.BOOK_MAX_MOVE_PER_FRAME_WORLD * Math.max(1, frameDelta / (1 / 60));
+      if (!bookGroupRef.current.visible || solitairePlaced || spineRowAnimatingRef.current) {
+        if (moveGuard.pos) {
+          moveGuard.pos.copy(bookPosition);
         } else {
-          r.pos = e.clone();
+          moveGuard.pos = bookPosition.clone();
         }
-        r.refused = 0;
-      } else if (r.pos) {
-        let n = e.distanceTo(r.pos);
-        if (a8.current) {
-          a8.current = false;
-          r.pos.copy(e);
-          r.refused = 0;
-        } else if (index < catalogue.t && stackMode !== "spine" && !rb && n > a && e.y > r.pos.y) {
-          let t = a / n;
-          e.set(r.pos.x + (e.x - r.pos.x) * t, r.pos.y + (e.y - r.pos.y) * t, r.pos.z + (e.z - r.pos.z) * t);
-          r.pos.copy(e);
-          r.refused = 0;
-          (0, b.J)();
-        } else if (r.refused >= 1 || n <= a) {
-          r.pos.copy(e);
-          r.refused = 0;
+        moveGuard.refused = 0;
+      } else if (moveGuard.pos) {
+        let moveDistance = bookPosition.distanceTo(moveGuard.pos);
+        if (resetMoveClampRef.current) {
+          resetMoveClampRef.current = false;
+          moveGuard.pos.copy(bookPosition);
+          moveGuard.refused = 0;
+        } else if (index < catalogue.t && stackMode !== "spine" && !isDetailView && moveDistance > maxMovePerFrame && bookPosition.y > moveGuard.pos.y) {
+          let clampFraction = maxMovePerFrame / moveDistance;
+          bookPosition.set(moveGuard.pos.x + (bookPosition.x - moveGuard.pos.x) * clampFraction, moveGuard.pos.y + (bookPosition.y - moveGuard.pos.y) * clampFraction, moveGuard.pos.z + (bookPosition.z - moveGuard.pos.z) * clampFraction);
+          moveGuard.pos.copy(bookPosition);
+          moveGuard.refused = 0;
+          (0, bookStack.J)();
+        } else if (moveGuard.refused >= 1 || moveDistance <= maxMovePerFrame) {
+          moveGuard.pos.copy(bookPosition);
+          moveGuard.refused = 0;
         } else {
-          r.refused += 1;
-          e.copy(r.pos);
+          moveGuard.refused += 1;
+          bookPosition.copy(moveGuard.pos);
         }
       } else {
-        r.pos = e.clone();
+        moveGuard.pos = bookPosition.clone();
       }
     }
-    let rg = tX ? rM.current.getWorldPosition(n8.current).project(r.camera).y : undefined;
-    let rx = 0;
-    let rw = hub.detailSectionTopsLiveRef.current?.[index];
-    if (rb && stackMode !== "cart" && !hub.detailExitAnimatingLiveRef.current && !hub.bookOpenTransitionLiveRef.current.active && rw != null && rM.current.visible) {
-      r3.current.hold = hub.pageTurnActiveLiveRef.current && isDetailOpen && detailBookIndex === index;
-      let e = r8.current;
-      let n = e.scale !== 1 || e.dx !== 0 || e.dy !== 0;
-      if (n) {
-        rM.current.scale.divideScalar(e.scale);
-        rM.current.position.x -= e.dx;
-        rM.current.position.y -= e.dy;
+    let bookScreenY = detailIdle ? bookGroupRef.current.getWorldPosition(worldPosScratchRef.current).project(frameState.camera).y : undefined;
+    let detailSnapDeltaY = 0;
+    let detailSectionTopY = hub.detailSectionTopsLiveRef.current?.[index];
+    if (isDetailView && stackMode !== "cart" && !hub.detailExitAnimatingLiveRef.current && !hub.bookOpenTransitionLiveRef.current.active && detailSectionTopY != null && bookGroupRef.current.visible) {
+      pageTurnHoldRef.current.hold = hub.pageTurnActiveLiveRef.current && isDetailOpen && detailBookIndex === index;
+      let detailLayoutOffset = readZoomPanRef.current;
+      let hasLayoutOffset = detailLayoutOffset.scale !== 1 || detailLayoutOffset.dx !== 0 || detailLayoutOffset.dy !== 0;
+      if (hasLayoutOffset) {
+        bookGroupRef.current.scale.divideScalar(detailLayoutOffset.scale);
+        bookGroupRef.current.position.x -= detailLayoutOffset.dx;
+        bookGroupRef.current.position.y -= detailLayoutOffset.dy;
       }
-      let a = rM.current.position.y;
-      (0, d.q)(rM.current, r.camera, r.gl.domElement, rw - (0, p.j)(), r3.current, r6.current);
-      rx = rM.current.position.y - a;
-      if (n) {
-        rM.current.scale.multiplyScalar(e.scale);
-        rM.current.position.x += e.dx;
-        rM.current.position.y += e.dy;
-        rM.current.updateWorldMatrix(false, true);
+      let yBeforeSnap = bookGroupRef.current.position.y;
+      (0, detailBounds.q)(bookGroupRef.current, frameState.camera, frameState.gl.domElement, detailSectionTopY - (0, scrollPin.j)(), pageTurnHoldRef.current, blockBaseRotRef.current);
+      detailSnapDeltaY = bookGroupRef.current.position.y - yBeforeSnap;
+      if (hasLayoutOffset) {
+        bookGroupRef.current.scale.multiplyScalar(detailLayoutOffset.scale);
+        bookGroupRef.current.position.x += detailLayoutOffset.dx;
+        bookGroupRef.current.position.y += detailLayoutOffset.dy;
+        bookGroupRef.current.updateWorldMatrix(false, true);
       }
-      if (!rM.current.visible) {
-        av.current = true;
-        L.i.current.delete(index);
+      if (!bookGroupRef.current.visible) {
+        culledLastFrameRef.current = true;
+        hitRectState.i.current.delete(index);
       }
     }
-    let rY = nV.current.update(rM.current, r.camera, r.gl.domElement, ai && !as && nY.current, tX, r.clock.elapsedTime * 1000, rg, n7, detailBookIndex === index);
-    if (rY) {
-      (0, b.J)();
+    let entryAnimating = detailEntranceRef.current.update(bookGroupRef.current, frameState.camera, frameState.gl.domElement, staticPageStackBuilt && !coversEvicted && coverAppliedRef.current, detailIdle, frameState.clock.elapsedTime * 1000, bookScreenY, applyScrollRotationForOffset, detailBookIndex === index);
+    if (entryAnimating) {
+      (0, bookStack.J)();
     }
-    if (rY || !rM.current.visible) {
-      L.i.current.delete(index);
-      ny.current = null;
+    if (entryAnimating || !bookGroupRef.current.visible) {
+      hitRectState.i.current.delete(index);
+      lastHitKindRef.current = null;
     }
     if (isDetailOpen && detailBookIndex === index) {
-      let e = hub.detailBookRestLiveRef.current;
-      let r = rM.current;
-      tj.copy(r.quaternion);
-      let n = nu.current;
-      if (n) {
-        tj.multiply(n.quaternion);
+      let restState = hub.detailBookRestLiveRef.current;
+      let restBookNode = bookGroupRef.current;
+      detailBookQuat.copy(restBookNode.quaternion);
+      let restBlockNode = stackBlockRef.current;
+      if (restBlockNode) {
+        detailBookQuat.multiply(restBlockNode.quaternion);
       }
-      let a = a$.current;
-      let i = e.index !== index || !r.visible || rY || a.pos.distanceToSquared(r.position) > 0.0001 || 1 - Math.abs(a.quat.dot(tj)) > 1e-7;
-      a.pos.copy(r.position);
-      a.quat.copy(tj);
-      e.index = index;
-      e.visible = r.visible;
-      if (i) {
-        e.movedAtMs = performance.now();
+      let lastRestPose = detailRestPoseRef.current;
+      let restPoseMoved = restState.index !== index || !restBookNode.visible || entryAnimating || lastRestPose.pos.distanceToSquared(restBookNode.position) > 0.0001 || 1 - Math.abs(lastRestPose.quat.dot(detailBookQuat)) > 1e-7;
+      lastRestPose.pos.copy(restBookNode.position);
+      lastRestPose.quat.copy(detailBookQuat);
+      restState.index = index;
+      restState.visible = restBookNode.visible;
+      if (restPoseMoved) {
+        restState.movedAtMs = performance.now();
       }
     }
     {
-      let e = hub.poseDebugLiveRef.current;
-      if (e.enabled && (e.indices.length === 0 || e.indices.includes(index)) && e.samples.length < hub.POSE_DEBUG_MAX_SAMPLES) {
-        let n;
-        let a = rM.current.quaternion;
-        let i = Math.acos(Math.min(1, Math.abs(a.w))) * 2 * 180 / Math.PI;
-        t_.setFromQuaternion(a, "XYZ");
-        let l = 180 / Math.PI;
-        let o = t_.x * l;
-        let s = t_.y * l;
-        let u = t_.z * l;
-        tF.copy(a);
-        let c = nu.current;
-        if (c) {
-          tF.multiply(c.quaternion);
+      let poseDebug = hub.poseDebugLiveRef.current;
+      if (poseDebug.enabled && (poseDebug.indices.length === 0 || poseDebug.indices.includes(index)) && poseDebug.samples.length < hub.POSE_DEBUG_MAX_SAMPLES) {
+        let screenBounds;
+        let bookQuat = bookGroupRef.current.quaternion;
+        let totalAngleDeg = Math.acos(Math.min(1, Math.abs(bookQuat.w))) * 2 * 180 / Math.PI;
+        poseDebugEuler.setFromQuaternion(bookQuat, "XYZ");
+        let radToDeg = 180 / Math.PI;
+        let eulerXDeg = poseDebugEuler.x * radToDeg;
+        let eulerYDeg = poseDebugEuler.y * radToDeg;
+        let eulerZDeg = poseDebugEuler.z * radToDeg;
+        poseDebugQuat.copy(bookQuat);
+        let poseBlockNode = stackBlockRef.current;
+        if (poseBlockNode) {
+          poseDebugQuat.multiply(poseBlockNode.quaternion);
         }
-        t_.setFromQuaternion(tF, "XYZ");
-        let h = r7.current;
-        e.samples.push({
-          t: r.clock.elapsedTime,
+        poseDebugEuler.setFromQuaternion(poseDebugQuat, "XYZ");
+        let poseDebugTerms = poseDebugTermsRef.current;
+        poseDebug.samples.push({
+          t: frameState.clock.elapsedTime,
           i: index,
-          x: rM.current.position.x,
-          y: rM.current.position.y,
-          z: rM.current.position.z,
-          angDeg: i,
-          rx: o,
-          ry: s,
-          rz: u,
-          cx: t_.x * l,
-          cy: t_.y * l,
-          cz: t_.z * l,
-          mode: h.mode,
-          rotT: h.rotT,
-          rawRotT: h.rawRotT,
-          shelf: h.shelf,
-          isLF: h.isLF,
-          spineB: h.spineB,
-          xBlend: h.xBlend,
-          selfT: h.selfT,
-          joinT: h.joinT,
-          asmT: h.asmT,
-          nby: h.nby,
-          exitA: h.exitA,
-          bsp: h.bsp,
-          boost: h.boost,
+          x: bookGroupRef.current.position.x,
+          y: bookGroupRef.current.position.y,
+          z: bookGroupRef.current.position.z,
+          angDeg: totalAngleDeg,
+          rx: eulerXDeg,
+          ry: eulerYDeg,
+          rz: eulerZDeg,
+          cx: poseDebugEuler.x * radToDeg,
+          cy: poseDebugEuler.y * radToDeg,
+          cz: poseDebugEuler.z * radToDeg,
+          mode: poseDebugTerms.mode,
+          rotT: poseDebugTerms.rotT,
+          rawRotT: poseDebugTerms.rawRotT,
+          shelf: poseDebugTerms.shelf,
+          isLF: poseDebugTerms.isLF,
+          spineB: poseDebugTerms.spineB,
+          xBlend: poseDebugTerms.xBlend,
+          selfT: poseDebugTerms.selfT,
+          joinT: poseDebugTerms.joinT,
+          asmT: poseDebugTerms.asmT,
+          nby: poseDebugTerms.nby,
+          exitA: poseDebugTerms.exitA,
+          bsp: poseDebugTerms.bsp,
+          boost: poseDebugTerms.boost,
           scroll: scrollProgressRef.current,
-          vis: rM.current.visible,
+          vis: bookGroupRef.current.visible,
           act: hub.bookOpenTransitionLiveRef.current.active,
           ret: hub.bookOpenTransitionLiveRef.current.returning,
           apY: hub.bookOpenTransitionLiveRef.current.activeProgressY,
-          ...(n = rM.current.visible && nu.current ? (0, d.B)(nu.current, r.camera, r.gl.domElement.getBoundingClientRect()) : null, {
-            topPx: n?.top ?? null,
-            botPx: n?.bottom ?? null
+          ...(screenBounds = bookGroupRef.current.visible && stackBlockRef.current ? (0, detailBounds.B)(stackBlockRef.current, frameState.camera, frameState.gl.domElement.getBoundingClientRect()) : null, {
+            topPx: screenBounds?.top ?? null,
+            botPx: screenBounds?.bottom ?? null
           }),
-          bnd: rx,
-          ent: nV.current.debugState(),
+          bnd: detailSnapDeltaY,
+          ent: detailEntranceRef.current.debugState(),
           rel: true,
           aIdx: isActive,
           dIdx: detailBookIndex,
-          pin: (0, p.n)(),
+          pin: (0, scrollPin.n)(),
           sx: hub.sceneShiftXWorldLiveRef.current,
-          sprog: r7.current.sprog,
+          sprog: poseDebugTermsRef.current.sprog,
           dbg: {
-            cbt: +h.cbt.toFixed(3),
-            clb: h.clb,
-            ep: h.ep,
-            ma: h.ma,
-            sy: +h.sy.toFixed(3),
-            sx: +h.sx.toFixed(3),
-            uy: +h.uy.toFixed(3),
-            ty: +h.ty.toFixed(3),
-            rl: +h.rl.toFixed(3),
-            settle: +h.settle.toFixed(3),
-            inCart: h.inCart,
-            spinY: +h.spinY.toFixed(3),
-            uwTy: +h.uwTy.toFixed(3),
-            has: h.has,
-            velY: +h.velY.toFixed(2),
-            blkY: c ? +c.rotation.y.toFixed(3) : null,
-            blkX: c ? +c.rotation.x.toFixed(3) : null,
-            df: +(1 - aL.current).toFixed(3)
+            cbt: +poseDebugTerms.cbt.toFixed(3),
+            clb: poseDebugTerms.clb,
+            ep: poseDebugTerms.ep,
+            ma: poseDebugTerms.ma,
+            sy: +poseDebugTerms.sy.toFixed(3),
+            sx: +poseDebugTerms.sx.toFixed(3),
+            uy: +poseDebugTerms.uy.toFixed(3),
+            ty: +poseDebugTerms.ty.toFixed(3),
+            rl: +poseDebugTerms.rl.toFixed(3),
+            settle: +poseDebugTerms.settle.toFixed(3),
+            inCart: poseDebugTerms.inCart,
+            spinY: +poseDebugTerms.spinY.toFixed(3),
+            uwTy: +poseDebugTerms.uwTy.toFixed(3),
+            has: poseDebugTerms.has,
+            velY: +poseDebugTerms.velY.toFixed(2),
+            blkY: poseBlockNode ? +poseBlockNode.rotation.y.toFixed(3) : null,
+            blkX: poseBlockNode ? +poseBlockNode.rotation.x.toFixed(3) : null,
+            df: +(1 - pointerTiltDampRef.current).toFixed(3)
           },
-          sdy: n$.current,
+          sdy: appliedCompensationYRef.current,
           exA: hub.detailExitAnimatingLiveRef.current
         });
       }
     }
     {
-      let r = hub.bookJumpDebugLiveRef.current;
-      if (r.enabled && (r.indices.length === 0 || r.indices.includes(index))) {
-        let n = nu.current?.children?.[0] ?? rM.current;
-        n.updateWorldMatrix(true, false);
-        n.matrixWorld.decompose(tp, th, tf);
-        let a = tp.x;
-        let i = tp.y;
-        let l = tp.z;
-        let o = th.x;
-        let s = th.y;
-        let u = th.z;
-        let c = th.w;
-        let d = r2.current;
-        let p = r7.current;
-        if (index === (r.indices.length ? Math.min(...r.indices) : 0)) {
-          tg += 1;
+      let jumpDebug = hub.bookJumpDebugLiveRef.current;
+      if (jumpDebug.enabled && (jumpDebug.indices.length === 0 || jumpDebug.indices.includes(index))) {
+        let probeNode = stackBlockRef.current?.children?.[0] ?? bookGroupRef.current;
+        probeNode.updateWorldMatrix(true, false);
+        probeNode.matrixWorld.decompose(jumpPosition, jumpQuat, jumpScale);
+        let worldPosX = jumpPosition.x;
+        let worldPosY = jumpPosition.y;
+        let worldPosZ = jumpPosition.z;
+        let worldQuatX = jumpQuat.x;
+        let worldQuatY = jumpQuat.y;
+        let worldQuatZ = jumpQuat.z;
+        let worldQuatW = jumpQuat.w;
+        let prevJumpSample = jumpDebugLastPoseRef.current;
+        let jumpPoseTerms = poseDebugTermsRef.current;
+        if (index === (jumpDebug.indices.length ? Math.min(...jumpDebug.indices) : 0)) {
+          debugFrame += 1;
         }
-        if (d.has && rM.current.visible) {
-          let t = Math.hypot(a - d.px, i - d.py, l - d.pz);
-          let n = tb(o, s, u, c, d.qx, d.qy, d.qz, d.qw);
-          if (r.trace && (t > r.traceEps || n > r.traceEps)) {
-            tm.setFromQuaternion(th, "XYZ");
-            let e = 180 / Math.PI;
-            let o = t > r.posThreshold || n > r.rotThresholdDeg;
-            let s = `[lf] f${tg} sp=${scrollProgressRef.current.toFixed(4)} ${p.mode} y=${i.toFixed(3)} dy=${i - d.py >= 0 ? "+" : ""}${(i - d.py).toFixed(3)} z=${l.toFixed(2)} dz=${l - d.pz >= 0 ? "+" : ""}${(l - d.pz).toFixed(2)} x=${a.toFixed(2)} dx=${a - d.px >= 0 ? "+" : ""}${(a - d.px).toFixed(2)} rot=(${(tm.x * e).toFixed(1)},${(tm.y * e).toFixed(1)},${(tm.z * e).toFixed(1)}) dRot=${n.toFixed(2)}deg | rotT=${p.rotT.toFixed(3)} raw=${p.rawRotT.toFixed(3)} spineB=${p.spineB.toFixed(3)} xBl=${p.xBlend.toFixed(3)} joinT=${p.joinT.toFixed(3)} selfT=${p.selfT.toFixed(3)} asmT=${p.asmT.toFixed(3)} nby=${p.nby.toFixed(3)} exitEase=${p.exitA} | bpy=${p.bpy.toFixed(3)} cny=${p.cny.toFixed(3)} liDrop=${p.liDrop.toFixed(3)} oyl=${p.oyl.toFixed(3)} liP=${p.liP.toFixed(3)} sprog=${p.sprog.toFixed(3)} pfy=${p.pfy.toFixed(4)} pitch=${p.pitch.toFixed(3)}${o ? "   <<<< JUMP" : ""}`;
-            console.log(s);
-            r.events.push(s);
+        if (prevJumpSample.has && bookGroupRef.current.visible) {
+          let positionJump = Math.hypot(worldPosX - prevJumpSample.px, worldPosY - prevJumpSample.py, worldPosZ - prevJumpSample.pz);
+          let rotationJumpDeg = quatAngleDeg(worldQuatX, worldQuatY, worldQuatZ, worldQuatW, prevJumpSample.qx, prevJumpSample.qy, prevJumpSample.qz, prevJumpSample.qw);
+          if (jumpDebug.trace && (positionJump > jumpDebug.traceEps || rotationJumpDeg > jumpDebug.traceEps)) {
+            jumpEuler.setFromQuaternion(jumpQuat, "XYZ");
+            let degreesPerRadian = 180 / Math.PI;
+            let exceedsThreshold = positionJump > jumpDebug.posThreshold || rotationJumpDeg > jumpDebug.rotThresholdDeg;
+            let traceMessage = `[lf] f${debugFrame} sp=${scrollProgressRef.current.toFixed(4)} ${jumpPoseTerms.mode} y=${worldPosY.toFixed(3)} dy=${worldPosY - prevJumpSample.py >= 0 ? "+" : ""}${(worldPosY - prevJumpSample.py).toFixed(3)} z=${worldPosZ.toFixed(2)} dz=${worldPosZ - prevJumpSample.pz >= 0 ? "+" : ""}${(worldPosZ - prevJumpSample.pz).toFixed(2)} x=${worldPosX.toFixed(2)} dx=${worldPosX - prevJumpSample.px >= 0 ? "+" : ""}${(worldPosX - prevJumpSample.px).toFixed(2)} rot=(${(jumpEuler.x * degreesPerRadian).toFixed(1)},${(jumpEuler.y * degreesPerRadian).toFixed(1)},${(jumpEuler.z * degreesPerRadian).toFixed(1)}) dRot=${rotationJumpDeg.toFixed(2)}deg | rotT=${jumpPoseTerms.rotT.toFixed(3)} raw=${jumpPoseTerms.rawRotT.toFixed(3)} spineB=${jumpPoseTerms.spineB.toFixed(3)} xBl=${jumpPoseTerms.xBlend.toFixed(3)} joinT=${jumpPoseTerms.joinT.toFixed(3)} selfT=${jumpPoseTerms.selfT.toFixed(3)} asmT=${jumpPoseTerms.asmT.toFixed(3)} nby=${jumpPoseTerms.nby.toFixed(3)} exitEase=${jumpPoseTerms.exitA} | bpy=${jumpPoseTerms.bpy.toFixed(3)} cny=${jumpPoseTerms.cny.toFixed(3)} liDrop=${jumpPoseTerms.liDrop.toFixed(3)} oyl=${jumpPoseTerms.oyl.toFixed(3)} liP=${jumpPoseTerms.liP.toFixed(3)} sprog=${jumpPoseTerms.sprog.toFixed(3)} pfy=${jumpPoseTerms.pfy.toFixed(4)} pitch=${jumpPoseTerms.pitch.toFixed(3)}${exceedsThreshold ? "   <<<< JUMP" : ""}`;
+            console.log(traceMessage);
+            jumpDebug.events.push(traceMessage);
           }
-          if (t > r.posThreshold || n > r.rotThresholdDeg) {
-            tm.setFromQuaternion(th, "XYZ");
-            let o = 180 / Math.PI;
-            let s = `[bookjump] f${tg} shelf${p.shelf}${p.isLF ? "(last-featured)" : ""} id=${config.id} |dpos|=${t.toFixed(2)} d=(${(a - d.px).toFixed(2)},${(i - d.py).toFixed(2)},${(l - d.pz).toFixed(2)}) |drot|=${n.toFixed(1)}deg | scroll=${scrollProgressRef.current.toFixed(4)} mode=${p.mode} rotT=${p.rotT.toFixed(3)} spineB=${p.spineB.toFixed(2)} xBl=${p.xBlend.toFixed(2)} joinT=${p.joinT.toFixed(3)} selfT=${p.selfT.toFixed(3)} asmT=${p.asmT.toFixed(3)} | world pos=(${a.toFixed(2)},${i.toFixed(2)},${l.toFixed(2)}) rot=(${(tm.x * o).toFixed(1)},${(tm.y * o).toFixed(1)},${(tm.z * o).toFixed(1)}) | nby=${p.nby.toFixed(2)} exitEase=${p.exitA} bsp=${p.bsp.toFixed(3)} boost=${p.boost.toFixed(2)} | bpy=${p.bpy.toFixed(3)} cny=${p.cny.toFixed(3)} liDrop=${p.liDrop.toFixed(3)} oyl=${p.oyl.toFixed(3)} liP=${p.liP.toFixed(3)} sprog=${p.sprog.toFixed(3)} pfy=${p.pfy.toFixed(4)} pitch=${p.pitch.toFixed(3)}`;
-            console.log(s);
-            r.events.push(s);
-            r5.current = {
-              left: r.recoveryFrames,
-              px: d.px,
-              py: d.py,
-              pz: d.pz,
-              qx: d.qx,
-              qy: d.qy,
-              qz: d.qz,
-              qw: d.qw,
-              jumpPos: t,
-              jumpRot: n,
-              frame: tg
+          if (positionJump > jumpDebug.posThreshold || rotationJumpDeg > jumpDebug.rotThresholdDeg) {
+            jumpEuler.setFromQuaternion(jumpQuat, "XYZ");
+            let degPerRad = 180 / Math.PI;
+            let jumpMessage = `[bookjump] f${debugFrame} shelf${jumpPoseTerms.shelf}${jumpPoseTerms.isLF ? "(last-featured)" : ""} id=${config.id} |dpos|=${positionJump.toFixed(2)} d=(${(worldPosX - prevJumpSample.px).toFixed(2)},${(worldPosY - prevJumpSample.py).toFixed(2)},${(worldPosZ - prevJumpSample.pz).toFixed(2)}) |drot|=${rotationJumpDeg.toFixed(1)}deg | scroll=${scrollProgressRef.current.toFixed(4)} mode=${jumpPoseTerms.mode} rotT=${jumpPoseTerms.rotT.toFixed(3)} spineB=${jumpPoseTerms.spineB.toFixed(2)} xBl=${jumpPoseTerms.xBlend.toFixed(2)} joinT=${jumpPoseTerms.joinT.toFixed(3)} selfT=${jumpPoseTerms.selfT.toFixed(3)} asmT=${jumpPoseTerms.asmT.toFixed(3)} | world pos=(${worldPosX.toFixed(2)},${worldPosY.toFixed(2)},${worldPosZ.toFixed(2)}) rot=(${(jumpEuler.x * degPerRad).toFixed(1)},${(jumpEuler.y * degPerRad).toFixed(1)},${(jumpEuler.z * degPerRad).toFixed(1)}) | nby=${jumpPoseTerms.nby.toFixed(2)} exitEase=${jumpPoseTerms.exitA} bsp=${jumpPoseTerms.bsp.toFixed(3)} boost=${jumpPoseTerms.boost.toFixed(2)} | bpy=${jumpPoseTerms.bpy.toFixed(3)} cny=${jumpPoseTerms.cny.toFixed(3)} liDrop=${jumpPoseTerms.liDrop.toFixed(3)} oyl=${jumpPoseTerms.oyl.toFixed(3)} liP=${jumpPoseTerms.liP.toFixed(3)} sprog=${jumpPoseTerms.sprog.toFixed(3)} pfy=${jumpPoseTerms.pfy.toFixed(4)} pitch=${jumpPoseTerms.pitch.toFixed(3)}`;
+            console.log(jumpMessage);
+            jumpDebug.events.push(jumpMessage);
+            jumpDebugRecoveryRef.current = {
+              left: jumpDebug.recoveryFrames,
+              px: prevJumpSample.px,
+              py: prevJumpSample.py,
+              pz: prevJumpSample.pz,
+              qx: prevJumpSample.qx,
+              qy: prevJumpSample.qy,
+              qz: prevJumpSample.qz,
+              qw: prevJumpSample.qw,
+              jumpPos: positionJump,
+              jumpRot: rotationJumpDeg,
+              frame: debugFrame
             };
-          } else if (r5.current) {
-            let e = r5.current;
-            e.left -= 1;
-            if (e.left <= 0) {
-              let t = Math.hypot(a - e.px, i - e.py, l - e.pz);
-              let n = tb(o, s, u, c, e.qx, e.qy, e.qz, e.qw);
-              let d = e.jumpPos > 0.000001 ? Math.max(0, (1 - t / e.jumpPos) * 100) : 100;
-              let h = e.jumpRot > 0.000001 ? Math.max(0, (1 - n / e.jumpRot) * 100) : 100;
-              console.log(`[bookjump]   ^ f${e.frame} shelf${p.shelf}: after ${r.recoveryFrames}f it gave back ${d.toFixed(0)}% of the position and ${h.toFixed(0)}% of the rotation (residual ${t.toFixed(2)} units / ${n.toFixed(1)}deg) -> ${d > 60 || h > 60 ? "SPIKE (came back)" : "STEP (stayed)"}`);
-              r5.current = null;
+          } else if (jumpDebugRecoveryRef.current) {
+            let pendingRecovery = jumpDebugRecoveryRef.current;
+            pendingRecovery.left -= 1;
+            if (pendingRecovery.left <= 0) {
+              let residualPositionJump = Math.hypot(worldPosX - pendingRecovery.px, worldPosY - pendingRecovery.py, worldPosZ - pendingRecovery.pz);
+              let residualRotationJump = quatAngleDeg(worldQuatX, worldQuatY, worldQuatZ, worldQuatW, pendingRecovery.qx, pendingRecovery.qy, pendingRecovery.qz, pendingRecovery.qw);
+              let positionGaveBackPct = pendingRecovery.jumpPos > 0.000001 ? Math.max(0, (1 - residualPositionJump / pendingRecovery.jumpPos) * 100) : 100;
+              let rotationGaveBackPct = pendingRecovery.jumpRot > 0.000001 ? Math.max(0, (1 - residualRotationJump / pendingRecovery.jumpRot) * 100) : 100;
+              console.log(`[bookjump]   ^ f${pendingRecovery.frame} shelf${jumpPoseTerms.shelf}: after ${jumpDebug.recoveryFrames}f it gave back ${positionGaveBackPct.toFixed(0)}% of the position and ${rotationGaveBackPct.toFixed(0)}% of the rotation (residual ${residualPositionJump.toFixed(2)} units / ${residualRotationJump.toFixed(1)}deg) -> ${positionGaveBackPct > 60 || rotationGaveBackPct > 60 ? "SPIKE (came back)" : "STEP (stayed)"}`);
+              jumpDebugRecoveryRef.current = null;
             }
           }
         }
-        d.has = true;
-        d.px = a;
-        d.py = i;
-        d.pz = l;
-        d.qx = o;
-        d.qy = s;
-        d.qz = u;
-        d.qw = c;
+        prevJumpSample.has = true;
+        prevJumpSample.px = worldPosX;
+        prevJumpSample.py = worldPosY;
+        prevJumpSample.pz = worldPosZ;
+        prevJumpSample.qx = worldQuatX;
+        prevJumpSample.qy = worldQuatY;
+        prevJumpSample.qz = worldQuatZ;
+        prevJumpSample.qw = worldQuatW;
       }
     }
   }, {
     after: () => {
-      let e = rM.current;
-      if (e) {
-        if (e.visible && a1.current === false) {
+      let afterBookGroup = bookGroupRef.current;
+      if (afterBookGroup) {
+        if (afterBookGroup.visible && lastVisibleRef.current === false) {
           (0, debugScroll.l)("books.visibleFlip");
           (0, debugScroll.T)("books.lastVisibleFlip", index);
         }
-        a1.current = e.visible;
+        lastVisibleRef.current = afterBookGroup.visible;
         if (!(Math.abs(index - debugScroll.$.current.activeIndex) > 1)) {
-          (0, debugScroll.T)("book.y", e.position.y, index);
-          (0, debugScroll.T)("book.x", e.position.x, index);
-          (0, debugScroll.T)("book.z", e.position.z, index);
-          (0, debugScroll.T)("book.rotY", e.rotation.y, index);
-          (0, debugScroll.T)("book.rotX", e.rotation.x, index);
+          (0, debugScroll.T)("book.y", afterBookGroup.position.y, index);
+          (0, debugScroll.T)("book.x", afterBookGroup.position.x, index);
+          (0, debugScroll.T)("book.z", afterBookGroup.position.z, index);
+          (0, debugScroll.T)("book.rotY", afterBookGroup.rotation.y, index);
+          (0, debugScroll.T)("book.rotX", afterBookGroup.rotation.x, index);
           if (index === catalogue.J) {
-            (0, debugScroll.T)("tadse.carryK", r0.current.k);
+            (0, debugScroll.T)("tadse.carryK", featuredCarryRef.current.k);
             (0, debugScroll.T)("tadse.gapYaw", (0, hub.spineSlotYaw)(catalogue.J));
             (0, debugScroll.T)("tadse.footprintYaw", hub.lastFeaturedFootprintYawLiveRef.current);
           }
-          (0, debugScroll.T)("book.scale", e.scale.x, index);
-          (0, debugScroll.T)("book.visible", e.visible, index);
-          (0, debugScroll.T)("book.spineProg", a0.current, index);
+          (0, debugScroll.T)("book.scale", afterBookGroup.scale.x, index);
+          (0, debugScroll.T)("book.visible", afterBookGroup.visible, index);
+          (0, debugScroll.T)("book.spineProg", detailExitSlideRef.current, index);
         }
       }
     }
   });
-  useFrame(ig, -1);
-  useFrame(e => {
-    let r = nu.current ?? rM.current;
-    if (!r || !(isDetailOpen ? detailBookIndex === index : isActive)) {
+  useFrame(updateBookTransforms, -1);
+  useFrame(frameState => {
+    let focusNode = stackBlockRef.current ?? bookGroupRef.current;
+    if (!focusNode || !(isDetailOpen ? detailBookIndex === index : isActive)) {
       return;
     }
-    r.getWorldQuaternion(V);
-    $.copy(Y).applyQuaternion(V).transformDirection(e.camera.matrixWorldInverse);
-    let n = hub.focusBookCoverNormalLiveRef.current;
-    n.x = $.x;
-    n.y = $.y;
-    n.z = $.z;
-    n.bookIndex = index;
-    n.frame += 1;
+    focusNode.getWorldQuaternion(coverWorldQuat);
+    coverNormalScratch.copy(COVER_FORWARD_AXIS).applyQuaternion(coverWorldQuat).transformDirection(frameState.camera.matrixWorldInverse);
+    let focusNormal = hub.focusBookCoverNormalLiveRef.current;
+    focusNormal.x = coverNormalScratch.x;
+    focusNormal.y = coverNormalScratch.y;
+    focusNormal.z = coverNormalScratch.z;
+    focusNormal.bookIndex = index;
+    focusNormal.frame += 1;
   }, -1);
-  let ix = stackMode === "cart" && cartLineCount > 0 && cartInShelf;
-  let iv = stackMode === "cart" && (cartNonCartSlideBlend ?? 0) >= 0.999 && (cartLineCount === 0 || !cartInShelf) ? g.v : 0;
-  let iy = ix && rw >= 0.999 ? cartLineCenterY : -rv * hub.SHELF_ROW_PITCH_WORLD + (scrollProgressRef.current + (rv === introBookIndex ? hub.INTRO_SCROLL_OFFSET_START : 0)) * hub.SHELF_ROW_PITCH_WORLD + g.V;
-  let ib = ix && rw >= 0.999 ? hub.BROWSE_PLANE_Z + cartStackFitZ : hub.BROWSE_PLANE_Z;
-  let [iw] = useState(() => [iv, iy, ib]);
+  let isCartLineBook = stackMode === "cart" && cartLineCount > 0 && cartInShelf;
+  let initialX = stackMode === "cart" && (cartNonCartSlideBlend ?? 0) >= 0.999 && (cartLineCount === 0 || !cartInShelf) ? cartLayoutMath.v : 0;
+  let initialY = isCartLineBook && cartLayoutBlendValue >= 0.999 ? cartLineCenterY : -shelfIndex * hub.SHELF_ROW_PITCH_WORLD + (scrollProgressRef.current + (shelfIndex === introBookIndex ? hub.INTRO_SCROLL_OFFSET_START : 0)) * hub.SHELF_ROW_PITCH_WORLD + cartLayoutMath.V;
+  let initialZ = isCartLineBook && cartLayoutBlendValue >= 0.999 ? hub.BROWSE_PLANE_Z + cartStackFitZ : hub.BROWSE_PLANE_Z;
+  let [initialPosition] = useState(() => [initialX, initialY, initialZ]);
   return jsx("group", {
-    ref: rM,
-    position: iw,
+    ref: bookGroupRef,
+    position: initialPosition,
     children: jsx("group", {
-      ref: nd,
-      scale: ad ? hub.MOBILE_BOOK_SCALE : 1,
+      ref: scaleGroupRef,
+      scale: isMobileViewport ? hub.MOBILE_BOOK_SCALE : 1,
       children: jsx("group", {
-        ref: nu,
-        children: config.zineFanBookIds ? jsx(W, {
+        ref: stackBlockRef,
+        children: config.zineFanBookIds ? jsx(ZineFan, {
           bookIds: config.zineFanBookIds,
           index,
           scrollProgressRef,
-          bookRotRef: na,
+          bookRotRef: bookEulerRef,
           stackMode,
-          onCoversReady: ae
+          onCoversReady: handleCoverLoaded
         }) : Array.from({
-          length: nH
-        }).map((n, a) => {
-          let i = a === stackedMeshCount - 1 && (isActive || isDetailOpen && detailBookIndex === index) && (hub.SHOW_BOOK_COVER_DIAGNOSTICS_HUD || coverDiagHudKb);
+          length: renderedMeshCount
+        }).map((n, copyIndex) => {
+          let showCoverHud = copyIndex === stackedMeshCount - 1 && (isActive || isDetailOpen && detailBookIndex === index) && (hub.SHOW_BOOK_COVER_DIAGNOSTICS_HUD || coverDiagHudKb);
           return jsx("group", {
-            children: jsx(l.b, {
+            children: jsx(bookMesh.b, {
               config: config.material,
               pageCount: config.pageCount,
               pageColor: config.pageColor,
               tintedLeaves: config.tintedLeaves,
               pageImages: stackMode === "cart" ? undefined : config.pageImages,
               stackThicknessPct: config.stackThicknessPct,
-              buildStaticPageStack: ai && !as,
-              staticStackCenterSpread: aO,
+              buildStaticPageStack: staticPageStackBuilt && !coversEvicted,
+              staticStackCenterSpread: coverFlapsPrimed,
               wireframe: lookInsideWireframe,
               position: [0, 0, 0],
               rotation: [0, 0, 0],
@@ -3736,12 +3737,12 @@ let tA = React.memo(({
               coverBoneOpenAxis: "y",
               coverBoneOpenPremultiplyOpen: true,
               frontCoverOpenRad: 0,
-              frontCoverOpenRadRef: a === stackedMeshCount - 1 ? aE : undefined,
-              frontCoverHoverRadRef: a === stackedMeshCount - 1 ? aF : undefined,
-              backCoverOpenRadRef: a === 0 ? aC : undefined,
-              spineTiltRadRef: a === stackedMeshCount - 1 ? aP : undefined,
-              readingSpinYawRadRef: a === stackedMeshCount - 1 ? nh : undefined,
-              readingSpinPitchRadRef: a === stackedMeshCount - 1 ? nf : undefined,
+              frontCoverOpenRadRef: copyIndex === stackedMeshCount - 1 ? frontOpenRadOutRef : undefined,
+              frontCoverHoverRadRef: copyIndex === stackedMeshCount - 1 ? frontHoverRadOutRef : undefined,
+              backCoverOpenRadRef: copyIndex === 0 ? backOpenRadOutRef : undefined,
+              spineTiltRadRef: copyIndex === stackedMeshCount - 1 ? spineTiltOutRef : undefined,
+              readingSpinYawRadRef: copyIndex === stackedMeshCount - 1 ? readingYawRadRef : undefined,
+              readingSpinPitchRadRef: copyIndex === stackedMeshCount - 1 ? readingPitchRadRef : undefined,
               invertBackCoverOpenDirection,
               coverBonePreview: false,
               ...(hub.BACK_COVER_HINGE_TUNING.openLocalAxis != null ? {
@@ -3754,24 +3755,24 @@ let tA = React.memo(({
                 backCoverBoneOpenPremultiplyOpen: hub.BACK_COVER_HINGE_TUNING.premultiplyOpen
               } : {}),
               backCoverOpenAngleSign: hub.BACK_COVER_HINGE_TUNING.deltaSign,
-              pageStackCoupleToCovers: a === stackedMeshCount - 1 && (isActive || isDetailOpen && detailBookIndex === index),
-              coverDiagnosticsHudVisible: i,
+              pageStackCoupleToCovers: copyIndex === stackedMeshCount - 1 && (isActive || isDetailOpen && detailBookIndex === index),
+              coverDiagnosticsHudVisible: showCoverHud,
               coverDiagnosticsSnapshotOutRef,
-              lookInsideOpenProgressRef: a === 0 ? rD : undefined,
-              onPages2HostForLookInside: a === 0 ? onPages2HostForLookInside : undefined,
-              lookInsidePortalMounted: a === 0 && lookInsidePortalMounted,
-              onLoaded: a === 0 ? onReady : undefined,
+              lookInsideOpenProgressRef: copyIndex === 0 ? lookInsideOpenOutRef : undefined,
+              onPages2HostForLookInside: copyIndex === 0 ? onPages2HostForLookInside : undefined,
+              lookInsidePortalMounted: copyIndex === 0 && lookInsidePortalMounted,
+              onLoaded: copyIndex === 0 ? onReady : undefined,
               deferTextures,
               bookTexPriority,
-              onCoverApplied: n9,
+              onCoverApplied: handleCoverApplied,
               onCoverLoaded,
-              deferLoadReady: nW,
-              deferApplyReady: aa,
-              coverResident: !as,
+              deferLoadReady: deferredLoadReleased,
+              deferApplyReady: deferApplyAllowed,
+              coverResident: !coversEvicted,
               shelfPointerDown,
-              coverFlapStackCoupleRef: a === 0 ? coverFlapStackCoupleRef : undefined
+              coverFlapStackCoupleRef: copyIndex === 0 ? coverFlapStackCoupleRef : undefined
             })
-          }, a);
+          }, copyIndex);
         })
       })
     })
@@ -3780,15 +3781,15 @@ let tA = React.memo(({
 export function m2449$(name) {
   switch (name) {
     case "U":
-      return tA;
+      return Book;
     case "I":
-      return tw;
+      return HERO_FIT_QUAT;
     case "d":
-      return eJ;
+      return spineRowEndProgressLive;
     case "h":
-      return e0;
+      return spineRowEndProgressAt;
     case "j":
-      return eQ;
+      return spineRowEndProgress;
   }
   return undefined;
 }

@@ -224,15 +224,34 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   const [passedHold, setPassedHold] = useState(false);
   useEffect(() => {
     if (!holdRoute) return;
+    // Arriving by a link, the loading screen shows before the page does: until the marked section is in the document,
+    // the header stays held and the next frame looks again. Once it is there, the section's and the page's size
+    // changes count as well as scrolling: the first frames measure a layout that is still settling.
+    let frame = 0;
+    let watched: Element | null = null;
+    const resized = new ResizeObserver(() => measure());
     const measure = () => {
+      cancelAnimationFrame(frame);
       const marker = document.querySelector("[data-header-hold]");
-      setPassedHold(!marker || marker.getBoundingClientRect().bottom <= window.innerHeight);
+      if (!marker) {
+        setPassedHold(false);
+        frame = requestAnimationFrame(measure);
+        return;
+      }
+      if (marker !== watched) {
+        resized.disconnect();
+        resized.observe(marker);
+        resized.observe(document.body);
+        watched = marker;
+      }
+      setPassedHold(marker.getBoundingClientRect().bottom <= window.innerHeight);
     };
-    const first = requestAnimationFrame(measure);
+    frame = requestAnimationFrame(measure);
     window.addEventListener("scroll", measure, { passive: true });
     window.addEventListener("resize", measure);
     return () => {
-      cancelAnimationFrame(first);
+      cancelAnimationFrame(frame);
+      resized.disconnect();
       window.removeEventListener("scroll", measure);
       window.removeEventListener("resize", measure);
       setPassedHold(false);

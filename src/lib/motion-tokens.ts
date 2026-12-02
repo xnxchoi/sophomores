@@ -234,3 +234,12 @@ export const noticeMotion = {
 
 /** The hero's step position tween (teaser/hero.tsx), which the statement's reveal reads; unchanged values. */
 export const heroStepTiming = { duration: 0.5, ease: [0.25, 1, 0.5, 1] as const } as const;
+
+/**
+ * The orbit's completion hold (teaser/orbit.tsx): when the scroll reaches an end stage before the stage has, the page
+ * holds until it has caught up and the ring's turn has settled (`settleMs` after the last stage change: the ring's own
+ * turn, which also covers the stage line's exit and entrance).
+ */
+export const orbitCompletion = {
+  settleMs: orbitRotationTokens.duration * 1000
+} as const;

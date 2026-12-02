@@ -11,11 +11,12 @@ import type { ChapterId } from "@/lib/teaser/choreography";
 import {
   beatLocks,
   chapterStepTokens,
+  orbitCompletion,
   orbitRotationTokens,
   orbitTextTiming,
   sectionLengths
 } from "@/lib/motion-tokens";
-import { lockBeat } from "@/components/shell/site-scroll";
+import { holdForCompletion, lockBeat } from "@/components/shell/site-scroll";
 import { cn } from "@/lib/utils";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
 import { useSectionSteps, useDisplayedStep } from "./section-steps";
@@ -76,7 +77,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     if (value > 0 && value < 1) onActive("orbit");
   });
 
-  const { step: scrollStep, active } = useSectionSteps(ref, steps);
+  const { step: scrollStep, active, progressMotion, scrollYForStep } = useSectionSteps(ref, steps);
 
   const displayedStep = useDisplayedStep(
     scrollStep,
@@ -84,6 +85,42 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     { duration: chapterStepTokens.orbit, steps },
     () => lockBeat(beatLocks.orbit.last)
   );
+
+  // The stage turns on its own clock (a step per chapterStepTokens.orbit, then the ring's turn), slower than a
+  // scroll crosses the section: a normal wheel left it mid-turn on stage 2, a flick skipped stage 3 entirely. So when
+  // the scroll reaches an end stage (the last going down, the first going up) before the stage has, the page holds
+  // there until the stage has caught up and the ring has settled (orbitCompletion).
+  const displayedRef = useRef(displayedStep);
+  displayedRef.current = displayedStep;
+  const hold = useRef<{ target: number; release: () => void; timer: number | null } | null>(null);
+  const endHold = () => {
+    const current = hold.current;
+    hold.current = null;
+    if (!current) return;
+    if (current.timer !== null) window.clearTimeout(current.timer);
+    current.release();
+  };
+  useMotionValueEvent(progressMotion, "change", (value) => {
+    if (hold.current || value <= 0 || value >= 1) return;
+    const step = Math.min(Math.max(Math.floor(value * steps), 0), steps - 1);
+    const atEnd = step === 0 || step === steps - 1;
+    if (!atEnd || displayedRef.current === step) return;
+    const release = holdForCompletion(scrollYForStep(step));
+    if (!release) return;
+    // The longest it can take: every remaining stage on the clock, then the last turn.
+    const timer = window.setTimeout(
+      endHold,
+      Math.abs(step - displayedRef.current) * chapterStepTokens.orbit + orbitCompletion.settleMs
+    );
+    hold.current = { target: step, release, timer };
+  });
+  useEffect(() => {
+    const current = hold.current;
+    if (!current || displayedStep !== current.target) return;
+    if (current.timer !== null) window.clearTimeout(current.timer);
+    current.timer = window.setTimeout(endHold, orbitCompletion.settleMs);
+  }, [displayedStep]);
+  useEffect(() => endHold, []);
 
   const rotateDeg = (-360 * displayedStep) / Math.max(1, stages.length);
 

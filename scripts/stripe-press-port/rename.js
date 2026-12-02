@@ -103,7 +103,8 @@ if (mode === "props") {
     const table = {};
     for (const node of parser.parse(fs.readFileSync(abs, "utf8"), { sourceType: "module", plugins: ["typescript"] }).program.body)
       if (t.isExportNamedDeclaration(node) && node.source) for (const s of node.specifiers) table[s.exported.name] = [node.source.value, s.local.name];
-    return table;
+    // A lib module that defines its exports itself (ktx2.ts) is not a shim.
+    return Object.keys(table).length ? table : null;
   };
   const programNames = namesIn(program.scope);
   const added = new Map(); // "<source>\0<imported>" -> local

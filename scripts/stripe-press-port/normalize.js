@@ -28,7 +28,7 @@ function shim(source) {
     for (const node of parse(fs.readFileSync(abs, "utf8")).program.body)
       if (t.isExportNamedDeclaration(node) && node.source)
         for (const s of node.specifiers) table[s.exported.name] = [node.source.value, s.local.name];
-    shims.set(abs, table);
+    shims.set(abs, Object.keys(table).length ? table : null);
   }
   return shims.get(abs);
 }

@@ -115,6 +115,19 @@ else [[ "$IMAGE_REF" =~ ^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$ ]] || die "-
 docker network inspect "$DBNET" >/dev/null 2>&1 || die "--db-network does not exist"
 [ -z "$MAX_COST" ] || [[ "$MAX_COST" =~ ^[1-9][0-9]{0,30}$ ]] || die "--max-cost-wei invalid"
 [ "$GO_LIVE" = 0 ] || [ -n "$MAX_COST" ] || [ -f "$KJ/config/key-job.env" ] || die "--go-live needs --max-cost-wei"
+# Never change the guard, its config or the image under a running key job: a run whose image or config changes
+# mid-flight cannot be proven quiescent, and the guard fences (3 Dec, 00:40: an install landed 10 s into a tick).
+# Pause the timer and wait for any tick or first run to end; the timer comes back at the end of a successful install.
+TIMER_WAS_ACTIVE=0
+if [ "$DRY" = 0 ]; then
+  if systemctl is-active -q key-grant-tick.timer 2>/dev/null; then TIMER_WAS_ACTIVE=1; act "pause key-grant-tick.timer for the install" systemctl stop key-grant-tick.timer; fi
+  for _ in $(seq 1 60); do
+    systemctl is-active -q key-grant-tick.service key-grant-first-run.service 2>/dev/null || break
+    sleep 2
+  done
+  ! systemctl is-active -q key-grant-tick.service key-grant-first-run.service 2>/dev/null ||
+    die "a key job is still running after 120 s; the timer is paused. Check it, then rerun the install"
+fi
 release_file() { git -C "$REPO" show "$RELEASE:$1"; }
 # put_release <repo path> <dest> <uid:gid> <mode>: the release's exact bytes; refuses a path the release lacks.
 put_release() {
@@ -330,5 +343,8 @@ if [ "$GO_LIVE" = 1 ]; then
     act "enable key-grant-tick.timer (one tick a minute)" systemctl enable --now key-grant-tick.timer
 else
   say "live: off (no --go-live). The tick timer stays disabled; scheduled.env is $([ -f "$KJ/config/scheduled.env" ] && echo present || echo absent)."
+fi
+if [ "$TIMER_WAS_ACTIVE" = 1 ] && systemctl is-enabled -q key-grant-tick.timer 2>/dev/null; then
+  act "resume key-grant-tick.timer" systemctl start key-grant-tick.timer
 fi
 say "done$([ "$DRY" = 1 ] && echo ' (dry run: nothing changed)')"

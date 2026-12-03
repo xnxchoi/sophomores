@@ -2563,7 +2563,7 @@
       "ringSettlementMustEndAtThe70CoronaHandoff": "Ring settlement must end at the 70% corona handoff.",
       "ringSettlementMustStartNoLaterThan68": "Ring settlement must start no later than 68%.",
       "warpApproachMustStartAt0": "Warp approach must start at 0%.",
-      "warpApproachMustFinishBeforeRingSettlementStarts": "Warp approach must finish before ring settlement starts."
+      "warpApproachMustFinishBeforeRingSettlementStarts": "Warp approach must finish no later than the start of ring settlement."
     },
     "tuningData": {
       "ringSize": "Ring size",

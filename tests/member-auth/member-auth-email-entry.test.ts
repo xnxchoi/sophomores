@@ -176,3 +176,38 @@ test("canonical local Host survives Next loopback URL normalization without trus
     assert.equal((rejected as Response).status, 403);
   }
 });
+
+test("lookup uses independent per-client budgets only on the configured proxy listener", async () => {
+  const { betterAuth } = await import("better-auth");
+  const { memberEmailEntry } = await import("@/lib/member-auth/email-entry");
+  const publicOrigin = "https://sophomores.co";
+  const listener = "https://0.0.0.0:3000";
+  const path = "/api/auth/member-email-entry/check";
+  const auth = betterAuth({
+    baseURL: publicOrigin,
+    secret: crypto.randomUUID(),
+    database: memoryAdapter({ user: [], account: [], rateLimit: [] }),
+    rateLimit: { enabled: true, storage: "database" },
+    plugins: [memberEmailEntry(publicOrigin)],
+    logger: { disabled: true },
+    telemetry: { enabled: false },
+  });
+  const lookup = async (url: string, realIP: string, forged: string) => {
+    const request = new Request(url + path, {
+      method: "POST",
+      headers: { origin: publicOrigin, host: "sophomores.co", "content-type": "application/json",
+        "x-real-ip": realIP, "x-forwarded-for": forged, "x-member-local-ip": forged },
+      body: JSON.stringify({ email: "new@example.com" }),
+    });
+    const normalized = await normalizeMemberEmailEntryRequest(request, 5000, publicOrigin, undefined,
+      { TRUSTED_PROXY_LISTENER_ORIGIN: listener });
+    assert.ok(normalized instanceof Request);
+    assert.equal(normalized.headers.get("x-real-ip"), null);
+    return (await auth.handler(normalized)).status;
+  };
+  for (let i = 1; i <= 11; i++) {
+    assert.equal(await lookup(listener, "192.0.2.1", "198.51.100." + i), i <= 10 ? 200 : 429);
+    assert.equal(await lookup(publicOrigin, "192.0.2." + i, "203.0.113." + i), i <= 10 ? 200 : 429);
+  }
+  assert.equal(await lookup(listener, "192.0.2.2", "198.51.100.1"), 200);
+});

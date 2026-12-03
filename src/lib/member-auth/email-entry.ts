@@ -1,9 +1,8 @@
-import { isIP } from "node:net";
 import { normalizeIP } from "@better-auth/core/utils/ip";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import type { BetterAuthPlugin } from "better-auth";
 import { z } from "zod";
-import { configuredRequestOrigin, trustedProxyListener } from "../phone-verification/server/local-request";
+import { configuredRequestOrigin, trustedClientAddress } from "../phone-verification/server/local-request";
 import { authShopOrigin } from "../auth/shop-host";
 import { normalizeLoginEmail } from "../passwordless-login";
 import { memberJson, memberRequestFailure, readMemberBody } from "./http";
@@ -98,11 +97,9 @@ export async function normalizeMemberEmailEntryRequest(request: Request, bodyTim
   catch (error) { return memberRequestFailure(error); }
   const headers = new Headers(request.headers);
   headers.delete("content-length");
-  const ingressIP = request.headers.get("x-real-ip");
-  const verifiedIP = configuredAuthority && actual.origin === trustedProxyListener(env) &&
-    ingressIP && !ingressIP.includes("%") && isIP(ingressIP) ? ingressIP : null;
+  const verifiedIP = own === null ? null : trustedClientAddress(request, own, env);
   for (const name of ["forwarded", "x-real-ip", "cf-connecting-ip", "true-client-ip"]) headers.delete(name);
-  headers.set("x-forwarded-for", endpoint === MEMBER_EMAIL_CODE_SEND_PATH ? verifiedIP ?? unverifiedClient : "127.0.0.1");
-  headers.set("x-member-local-ip", "127.0.0.1");
+  headers.set("x-forwarded-for", verifiedIP ?? (endpoint === MEMBER_EMAIL_CODE_SEND_PATH ? unverifiedClient : "127.0.0.1"));
+  headers.set("x-member-local-ip", endpoint === MEMBER_EMAIL_ENTRY_PATH ? verifiedIP ?? "127.0.0.1" : "127.0.0.1");
   return new Request(request.url, { method: request.method, headers, body: JSON.stringify(body), signal: request.signal });
 }

@@ -98,3 +98,19 @@ test("the auth route answers failures through it, and no owned auth code reads a
     assert.doesNotMatch(readFileSync(file, "utf8"), readsThrown, file);
   }
 });
+
+test("unavailable responses log one correlation ID without changing the envelope", async (t) => {
+  const { correlateUnavailable } = await import("@/lib/auth/failure-log");
+  const { logged, log } = capture();
+  t.mock.method(console, "error", log);
+  const error = hostileError();
+  const response = Response.json({ loaded: false }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+  assert.equal(correlateUnavailable(response, "Fixed fixture label.", error) === response, true);
+  assert.equal(correlateUnavailable(response, "Fixed fixture label.", error) === response, true);
+  const rejected = correlateUnavailable(new Response(null, { status: 403 }), "Fixed fixture label.", error);
+  assert.equal(rejected.headers.has("X-Correlation-Id"), false);
+  assert.equal(logged.length, 1);
+  assert.deepEqual(logged[0], ["Fixed fixture label.", { errorClass: "Error", correlationId: response.headers.get("X-Correlation-Id") }]);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  assert.deepEqual(await response.json(), { loaded: false });
+});

@@ -463,6 +463,7 @@ const TransitionInternal = (props: TransitionWrapperProps) => {
   const [ref, animate] = useAnimate<HTMLDivElement>();
   const lastSideBar = useRef(isSidebarOpen);
   const lastNavOpen = useRef(navIsOpen);
+  const closeEndsAt = useRef(0);
   useEffect(() => {
     if (!lenis || !ref.current) return;
     const liveRatio =
@@ -483,15 +484,21 @@ const TransitionInternal = (props: TransitionWrapperProps) => {
 
     // Closing the menu grows the page back on the menu's close (menuCloseMotion), with the rails and the preview; the
     // open and the sidebar keep The Hideaway's timings.
+    // A re-run during the close (a resize, the viewport epoch, Lenis) keeps the close's curve for the time it has left,
+    // instead of re-targeting on the open's 1.2 s curve.
+    const now = performance.now();
     const closingMenu = lastNavOpen.current && !navIsOpen && lastSideBar.current === isSidebarOpen;
+    if (closingMenu) closeEndsAt.current = now + menuCloseMotion.duration * 1000;
+    else if (navIsOpen || lastSideBar.current !== isSidebarOpen) closeEndsAt.current = 0;
+    const closeLeft = (closeEndsAt.current - now) / 1000;
     animate(
       ref.current,
       {
         y: yval,
         scale: scaleVal
       },
-      closingMenu
-        ? { type: "tween", duration: menuCloseMotion.duration, ease: menuCloseMotion.ease }
+      closeLeft > 0
+        ? { type: "tween", duration: closeLeft, ease: menuCloseMotion.ease }
         : {
             ...baseConfig,
             duration:

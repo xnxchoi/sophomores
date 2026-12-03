@@ -285,8 +285,11 @@ function GradientInner({ closing, onClosed }: { closing: boolean; onClosed: () =
     gradientt.current &&
       (gradientt.current.uniforms.u_time.value += delta * 0.02);
   });
-  // The close fade runs on the shader's own opacity; opening restores it at once.
+  // The close fade runs on the shader's own opacity. `transparent` blends it; at full opacity (the open) normal
+  // blending draws the same pixels as before.
   const onClosedRef = useRef(onClosed);
+  // Set when a reopen cuts the close fade short, so the field eases back instead of popping to full.
+  const fadeCut = useRef(false);
   useEffect(() => {
     onClosedRef.current = onClosed;
   });
@@ -294,20 +297,44 @@ function GradientInner({ closing, onClosed }: { closing: boolean; onClosed: () =
   /* eslint-disable react-hooks/immutability */
   useEffect(() => {
     const opacity = gradientt.current?.uniforms.u_opacity;
-    if (!opacity) return;
-    if (!closing) {
-      if (navIsOpen) opacity.value = 1;
+    if (!opacity) {
+      // No shader yet: nothing to fade, so release the claim at once.
+      if (closing) onClosedRef.current();
       return;
     }
+    if (!closing) {
+      if (!navIsOpen) return;
+      if (!fadeCut.current) {
+        opacity.value = 1;
+        return;
+      }
+      // Reopened mid-fade: the field comes back from where the fade left it.
+      fadeCut.current = false;
+      const back = animate(opacity.value, 1, {
+        duration: menuCloseMotion.previewFade.duration,
+        ease: menuCloseMotion.previewFade.motionEase,
+        onUpdate: (value) => {
+          opacity.value = value;
+        }
+      });
+      return () => back.stop();
+    }
+    let done = false;
     const fade = animate(opacity.value, 0, {
       duration: menuCloseMotion.previewFade.duration,
       ease: menuCloseMotion.previewFade.motionEase,
       onUpdate: (value) => {
         opacity.value = value;
       },
-      onComplete: () => onClosedRef.current()
+      onComplete: () => {
+        done = true;
+        onClosedRef.current();
+      }
     });
-    return () => fade.stop();
+    return () => {
+      fade.stop();
+      if (!done) fadeCut.current = true;
+    };
   }, [closing, navIsOpen]);
   /* eslint-enable react-hooks/immutability */
   return (

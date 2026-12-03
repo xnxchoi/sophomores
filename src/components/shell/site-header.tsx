@@ -407,7 +407,8 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   // headerLogoY is a share of the mark's own height. The mark's box now keeps its 28 px height and scales by r, so the
   // same visual centre is f·r + 50·(r − 1) percent of the unscaled box.
   const scy = useTransform(() => {
-    const r = mobileState.get() ? 1 : logoScale.get();
+    // The mark scales from Tailwind's md (48rem) up, as its classes do; below that it is a fixed 22 px.
+    const r = windowWidth.get() >= 768 ? logoScale.get() : 1;
     return headerLogoY(sectionTranslate.get(), mobileState.get(), scrubPosition.get()) * r + 50 * (r - 1);
   });
   const sectionCY = useMotionTemplate`translate(-50%,${scy}%)`;

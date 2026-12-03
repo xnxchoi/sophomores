@@ -54,7 +54,9 @@ const t = useTranslations("Customer.menuButton");
     phoneState.set(isMobile && isTouch);
   }, [isMobile, isTouch, mobileState, phoneState]);
   const px = useTransform(() => (phoneState.get() ? 12 : mobileState.get() ? 8 : (10 as number)));
-  const wd = useMotionValue(64);
+  // "auto" until measured: the server-rendered pill takes its width from the hidden sizer label below, which is the
+  // same sum the measure sets, so the pill doesn't jump at hydration.
+  const wd = useMotionValue<number | "auto">("auto");
   // The pill's rest width is its label plus padding, the same sum the open/close animation targets, so the closed pill
   // is the same width on load as after a first open and close (was 64 px on load, then 53 px: motion audit, 2 Dec).
   // Measured again when the label's box changes (font load, locale).
@@ -175,7 +177,7 @@ const t = useTranslations("Customer.menuButton");
       className={cn(
         "rp_btn relative flex h-6 max-md:h-8! phone:h-7! items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs backdrop-blur-[var(--header-button-blur,24px)] outline-none",
         "leading-[140%] font-normal tracking-[-0.01em]",
-        "w-[64px] overflow-hidden transition-[border-color,background-color] duration-300 ease-out-power3 hover:border-current! hover:bg-transparent! data-[state=true]:w-[77px] data-[state=true]:border-current! data-[state=true]:bg-transparent!",
+        "overflow-hidden transition-[border-color,background-color] duration-300 ease-out-power3 hover:border-current! hover:bg-transparent! data-[state=true]:border-current! data-[state=true]:bg-transparent!",
         className
       )}
       style={{
@@ -189,6 +191,10 @@ const t = useTranslations("Customer.menuButton");
       aria-expanded={isNavOpen}
       aria-controls="site-menu"
     >
+      {/* Sizer: the rest label in flow (both labels below are absolute), so the pill's unmeasured width is its rest width. */}
+      <span aria-hidden="true" className="invisible text-xs font-[350] tracking-[-0.01em] whitespace-nowrap">
+        {t("menu")}
+      </span>
       <m.span
         ref={menuTextRef}
         className="menu__button-text absolute block h-full text-xs font-[350] leading-[21px] max-md:leading-[30px]! phone:leading-[26px]! tracking-[-0.01em] text-center"

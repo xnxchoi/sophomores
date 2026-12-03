@@ -66,6 +66,7 @@ export default async function EventPage({ params }: PageProps) {
             </header>
             {event.image ? (
               <EventImage
+                key={event.image.url}
                 src={event.image.url}
                 alt={event.image.alt}
                 width={event.image.width ?? 1600}

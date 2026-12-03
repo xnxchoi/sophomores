@@ -204,6 +204,11 @@ export const MenuMediaPreview = ({
   const closingRef = useRef(false);
   // Whether the menu was open on the last run of the open/close effect (only a real close fades).
   const wasOpenRef = useRef(false);
+  // The running close fade, so a dependency re-run doesn't cut it off; it is killed on reopen or unmount.
+  const fadeRef = useRef<gsap.core.Tween | null>(null);
+  useEffect(() => () => {
+    fadeRef.current?.kill();
+  }, []);
 
   // Hooks
   const windowResize = useWindowResize();
@@ -426,35 +431,54 @@ export const MenuMediaPreview = ({
     };
     const wasOpen = wasOpenRef.current;
     wasOpenRef.current = navIsOpen;
+    const preview = previewRef.current;
     if (navIsOpen) {
+      // Reopened mid-fade: the card comes back from where the fade left it instead of popping to full.
+      const resumed = closingRef.current;
+      fadeRef.current?.kill();
+      fadeRef.current = null;
       closingRef.current = false;
-      showPreview();
+      if (!resumed) showPreview();
       animateToShowPosition();
+      if (resumed && preview) {
+        // Tweened through a proxy: the show-position tweens kill the card's own tweens, and would stop this one.
+        const alpha = { value: Number(gsap.getProperty(preview, "opacity")) };
+        fadeRef.current = gsap.to(alpha, {
+          value: 1,
+          duration: menuCloseMotion.previewFade.duration,
+          ease: menuCloseMotion.previewFade.ease,
+          onUpdate: () => {
+            gsap.set(preview, { autoAlpha: alpha.value });
+          },
+          onComplete: () => {
+            fadeRef.current = null;
+          }
+        });
+      }
       return;
     }
+    // A re-run while the fade is still going (another dependency changed): the fade settles the card itself.
+    if (closingRef.current) return;
     // Closing: the card fades out where it sits (it used to snap away in one frame, showing the shrunken page in the
     // card before it grew), then resets to its closed position (menuCloseMotion.previewFade).
-    const preview = previewRef.current;
-    if (!preview || !wasOpen || closingRef.current) {
+    if (!preview || !wasOpen) {
       settleClosed();
       return;
     }
     closingRef.current = true;
+    fadeRef.current?.kill();
     gsap.killTweensOf(preview);
     gsap.set(preview, { visibility: "visible" });
-    const fade = gsap.to(preview, {
+    fadeRef.current = gsap.to(preview, {
       autoAlpha: 0,
       duration: menuCloseMotion.previewFade.duration,
       ease: menuCloseMotion.previewFade.ease,
       onComplete: () => {
+        fadeRef.current = null;
         closingRef.current = false;
         settleClosed();
       }
     });
-    return () => {
-      fade.kill();
-      closingRef.current = false;
-    };
   }, [
     resetPreview,
     visibilityChangeTimestamp,

@@ -89,7 +89,7 @@ async function fixture(tier: "member" | "guest" = "guest", faults: NativeFaults 
     if (request.method === "POST") return reply();
     return { status: 200, body: { error: [], result: request.body.users } };
   };
-  return { ...f, native, loseOwnership, safe, row, sequence, requests, logs, writer, adapter,
+  return { ...f, native, deliveryPayload, loseOwnership, safe, row, sequence, requests, logs, writer, adapter,
     setProof(value: typeof proof) { proof = value; },
     clock: () => now.getTime(),
     advance() { now = new Date(now.getTime() + 60 * 60_000); },
@@ -410,4 +410,25 @@ test("a stalled metadata authority is aborted and chain dispatch still proceeds"
   assert.equal(seen?.aborted, true);
   assert.deepEqual(f.sequence, ["metadata", "prepare", "grant"]);
   assert.equal(f.logs.length, 1);
+});
+
+test("the bounded tick can deliver confirmed tickets on replay without granting or emailing twice", async t => {
+  configure(t);
+  const f = await fixture();
+  await f.dispatch();
+  await f.reconcile();
+  f.deliveryPayload.config = { i18n: { fallbackLanguage: "en", supportedLanguages: { en: { translations: {} } } } } as never;
+  const tick = (off = false) => runKeyGrantTick({
+    payload: f.deliveryPayload, grant: { ...f.adapter, keyInvalidAtDepth: async () => null },
+    acquire: async () => async () => {}, scope: new Set([f.row.id]), now: () => new Date(f.clock()),
+    env: { KEY_GRANT_POLYGON_LIVE: "1", UNLOCK_TICKET_EMAIL_ENABLED: off ? "0" : undefined },
+    ticketDelivery: { transport: f.writer(async () => ({ status: 200, body: { sent: true } })), keyStillHeld: async () => true },
+  });
+  await tick(true);
+  assert.equal(f.requests.length, 0);
+  await tick();
+  await tick();
+  assert.equal(f.sequence.filter(entry => entry === "grant").length, 1);
+  assert.equal(f.requests.length, 2);
+  assert.equal(f.requests.filter(path => path.endsWith("/email")).length, 1);
 });

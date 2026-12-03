@@ -1,9 +1,12 @@
-import type { Payload, PayloadRequest } from "payload";
+import { createLocalReq, type Payload, type PayloadRequest } from "payload";
+import { z } from "zod";
+import { withCommerceWrite } from "../access";
+import { createCommerce, findCommerce, inCommerceTransaction, updateCommerce } from "../_shared/transaction";
 import type { KeyGrantAdapter } from "./contracts";
 import { unlockTicketEmailMode, type PrepareTicketEmail } from "./ticket-email-contract";
 import { polygonKeyGrantsLive } from "./unlock/polygon";
 import { releaseInvalidatedSeatsSweep } from "../seat-release";
-import { dispatchKeyGrants, logOverCap, reconcileKeyGrants, reconcileOwnerCancels, replaceStuckKeyGrants, type KeyStateReader } from "./worker";
+import { deliverGrantedTicketEmailBatch, type GrantedTicketDelivery, dispatchKeyGrants, logOverCap, reconcileKeyGrants, reconcileOwnerCancels, replaceStuckKeyGrants, type KeyStateReader } from "./worker";
 
 /*
  * The automatic catch-up for owed keys (owner, 24 Nov: "automatic catchup it is"), and the runner for refund cancels
@@ -26,6 +29,8 @@ import { dispatchKeyGrants, logOverCap, reconcileKeyGrants, reconcileOwnerCancel
  * exclusive run lock (the tick script uses a PostgreSQL advisory lock) or return null, and a busy tick does nothing.
  */
 export const KEY_GRANT_TICK_LIMIT = 10;
+export const ticketEmailSweepScope = "reconciliation-ticket-email-sweep";
+export const ticketEmailSweepState = z.strictObject({ after: z.uuid().nullable() });
 /**
  * A cooperative scheduling budget for the whole tick, not a hard bound: after this long no pass, work-list page, row
  * or hash starts, and unfinished work stays due for the next tick. Work already in flight may finish: the current
@@ -55,6 +60,8 @@ export type KeyGrantTick = {
   budgetMs?: number;
   /** Optional separate metadata authority. The deployed entrypoint does not supply one yet. */
   prepareTicketEmail?: PrepareTicketEmail;
+  /** Scoped writer and holder proof; never inferred from grant signing credentials. */
+  ticketDelivery?: GrantedTicketDelivery;
   /**
    * A supervised first run's exact intent IDs (keyGrantRunScope, VPS plan v4 H1). Every pass works only on these, and
    * owner-cancel maintenance and the seat sweep are skipped for the whole run.
@@ -62,7 +69,7 @@ export type KeyGrantTick = {
   scope?: ReadonlySet<string>;
 };
 
-export async function runKeyGrantTick({ payload, grant, acquire, env = process.env, limit = KEY_GRANT_TICK_LIMIT, now, log = (line) => console.error(line), budgetMs = TICK_BUDGET_MS, scope, prepareTicketEmail }: KeyGrantTick): Promise<KeyGrantTickResult> {
+export async function runKeyGrantTick({ payload, grant, acquire, env = process.env, limit = KEY_GRANT_TICK_LIMIT, now, log = (line) => console.error(line), budgetMs = TICK_BUDGET_MS, scope, prepareTicketEmail, ticketDelivery }: KeyGrantTick): Promise<KeyGrantTickResult> {
   if (!polygonKeyGrantsLive(env)) return { outcome: "off" };
   const release = await acquire();
   if (!release) return { outcome: "busy" };
@@ -79,7 +86,22 @@ export async function runKeyGrantTick({ payload, grant, acquire, env = process.e
     const reconciled = spent() ? 0 : await reconcileKeyGrants({ payload, adapter: grant, limit, now, deadline, scope, onOverCap: (intentID) => { overCap.push(intentID); logOverCap(intentID, log); } });
     const replaced = spent() ? 0 : await replaceStuckKeyGrants({ payload, adapter: grant, limit, now, log, deadline, scope });
     const dispatched = spent() ? 0 : await dispatchKeyGrants({ payload, adapter: grant, limit, now, log, deadline, scope,
-      prepareTicketEmail: unlockTicketEmailMode(env) === "off" ? undefined : prepareTicketEmail });
+      prepareTicketEmail: unlockTicketEmailMode(env) === "off" || ticketDelivery ? undefined : prepareTicketEmail });
+    if (!spent() && ticketDelivery && unlockTicketEmailMode(env) === "default") {
+      try {
+        const req = await createLocalReq({}, payload);
+        const previous = scope ? undefined : await findCommerce(req, "commerce-reconciliations", "scope", ticketEmailSweepScope);
+        const after = previous ? ticketEmailSweepState.parse(previous.state).after : null;
+        const next = await deliverGrantedTicketEmailBatch({ payload, delivery: ticketDelivery, limit, now: clock, deadline, scope, log, after });
+        if (!scope && next !== after && !spent()) {
+          await inCommerceTransaction(req, () => withCommerceWrite(req, async () => {
+            const state = ticketEmailSweepState.parse({ after: next });
+            if (previous) await updateCommerce(req, "commerce-reconciliations", previous.id, { state });
+            else await createCommerce(req, "commerce-reconciliations", { scope: ticketEmailSweepScope, state });
+          }));
+        }
+      } catch { log(JSON.stringify({ event: "key_grant_ticket_email_sweep_failed" })); }
+    }
     // A first run limited to its allowlist does no maintenance: owner cancels and seats touch other intents and orders.
     if (scope) return { outcome: "ran", reconciled, replaced, dispatched, cancelled: 0, seatsReleased: 0, seatSweepFailures: 0, overCap, maintenance: "skipped_allowlist" };
     const cancelled = spent() ? 0 : await reconcileOwnerCancels({ payload, reader: grant, limit, now, deadline });

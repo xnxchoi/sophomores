@@ -74,7 +74,7 @@ export function configuredRequestOrigin(request: Request, origin: string, env: E
 }
 
 /**
- * The caller's address, trusted only as the member email-code send trusts it (src/lib/member-auth/email-entry.ts):
+ * The caller's address, trusted by the member email entry boundary (src/lib/member-auth/email-entry.ts):
  * X-Real-IP, and only when the request reached the configured trusted-proxy listener for this origin. Otherwise null,
  * so a forged header never buys a fresh rate-limit bucket.
  */

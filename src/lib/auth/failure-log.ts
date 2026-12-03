@@ -30,3 +30,10 @@ export function logAuthFailure(context: string, error: unknown, log: (...values:
   log(context, { errorClass: failureClass(error), correlationId });
   return correlationId;
 }
+
+/** Keep each route's existing error envelope, and only correlate service failures. */
+export function correlateUnavailable(response: Response, label: string, error?: unknown): Response {
+  if (response.status === 503 && !response.headers.has("X-Correlation-Id"))
+    response.headers.set("X-Correlation-Id", logAuthFailure(label, error));
+  return response;
+}

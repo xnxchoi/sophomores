@@ -1111,7 +1111,7 @@
       "eventHomePreludeLeft": "Opening headline, left",
       "eventHomePreludeLeftDescription": "First words on the Teaser page, left half, before the warp.",
       "eventHomePreludeRight": "Opening headline, right",
-      "eventHomePreludeRightDescription": "Right half of the opening headline.",
+      "eventHomePreludeRightDescription": "Shown on the opening teaser screen, before the warp.",
       "eventHomePassage1": "Warp line 1",
       "eventHomePassage1Description": "First line that passes during the warp.",
       "eventHomeNotice1Sender": "Notice 1 sender",

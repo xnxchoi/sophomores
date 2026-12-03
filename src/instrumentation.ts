@@ -1,5 +1,7 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { captureSocketPeers } = await import("./lib/phone-verification/server/socket-peer");
+  captureSocketPeers();
   const { assertOwnedPreviewSocketAdmission } = await import("./lib/phone-verification/server/config");
   try {
     assertOwnedPreviewSocketAdmission(process.env);

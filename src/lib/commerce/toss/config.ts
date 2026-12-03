@@ -18,7 +18,9 @@ export type TossConfig = Readonly<{
   localTestCheckout: boolean
 }>
 
-const key = (kind: 'gck' | 'gsk') => z.string().regex(new RegExp(`^(test|live)_${kind}_[A-Za-z0-9]{8,120}$`))
+// Toss's published test widget keys carry an underscore (test_gck_docs_…); until the shop is reviewed they are the only
+// test keys a merchant has (owner, 4 Dec). Letters, digits and underscores only, so the value is still one plain token.
+const key = (kind: 'gck' | 'gsk') => z.string().regex(new RegExp(`^(test|live)_${kind}_[A-Za-z0-9_]{8,120}$`))
 export const keyMode = (value: string): PaymentMode => value.startsWith('live_') ? 'live' : 'test'
 
 /** Unset/`disabled` is off. Unknown values throw. */

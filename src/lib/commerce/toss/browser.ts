@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { providerPaymentId } from '../payments/payment-id'
 
 export const tossWindowRequestSchema = z.object({
-  clientKey: z.string().regex(/^(test|live)_gck_[A-Za-z0-9]{8,120}$/),
+  clientKey: z.string().regex(/^(test|live)_gck_[A-Za-z0-9_]{8,120}$/),
   customerKey: z.string().min(2).max(50),
   orderId: providerPaymentId,
   orderName: z.string().min(1).max(100),

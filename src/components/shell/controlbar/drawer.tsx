@@ -3,10 +3,11 @@
 import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
 import { Drawer } from "@base-ui/react/drawer";
 import { useTranslations } from "next-intl";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, useIsPresent } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { siteLayer } from "@/constants/site-layers";
+import { cn } from "@/lib/utils";
 import { sheetMotion } from "@/lib/motion-tokens";
 import type { Notification } from "@/lib/content/slots";
 import { useRPStore } from "@/providers/RP_Pro";
@@ -75,19 +76,7 @@ export function ControlbarDrawer({
             the strip (28 under 29) so the strip stays tappable. It fades with the panel's slide instead of snapping
             on and off (motion audit, 2 Dec, item 15). */}
         <AnimatePresence>
-          {open && (
-            <m.div
-              key="drawer-backdrop"
-              aria-hidden="true"
-              onClick={() => setSideDrawerOpen(false)}
-              className="fixed inset-0 bg-background/50 backdrop-blur-sm"
-              style={{ zIndex: siteLayer.controlbarDrawer }}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: sheetMotion.drawer, ease: sheetMotion.ease }}
-            />
-          )}
+          {open && <DrawerBackdrop key="drawer-backdrop" onClose={() => setSideDrawerOpen(false)} />}
         </AnimatePresence>
         <Drawer.Viewport
           className="pointer-events-none fixed inset-0 flex items-end"
@@ -133,5 +122,22 @@ export function ControlbarDrawer({
         </Drawer.Viewport>
       </Drawer.Portal>
     </Drawer.Root>
+  );
+}
+
+/** The drawer's dim: it fades with the panel, and once it is leaving it no longer takes the taps meant for the page. */
+function DrawerBackdrop({ onClose }: { onClose: () => void }) {
+  const present = useIsPresent();
+  return (
+    <m.div
+      aria-hidden="true"
+      onClick={present ? onClose : undefined}
+      className={cn("fixed inset-0 bg-background/50 backdrop-blur-sm", !present && "pointer-events-none")}
+      style={{ zIndex: siteLayer.controlbarDrawer }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: sheetMotion.drawer, ease: sheetMotion.ease }}
+    />
   );
 }

@@ -300,10 +300,13 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
             className="fixed flex w-max flex-col items-end font-sans"
             style={{ top: place.top, right: place.right, maxWidth: place.width, zIndex: siteLayer.notices }}
           >
-            <AnimatePresence initial={false}>
+            {/* A closed card pops out of the stack and fades, and the cards below move up into its place (layout), so
+                nothing jumps when it is gone (motion audit, 2 Dec, item 14). */}
+            <AnimatePresence initial={false} mode="popLayout">
               {visible.map((notice, index) => (
                 <m.div
                   key={notice.id}
+                  layout="position"
                   initial={{ opacity: 0, y: noticeMotion.enterY }}
                   animate={{
                     opacity: 1,
@@ -314,9 +317,8 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
                       ease: noticeMotion.enter.ease
                     }
                   }}
-                  // A closed card folds its height and gap away as it leaves, so the cards below close up with it instead
-                  // of jumping when it is gone (motion audit, 2 Dec, item 14).
-                  exit={{ opacity: 0, y: noticeMotion.exitY, height: 0, marginBottom: 0, transition: noticeMotion.exit }}
+                  exit={{ opacity: 0, y: noticeMotion.exitY, transition: noticeMotion.exit }}
+                  transition={{ layout: { duration: sheetMotion.duration, ease: sheetMotion.ease } }}
                   className="group relative mb-1.5 max-w-full rounded-[14px] bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] backdrop-blur-xl md:mb-2 pointer-coarse:mb-5"
                 >
                   <NoticeBody notice={notice} />

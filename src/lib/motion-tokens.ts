@@ -359,3 +359,9 @@ export const cursorCaptionMotion = {
   enter: { duration: motionTokens.duration.fast, ease: motionTokens.easing.smooth },
   exit: { duration: motionTokens.duration.fast, ease: [0.4, 0, 1, 1] as const }
 } as const;
+
+/** A header pill's press (motion audit, 2 Dec, item 21): a light dip while held, quick in and out. */
+export const pillPressMotion = {
+  scale: motionTokens.scale.press,
+  transition: { duration: motionTokens.duration.instant, ease: motionTokens.easing.smooth }
+} as const;

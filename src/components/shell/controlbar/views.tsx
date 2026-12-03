@@ -3,7 +3,7 @@ import { motionTokens } from "@/lib/motion-tokens";
 import { Button } from "@/components/core/Button";
 
 import { useTranslations } from "next-intl";
-import type { Variants } from "motion/react";
+import { useIsPresent, type Variants } from "motion/react";
 import * as m from "motion/react-m";
 import { ArrowRight, Check, Settings as SettingsIcon, UserRound, UserRoundPlus } from "lucide-react";
 import { Suspense, use, useMemo, type ReactNode } from "react";
@@ -52,6 +52,7 @@ function useCloseDrawer() {
  * row is a 48px target; with no gap between rows that keeps The Hideaway's 48px pitch (23px line + 20px gap).
  */
 export function DefaultLinks() {
+  const present = useIsPresent();
   const t = useTranslations("Customer.navigation");
   const close = useCloseDrawer();
   const shopHref = useShopHref();
@@ -61,6 +62,8 @@ export function DefaultLinks() {
       initial="hidden"
       animate="show"
       exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+      // While it fades out under the next view, it takes no focus or taps.
+      inert={!present}
       className="absolute inset-0 flex flex-col overflow-y-auto px-8 pt-4 pb-8 font-sans text-[23px]"
     >
       {menuLinks.map((link) => (
@@ -75,6 +78,7 @@ export function DefaultLinks() {
 }
 
 export function NotificationsView({ notifications }: { notifications: Notification[] }) {
+  const present = useIsPresent();
   const t = useTranslations("Customer.components_shell_header_panels");
   const list = useTranslations("Interface.notifications");
   const close = useCloseDrawer();
@@ -93,6 +97,8 @@ export function NotificationsView({ notifications }: { notifications: Notificati
       initial="hidden"
       animate="show"
       exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+      // While it fades out under the next view, it takes no focus or taps.
+      inert={!present}
       className="absolute inset-0 flex flex-col"
     >
       <m.div variants={itemVariants} className="flex items-center justify-between px-6 pt-2 pb-3">
@@ -173,6 +179,7 @@ export function NotificationsView({ notifications }: { notifications: Notificati
  * continues); /me has no way back to it (Review-B).
  */
 export function AccountView({ member }: { member?: Promise<HeaderMemberState> }) {
+  const present = useIsPresent();
   const rows = useTranslations("Customer.panelRows");
   const close = useCloseDrawer();
   return (
@@ -181,6 +188,8 @@ export function AccountView({ member }: { member?: Promise<HeaderMemberState> })
       initial="hidden"
       animate="show"
       exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+      // While it fades out under the next view, it takes no focus or taps.
+      inert={!present}
       className="absolute inset-0 flex flex-col"
     >
       <m.ul className="flex-1 px-3 pt-3">

@@ -80,8 +80,9 @@ export function NotificationPanel({
       exit={{ opacity: 0, scale: headerPanelMotion.scale, transition: headerPanelMotion.exit }}
     >
       <p className="mb-1 text-base font-normal tracking-[-0.01em]">{t('notifications')}</p>
-      <div className="flex max-h-[18rem] flex-col gap-2 overflow-auto">
-        <AnimatePresence initial={false}>
+      {/* layoutScroll: the rows' layout moves are measured inside this scrolling list. */}
+      <m.div layoutScroll className="flex max-h-[18rem] flex-col gap-2 overflow-auto">
+        <AnimatePresence initial={false} mode="popLayout">
           {visible.length === 0 ? (
             <m.p key="empty" className="flex h-40 items-center justify-center text-sm font-medium" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               {t('youAreAllCaughtUp')}</m.p>
@@ -99,17 +100,13 @@ export function NotificationPanel({
               <m.article
                 key={item.id}
                 className="relative overflow-hidden rounded-lg p-4"
-                // A dismissed row folds its height away as it fades, on the panel's sheet curve, so the rows below close
-                // up with it instead of jumping (motion audit, 2 Dec, item 14).
-                initial={{ opacity: 0, height: "auto" }}
-                animate={{ opacity: 1, height: "auto", transition: { duration: sheetMotion.duration, ease: sheetMotion.ease } }}
-                exit={{
-                  opacity: 0,
-                  height: 0,
-                  paddingTop: 0,
-                  paddingBottom: 0,
-                  transition: { duration: sheetMotion.duration, ease: sheetMotion.ease }
-                }}
+                // A dismissed row pops out and fades, and the rows below move up into its place, on the panel's sheet
+                // curve instead of their own spring (motion audit, 2 Dec, item 14).
+                layout="position"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: sheetMotion.duration, ease: sheetMotion.ease }}
               >
                 {href ? (
                   <Link href={href} onClick={onClose} className="block pr-8 focus-visible:underline focus-visible:underline-offset-4">
@@ -136,7 +133,7 @@ export function NotificationPanel({
             })
           )}
         </AnimatePresence>
-      </div>
+      </m.div>
       {visible.length > 0 && reachableHref("/essays") ? (
         <m.div initial={{ opacity: 0, translateY: "50%" }} animate={{ opacity: 1, translateY: "0%" }} transition={{ duration: 0.15, ease: "easeOut" }}>
           <Link href="/essays" className="group/focus mt-3 flex min-h-11 w-full items-center justify-center py-1 text-sm" onClick={onClose}>

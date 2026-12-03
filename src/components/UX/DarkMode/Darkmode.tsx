@@ -1,6 +1,7 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { MotionPillButton } from "@/components/core/Button";
+import { pillPressMotion } from "@/lib/motion-tokens";
 import { SPRING_EASE } from "@/constants/animations";
 import { cn } from "@/lib/utils";
 import { useRPStore } from "@/providers/RP_Pro";
@@ -116,12 +117,13 @@ export const DarkmodeButton = ({
           visibility: "hidden"
         }}
         className={cn(
-          "theme-toggle-btn relative size-6 rounded-full border border-transparent bg-(--button-background) p-0 text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color,scale]! duration-200 active:scale-95 hover:border-current! hover:bg-transparent! max-md:h-6 max-md:rounded-full max-md:px-0",
+          "theme-toggle-btn relative size-6 rounded-full border border-transparent bg-(--button-background) p-0 text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color] duration-200 hover:border-current! hover:bg-transparent! max-md:h-6 max-md:rounded-full max-md:px-0",
           navIsOpen && "border-current"
         )}
         ref={ref}
         data-themed="background-color,border-color,color"
         aria-label={theme === "light" ? t("lightModeActive") : t("darkModeActive")}
+        whileTap={{ scale: pillPressMotion.scale, transition: pillPressMotion.transition }}
         onClick={onClick}
         style={{
           ...style

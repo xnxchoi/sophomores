@@ -928,6 +928,8 @@ let Book = React.memo(({
   let landingSpineBlendRef = useRef(1);
   let wasInSpineRowRef = useRef(false);
   let resetMoveClampRef = useRef(false);
+  // Ours: whether the book was drawn when the move clamp last ran (see the clamp below).
+  let shownAtClampRef = useRef(false);
   let rowExitOffsetXRef = useRef(0);
   let rowExitZRef = useRef(0);
   useRef(0);
@@ -3431,7 +3433,10 @@ let Book = React.memo(({
         moveGuard.refused = 0;
       } else if (moveGuard.pos) {
         let moveDistance = bookPosition.distanceTo(moveGuard.pos);
-        if (resetMoveClampRef.current) {
+        // Ours (4 Dec): a book that wasn't drawn last frame takes its new place at once. Theirs holds a far move back one
+        // frame, so a book the shelf had hidden (its clamp kept its hidden place) was drawn there for a frame when an open
+        // book's details took over: the stray shelf book at the reading layout's first frames (1280, measured 4 Dec).
+        if (resetMoveClampRef.current || !shownAtClampRef.current) {
           resetMoveClampRef.current = false;
           moveGuard.pos.copy(bookPosition);
           moveGuard.refused = 0;
@@ -3451,6 +3456,7 @@ let Book = React.memo(({
       } else {
         moveGuard.pos = bookPosition.clone();
       }
+      shownAtClampRef.current = bookGroupRef.current.visible;
     }
     let bookScreenY = detailIdle ? bookGroupRef.current.getWorldPosition(worldPosScratchRef.current).project(frameState.camera).y : undefined;
     let detailSnapDeltaY = 0;

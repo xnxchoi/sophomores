@@ -527,7 +527,7 @@
       "live": "Live",
       "manual": "Manual",
       "deadline": "Transfer deadline",
-      "reference": "Transfer reference",
+      "reference": "Order code",
       "confirmedAt": "Transfer received at",
       "confirmedBy": "Confirmed by staff ID",
       "receive": "Transfer received",

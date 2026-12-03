@@ -1,6 +1,6 @@
 "use client";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useMotionValue, useScroll, useTransform } from "motion/react";
+import { useMotionValue, useMotionValueEvent, useScroll, useTransform } from "motion/react";
 import * as m from "motion/react-m";
 import { cn } from "@/lib/utils";
 import { Link } from "@/components/core/Link/Link";
@@ -11,13 +11,16 @@ import { FocusShape } from "@/components/core/FocusShape/FocusShape";
  * glass), fading out as they near the floating header so they never slide under the wordmark (coordinator, 3 Dec).
  * Scroll-linked, from motion's useScroll: gone by the time the caption's top reaches the header's band (90 px), starting
  * 140 px before that. The fade sits on each capsule's glass and text, never on a wrapper: a faded ancestor would become
- * a backdrop root and the glass would lose its blur mid-fade (Santa review B and C, 3 Dec).
+ * a backdrop root and the glass would lose its blur mid-fade (Santa review B and C, 3 Dec). Once faded out, the caption
+ * is inert, so its link can't be tabbed to while it's invisible.
  */
 export function HeroCaption({ title, titleId, href, label }: { title: string; titleId: string; href: string; label: string }) {
   const own = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: own, offset: ["start 230px", "start 90px"] });
   const opacity = useTransform(scrollYProgress, [0, 1], [1, 0]);
-  return <div ref={own} className="flex max-w-full flex-col items-center gap-3">
+  const [faded, setFaded] = useState(false);
+  useMotionValueEvent(opacity, "change", (value) => setFaded(value < 0.05));
+  return <div ref={own} inert={faded} className="flex max-w-full flex-col items-center gap-3">
     <span id={titleId} className="relative max-w-full rounded-[14px] px-3 py-1 text-xl leading-tight font-medium text-balance text-foreground [overflow-wrap:anywhere]">
       <m.span aria-hidden="true" style={{ opacity }} className="absolute inset-0 rounded-[14px] bg-background/55 backdrop-blur-[12px]" />
       <m.span style={{ opacity }} className="relative">{title}</m.span>

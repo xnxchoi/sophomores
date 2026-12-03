@@ -11,8 +11,8 @@ import { FocusShape } from "@/components/core/FocusShape/FocusShape";
  * glass), fading out as they near the floating header so they never slide under the wordmark (coordinator, 3 Dec).
  * Scroll-linked, from motion's useScroll: gone by the time the caption's top reaches the header's band (90 px), starting
  * 140 px before that. The fade sits on each capsule's glass and text, never on a wrapper: a faded ancestor would become
- * a backdrop root and the glass would lose its blur mid-fade (Santa review B and C, 3 Dec). Once faded out, the caption
- * is inert, so its link can't be tabbed to while it's invisible.
+ * a backdrop root and the glass would lose its blur mid-fade (Santa review B and C, 3 Dec). Once faded out, its link is
+ * inert, so it can't be tabbed to while it's invisible; the title stays the section's name.
  */
 export function HeroCaption({ title, titleId, href, label }: { title: string; titleId: string; href: string; label: string }) {
   const own = useRef<HTMLDivElement>(null);
@@ -20,12 +20,12 @@ export function HeroCaption({ title, titleId, href, label }: { title: string; ti
   const opacity = useTransform(scrollYProgress, [0, 1], [1, 0]);
   const [faded, setFaded] = useState(false);
   useMotionValueEvent(opacity, "change", (value) => setFaded(value < 0.05));
-  return <div ref={own} inert={faded} className="flex max-w-full flex-col items-center gap-3">
+  return <div ref={own} className="flex max-w-full flex-col items-center gap-3">
     <span id={titleId} className="relative max-w-full rounded-[14px] px-3 py-1 text-xl leading-tight font-medium text-balance text-foreground [overflow-wrap:anywhere]">
       <m.span aria-hidden="true" style={{ opacity }} className="absolute inset-0 rounded-[14px] bg-background/55 backdrop-blur-[12px]" />
       <m.span style={{ opacity }} className="relative">{title}</m.span>
     </span>
-    <Link href={href} className="group/focus inline-flex min-h-11 items-center">
+    <Link href={href} inert={faded} className="group/focus inline-flex min-h-11 items-center">
       <FocusShape className="relative inline-flex h-7 items-center rounded-full px-3 text-[13px] text-foreground">
         <m.span aria-hidden="true" style={{ opacity }} className="absolute inset-0 rounded-full bg-background/55 backdrop-blur-[12px] transition-colors group-hover/focus:bg-background/75" />
         <m.span style={{ opacity }} className="relative">{label}<span className="sr-only">: {title}</span></m.span>

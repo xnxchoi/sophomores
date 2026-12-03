@@ -7,9 +7,11 @@
 # by deploy) that is not here yet into ~/Backups/Sophomores-preview/.incoming, and promotes it into
 # ~/Backups/Sophomores-preview (0700, files 0600) only after the whole file has been decrypted with the owner's identity:
 # age authenticates every chunk and the end of the stream, so a truncated or altered file fails; the plaintext must read
-# as a complete PostgreSQL custom-format dump (pg_restore --list when pg_restore is installed; otherwise its "PGDMP"
-# header). The plaintext only passes through a pipe; it is never written to disk. A file that fails is dropped from
-# .incoming, so the next run fetches and checks it again; the run exits non-zero. Keeps 60 days here.
+# as a complete PostgreSQL custom-format dump: pg_restore reads the whole archive, every data block included, into
+# /dev/null, and what it leaves unread is drained, so age always reaches and authenticates the end of the stream. Both
+# exit statuses must be 0. The plaintext only passes through a pipe; it is never written to disk. A file that fails to
+# fetch, verify or be promoted is dropped from .incoming, so the next run fetches and checks it again, and the run exits
+# non-zero. pg_restore is required (Homebrew libpq). Keeps 60 days here.
 set -uo pipefail
 umask 077
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/opt/homebrew/opt/libpq/bin
@@ -26,19 +28,24 @@ mkdir -p "$INCOMING"; chmod 700 "$DEST" "$INCOMING"
 exec >>"$DEST/pull.log" 2>&1
 echo "== $(date '+%F %T %Z')"
 [ -f "$IDENTITY" ] || { echo "FAIL: identity $IDENTITY missing"; exit 1; }
+command -v pg_restore >/dev/null 2>&1 || { echo "FAIL: pg_restore not found (brew install libpq): cannot verify dumps"; exit 1; }
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20)
 
 # The whole file decrypts and authenticates, and the plaintext is a complete pg_dump.
 verify() {
   local f="$1" rc
-  if command -v pg_restore >/dev/null 2>&1; then
-    age -d -i "$IDENTITY" -- "$f" | pg_restore --list >/dev/null
-    rc=("${PIPESTATUS[@]}")
-  else
-    age -d -i "$IDENTITY" -- "$f" | { magic="$(head -c 5)"; cat >/dev/null; [ "$magic" = PGDMP ]; }
-    rc=("${PIPESTATUS[@]}")
-  fi
+  age -d -i "$IDENTITY" -- "$f" | { pg_restore -f /dev/null; r=$?; cat >/dev/null; exit "$r"; }
+  rc=("${PIPESTATUS[@]}")
   [ "${rc[0]}" = 0 ] && [ "${rc[1]}" = 0 ]
+}
+
+# Into place without overwriting, and only counted when it is there and gone from .incoming.
+promote() {
+  local name="$1"
+  chmod 600 "$INCOMING/$name" || return 1
+  [ ! -e "$DEST/$name" ] || return 1
+  mv -n -- "$INCOMING/$name" "$DEST/$name" || return 1
+  [ -f "$DEST/$name" ] && [ ! -e "$INCOMING/$name" ]
 }
 
 remote="$("${SSH[@]}" "$HOST" "ls -1 $REMOTE")" || { echo "FAIL: cannot list $HOST:$REMOTE"; exit 1; }
@@ -50,9 +57,15 @@ while IFS= read -r name; do
   if ! rsync -t -e "${SSH[*]}" "$HOST:$REMOTE/$name" "$INCOMING/"; then
     failed=$((failed + 1)); echo "FAIL fetch $name"; rm -f -- "$INCOMING/$name"; continue
   fi
-  chmod 600 "$INCOMING/$name"
+  if ! chmod 600 "$INCOMING/$name"; then
+    failed=$((failed + 1)); echo "FAIL chmod $name; will retry"; rm -f -- "$INCOMING/$name"; continue
+  fi
   if verify "$INCOMING/$name"; then
-    mv -n -- "$INCOMING/$name" "$DEST/$name"; new=$((new + 1)); echo "ok $name"
+    if promote "$name"; then
+      new=$((new + 1)); echo "ok $name"
+    else
+      failed=$((failed + 1)); echo "FAIL promote $name; will retry"; rm -f -- "$INCOMING/$name"
+    fi
   else
     failed=$((failed + 1)); echo "FAIL verify $name: not a complete authenticated age file of a pg_dump; will retry"
     rm -f -- "$INCOMING/$name"

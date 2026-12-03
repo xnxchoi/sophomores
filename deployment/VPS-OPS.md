@@ -66,12 +66,11 @@
   - A failed encryption fails the run, so the alert fires.
   - **The Mac pulls the outbox** with `deployment/ops/pull-preview-backups.sh`, and fetches each new file into `.incoming/`.
     - It promotes a file only after the **whole** file decrypts. age authenticates every chunk and the end of the stream, so a truncated or altered file fails.
-    - The plaintext must also read as a complete pg_dump: `pg_restore --list` if installed, otherwise its `PGDMP` header.
-    - The plaintext only passes through a pipe. A file that fails is dropped and fetched again on the next run.
+    - The plaintext must also read as a complete pg_dump: `pg_restore -f /dev/null` reads the whole archive, data blocks included, and anything left is drained, so age always reaches the end of the stream. Both exit statuses must be 0. pg_restore is required (Homebrew `libpq`).
+    - The plaintext only passes through a pipe. A file that fails to fetch, verify or be promoted is dropped and fetched again on the next run, and the run exits non-zero.
     - It keeps 60 days in `~/Backups/Sophomores-preview` (0700) and logs to `pull.log` there.
-  - **Not yet run:** the root-only staging, the new outbox path and this pull.
-    - The first version wrote into `/home/deploy/backup-outbox`, and one pull of it by hand PASSed on 4 Dec. That file is still on the Mac and still in the old outbox; nothing was deleted.
-    - The reinstall was refused by this session's tooling. Install the script as shown under "Install the fixed backup script" below, run one backup, then one pull.
+  - **Run 4 Dec:** the fixed backup script is installed; one backup PASSed into the new outbox, and one pull ended `pulled 1 new, failed 0`.
+    - The first version's outbox, `/home/deploy/backup-outbox`, is removed. Its one file had already been pulled and verified on the Mac.
   - **To run it daily** (10:00, at login, and after a missed sleep), install the LaunchAgent once on the Mac:
 
     ```sh

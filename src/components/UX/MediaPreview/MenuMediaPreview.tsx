@@ -1,6 +1,7 @@
 "use client";
 
 import { TWEEN_EASE } from "@/constants/animations";
+import { menuCloseMotion } from "@/lib/motion-tokens";
 import { usePathname } from "next/navigation";
 import { getMenuPagePreviewKey, getPageTypeFromUrl } from "@/utilities/Helpers";
 import { cn } from "@/lib/utils";
@@ -199,6 +200,10 @@ export const MenuMediaPreview = ({
   const previewItems = useRef<PreviewItem[]>([]);
   const selectedItemIndex = useRef<string | number>(-1);
   const fallbackRef = useRef<PreviewItem>(null!);
+  // True while the close fade runs: the closed-state tweens below wait for it instead of cutting it off.
+  const closingRef = useRef(false);
+  // Whether the menu was open on the last run of the open/close effect (only a real close fades).
+  const wasOpenRef = useRef(false);
 
   // Hooks
   const windowResize = useWindowResize();
@@ -406,9 +411,7 @@ export const MenuMediaPreview = ({
 
   // Effect for nav open/close state changes
   useEffect(() => {
-    if (navIsOpen) {
-      animateToShowPosition();
-    } else {
+    const settleClosed = () => {
       resetPreview();
 
       if (fallbackRef.current) {
@@ -420,7 +423,38 @@ export const MenuMediaPreview = ({
       });
 
       showPreview();
+    };
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = navIsOpen;
+    if (navIsOpen) {
+      closingRef.current = false;
+      showPreview();
+      animateToShowPosition();
+      return;
     }
+    // Closing: the card fades out where it sits (it used to snap away in one frame, showing the shrunken page in the
+    // card before it grew), then resets to its closed position (menuCloseMotion.previewFade).
+    const preview = previewRef.current;
+    if (!preview || !wasOpen || closingRef.current) {
+      settleClosed();
+      return;
+    }
+    closingRef.current = true;
+    gsap.killTweensOf(preview);
+    gsap.set(preview, { visibility: "visible" });
+    const fade = gsap.to(preview, {
+      autoAlpha: 0,
+      duration: menuCloseMotion.previewFade.duration,
+      ease: menuCloseMotion.previewFade.ease,
+      onComplete: () => {
+        closingRef.current = false;
+        settleClosed();
+      }
+    });
+    return () => {
+      fade.kill();
+      closingRef.current = false;
+    };
   }, [
     resetPreview,
     visibilityChangeTimestamp,
@@ -435,6 +469,8 @@ export const MenuMediaPreview = ({
       animateToShowPosition();
       return;
     }
+    // The close fade settles the card itself; don't cut it off with a closed-state tween.
+    if (closingRef.current) return;
 
     const hasSelectionChanged =
       selectedItemIndex.current !== navigationPageItemSelected &&

@@ -303,3 +303,17 @@ export const invitationDialogMotion = {
   step: { duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth },
   stepX: motionTokens.distance.sm
 } as const;
+
+/**
+ * The site menu's close (UX/Menu, UX/Transition, UX/MediaPreview), the open left as The Hideaway's. The close used the
+ * open's 1.2 s slow-start curve and snapped the preview card away in one frame, so the shrunken page showed in the card
+ * for a beat on the open surface before it began to grow (motion audit, 2 Dec; owner: "fix everything"). Now the
+ * preview fades out where it sits (`previewFade`, GSAP ease name), and the page's grow-back, the frame rails and
+ * corners, the menu body's fade and the surround's colour all run on one close (`duration`, `ease`): shorter than the
+ * open, starting at speed, so it reads as the open in reverse. Values are tuned frame by frame, not copied from the open.
+ */
+export const menuCloseMotion = {
+  duration: 0.8,
+  ease: motionTokens.easing.smooth,
+  previewFade: { duration: 0.22, ease: "power2.out" }
+} as const;

@@ -1,5 +1,6 @@
 "use client";
 import { TE } from "@/constants/animations";
+import { menuCloseMotion } from "@/lib/motion-tokens";
 import { cn } from "@/lib/utils";
 import { useMenu, useRPStore } from "@/providers/RP_Pro";
 import { useTheme } from "@/providers/Theme";
@@ -461,6 +462,7 @@ const TransitionInternal = (props: TransitionWrapperProps) => {
   );
   const [ref, animate] = useAnimate<HTMLDivElement>();
   const lastSideBar = useRef(isSidebarOpen);
+  const lastNavOpen = useRef(navIsOpen);
   useEffect(() => {
     if (!lenis || !ref.current) return;
     const liveRatio =
@@ -479,23 +481,29 @@ const TransitionInternal = (props: TransitionWrapperProps) => {
         ? 0
         : (1 - scaleVal) * (lenis.scroll - lenis.limit / 2);
 
+    // Closing the menu grows the page back on the menu's close (menuCloseMotion), with the rails and the preview; the
+    // open and the sidebar keep The Hideaway's timings.
+    const closingMenu = lastNavOpen.current && !navIsOpen && lastSideBar.current === isSidebarOpen;
     animate(
       ref.current,
       {
         y: yval,
         scale: scaleVal
       },
-      {
-        ...baseConfig,
-        duration:
-          lastSideBar.current !== isSidebarOpen
-            ? isSidebarOpen
-              ? 0.8
-              : 0.4
-            : 1.2
-      }
+      closingMenu
+        ? { type: "tween", duration: menuCloseMotion.duration, ease: menuCloseMotion.ease }
+        : {
+            ...baseConfig,
+            duration:
+              lastSideBar.current !== isSidebarOpen
+                ? isSidebarOpen
+                  ? 0.8
+                  : 0.4
+                : 1.2
+          }
     );
     lastSideBar.current = isSidebarOpen;
+    lastNavOpen.current = navIsOpen;
   }, [
     baseConfig,
     isMobile,

@@ -5,6 +5,7 @@ import { MotionLink, useLinkPaths } from "@/components/core/Link/Link";
 import type { RPLinkPropsWithRef } from "@/components/core/Link/Link";
 import { useTransitionSetter } from "@/components/UX/Transition/useTransitionSetter";
 import { EASING, TWEEN_EASE } from "@/constants/animations";
+import { menuCloseMotion } from "@/lib/motion-tokens";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/providers/MiddleMan";
 import {
@@ -324,8 +325,9 @@ export const RP_Menu = () => {
             opacity: 1
           },
           {
-            duration: needsResizing ? 0 : 1.2,
-            ease: TWEEN_EASE[`power${navo ? 4 : 3}`].inOut,
+            // Open: The Hideaway's 1.2 s. Close: one shorter ease-out shared with the page and preview (menuCloseMotion).
+            duration: needsResizing ? 0 : navo ? 1.2 : menuCloseMotion.duration,
+            ease: navo ? TWEEN_EASE.power4.inOut : menuCloseMotion.ease,
             at: 0
           }
         ]);
@@ -394,8 +396,9 @@ export const RP_Menu = () => {
             y: `${yoffse}px`
           },
           {
-            duration: needsResizing ? 0 : 1.2,
-            ease: TWEEN_EASE[`power${navo ? 4 : 3}`].inOut,
+            // Open: The Hideaway's 1.2 s. Close: one shorter ease-out shared with the page and preview (menuCloseMotion).
+            duration: needsResizing ? 0 : navo ? 1.2 : menuCloseMotion.duration,
+            ease: navo ? TWEEN_EASE.power4.inOut : menuCloseMotion.ease,
             at: 0
           }
         ]);
@@ -409,8 +412,8 @@ export const RP_Menu = () => {
             },
             {
               type: "tween",
-              duration: needsResizing ? 0 : 1.2,
-              ease: TWEEN_EASE[`power${navo ? 4 : 3}`].inOut,
+              duration: needsResizing ? 0 : navo ? 1.2 : menuCloseMotion.duration,
+              ease: navo ? TWEEN_EASE.power4.inOut : menuCloseMotion.ease,
               at: 0
             }
           ]);
@@ -442,7 +445,8 @@ export const RP_Menu = () => {
           },
           {
             delay: navo ? 0.5 : 0,
-            duration: 1.2,
+            duration: navo ? 1.2 : menuCloseMotion.duration,
+            ease: navo ? undefined : menuCloseMotion.ease,
             at: 0
           }
         ],
@@ -648,7 +652,12 @@ export const RP_Menu = () => {
         ref={menuWrap}
         data-site-menu
         data-open={navIsOpen}
-        className={cn("menu__body [--menu-frame-paint:var(--noir)] dark:[--menu-frame-paint:var(--noir-pur)] transition-[--menu-frame-paint] duration-300 ease-out data-[open=true]:[--menu-frame-paint:var(--menu-open-surface)] data-[open=true]:[--n-s-menu-i:var(--menu-open-ink)]", { menu__open: navIsOpen })}
+        // The surround's colour reverts on the menu's close timing (menuCloseMotion); opening keeps its 300 ms.
+        style={{
+          ["--menu-close-duration" as string]: `${menuCloseMotion.duration}s`,
+          ["--menu-close-ease" as string]: `cubic-bezier(${menuCloseMotion.ease.join(",")})`
+        }}
+        className={cn("menu__body [--menu-frame-paint:var(--noir)] dark:[--menu-frame-paint:var(--noir-pur)] transition-[--menu-frame-paint] duration-(--menu-close-duration) ease-(--menu-close-ease) data-[open=true]:duration-300 data-[open=true]:ease-out data-[open=true]:[--menu-frame-paint:var(--menu-open-surface)] data-[open=true]:[--n-s-menu-i:var(--menu-open-ink)]", { menu__open: navIsOpen })}
       >
         <div
           className="menu__window-pos"

@@ -53,6 +53,31 @@ Owner, verbatim: "no rule goes unchecked is the only rule … We don't gloss ove
 - **Regular drift check.** At least once a day while work is landing, and before any public release, the coordinator checks main against the ADRs, the governing plan and the owner rules. It records the result in `docs/qa/drift/<date>.md`: drifted or stale ADRs, plan items that are claimed but missing, new discretionary gates, and rules broken. Owner-decided fixes go to the owning lane the same day.
 - **When the owner says something went wrong,** stop and sweep for every similar shortcut or gate, not just the one he named, and report them all in one list.
 
+## Orchestration operating rules (owner, 2026-12-04)
+
+Owner-approved on 4 Dec ("Yes, all of it") after a review found too many idle agents, stale worktrees, long-lived sessions, missing skills and over-reviewing.
+
+- **Roster: one lane per area, each owning its paths.**
+  - Coordinator and lander: Courtney.
+  - Payments and commerce (`src/lib/commerce`, payments, Toss): the Toss mechanism lane (Codex).
+  - Auth, phone and member (`src/lib/{member-auth,phone-verification,auth}`, `src/app/api/{auth,member,phone-verification}`, `src/app/(auth)`, pre-launch signup) plus ticket-email wiring: the Auth Module Worker (Codex).
+  - Shell and site UI: Shelly. Shop UI: Hamlet.
+  - Tests and CI: Maintenance (Codex). VPS and ops: Hardy.
+
+  No other lane runs. An idle lane is closed, not left paused, and is woken with a fresh session when work for it exists.
+- **Lifecycle: close as soon as the work lands.** Land, bundle the branch to an archive, delete the branch and its worktree, then close the session; closing the terminal also stops its MCP helpers. The next task starts a fresh session from a short handoff file. Don't resume sessions that are days old.
+- **Review levels.** The levels:
+
+  | Change | Review |
+  |---|---|
+  | Copy, docs, styling | Lane's own Santa review only |
+  | UI slices, scripts, ops | One independent reviewer before landing |
+  | Money, auth, security, migrations | Two independent reviewers |
+
+  Same-kind work is batched into one review before an image build. A re-review checks only the delta. After two failed rounds the coordinator brings it to the owner with a recommendation, instead of starting another round.
+- **Skills by lane.** Each lane loads the skills its area needs and nothing it doesn't (§ Skills: load before you start). UI lanes link the shared UI pack once per worktree with `~/orca/workspaces/sphmrs/_agent-skill-packs/link-skill-pack.sh ui`. Both target paths are git-ignored, and new links take effect at the next fresh session. Only list skills that exist; a missing skill in the table is drift.
+- **Daily drift check.** It also counts stale worktrees, landed-but-undeleted branches, idle sessions and MCP helper memory, and reports them.
+
 ## Local workload safety
 
 - Agent-started dev servers, builds, typechecks and Node test runs must use
@@ -135,9 +160,8 @@ Owner, verbatim: "no rule goes unchecked is the only rule … We don't gloss ove
 
 ## One writer per checkout (owner rule, 2026-11-16)
 
-- **Claude writes; Codex reviews (owner rule, 2026-11-21).** Owner, verbatim: "all lanes, Claude only writes files". In every lane only Claude sessions write files. Codex sessions may read and review, and report by message only. Lanes use `/ecc:multi-workflow`: Antigravity advises on frontend, Codex advises on backend and reviews, and Claude writes (owner, 21 Nov, verbatim: "Okay, Claude writing with multi-workflow is better.").
-- **Temporary (owner, 2026-11-27, until end of 2026-11-30 KST).** Owner, verbatim: "One temporary fixture for the next 3 days: this role of Coordinator can be played by Codex and Claude; this is to prevent Claude's quota limit becoming a bottleneck. Same goes for Maintenance." Until then, Coordinator and Maintenance may each be held by a Codex or a Claude session, one holder per role at a time, handed over through the coordinator wake file plus a "role handed to X" message. Any lane, Codex or Claude, may write files; Review-B still reviews every packet. Each role keeps its own limits (Coordinator gives VPS goes and stays read-only on main; Maintenance alone writes and pushes main). From 2026-12-01 the Claude-writes rule above applies again unless the owner extends this.
-- **`main` has one owner session.** `main`'s single writer is a Maintenance session (Claude or Codex while the temporary rule above applies) (owner, 2026-11-21). Only that session commits, merges and pushes `main` in `~/Projects/sphmrs`; the coordinator `run:run_bbf9450ca334` owns scheduling and cross-session decisions and remains read-only on main. Every other session sends it what it needs (a merge, a docs sync, a push) and does not commit to or push `main` itself. That session is also the only writer of the plan, `docs/qa/auth-payment-nfc/consolidation.md`; the live doc was retired on 2026-11-17.
+- **Who writes (owner, 2026-11-22, superseding the 2026-11-21 Claude-only rule).** Owner, verbatim: "Yes, Codex writes code": Claude and Codex lanes each write their own packets in their own worktree; reviews follow the review levels in § Orchestration operating rules.
+- **Who writes `main` (owner, 2026-11-29).** Owner, verbatim: "I think you should probably just handle everything." The Claude coordinator (Courtney, mailbox `run:run_bbf9450ca334`) is the only session that lands on and pushes `main`, deploys preview and runs preview migrations. Every other lane works on its own branch and sends a `merge_ready` packet. The Maintenance lane now owns test and CI health, not `main` writes.
 - **One session per worktree.** A worktree belongs to the live session working in it. Another session that needs changes there asks that owner, or works in its own worktree. Never edit, commit in, or start or stop a preview in a worktree another live session owns.
 - **Port 3000 and the browser are shared: take turns.** The preview's port comes from the sign-in origin (`scripts/member-auth-preview.ts`), so previews don't move to other ports. Before starting one, check who holds :3000 (`lsof -iTCP:3000 -sTCP:LISTEN`). If another session's preview holds it, ask that session; never stop it yourself. Only one session drives the DevTools browser at a time; close your pages when done.
 - **Send requests to a durable mailbox.** Use `run:<id>` or `dispatch:<id>`, not a bare terminal handle; terminal mail is lost when the terminal closes. A request that reaches the wrong session is forwarded to its owner, and the sender is told.
@@ -293,11 +317,11 @@ This section is agent-authored process, adopted through the coordinator on 23 No
 
 | When the task is… | Load first | Then, as needed |
 |---|---|---|
-| UI page or component (`src/app/(site)/**`, `src/components/**`, `src/hideaway/**`) | `better-ui`, `ecc:make-interfaces-feel-better`, `ecc:frontend-design-direction` | `improve-ui`; `arc` + Arc MCP for primitives and forms; `shadcn` |
+| UI page or component (`src/app/(site)/**`, `src/components/**`, `src/hideaway/**`) | `emil-design-eng`, `design-taste-frontend`, `ecc:make-interfaces-feel-better`, `ecc:frontend-design-direction` | `impeccable`, `apple-design`, `mobile-native`, `break-ui`; `arc` + Arc MCP for primitives and forms |
 | Interface copy (English) | `ux-writing` | `brand-copy-refinement` |
-| `messages/en.json` / `messages/ko.json` | `sphmrs-catalogue-copy-pass`, `ux-writing` | `multi-model-catalogue-copy-pass`; never `ecc:i18n-sync` |
-| Motion or animation | `ecc:motion-foundations` | `ecc:motion-patterns`, `ecc:motion-advanced`, `improve-animations`; drop any reduced-motion branch they suggest |
-| Tailwind tokens, theme, fonts | `tailwind-design-system` | `next-font-variable-roles` |
+| `messages/en.json` / `messages/ko.json` | `sphmrs-catalogue-copy-pass`, `ux-writing` | never `ecc:i18n-sync` |
+| Motion or animation | `improve-animations`, `animation-vocabulary`, `ecc:motion-foundations` | `animation-performance`, `choreograph`, `gestures`, `find-animation-opportunities`, `review-animations`, `ecc:motion-patterns`, `ecc:motion-advanced`; drop any reduced-motion branch they suggest |
+| Tailwind tokens, theme, fonts | `ecc:design-system` | `ecc:frontend-patterns` |
 | Payload collections, fields, hooks, access | `payload` | `ecc:backend-patterns` |
 | Migrations or schema | `payload`, `ecc:database-migrations` | `ecc:postgres-patterns`; `ecc:database-reviewer` agent |
 | Next.js routing, server/client boundary, caching | `ecc:nextjs-turbopack` + `node_modules/next/dist/docs/` | `ecc:react-patterns`, `ecc:react-performance`; Context7 |

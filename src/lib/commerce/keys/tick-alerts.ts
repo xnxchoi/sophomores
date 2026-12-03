@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { link, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, lstat, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parkedCancelCodes, parkedGrantCodes } from "./contracts";
 import { RPC_FILE_CODES } from "./unlock/rpc-check";
@@ -179,15 +179,22 @@ async function writeState(path: string, state: MailerState): Promise<void> {
   await rename(temporary, path);
 }
 
-export type DeliveryResult = Readonly<{ sent: number; waiting: number; backingOff: boolean }>;
+/** Failure reasons that clear themselves on the next tick; held until they repeat (see deliverTickAlerts). */
+const TRANSIENT_REASONS: ReadonlySet<string> = new Set(["unexpected", "systemd_failed", "preflight_rpc_unavailable"]);
+const TRANSIENT_WINDOW_MS = 10 * 60_000;
+const TRANSIENT_THRESHOLD = 6;
+
+export type DeliveryResult = Readonly<{ sent: number; waiting: number; backingOff: boolean; dismissed?: number }>;
 
 /**
  * One delivery pass over the spool. Each kind whose hour has passed gets one email listing its distinct details; its
  * files are deleted only after the send succeeds. A failed send keeps every file and backs off (1 min, doubling, at
  * most 1 h). Window and backoff live in `statePath`, so a restart loses nothing.
  */
-export async function deliverTickAlerts({ dir, statePath, send, now = () => Date.now(), windowMs = 60 * 60_000 }: {
+export async function deliverTickAlerts({ dir, statePath, send, now = () => Date.now(), windowMs = 60 * 60_000,
+  transientWindowMs = TRANSIENT_WINDOW_MS, transientThreshold = TRANSIENT_THRESHOLD }: {
   dir: string; statePath: string; send: (email: TickAlertEmail) => Promise<void>; now?: () => number; windowMs?: number;
+  transientWindowMs?: number; transientThreshold?: number;
 }): Promise<DeliveryResult> {
   const state = await readState(statePath);
   const entries = await readdir(dir);
@@ -195,8 +202,27 @@ export async function deliverTickAlerts({ dir, statePath, send, now = () => Date
   const overflow = entries.includes("overflow");
   if (now() < state.nextAttemptAt) return { sent: 0, waiting: names.length, backingOff: true };
   const byKind = new Map<TickAlertKind, { files: string[]; details: Set<string> }>();
+  // A transient tick failure retries itself a minute later, so one alone is not worth an email (owner, 3 Dec: "change
+  // the setup"). Transient slots are held: they are mailed together once `transientThreshold` of them fall inside
+  // `transientWindowMs` (each failed run spools its reason and systemd_failed, so the default 6 is about three failed
+  // runs), and dismissed unmailed once they age out of the window without reaching it. Every other alert is unchanged.
+  const transient: { name: string; alert: TickAlert; age: number }[] = [];
+  const settled: { name: string; alert: TickAlert }[] = [];
   for (const name of names) {
     const alert = await readSpooled(join(dir, name));
+    if (alert.kind === "tick_failure" && TRANSIENT_REASONS.has(alert.reason)) {
+      let age = Number.POSITIVE_INFINITY;
+      try { age = now() - (await lstat(join(dir, name))).mtimeMs; } catch { /* unreadable: treated as aged out */ }
+      transient.push({ name, alert, age });
+    } else settled.push({ name, alert });
+  }
+  let dismissed = 0;
+  const recent = transient.filter((entry) => entry.age <= transientWindowMs);
+  if (recent.length >= transientThreshold) settled.push(...transient);
+  else {
+    for (const entry of transient) if (entry.age > transientWindowMs) { await rm(join(dir, entry.name), { force: true }); dismissed += 1; }
+  }
+  for (const { name, alert } of settled) {
     const group = byKind.get(alert.kind) ?? { files: [], details: new Set<string>() };
     group.files.push(name);
     group.details.add(alertDetail(alert));
@@ -228,7 +254,7 @@ export async function deliverTickAlerts({ dir, statePath, send, now = () => Date
     sent += 1;
   }
   const waiting = (await readdir(dir)).filter((name) => SLOT.test(name)).length;
-  return { sent, waiting, backingOff: false };
+  return { sent, waiting, backingOff: false, ...(dismissed ? { dismissed } : {}) };
 }
 
 /** Rejects a send that has not finished in `ms` (the SMTP settings bound each step; this bounds the whole). */

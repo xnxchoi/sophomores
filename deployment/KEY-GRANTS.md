@@ -97,6 +97,31 @@ The code is `src/lib/commerce/keys/` (worker passes, `grant-catch-up.ts`, `unloc
   - It never re-sends a submitted grant.
   - It never signs a cancel.
 
+## Assessment and alert policy (owner, 3 Dec: "change the setup- note your assessment")
+
+**Is this setup normal?** The core is. It is the pattern Unlock documents and runs itself: a dedicated key-granter
+wallet (never a lock manager) calls `grantKeys` after an off-chain payment, and a scheduled job catches up. Unlock's
+Locksmith works that way for card payments, and its key watcher runs every 5 minutes. The unusual part is our custom
+layer around each run: one `docker run` a minute behind `kj-guard` (netns fence, strict env-file checks), a transport
+without retries, and a catch-all error handler. All three failures on 3 Dec came from that layer, not from granting:
+a pipe race in `kj-guard` (fixed in b33b2c168), one dropped RPC call failing the whole tick (preflight now retries
+twice, also b33b2c168), and a swallowed error (redacted summary now logged, ea75c1090).
+
+**Alert policy since 4 Dec:** `unexpected`, `systemd_failed` and `preflight_rpc_unavailable` clear themselves on the
+next tick, so the mailer holds them. They are mailed together once 6 such alerts (about three failed runs, since each
+failed run spools its reason plus `systemd_failed`) fall within 10 minutes. Otherwise they are dismissed unmailed once
+they are 10 minutes old, and the delivery line reports `"dismissed"`. Every other reason (`insufficient_pol`, signer or
+lock refusals, parks, over-cap, fences) still mails at once, at most once per kind per hour
+(`src/lib/commerce/keys/tick-alerts.ts`).
+
+**Next, in order:** (1) grant as soon as a payment settles, with the tick kept as the catch-up; (2) if grant volume
+grows, consider a maintained relayer such as OpenZeppelin Relayer for nonce, gas-bump and retry handling.
+
+**POL budget:** a grant uses about 261,000 gas: about 0.074 POL at a busy 283 gwei, about 0.008–0.026 POL at 30–100
+gwei. The preflight refuses once the signer's balance falls below one per-transaction cap
+(`KEY_GRANT_POLYGON_MAX_COST_WEI`, 1.34 POL, the USD 0.10 budget in ADR-0026). Only the balance above the cap is
+spendable: 1.86 POL leaves about 0.52 POL, about 7 grants at busy gas or roughly 20–60 at normal gas.
+
 ## Env keys (names only)
 | Key | Where | Default | Notes |
 |---|---|---|---|

@@ -487,7 +487,8 @@ function TicketEmailEntry(props: MemberAccountViewProps & { locked: boolean; vis
                 </Button>
               </motion.div>
             ) : (
-              <motion.div key="field" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fadeMotion}>
+              // Leaves at once as the row arrives, so only the row's copy of the email moves (motion audit, 2 Dec, item 23).
+              <motion.div key="field" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: motionTokens.duration.instant } }} transition={fadeMotion}>
                 <DrawnField steady ref={emailInput} label={t("emailAddress")} id={fieldId} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={props.email} disabled={locked || !capabilities?.emailOtp} aria-invalid={props.invalidEmail} aria-describedby={fieldId + "-feedback"} onChange={(event) => props.onEmail(event.target.value)} />
               </motion.div>
             )}

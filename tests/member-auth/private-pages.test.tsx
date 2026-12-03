@@ -35,14 +35,14 @@ const layoutsAbove = (file: string) => {
 };
 
 test("private paths match whole segments only", () => {
-  for (const pathname of ["/me", "/me/orders", "/me/orders/2f7c", "/account", "/account/continue", "/shop/checkout", "/shop/orders/x", "/tickets/payment"]) {
+  for (const pathname of ["/me", "/me/orders", "/me/orders/2f7c", "/account", "/account/continue", "/shop/checkout", "/shop/orders/x", "/shop/payment"]) {
     assert.equal(isPrivatePagePath(pathname), true, pathname);
   }
-  for (const pathname of ["/", "/meet", "/accounts", "/shop", "/shop/checkoutx", "/tickets", "/music"]) {
+  for (const pathname of ["/", "/meet", "/accounts", "/shop", "/shop/checkoutx", "/tickets", "/tickets/payment", "/music"]) {
     assert.equal(isPrivatePagePath(pathname), false, pathname);
   }
-  // The shop is session-varying (no-store, no guard); the cart under it stays a private page with the guard.
-  assert.equal(isNoStorePagePath("/shop"), true);
+  // The editions shelf is session-varying; the standalone cart stays private.
+  assert.equal(isNoStorePagePath("/shop/editions"), true);
   assert.equal(isPrivatePagePath("/shop/cart"), true);
   assert.equal(isPrivatePagePath("/shop/products/e1"), false);
 });
@@ -124,12 +124,11 @@ test("private pages are sent private, no-store, as documents and as RSC payloads
     { rsc: "1", "next-router-prefetch": "1", "next-router-segment-prefetch": "/_tree" }
   ];
   for (const headers of requests) {
-    for (const pathname of ["/me", "/me/settings/account", "/account", "/shop/checkout", "/shop/payment", "/shop/orders/2f7c", "/tickets/payment", "/welcome"]) {
+    for (const pathname of ["/me", "/me/settings/account", "/account", "/shop/checkout", "/shop/payment", "/shop/orders/2f7c", "/welcome"]) {
       assert.equal(await cacheControl(pathname, headers), "private, no-store", `${pathname} ${JSON.stringify(headers)}`);
     }
-    // The shop (Cordy, 26 Nov, Hamlet's cart mode): the cart opens in place on /shop and /shop/products/* (a shallow push
-    // to /shop/cart), so those pages carry the member's cart and are sent private, no-store too.
-    for (const pathname of ["/music", "/setlists/spring-2026", "/essays", "/essays/on-wanting", "/essays/in/2", "/shop", "/shop/products/e1"]) {
+    // The editions shelf and the book detail can open the cart in place.
+    for (const pathname of ["/music", "/setlists/spring-2026", "/essays", "/essays/on-wanting", "/essays/in/2", "/shop/editions", "/shop/products/e1"]) {
       assert.equal(await cacheControl(pathname, headers), "private, no-store", `session-varying ${pathname}`);
     }
     for (const pathname of ["/", "/shopx", "/shopping", "/tickets", "/meet", "/musical", "/essaysx"]) {

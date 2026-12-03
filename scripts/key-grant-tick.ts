@@ -1,5 +1,6 @@
 import type { PostgresAdapter } from "@payloadcms/db-postgres";
 import { writeSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Config, SanitizedConfig } from "payload";
 import type { RpcFileCode } from "../src/lib/commerce/keys/unlock/rpc-check";
 import type { editionIPreflight } from "../src/lib/commerce/keys/unlock/edition-i-preflight";
@@ -53,7 +54,14 @@ async function tick() {
   let granter: Awaited<ReturnType<typeof polygon.loadPolygonKeyGranterAccount>>;
   try { granter = await polygon.loadPolygonKeyGranterAccount(); } catch { throw new TickRefusal("signer_refused"); }
   const transport = rpcCheck.polygonRpcTransport(rpc);
-  const refusal = await edition.editionIPreflight(transport, budget);
+  // The preflight is read-only and its transport never retries, so one dropped RPC call used to fail the whole
+  // tick and alert. Retry only that outcome, twice with a short wait; every other refusal stands at once.
+  let refusal: Awaited<ReturnType<typeof editionIPreflight>> = await edition.editionIPreflight(transport, budget);
+  for (const wait of [2_000, 5_000]) {
+    if (refusal !== "preflight_rpc_unavailable") break;
+    await delay(wait);
+    refusal = await edition.editionIPreflight(transport, budget);
+  }
   if (refusal) throw new TickRefusal(refusal);
   const [{ default: canonical }, { getPayload }, { createUnlockKeyGrantAdapter }, { runKeyGrantTick }] = await Promise.all([
     import("../src/payload.config"), import("payload"),

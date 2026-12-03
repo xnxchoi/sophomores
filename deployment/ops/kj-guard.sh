@@ -134,7 +134,7 @@ packet_probe() {
     ip -n "$ns" addr add "$PROBE_ADDR" dev "$peer" && ip -n "$ns" link set "$peer" up && ip -n "$ns" route add default via "$PROBE_GW" || ok=0
   if [ "$ok" = 1 ]; then
     ip netns exec "$ns" ping -c 1 -W 1 "$PROBE_GW" >/dev/null 2>&1 || true
-    ip -n "$ns" neigh show "$PROBE_GW" | grep -q lladdr || ok=0
+    grep -q lladdr <<<"$(ip -n "$ns" neigh show "$PROBE_GW")" || ok=0
     if ip netns exec "$ns" timeout 4 bash -c "exec 3<>/dev/tcp/$PROBE_TARGET/443" 2>/dev/null; then ok=0; fi
     after="$(forward_count "$n")" || ok=0
     [ "${after:-0}" -gt "${before:-0}" ] || ok=0
@@ -220,7 +220,7 @@ sweep() {
     before="$(markers | sha256sum)"
     installed="$(tables)" || { escalate fence_install_failed; installed=""; }
     for n in $(markers); do
-      printf '%s\n' "$installed" | grep -qx "$n" && continue
+      grep -qx -- "$n" <<<"$installed" && continue
       complete_generation "$n" "$mode" published sweep || failed=1
     done
     after="$(markers | sha256sum)"
@@ -263,7 +263,7 @@ check_env_file() {
     [[ " $allowed " == *" $key "* ]] && continue
     return 1
   done
-  for key in $required; do printf '%s\n' "$keys" | grep -qx "$key" || return 1; done
+  for key in $required; do grep -qx -- "$key" <<<"$keys" || return 1; done
 }
 KEYJOB_KEYS="DATABASE_URI PAYLOAD_SECRET BETTER_AUTH_SECRET KEY_GRANT_POLYGON_MAX_COST_WEI KEY_GRANT_POLYGON_EVENT_LOCKS"
 KEYJOB_KEYS+=" MEMBER_WALLET_CHAIN_ID MEMBER_WALLET_OWNER_ADDRESS MEMBER_WALLET_LOCK_ADDRESS UNLOCK_SHARED_TICKET_EVENT_ID"
@@ -485,7 +485,7 @@ generation_state() {
   local n="$1" listed has_marker=0 has_table=0
   listed="$(tables)" || { echo generation_unreadable; return 1; }
   if [ -f "$FENCE_DIR/$n" ]; then has_marker=1; fi
-  if printf '%s\n' "$listed" | grep -qx "$n"; then has_table=1; fi
+  if grep -qx -- "$n" <<<"$listed"; then has_table=1; fi
   if [ "$has_table" = 1 ] && ! owned_definition "$n"; then echo table_not_owned; return 1; fi
   case "$has_marker$has_table" in
     11) STATE="marker table" ;;
@@ -532,7 +532,7 @@ unfence() {
   # then admission refuses (marker) and restore and the sweep would reinstall the table (fail closed).
   nft delete table inet "key_grant_fence_$n" || die table_delete_failed
   listed="$(tables)" || die release_unverified
-  if printf '%s\n' "$listed" | grep -qx "$n"; then die release_unverified; fi
+  if grep -qx -- "$n" <<<"$listed"; then die release_unverified; fi
   if [ "$STATE" = "marker table" ]; then
     rm -f "${FENCE_DIR:?}/${n:?}" && sync "$FENCE_DIR" || die marker_remove_failed
   fi

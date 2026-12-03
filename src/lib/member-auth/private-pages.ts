@@ -10,6 +10,7 @@ export const privatePagePrefixes = [
   "/sign-in",
   "/shop/cart",
   "/shop/checkout",
+  "/shop/editions/cart",
   "/shop/invitations",
   "/shop/orders",
   "/shop/payment",

@@ -80,6 +80,9 @@ test("a social return to /sign-in is rebuilt from its validated next; anything e
   // The existing pins are unchanged.
   assert.equal(memberSocialReturn(origin, "/tickets"), "/tickets");
   assert.equal(memberSocialReturn(origin, "/shop/cart"), "/shop/cart");
+  assert.equal(memberSocialReturn(origin, `${origin}/shop/editions/cart`), "/shop/editions/cart");
+  assert.equal(memberSignInHref("/shop/editions/cart"), "/sign-in?next=/shop/editions/cart");
+  assert.equal(memberSocialReturn(origin, "/shop/editions/cart?x=1"), undefined);
   assert.equal(memberSocialReturn(origin, "/account/continue"), undefined);
 });
 

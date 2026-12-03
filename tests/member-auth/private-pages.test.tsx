@@ -44,6 +44,8 @@ test("private paths match whole segments only", () => {
   // The editions shelf is session-varying; the standalone cart stays private.
   assert.equal(isNoStorePagePath("/shop/editions"), true);
   assert.equal(isPrivatePagePath("/shop/cart"), true);
+  assert.equal(isPrivatePagePath("/shop/editions/cart"), true);
+  assert.equal(isPrivatePagePath("/shop/editions/cartoon"), false);
   assert.equal(isPrivatePagePath("/shop/products/e1"), false);
 });
 
@@ -125,7 +127,7 @@ test("private pages are sent private, no-store, as documents and as RSC payloads
     { rsc: "1", "next-router-prefetch": "1", "next-router-segment-prefetch": "/_tree" }
   ];
   for (const headers of requests) {
-    for (const pathname of ["/me", "/me/settings/account", "/account", "/shop/checkout", "/shop/payment", "/shop/orders/2f7c", "/welcome"]) {
+    for (const pathname of ["/me", "/me/settings/account", "/account", "/shop/editions/cart", "/shop/checkout", "/shop/payment", "/shop/orders/2f7c", "/welcome"]) {
       assert.equal(await cacheControl(pathname, headers), "private, no-store", `${pathname} ${JSON.stringify(headers)}`);
     }
     // The editions shelf and the book detail can open the cart in place.

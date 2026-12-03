@@ -1,3 +1,4 @@
+import * as migration_20261204_030000_pre_launch_message_confirmation from './20261204_030000_pre_launch_message_confirmation';
 import * as migration_20261026_071140 from './20261026_071140';
 import * as migration_20261027_124500_auth_integrity from './20261027_124500_auth_integrity';
 import * as migration_20261101_000000_canonical_members from './20261101_000000_canonical_members';
@@ -312,4 +313,5 @@ export const migrations = [
     down: migration_20261204_000100_toss_key_fingerprint.down,
     name: '20261204_000100_toss_key_fingerprint'
   },
+  { up: migration_20261204_030000_pre_launch_message_confirmation.up, down: migration_20261204_030000_pre_launch_message_confirmation.down, name: '20261204_030000_pre_launch_message_confirmation' },
 ];

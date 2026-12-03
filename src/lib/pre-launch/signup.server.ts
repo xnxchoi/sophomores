@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CollectionSlug, Payload } from "payload";
 import { preLaunchConsentVersion, preLaunchMessageConsentVersion } from "@/payload/globals/pre-launch-form";
+import { createMessageConfirmation, type SendMessageConfirmation } from "./message-confirmation.server";
 import type { PreLaunchQuestion } from "./questions.server";
 
 /** A Korean mobile number as +8210XXXXXXXX (010-1234-5678, 01012345678, +82 10 1234 5678), or null. */
@@ -34,7 +35,7 @@ export type PhoneProofCheck = (proof: string | undefined, phone: string) => Prom
  * text they were asked with.
  */
 export async function recordSignup(payload: Pick<Payload, "create" | "find">, input: SignupInput, questions: PreLaunchQuestion[],
-  { now = new Date(), checkPhone }: { now?: Date; checkPhone: PhoneProofCheck }): Promise<"recorded" | "invalid"> {
+  { now = new Date(), checkPhone, sendConfirmation }: { now?: Date; checkPhone: PhoneProofCheck; sendConfirmation?: SendMessageConfirmation }): Promise<"recorded" | "invalid"> {
   const phone = input.phone ? koreanMobileE164(input.phone) : null;
   if (input.phone && !phone) return "invalid";
   // Only a verified number is kept: storing an unproven one would let anyone hold someone else's number on the list.
@@ -48,12 +49,13 @@ export async function recordSignup(payload: Pick<Payload, "create" | "find">, in
   const existing = await payload.find({ collection: "pre-launch-signups" as CollectionSlug, depth: 0, limit: 1, overrideAccess: true,
     where: { or: [{ email: { equals: input.email } }, ...(verifiedPhone ? [{ phone: { equals: verifiedPhone } }] : [])] } });
   if (existing.totalDocs > 0) return "recorded";
+  const confirmation = input.messageConsent ? createMessageConfirmation(now) : null;
   try {
     await payload.create({ collection: "pre-launch-signups" as CollectionSlug, overrideAccess: true, data: {
       email: input.email, ...(verifiedPhone ? { phone: verifiedPhone, phoneVerifiedAt: now.toISOString() } : {}),
       answers, locale: input.locale, consentAt: now.toISOString(), consentVersion: preLaunchConsentVersion,
-      messageConsent: input.messageConsent,
-      ...(input.messageConsent ? { messageConsentAt: now.toISOString(), messageConsentVersion: preLaunchMessageConsentVersion } : {}),
+      messageConsent: false,
+      ...(input.messageConsent ? { messageConsentAt: now.toISOString(), messageConsentVersion: preLaunchMessageConsentVersion, ...confirmation?.fields } : {}),
       source: "pre-launch-modal"
     } as never });
   } catch (error) {
@@ -61,6 +63,11 @@ export async function recordSignup(payload: Pick<Payload, "create" | "find">, in
     const raced = await payload.find({ collection: "pre-launch-signups" as CollectionSlug, depth: 0, limit: 1, overrideAccess: true,
       where: { or: [{ email: { equals: input.email } }, ...(verifiedPhone ? [{ phone: { equals: verifiedPhone } }] : [])] } });
     if (raced.totalDocs === 0) throw error;
+    return "recorded";
+  }
+  if (confirmation && sendConfirmation) {
+    try { await sendConfirmation({ email: input.email, locale: input.locale, token: confirmation.token }); }
+    catch { console.error("Pre-launch message confirmation could not be sent."); }
   }
   return "recorded";
 }

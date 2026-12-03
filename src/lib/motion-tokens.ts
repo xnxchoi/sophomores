@@ -318,3 +318,12 @@ export const menuCloseMotion = {
   // The card's DOM layer (GSAP ease name) and its WebGL field (Motion ease) fade together.
   previewFade: { duration: 0.22, ease: "power2.out", motionEase: [0.25, 0.46, 0.45, 0.94] as const }
 } as const;
+
+/**
+ * An event page's hero image ((site)/events/[slug]/event-image.tsx). It used to pop in as a flat box a second after the
+ * page faded in (motion audit, 2 Dec, item 6); its slot now holds the page's tone and the image fades in where it sits
+ * once it has loaded, on the site's ease-out.
+ */
+export const eventImageMotion = {
+  fade: { duration: motionTokens.duration.slow, ease: motionTokens.easing.smooth }
+} as const;

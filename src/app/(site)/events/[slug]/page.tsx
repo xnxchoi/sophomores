@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { UnsplashCredit } from "@/components/core/UnsplashCredit/UnsplashCredit";
-import Image from "next/image";
 import { connection } from "next/server";
 import { draftMode, headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -16,6 +15,7 @@ import { homePageDraftViewer } from "@/lib/teaser/home-page-copy";
 import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
 import { LongFormProse } from "../../_long-form/long-form";
 import { EventStatus, EventTickets, EventWhen } from "../event-parts";
+import { EventImage } from "./event-image";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -65,13 +65,11 @@ export default async function EventPage({ params }: PageProps) {
               {event.brief ? <p className="mt-6 max-w-prose text-base leading-[1.7] text-pretty text-foreground/85">{event.brief}</p> : null}
             </header>
             {event.image ? (
-              <Image
+              <EventImage
                 src={event.image.url}
                 alt={event.image.alt}
                 width={event.image.width ?? 1600}
                 height={event.image.height ?? 900}
-                sizes="(min-width: 1280px) 60vw, 100vw"
-                className="mt-10 h-auto w-full rounded-[2px] outline outline-1 -outline-offset-1 outline-current/10"
               />
             ) : null}
             {event.image?.credit ? <UnsplashCredit credit={event.image.credit} className="mt-2" /> : null}

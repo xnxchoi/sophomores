@@ -11,10 +11,10 @@ type Listed = Extract<CommerceEditionShop, { status: "displayable" }>["products"
  * The storefront at /shop, after Osklen's shop home (reference record docs/reference/commerce-experience/04c-site-records/
  * osklen.md; walked live 3 Dec at 1440 and 390): a rounded image floating over a blurred, darkened enlargement of itself,
  * then a rail of products with name and price on one line, edge to edge in twos on a phone, the second photo on hover
- * where a product has one. Sophomores' own type, tokens and content; nothing borrowed but the composition.
+ * where a product has one. An edition without a photograph of its own is left off the rail (it stays on the shelf). Sophomores' own type, tokens and content; nothing borrowed but the composition.
  *
- * The catalogue is the approved, published editions only, so that is what it lists, with their own photography. A
- * product without a photo of its own is a plain plate (never a cover texture or a fixture); the hero takes an edition's
+ * The catalogue is the approved, published editions only, so that is what it lists, with their own photography (never a
+ * cover texture or a fixture); the hero takes an edition's
  * own stage art (never the Unsplash stand-in) and is left out when none has any. No categories, filters, wishlist or quick add: a product opens its page.
  */
 export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionShop, { status: "displayable" }>; contents: Record<string, ProductPageContent> }) {
@@ -28,6 +28,9 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
     .map((entry, index) => ({ entry, index, content: contents[entry.product.productID] ?? empty }))
     .sort((a, b) => (a.content.shelfOrder ?? Number.MAX_SAFE_INTEGER) - (b.content.shelfOrder ?? Number.MAX_SAFE_INTEGER) || a.index - b.index);
   const hero = listed.map(({ entry, content }) => ({ entry, art: ownArt(content.stageArt) })).find(({ art }) => art);
+  // Only editions with a photograph of their own are on the rail (coordinator, 3 Dec: "If they really have no image,
+  // they shouldn't be listed"); every edition stays on the shelf, which the heading links to.
+  const shown = listed.map((item) => ({ ...item, photos: productPhotos(item.entry, item.content) })).filter(({ photos }) => photos.length > 0);
   return <main className="pb-24 text-foreground">
     <h1 className="sr-only">{t("title")}</h1>
     {hero?.art && <Hero art={hero.art} title={contents[hero.entry.product.productID]?.shelfTitle ?? hero.entry.product.title}
@@ -39,15 +42,14 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
           <FocusShape>{t("viewShelf")} →</FocusShape>
         </Link>
       </div>
-      <ul className="mt-5 flex snap-x snap-mandatory scroll-px-[30px] gap-[21px] overflow-x-auto overscroll-x-contain px-[30px] [scrollbar-width:none] max-md:mt-4 max-md:scroll-px-0 max-md:gap-0 max-md:px-0 [&::-webkit-scrollbar]:hidden">
-        {listed.map(({ entry, content }) => {
-          const photos = productPhotos(entry, content);
+      {shown.length > 0 && <ul className="mt-5 flex snap-x snap-mandatory scroll-px-[30px] gap-[21px] overflow-x-auto overscroll-x-contain px-[30px] [scrollbar-width:none] max-md:mt-4 max-md:scroll-px-0 max-md:gap-0 max-md:px-0 [&::-webkit-scrollbar]:hidden">
+        {shown.map(({ entry, content, photos }) => {
           const title = content.shelfTitle ?? entry.product.title;
           return <li key={entry.product.productID} className="w-[408px] shrink-0 snap-start max-md:w-1/2">
             <Link href={productHref(entry)} className="group/card group/focus block outline-none">
               <FocusShape className="block rounded-[14px]">
                 <span className="relative block aspect-[408/567] overflow-hidden rounded-[14px] bg-muted">
-                  {photos[0] && <img src={photos[0].url} alt={photos[0].alt ?? ""} loading="lazy" draggable={false} className="absolute inset-0 size-full object-cover" />}
+                  <img src={photos[0].url} alt={photos[0].alt ?? ""} loading="lazy" draggable={false} className="absolute inset-0 size-full object-cover" />
                   {photos[1] && <img src={photos[1].url} alt="" aria-hidden="true" loading="lazy" draggable={false}
                     className="absolute inset-0 size-full object-cover opacity-0 pointer-fine:group-hover/card:opacity-100" />}
                 </span>
@@ -62,7 +64,7 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
             </Link>
           </li>;
         })}
-      </ul>
+      </ul>}
     </section>
   </main>;
 }
@@ -75,9 +77,10 @@ function Hero({ art, title, href, label }: { art: ProductMedia; title: string; h
     <figure className="relative w-[min(70vw,1000px)] overflow-hidden rounded-[32px] max-md:w-full max-md:rounded-[24px]">
       <img src={art.url} alt={art.alt ?? ""} loading="eager" draggable={false} className="block aspect-[16/9] w-full object-cover max-md:aspect-[4/5]" />
       <figcaption className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-        <span id="storefront-hero" className="text-xl leading-tight font-medium text-white [text-shadow:0_1px_12px_rgb(0_0_0/0.35)]">{title}</span>
+        {/* Frosted capsules in the page's own colours (Osklen's floating glass), so the name reads over any art in either mode. */}
+        <span id="storefront-hero" className="max-w-full rounded-[14px] bg-background/55 px-3 py-1 text-xl leading-tight font-medium text-balance text-foreground backdrop-blur-[12px] [overflow-wrap:anywhere]">{title}</span>
         <Link href={href} className="group/focus inline-flex min-h-11 items-center">
-          <FocusShape className="inline-flex h-7 items-center rounded-full bg-white/50 px-3 text-[13px] text-black backdrop-blur-[12px] transition-colors hover:bg-white/70">{label}</FocusShape>
+          <FocusShape className="inline-flex h-7 items-center rounded-full bg-background/55 px-3 text-[13px] text-foreground backdrop-blur-[12px] transition-colors hover:bg-background/75">{label}</FocusShape>
         </Link>
       </figcaption>
     </figure>

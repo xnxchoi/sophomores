@@ -2047,7 +2047,7 @@
       "authenticationRequired": "Sign in again to view the orders for your account.",
       "accessUnavailable": "This account cannot access the requested order information.",
       "rateLimited": "Too many requests. Wait a moment, then refresh.",
-      "readFailed": "Refresh the page to try again.",
+      "readFailed": "To try again, select “Refresh orders.”",
       "signIn": "Sign in",
       "orderPlaced": "Order placed {date}",
       "orderNumber": "Order {id}",

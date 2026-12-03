@@ -1,5 +1,5 @@
 import "server-only";
-import { unsplashFallback, type UnsplashCredit } from "./unsplash.server";
+import { placeholderPhoto, type UnsplashCredit } from "./unsplash.server";
 import type { CollectionSlug, Payload, TypedUser } from "payload";
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 import { loadPublishedCommerceEditions } from "@/lib/commerce/editions";
@@ -52,6 +52,7 @@ type EventDoc = {
   id?: string | number;
   slug?: string | null;
   heroImage?: MediaRef | string | number | null;
+  heroImagePlaceholder?: string | null;
   ticketEvent?: string | number | { id?: string | number } | null;
   details?: {
     title?: string | null;
@@ -177,7 +178,7 @@ async function readEvents(payload: Payload, locale: "en" | "ko", where: Record<s
     (docs as EventDoc[]).map(async (doc) => {
       const event = toEventView(doc, await ticketsFor(payload, id(doc.ticketEvent)), locale);
       if (!event || event.image) return event;
-      const photo = await unsplashFallback(payload, "event:" + event.id);
+      const photo = await placeholderPhoto(payload, "eventHeroImage", doc.heroImagePlaceholder, "event:" + event.id);
       return photo ? { ...event, image: { url: photo.url, alt: photo.alt ?? "", ...(photo.width && photo.height ? { width: photo.width, height: photo.height } : {}),
         credit: photo.credit } } : event;
     })

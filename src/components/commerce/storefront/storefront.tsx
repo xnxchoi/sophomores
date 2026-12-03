@@ -4,6 +4,7 @@ import { Link } from "@/components/core/Link/Link";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { cn } from "@/lib/utils";
 import { EditionsRail, HeroCaption } from "./storefront-motion";
+import { UnsplashCredit } from "@/components/core/UnsplashCredit/UnsplashCredit";
 import { labelledSeedArt, readProductPageContent, type ProductMedia, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
 
 type Listed = Extract<CommerceEditionShop, { status: "displayable" }>["products"][number];
@@ -16,8 +17,9 @@ type Listed = Extract<CommerceEditionShop, { status: "displayable" }>["products"
  * price and a link, no plate. Sophomores' own type, tokens and content; nothing borrowed but the composition.
  *
  * The catalogue is the approved, published editions only, so that is what it lists, with their own photography (never a
- * cover texture or a fixture); the hero takes an edition's
- * own stage art (never the Unsplash stand-in) and is left out when none has any. No categories, filters, wishlist or quick add: a product opens its page.
+ * cover texture or a fixture), or the Unsplash feed's photo where its placeholder is on (owner, 4 Dec), credited. The hero
+ * takes an edition's own stage art first, else its feed photo, and is left out when none has either. No categories,
+ * filters, wishlist or quick add: a product opens its page.
  */
 export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionShop, { status: "displayable" }>; contents: Record<string, ProductPageContent> }) {
   const t = useTranslations("Customer.components_commerce_storefront");
@@ -29,7 +31,8 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
   const listed = shop.products
     .map((entry, index) => ({ entry, index, content: contents[entry.product.productID] ?? empty }))
     .sort((a, b) => (a.content.shelfOrder ?? Number.MAX_SAFE_INTEGER) - (b.content.shelfOrder ?? Number.MAX_SAFE_INTEGER) || a.index - b.index);
-  const hero = listed.map(({ entry, content }) => ({ entry, art: ownArt(content.stageArt) })).find(({ art }) => art);
+  const staged = listed.map(({ entry, content }) => ({ entry, art: stageArtOf(content.stageArt) })).filter(({ art }) => art);
+  const hero = staged.find(({ art }) => !art?.credit) ?? staged[0];
   // Only editions with a photograph of their own are on the rail (coordinator, 3 Dec: "If they really have no image,
   // they shouldn't be listed"); every edition stays on the shelf, which the heading links to.
   const withPhotos = listed.map((item) => ({ ...item, photos: productPhotos(item.entry, item.content) }));
@@ -80,12 +83,13 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
   </main>;
 }
 
-/** One edition's card: its photo (the second on hover where it has one, as Osklen's), then name and price on one line.
+/** One edition's card: its photo (the second on hover where it has one, as Osklen's), then name and price on one line;
+ * a feed photo's credit under it, outside the link.
  * `tall`: the rail's portrait card (Osklen's 408 x 567); the pair's is a little squarer, and on wider windows no taller
  * than the window leaves room for, so its name and price stay in view (the photo crops). */
 function EditionCard({ href, title, photos, price, soldOut, tall = true }: { href: string; title: string; photos: ProductMedia[]; price: string;
   soldOut: string | null; tall?: boolean }) {
-  return <Link href={href} className="group/card group/focus block outline-none">
+  return <><Link href={href} className="group/card group/focus block outline-none">
     <FocusShape className="block rounded-[14px]">
       <span className={cn("relative block overflow-hidden rounded-[14px] bg-muted", tall ? "aspect-[408/567]" : "aspect-[4/5] w-full md:max-h-[calc(100dvh-16rem)]")}>
         <EditionPhotos photos={photos} />
@@ -98,7 +102,8 @@ function EditionCard({ href, title, photos, price, soldOut, tall = true }: { hre
         {soldOut && <span className="block text-xs text-muted-foreground">{soldOut}</span>}
       </span>
     </span>
-  </Link>;
+  </Link>
+  {photos[0]?.credit && <UnsplashCredit credit={photos[0].credit} className="mt-1 px-3 max-md:px-4" />}</>;
 }
 
 /** The only photographed edition: its photo at half the width, its name, price and way in beside it; on a phone, the
@@ -112,6 +117,7 @@ function Feature({ href, title, photos, price, soldOut, label }: { href: string;
     <div className="flex flex-col items-start gap-1 pb-1 max-md:px-4">
       <p className="text-[22px] leading-[1.15] font-medium tracking-[-0.02em] [overflow-wrap:anywhere] max-md:text-[17px]">{title}</p>
       <p className="text-sm tabular-nums text-foreground/85">{price}{soldOut && <span className="ml-2 text-xs text-muted-foreground">{soldOut}</span>}</p>
+      {photos[0]?.credit && <UnsplashCredit credit={photos[0].credit} />}
       <Link href={href} className="group/focus mt-2 inline-flex min-h-11 items-center text-[13px] transition-opacity hover:opacity-70">
         <FocusShape>{label} →<span className="sr-only">: {title}</span></FocusShape>
       </Link>
@@ -137,23 +143,26 @@ function Hero({ art, title, href, label }: { art: ProductMedia; title: string; h
       <figcaption className="absolute inset-0 flex items-center justify-center p-6 text-center">
         <HeroCaption title={title} titleId="storefront-hero" href={href} label={label} />
       </figcaption>
+      {art.credit && <UnsplashCredit credit={art.credit} className="absolute bottom-3 left-4 z-1 rounded-full bg-background/75 px-2 text-foreground/80" />}
     </figure>
   </section>;
 }
 
 const productHref = (entry: Listed) => "/shop/products/" + encodeURIComponent(entry.product.productID);
 
-/** The editor's stage art, when it is real art: not a labelled seed placeholder, and not the Unsplash feed's stand-in
- * (products/[id]/page-documents.ts puts that in as stage art, with the credit it must show), which is no product's own. */
-function ownArt(art: ProductMedia | null | undefined): ProductMedia | null {
-  return art && !art.credit && !labelledSeedArt.test(art.url) ? art : null;
+/** The stage art, unless it is a labelled seed placeholder: the editor's own, or the Unsplash feed's photo
+ * (products/[id]/page-documents.ts puts that in as stage art, with the credit it must show). */
+function stageArtOf(art: ProductMedia | null | undefined): ProductMedia | null {
+  return art && !labelledSeedArt.test(art.url) ? art : null;
 }
 
-/** The product's own photographs, first the product's images, then its gallery: never stage art, cover textures or seeds. */
+/** The product's own photographs, first the product's images, then its gallery: never stage art, cover textures or seeds.
+ * None: the Unsplash feed's photo, where the product's photo placeholder is on (content.placeholderPhoto). */
 function productPhotos(entry: Listed, content: ProductPageContent): ProductMedia[] {
   const photos: ProductMedia[] = [];
   const add = (media: ProductMedia | null) => { if (media && !labelledSeedArt.test(media.url) && !photos.some((photo) => photo.url === media.url)) photos.push(media); };
   for (const { image } of entry.product.images) if (typeof image === "object" && image?.url) add({ url: image.url, alt: image.alt ?? null });
   for (const { image } of content.gallery) add(image);
+  if (photos.length === 0) add(content.placeholderPhoto ?? null);
   return photos;
 }

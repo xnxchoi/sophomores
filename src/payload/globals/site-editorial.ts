@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { staffWrite } from "../collections/access";
 import { lockGlobalBeforeUpdate } from "./singleton-lock";
 import { staffLabel } from "@/payload/staff-labels";
+import { placeholderField } from "@/payload/fields/placeholder";
 
 const label = staffLabel;
 
@@ -99,6 +100,7 @@ export const SiteEditorial: GlobalConfig = {
           admin: { description: label.shopShelfPieceLineDescription } },
         { name: "image", type: "upload", relationTo: "media", label: label.shopShelfPieceImage,
           admin: { description: label.shopShelfPieceImageDescription } },
+        placeholderField("imagePlaceholder"),
         { name: "url", type: "text", label: label.shopShelfPieceURL, validate: httpsOrEmpty,
           admin: { description: label.shopShelfPieceURLDescription, placeholder: "https://" } }
       ]

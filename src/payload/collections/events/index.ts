@@ -6,6 +6,7 @@ import { eventCaptionDefaults, eventChapterSlots } from "@/lib/content/event-def
 import { staffWrite } from "../access";
 import { livePreviewAt } from "../../admin/live-preview";
 import { staffLabel } from "@/payload/staff-labels";
+import { placeholderField } from "@/payload/fields/placeholder";
 
 const label = staffLabel;
 
@@ -90,6 +91,7 @@ export const Events: CollectionConfig = {
       admin: { position: "sidebar", description: label.eventTicketEventDescription }
     },
     { name: "heroImage", label: label.eventHeroImage, type: "upload", relationTo: "media", admin: { position: "sidebar", description: label.eventHeroImageDescription } },
+    placeholderField("heroImagePlaceholder", label.placeholderImage, label.placeholderOverrideHelp, "sidebar"),
     {
       type: "tabs",
       tabs: [

@@ -3,6 +3,7 @@ import { InlineToolbarFeature, ItalicFeature, LinkFeature, ParagraphFeature, lex
 import type { Field, StaticDescription } from "payload";
 import { PALETTE, type PaletteName } from "../../utils/palette";
 import { staffLabel } from "@/payload/staff-labels";
+import { placeholderField } from "@/payload/fields/placeholder";
 
 // Product page content (owner, 23 Nov: stripe.press-style content fields, "1. yes"; spec by UI-Commerce,
 // product-content-fields-spec-20261123.md). Business-supplied content, edited in Payload (owner rule, 19 Nov).
@@ -38,6 +39,8 @@ export const ProductPageFields: Field[] = [{
       { name: "shelfOrder", type: "number", label: label.productShelfOrder, admin: where(label.productShelfOrderHelp),
         validate: (value: unknown) => value == null || Number.isSafeInteger(value) || "Use a whole number" },
       { name: "stageArt", type: "upload", relationTo: "media", label: label.productStageArt, admin: where(label.productStageArtHelp) },
+      placeholderField("stageArtPlaceholder", label.placeholderStageArt),
+      placeholderField("photosPlaceholder", label.placeholderPhotos, label.productPhotosPlaceholderHelp),
     ] },
     { type: "collapsible", label: label.productSectionTop, fields: [
       { name: "kicker", type: "text", localized: true, maxLength: 40, label: label.productKicker, admin: where(label.productKickerHelp) },

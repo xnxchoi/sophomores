@@ -1,6 +1,6 @@
 import type { CollectionSlug, Payload } from "payload";
 import { labelledSeedArt } from "@/components/commerce/product-page/_shared/content";
-import { unsplashFallback } from "@/lib/content/unsplash.server";
+import { placeholderPhoto } from "@/lib/content/unsplash.server";
 
 /**
  * The product page's content read (its `page` group, for the product and its shelf), server only.
@@ -19,14 +19,23 @@ export async function loadProductPageDocuments(payload: Payload, ids: readonly s
     draft, overrideAccess: true, select: { page: true, dispatchSchedule: true, images: true }, ...(locale === "en" || locale === "ko" ? { locale } : {}),
     where: { and: [{ id: { in: [...new Set(ids)] } }, ...(draft ? [] : [{ _status: { equals: "published" } }]), { publicationApproved: { equals: true } }] } });
   // A product with no stage art and no real image of its own stands on a photo from the Unsplash feed (owner, 2 Dec),
-  // carried as its stage art with the credit it must show. The editor's own stage art or image always wins.
+  // carried as its stage art with the credit it must show; one with no photo of its own (images, gallery) carries the same
+  // photo as `placeholderPhoto` for its /shop card. Each only where its placeholder is on (owner, 4 Dec: Unsplash feed ›
+  // Placeholders, or the product's own choice). The editor's own stage art or image always wins.
   return Promise.all((result.docs as ProductDocument[]).map(async (doc) => {
     const url = (media: unknown) => typeof media === "object" && media && "url" in media && typeof media.url === "string" ? media.url : null;
-    const own = [url(doc.page?.stageArt), ...(doc.images ?? []).map((row) => url(row?.image))].some((art) => art && !labelledSeedArt.test(art));
-    if (own) return doc;
-    const photo = await unsplashFallback(payload, "product:" + doc.id);
-    return photo ? { ...doc, page: { ...doc.page, stageArt: photo } } : doc;
+    const real = (art: string | null) => Boolean(art && !labelledSeedArt.test(art));
+    const photos = [...(doc.images ?? []).map((row) => url(row?.image)), ...(doc.page?.gallery ?? []).map((row) => url(row?.image))].some(real);
+    const staged = real(url(doc.page?.stageArt)) || (doc.images ?? []).some((row) => real(url(row?.image)));
+    const seed = "product:" + doc.id;
+    const [stageArt, placeholder] = await Promise.all([
+      staged ? null : placeholderPhoto(payload, "productStageArt", doc.page?.stageArtPlaceholder, seed),
+      photos ? null : placeholderPhoto(payload, "productPhotos", doc.page?.photosPlaceholder, seed),
+    ]);
+    if (!stageArt && !placeholder) return doc;
+    return { ...doc, page: { ...doc.page, ...(stageArt ? { stageArt } : {}), ...(placeholder ? { placeholderPhoto: placeholder } : {}) } };
   }));
 }
 
-type ProductDocument = { id: string | number; page?: { stageArt?: unknown } & Record<string, unknown>; images?: { image?: unknown }[] | null };
+type ProductDocument = { id: string | number; images?: { image?: unknown }[] | null;
+  page?: { stageArt?: unknown; stageArtPlaceholder?: unknown; photosPlaceholder?: unknown; gallery?: { image?: unknown }[] | null } & Record<string, unknown> };

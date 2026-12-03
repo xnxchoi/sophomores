@@ -1,7 +1,7 @@
 import type { CollectionSlug, Payload, TypedUser } from "payload";
 import { z } from "zod";
 import type { ShelfStandIn } from "@/components/commerce/book-offer";
-import { unsplashFallback } from "@/lib/content/unsplash.server";
+import { placeholderPhoto, type PlaceholderSlot } from "@/lib/content/unsplash.server";
 
 /**
  * The shelf's stand-ins (owner, 30 Nov: "stripe.press has books after books; we will show something that will stand in
@@ -14,8 +14,9 @@ const MAX_EVENTS = 6;
 const text = z.string().trim().min(1);
 const media = z.object({ url: text, alt: z.string().nullish() }).nullish().catch(null);
 const eventDoc = z.object({ id: z.union([z.string(), z.number()]).transform(String), slug: text,
-  heroImage: media, details: z.object({ title: text, startsAt: text, endsAt: z.string().nullish(), status: z.string().nullish() }) });
-const pieceRow = z.object({ id: text, title: text, line: z.string().nullish(), url: z.string().nullish(), image: media });
+  heroImage: media, heroImagePlaceholder: z.string().nullish().catch(null), details: z.object({ title: text, startsAt: text, endsAt: z.string().nullish(), status: z.string().nullish() }) });
+const pieceRow = z.object({ id: text, title: text, line: z.string().nullish(), url: z.string().nullish(), image: media,
+  imagePlaceholder: z.string().nullish().catch(null) });
 const https = (value: string | null | undefined) => value && value.startsWith("https://") && URL.canParse(value) ? value : null;
 
 export async function loadShelfStandIns(payload: Payload, locale: string, viewer?: TypedUser | null, now = Date.now()): Promise<ShelfStandIn[]> {
@@ -27,12 +28,15 @@ export async function loadShelfStandIns(payload: Payload, locale: string, viewer
     payload.findGlobal({ slug: "site-editorial" as never, locale: language, depth: 1, overrideAccess: false })
       .catch(() => null as unknown),
   ]);
+  // Each stand-in's placeholder switch (Unsplash feed › Placeholders) and its own choice, by stand-in id.
+  const placeholders = new Map<string, [PlaceholderSlot, string | null | undefined]>();
   const past = events.docs.flatMap((doc) => {
     const parsed = eventDoc.safeParse(doc);
     if (!parsed.success) return [];
     const { details } = parsed.data, ended = Date.parse(details.endsAt ?? "") || Date.parse(details.startsAt);
     // Only what took place: ended, and not called off.
     if (!Number.isFinite(ended) || ended >= now || details.status === "cancelled") return [];
+    placeholders.set("event-" + parsed.data.id, ["eventHeroImage", parsed.data.heroImagePlaceholder]);
     return [{ id: "event-" + parsed.data.id, kind: "event" as const, title: details.title, line: null, startsAt: details.startsAt,
       href: "/events/" + encodeURIComponent(parsed.data.slug), external: false,
       image: parsed.data.heroImage ? { url: parsed.data.heroImage.url, alt: parsed.data.heroImage.alt ?? null } : null }];
@@ -42,14 +46,17 @@ export async function loadShelfStandIns(payload: Payload, locale: string, viewer
     const parsed = pieceRow.safeParse(row);
     if (!parsed.success) return [];
     const link = https(parsed.data.url);
+    placeholders.set("piece-" + parsed.data.id, ["shelfPieceImage", parsed.data.imagePlaceholder]);
     return [{ id: "piece-" + parsed.data.id, kind: "piece" as const, title: parsed.data.title, line: parsed.data.line?.trim() || null,
       startsAt: null, href: link, external: link !== null,
       image: parsed.data.image ? { url: parsed.data.image.url, alt: parsed.data.image.alt ?? null } : null }];
   });
-  // An event or piece without an image takes a photo from the Unsplash feed (owner, 2 Dec), the same one its event page shows.
+  // An event or piece without an image takes a photo from the Unsplash feed (owner, 2 Dec), the same one its event page shows,
+  // where its placeholder is on (owner, 4 Dec).
   return Promise.all([...past, ...pieces].map(async (standIn) => {
     if (standIn.image) return standIn;
-    const photo = await unsplashFallback(payload, standIn.id.replace(/^(event|piece)-/, "$1:"));
+    const [slot, override] = placeholders.get(standIn.id) ?? ["shelfPieceImage", "off"];
+    const photo = await placeholderPhoto(payload, slot, override, standIn.id.replace(/^(event|piece)-/, "$1:"));
     return photo ? { ...standIn, image: { url: photo.url, alt: photo.alt, credit: photo.credit } } : standIn;
   }));
 }

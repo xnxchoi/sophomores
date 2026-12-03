@@ -549,6 +549,14 @@ export interface Product {
      */
     stageArt?: (string | null) | Media;
     /**
+     * While the image is empty, show a photo from the Unsplash feed. Site setting follows Unsplash feed › Placeholders.
+     */
+    stageArtPlaceholder?: ('site' | 'on' | 'off') | null;
+    /**
+     * While the product has no photos of its own, its /shop card shows a photo from the Unsplash feed. Site setting follows Unsplash feed › Placeholders.
+     */
+    photosPlaceholder?: ('site' | 'on' | 'off') | null;
+    /**
      * The small bracketed label above the title on the product page. Empty: no label.
      */
     kicker?: string | null;
@@ -1656,6 +1664,10 @@ export interface Event {
    * Large image on the event's page, under the brief. Empty: a photo from the Unsplash feed.
    */
   heroImage?: (string | null) | Media;
+  /**
+   * While the image is empty, show a photo from the Unsplash feed. Site setting follows Unsplash feed › Placeholders.
+   */
+  heroImagePlaceholder?: ('site' | 'on' | 'off') | null;
   details: {
     /**
      * The event's name on /events, its page and anywhere the site names it.
@@ -3329,6 +3341,7 @@ export interface EventsSelect<T extends boolean = true> {
   slug?: T;
   ticketEvent?: T;
   heroImage?: T;
+  heroImagePlaceholder?: T;
   details?:
     | T
     | {
@@ -3523,6 +3536,8 @@ export interface ProductsSelect<T extends boolean = true> {
         shelfTitle?: T;
         shelfOrder?: T;
         stageArt?: T;
+        stageArtPlaceholder?: T;
+        photosPlaceholder?: T;
         kicker?: T;
         byline?: T;
         longDescription?: T;
@@ -4323,6 +4338,10 @@ export interface SiteEditorial {
          */
         image?: (string | null) | Media;
         /**
+         * While the image is empty, show a photo from the Unsplash feed. Site setting follows Unsplash feed › Placeholders.
+         */
+        imagePlaceholder?: ('site' | 'on' | 'off') | null;
+        /**
          * Opens from its page in a new tab, for example the piece on LOSTINSEOUL's site. Empty: no link.
          */
         url?: string | null;
@@ -4408,6 +4427,15 @@ export interface UnsplashFeed {
    * The collection is read again, and new photos added, at most this often.
    */
   refreshHours?: number | null;
+  /**
+   * Which empty images show a photo from this collection. Each event, product and shelf piece can override this.
+   */
+  placeholders?: {
+    eventHeroImage?: boolean | null;
+    productStageArt?: boolean | null;
+    productPhotos?: boolean | null;
+    shelfPieceImage?: boolean | null;
+  };
   syncedAt?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
@@ -4499,6 +4527,7 @@ export interface SiteEditorialSelect<T extends boolean = true> {
         title?: T;
         line?: T;
         image?: T;
+        imagePlaceholder?: T;
         url?: T;
         id?: T;
       };
@@ -4551,6 +4580,14 @@ export interface PreLaunchFormSelect<T extends boolean = true> {
 export interface UnsplashFeedSelect<T extends boolean = true> {
   collectionID?: T;
   refreshHours?: T;
+  placeholders?:
+    | T
+    | {
+        eventHeroImage?: T;
+        productStageArt?: T;
+        productPhotos?: T;
+        shelfPieceImage?: T;
+      };
   syncedAt?: T;
   updatedAt?: T;
   createdAt?: T;

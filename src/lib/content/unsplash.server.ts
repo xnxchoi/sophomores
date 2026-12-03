@@ -132,6 +132,27 @@ function later(payload: Payload, task: () => Promise<unknown>) {
     payload.logger.warn({ msg: "Unsplash feed background task failed", err: error instanceof Error ? error.message : String(error) }));
 }
 
+/** The image fields the feed can fill (Unsplash feed › Placeholders, owner 4 Dec), each switched on or off site-wide. */
+export type PlaceholderSlot = "eventHeroImage" | "productStageArt" | "productPhotos" | "shelfPieceImage";
+const SLOT_DEFAULTS: Record<PlaceholderSlot, boolean> = { eventHeroImage: true, productStageArt: true, productPhotos: false, shelfPieceImage: false };
+
+const placeholderSwitches = cache(async (payload: Payload): Promise<Record<PlaceholderSlot, boolean>> => {
+  const feed = await payload.findGlobal({ slug: "unsplash-feed" as GlobalSlug, depth: 0, overrideAccess: true })
+    .catch(() => null) as { placeholders?: Partial<Record<PlaceholderSlot, boolean | null>> | null } | null;
+  const set = feed?.placeholders ?? {};
+  return Object.fromEntries((Object.keys(SLOT_DEFAULTS) as PlaceholderSlot[]).map((slot) =>
+    [slot, typeof set[slot] === "boolean" ? set[slot] : SLOT_DEFAULTS[slot]])) as Record<PlaceholderSlot, boolean>;
+});
+
+/**
+ * The feed's photo for an empty image field, when placeholders are on for it: the record's own choice (`override`, its
+ * *Placeholder field: "on" or "off"), else the site-wide switch for `slot`. Null when off, or when the feed is.
+ */
+export async function placeholderPhoto(payload: Payload, slot: PlaceholderSlot, override: unknown, seed: string): Promise<UnsplashImage | null> {
+  const on = override === "on" || (override !== "off" && (await placeholderSwitches(payload))[slot]);
+  return on ? unsplashFallback(payload, seed) : null;
+}
+
 /**
  * The feed's photo for an empty image field of the record `seed` (e.g. "event:<id>"), or null when the feed is off or
  * empty. Also keeps the feed fresh, and reports the photo's first use to Unsplash, both in the background.

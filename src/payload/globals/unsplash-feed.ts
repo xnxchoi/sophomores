@@ -20,6 +20,14 @@ export const UnsplashFeed: GlobalConfig = {
       admin: { description: label.unsplashCollectionIDHelp } },
     { name: "refreshHours", type: "number", defaultValue: 24, min: 1, max: 720, label: label.unsplashRefreshHours,
       admin: { description: label.unsplashRefreshHoursHelp } },
+    // Which empty image fields take a photo from the feed (owner, 4 Dec); each record can override its own.
+    { name: "placeholders", type: "group", label: label.unsplashPlaceholders, admin: { description: label.unsplashPlaceholdersHelp },
+      fields: [
+        { name: "eventHeroImage", type: "checkbox", defaultValue: true, label: label.unsplashPlaceholderEventHeroImage },
+        { name: "productStageArt", type: "checkbox", defaultValue: true, label: label.unsplashPlaceholderProductStageArt },
+        { name: "productPhotos", type: "checkbox", defaultValue: false, label: label.unsplashPlaceholderProductPhotos },
+        { name: "shelfPieceImage", type: "checkbox", defaultValue: false, label: label.unsplashPlaceholderShelfPieceImage },
+      ] },
     { name: "syncedAt", type: "date", label: label.unsplashSyncedAt,
       admin: { readOnly: true, date: { pickerAppearance: "dayAndTime" } } },
   ],

@@ -29,6 +29,8 @@ const contentSchema = z.object({
   kicker: optional(z.string().max(40)),
   byline: optional(z.string().max(120)),
   stageArt: optional(media),
+  // Not a field: the Unsplash feed's photo for a product with none of its own, where its placeholder is on (page-documents.ts).
+  placeholderPhoto: optional(media),
   longDescription: optional(richText),
   about: optional(z.object({
     heading: optional(z.string().max(40)),

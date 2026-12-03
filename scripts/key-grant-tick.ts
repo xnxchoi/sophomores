@@ -98,10 +98,21 @@ async function tick() {
   }
 }
 
+function errorSummary(error: unknown): { name: string; code?: string; message: string } {
+  const redact = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "<url>").replace(/(0x)?[0-9a-f]{32,}/gi, "<hex>").slice(0, 240);
+  if (!(error instanceof Error)) return { name: typeof error, message: "" };
+  const code = (error as { code?: unknown }).code;
+  return { name: error.name, ...(typeof code === "string" || typeof code === "number" ? { code: String(code) } : {}), message: redact(error.message) };
+}
+
 void tick().then(result => { writeSync(1, JSON.stringify(result) + "\n"); process.exit(0); },
   async (error: unknown) => {
     const line = JSON.stringify({ outcome: "failure", reason: error instanceof TickRefusal ? error.reason : "unexpected" });
     writeSync(1, line + "\n");
+    // An unexpected failure used to leave nothing to diagnose. Log a redacted summary to stderr (the journal):
+    // error class, code and message with every URL (an RPC or database URL can carry a key or password) and every
+    // long hex run (keys, signatures) removed. Never the stack, the cause chain or any request data.
+    if (!(error instanceof TickRefusal)) writeSync(2, JSON.stringify({ event: "tick_error", ...errorSummary(error) }) + "\n");
     // A failure is also an alert: spooled (when configured) before the process exits.
     try { const alerts = await loadAlerts(); const alert = alerts.tickAlertFromLine(line); const dir = alerts.alertSpoolDir(); if (alert && dir) alerts.reportSpool(await alerts.spoolTickAlert(dir, alert), (text) => writeSync(2, text + "\n")); } catch { writeSync(2, JSON.stringify({ event: "alert_spool_failed" }) + "\n"); }
     process.exit(1);

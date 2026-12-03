@@ -1775,6 +1775,9 @@ export const pre_launch_signups = pgTable(
       precision: 3
     }),
     messageConsentVersion: varchar("message_consent_version"),
+    messageConfirmedAt: timestamp("message_confirmed_at", { mode: "string", withTimezone: true, precision: 3 }),
+    messageConfirmationHash: varchar("message_confirmation_hash"),
+    messageConfirmationExpiresAt: timestamp("message_confirmation_expires_at", { mode: "string", withTimezone: true, precision: 3 }),
     source: varchar("source").default("pre-launch-modal"),
     updatedAt: timestamp("updated_at", {
       mode: "string",
@@ -1792,6 +1795,7 @@ export const pre_launch_signups = pgTable(
       .notNull()
   },
   (columns) => [
+    uniqueIndex("pre_launch_signups_message_confirmation_hash_idx").on(columns.messageConfirmationHash),
     uniqueIndex("pre_launch_signups_email_idx").on(columns.email),
     uniqueIndex("pre_launch_signups_phone_idx").on(columns.phone),
     index("pre_launch_signups_updated_at_idx").on(columns.updatedAt),

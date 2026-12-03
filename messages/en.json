@@ -507,6 +507,14 @@
     "doneMessagesDated": "Tickets go on sale {date}. We'll {channel, select, both {email and text} other {email}} you then.",
     "doneQuiet": "You didn't opt in to news, so we won't message you.",
     "doneQuietDated": "Tickets go on sale {date}. You didn't opt in to news, so we won't message you.",
+    "messageConfirmationPending": "Check your email to confirm you want updates.",
+    "messageConfirmationSubject": "Confirm your Sophomores updates",
+    "messageConfirmationMail": "Confirm your request for Sophomores updates: {url}\n\nThe link expires in 24 hours. If you did not request updates, ignore this email.",
+    "messageConfirmationTitle": "Confirm updates",
+    "messageConfirmationAction": "Confirm",
+    "messageConfirmationSuccess": "You confirmed your updates.",
+    "messageConfirmationInvalid": "This link is no longer valid.",
+    "messageConfirmationRetry": "We couldn’t confirm your updates. Try again.",
     "submitFailed": "We couldn't save your sign-up. Try again."
   },
   "Staff": {
@@ -1178,6 +1186,7 @@
       "preLaunchMessageConsent": "Agreed to messages",
       "preLaunchMessageConsentAt": "Agreed to messages at",
       "preLaunchMessageConsentVersion": "Message consent text version",
+      "preLaunchMessageConfirmedAt": "Confirmed message consent at",
       "unsplashFeed": "Unsplash feed",
       "unsplashFeedHelp": "Photos from one Unsplash collection fill empty event images, product stage art and shelf piece images. Each photo is stored once and credited where it shows.",
       "unsplashCollectionID": "Collection ID",

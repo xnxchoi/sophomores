@@ -507,6 +507,14 @@
     "doneMessagesDated": "예매는 {date}에 시작해요. 그때 {channel, select, both {이메일과 문자로} other {이메일로}} 알려요.",
     "doneQuiet": "소식은 안 받기로 했으니, 따로 연락하진 않아요.",
     "doneQuietDated": "예매는 {date}에 시작해요. 소식은 안 받기로 했으니, 따로 연락하진 않아요.",
+    "messageConfirmationPending": "",
+    "messageConfirmationSubject": "",
+    "messageConfirmationMail": "",
+    "messageConfirmationTitle": "",
+    "messageConfirmationAction": "",
+    "messageConfirmationSuccess": "",
+    "messageConfirmationInvalid": "",
+    "messageConfirmationRetry": "",
     "submitFailed": "사전 등록을 저장하지 못했어요. 다시 시도해 주세요."
   },
   "Staff": {
@@ -1178,6 +1186,7 @@
       "preLaunchMessageConsent": "마케팅 메시지 수신 동의",
       "preLaunchMessageConsentAt": "마케팅 메시지 수신 동의 시각",
       "preLaunchMessageConsentVersion": "마케팅 메시지 수신 동의 문구 버전",
+      "preLaunchMessageConfirmedAt": "",
       "unsplashFeed": "Unsplash 피드",
       "unsplashFeedHelp": "Unsplash 컬렉션 하나의 사진으로 비어 있는 이벤트 이미지, 상품 스테이지 아트, 선반 조각 이미지를 채웁니다. 사진은 한 번만 저장되고, 보이는 곳마다 출처가 함께 표시됩니다.",
       "unsplashCollectionID": "컬렉션 ID",

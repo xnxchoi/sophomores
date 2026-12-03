@@ -1,9 +1,11 @@
+import { after } from "next/server";
 import { getIP } from "@better-auth/core/utils/ip";
 import config from "@payload-config";
 import { getPayload } from "payload";
 import { staffAuthOrigin } from "@/lib/auth/review-editor-policy";
 import { readPreLaunchQuestions } from "@/lib/pre-launch/questions.server";
 import { preLaunchPhoneProofs } from "@/lib/pre-launch/phone-proof.server";
+import { sendPreLaunchMessageConfirmation } from "@/lib/pre-launch/message-confirmation.server";
 import { recordSignup, signupInput } from "@/lib/pre-launch/signup.server";
 import { hitWindow, windowTable } from "@/utils/server/fixed-window";
 
@@ -37,6 +39,12 @@ export async function POST(request: Request) {
     // A phone is kept only with a token from /api/phone-verification/pre-launch for that same number, used once.
     const proofs = preLaunchPhoneProofs();
     const result = await recordSignup(payload, parsed.data, questions, {
+      sendConfirmation: async (input) => {
+        after(async () => {
+          try { await sendPreLaunchMessageConfirmation(origin)(input); }
+          catch { console.error("Pre-launch message confirmation could not be sent."); }
+        });
+      },
       checkPhone: async (proof, phone) => (proofs ? proofs.consume(proof, phone) : false)
     });
     return result === "recorded" ? reply(200, { ok: true }) : reply(400, { error: "invalid" });

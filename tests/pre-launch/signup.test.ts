@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { confirmPreLaunchMessages } from "../../src/lib/pre-launch/message-confirmation.server";
 import { koreanMobileE164, recordSignup, signupInput } from "../../src/lib/pre-launch/signup.server";
 import { preLaunchConsentVersion, preLaunchMessageConsentVersion } from "../../src/payload/globals/pre-launch-form";
 
@@ -48,8 +49,31 @@ test("message consent is a separate opt-in: off unless ticked, and kept with its
   assert.equal(db.rows[0].messageConsentAt, undefined);
   assert.equal(db.rows[0].messageConsentVersion, undefined);
   const optedIn = signupInput.parse({ email: "news@example.com", answers: [], locale: "ko", consent: true, messageConsent: true });
-  await recordSignup(db as never, optedIn, questions, { now, checkPhone: async () => false });
+  const sent: string[] = [];
+  const sendConfirmation = async ({ token }: { token: string }) => { sent.push(token); };
+  await recordSignup(db as never, optedIn, questions, { now, checkPhone: async () => false, sendConfirmation });
+  await recordSignup(db as never, optedIn, questions, { now, checkPhone: async () => false, sendConfirmation });
+  assert.equal(sent.length, 1);
+  assert.equal(db.rows[1].messageConsent, false);
+  assert.notEqual(db.rows[1].messageConfirmationHash, sent[0]);
+  const adapter = { updateOne: async ({ where, data, options }: Parameters<Parameters<typeof confirmPreLaunchMessages>[0]["updateOne"]>[0]) => {
+    assert.deepEqual(options, { atomic: true });
+    const predicates = where?.and ?? [];
+    const hash = predicates[0]?.messageConfirmationHash;
+    const expires = predicates[1]?.messageConfirmationExpiresAt;
+    assert.ok(hash && !Array.isArray(hash) && expires && !Array.isArray(expires));
+    const row = db.rows[1];
+    if (row.messageConfirmationHash !== hash.equals ||
+        String(row.messageConfirmationExpiresAt) <= String(expires.greater_than) ||
+        row.messageConfirmedAt) return null;
+    Object.assign(row, data);
+    return row;
+  } } as unknown as Parameters<typeof confirmPreLaunchMessages>[0];
+  assert.equal(await confirmPreLaunchMessages(adapter, sent[0], new Date(now.getTime() + 86_400_000)), false);
+  assert.equal(await confirmPreLaunchMessages(adapter, sent[0], now), true);
+  assert.equal(await confirmPreLaunchMessages(adapter, sent[0], now), false);
   assert.equal(db.rows[1].messageConsent, true);
+  assert.equal(db.rows[1].messageConfirmedAt, now.toISOString());
   assert.equal(db.rows[1].messageConsentAt, now.toISOString());
   assert.equal(db.rows[1].messageConsentVersion, preLaunchMessageConsentVersion);
   assert.equal(db.rows[1].consentVersion, preLaunchConsentVersion, "the privacy consent is recorded on its own");

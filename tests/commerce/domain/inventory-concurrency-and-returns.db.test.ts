@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { sql, type PostgresAdapter } from "@payloadcms/db-postgres";
 import type { CollectionSlug, Endpoint, PayloadRequest, TypedUser } from "payload";
 import type { PaymentAdapter } from "@payloadcms/plugin-ecommerce/types";
+import type { ConstructedBetterAuthPluginOptions } from "@/lib/auth/options";
 import { reservePurchase } from "../../../src/lib/commerce/reservations";
 import { acceptUnitReturns, disposeReturnedUnits } from "../../../src/lib/commerce/returns";
 import { grantOrderAdmissions, assignGuestName, checkInGuest, claimGuestAdmission, issueGuestClaim, redeemGuestBenefit } from "../../../src/lib/commerce/guests";
@@ -99,12 +100,15 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     }
     return Reflect.apply(originalConnect, this, args);
   });
-  const [{ default: config }, { migrations }, { createLocalReq, getPayload: getLocalPayload }] = await Promise.all([
-    import("../../../src/payload.config"), import("../../../src/payload/migrations"), import("payload"),
+  const [{ default: siteConfig }, { migrations }, { createLocalReq, getPayload: getLocalPayload }, { getPayloadAuth }] = await Promise.all([
+    import("../../../src/payload.config"), import("../../../src/payload/migrations"), import("payload"), import("payload-auth/better-auth"),
   ]);
+  const config = await siteConfig;
+  // Keep both instances on the real site config without running Payload's typegen subprocess.
+  const proofConfig = { ...config, typescript: { ...config.typescript, autoGenerate: false } };
   // Migrate the fresh volume through Payload without running the application's startup seeds.
   // The CLI would also load dotenv; this instance uses only the runner's environment.
-  const migrator = await getLocalPayload({ config, key: "inventory-proof-migrator", disableOnInit: true });
+  const migrator = await getLocalPayload({ config: proofConfig, key: "inventory-proof-migrator", disableOnInit: true });
   const closeMigrator = capturePayloadTestLifecycle(migrator);
   try {
     const registered = migrations as unknown as NonNullable<NonNullable<Parameters<typeof migrator.db.migrate>[0]>["migrations"]>;
@@ -112,8 +116,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
   } finally {
     await closeMigrator();
   }
-  const { getPayload } = await import("../../../src/payload");
-  const payload = await getPayload();
+  const payload = await getPayloadAuth<ConstructedBetterAuthPluginOptions>(proofConfig);
   const close = capturePayloadTestLifecycle(payload);
   let closeMemberPool: (() => Promise<void>) | undefined;
   t.after(async () => {

@@ -2312,7 +2312,7 @@
         "signedOutBody": "Ticket holders and members can shape the room by nominating up to two tracks from Apple Music. Sign in to your account to claim your slots.",
         "signInToNominate": "Sign in to nominate",
         "activationRequired": "Activation required",
-        "verificationRequired": "Verification required",
+        "verificationRequired": "You need a ticket for this event",
         "activationBody": "Your event ticket is bound, but your account must be activated to nominate tracks. Please verify your email or phone to unlock your nomination slots.",
         "verificationBody": "Setlist nominations are reserved for verified attendees and members. Once your ticket purchase is completed, your two nomination slots will unlock automatically.",
         "activateAccount": "Activate account",

@@ -97,7 +97,7 @@ export function LoadFailure({
     />
   ) : null;
 
-  // The loader draws in currentColor (its own CSS sets color: currentColor), so the tone comes from this wrapper. The
+  // The loader draws in currentColor (its root is text-current), so the tone comes from this wrapper. The
   // shade is the wrapper's opacity, not an alpha colour, so the strokes don't darken where they cross.
   const mark = (
     <span aria-hidden="true" className={cn("inline-flex shrink-0 text-foreground opacity-45 transition-opacity duration-300", pending && "opacity-20")}>

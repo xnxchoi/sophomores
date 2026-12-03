@@ -19,7 +19,8 @@ export default async function PrivacyPage() {
   try { disclosure = await loadPublishedCommerceDisclosure(await getPayload({ config })); }
   catch { readFailed = true; console.error("Published commerce information is unavailable."); }
   let business = parseBusinessInformation(null);
-  try { business = await loadBusinessInformation(await getPayload({ config }), (await getLocale()) === "ko" ? "ko" : "en"); }
+  try { business = await loadBusinessInformation(await getPayload({ config }), (await getLocale()) === "ko" ? "ko" : "en",
+    (policies) => { if (policies.includes("privacy")) readFailed = true; }); }
   catch { readFailed = true; console.error("Business information is unavailable."); }
   return <PolicyPage policy="privacy" content={disclosure?.policies.privacy}
     document={business.policies.privacy} readFailed={readFailed} />;

@@ -19,7 +19,8 @@ export default async function RefundPage() {
   try { disclosure = await loadPublishedCommerceDisclosure(await getPayload({ config })); }
   catch { readFailed = true; console.error("Published commerce information is unavailable."); }
   let business = parseBusinessInformation(null);
-  try { business = await loadBusinessInformation(await getPayload({ config }), (await getLocale()) === "ko" ? "ko" : "en"); }
+  try { business = await loadBusinessInformation(await getPayload({ config }), (await getLocale()) === "ko" ? "ko" : "en",
+    (policies) => { if (policies.includes("refund")) readFailed = true; }); }
   catch { readFailed = true; console.error("Business information is unavailable."); }
   return <PolicyPage policy="refund" content={disclosure?.policies.refund}
     document={business.policies.refund} readFailed={readFailed} />;

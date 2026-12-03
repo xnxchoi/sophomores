@@ -37,7 +37,10 @@ export default async function HelpPage() {
     catch { console.error("Help content is unavailable."); }
   } catch { console.error("Published commerce information is unavailable."); }
 
-  return <EditorialPage title={t("title")} standfirst={copy.introduction ? <p>{copy.introduction}</p> : undefined}>
+  const contact = selectHelpContact(facts, disclosure?.seller);
+  // Existing recovery links use #help-contact even when no contact details are published.
+  return <EditorialPage title={t("title")} titleId={contact ? undefined : "help-contact"}
+    standfirst={copy.introduction ? <p>{copy.introduction}</p> : undefined}>
     {/**
      * Feels like a pretty wrong motherfucking way to do this. Review and redo as The Hideaway did.
      */}
@@ -60,7 +63,7 @@ export default async function HelpPage() {
         </li>)}
       </ol>
     </nav>
-    <HelpContact contact={selectHelpContact(facts, disclosure?.seller)} />
+    <HelpContact contact={contact} />
     <section className="mt-14 border-t border-border pt-10" aria-labelledby="help-policies">
       <h2 id="help-policies" className="text-xs tracking-widest text-muted-foreground uppercase">{t("policies")}</h2>
       <nav aria-label={t("policies")} className="mt-3 flex flex-wrap gap-x-8 gap-y-1">

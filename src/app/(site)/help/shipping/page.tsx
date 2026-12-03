@@ -27,8 +27,6 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ShippingHelpPage() {
   await connection();
   const t = await getTranslations("Customer.app_site_help_shipping_page");
-  const help = await getTranslations("Customer.app_site_help_page");
-  const policy = await getTranslations("Customer.policy");
   const locale = await getLocale();
   let disclosure: Awaited<ReturnType<typeof loadPublishedCommerceDisclosure>> = null;
   let shipping: CommerceShippingFacts | null = null;
@@ -41,28 +39,32 @@ export default async function ShippingHelpPage() {
     catch { readFailed = true; console.error("Published return information is unavailable."); }
     try { shipping = await loadPublishedCommerceShipping(payload); }
     catch { readFailed = true; console.error("Published shipping information is unavailable."); }
-    try { business = await loadBusinessInformation(payload, locale === "ko" ? "ko" : "en"); }
+    try {
+      business = await loadBusinessInformation(payload, locale === "ko" ? "ko" : "en", (policies) => {
+        if (policies.includes("refund")) readFailed = true;
+      });
+    }
     catch { readFailed = true; console.error("Business information is unavailable."); }
     // The page's introduction is edited in the admin (help-content global); empty renders nothing.
     try { copy = await loadHelpCopy(payload, locale === "ko" ? "ko" : "en"); }
-    catch { console.error("Help content is unavailable."); }
+    catch { readFailed = true; console.error("Help content is unavailable."); }
   } catch { readFailed = true; console.error("Published commerce information is unavailable."); }
   // Returns follow the same precedence as /refund, so the two pages never disagree: the owner-edited
-  // refund text first, then the approved disclosure sections. A section with nothing to show steps aside, never an
-  // "isn't available" line (owner, 1-2 Dec); a page with nothing at all is the site's 404, or after a failed read the
-  // shared LoadFailure with its retry.
+  // refund text first, then the approved disclosure sections. Missing sections step aside without hiding content
+  // from the reads that did succeed.
   const document = editorDocument(business.policies.refund);
   const outline = document ? documentOutline(document) : null;
   const returns = document ? null : disclosure?.policies.refund;
   const hasReturns = Boolean(document && outline) || Boolean(returns);
   const contact = selectHelpContact(business.facts, disclosure?.seller);
-  if (!shipping && !hasReturns) {
+  if (!shipping && !hasReturns && !contact && !copy.shippingIntroduction) {
     if (!readFailed) notFound();
-    const system = await getTranslations("System");
     const retry = await getTranslations("InlineRetry");
-    return <LoadFailure size="page" title={system("routeErrorTitle")} retry="refresh" retryLabel={retry("retry")} pendingLabel={retry("retrying")}
-      actions={<Link href="/help" className="group/focus inline-flex min-h-12 items-center text-sm text-muted-foreground underline decoration-current/40 underline-offset-4 transition-colors hover:text-foreground hover:decoration-current"><FocusShape className="outline-offset-4">{system("routeErrorHelp")}</FocusShape></Link>} />;
+    return <LoadFailure size="page" title={t("readFailed")} retry="refresh" retryLabel={retry("retry")} pendingLabel={retry("retrying")}
+      actions={<Link href="/help" className="group/focus inline-flex min-h-12 items-center text-sm text-muted-foreground underline decoration-current/40 underline-offset-4 transition-colors hover:text-foreground hover:decoration-current"><FocusShape className="outline-offset-4">{t("back")}</FocusShape></Link>} />;
   }
+  const help = await getTranslations("Customer.app_site_help_page");
+  const policy = await getTranslations("Customer.policy");
   const contents: ContentsEntry[] = [
     ...(shipping ? [{ id: "shipping-details", label: t("shippingTitle"), depth: 2 as const }] : []),
     ...(hasReturns ? [{ id: "returns-details", label: t("returnsTitle"), depth: 2 as const }] : []),
@@ -74,7 +76,7 @@ export default async function ShippingHelpPage() {
     title={t("title")}
     standfirst={copy.shippingIntroduction ? <p>{copy.shippingIntroduction}</p> : undefined}
     lead={<Link href="/help" className="group/focus inline-flex min-h-12 items-center text-sm text-muted-foreground underline decoration-current/40 underline-offset-4 transition-colors hover:text-foreground hover:decoration-current"><FocusShape className="outline-offset-4">{t("back")}</FocusShape></Link>}
-    rail={<ContentsNav entries={contents} label={policy("contents")} />}
+    rail={contents.length > 0 ? <ContentsNav entries={contents} label={policy("contents")} /> : undefined}
   >
     {shipping && <section aria-labelledby="shipping-details">
       <h2 id="shipping-details" className="scroll-mt-header font-heading text-2xl tracking-tight sm:text-3xl">{t("shippingTitle")}</h2>

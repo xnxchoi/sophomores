@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { animate, motion, motionValue, useAnimationFrame, useMotionValue, useTransform } from "motion/react";
 import type { AnimationPlaybackControls, MotionValue, Transition } from "motion/react";
 import { motionTokens } from "../_shared/motion-tokens";
-import styles from "./morph-loader.module.css";
+import { cn } from "@/lib/utils";
 
 export type MorphLoaderVariant = "dots" | "bars" | "ring" | "square";
 export type MorphLoaderStatus = "loading" | "success" | "error";
@@ -198,13 +198,13 @@ export function MorphLoader({
   const transform = useTransform(() => `rotate(${rotate.get().toFixed(3)}deg) scale(${pop.get().toFixed(4)})`);
   const announcement = status === "success" ? successLabel : status === "error" ? errorLabel : label;
 
-  return <span className={[styles.root, className].filter(Boolean).join(" ")} data-status={status} data-tone={tone ? "" : undefined}
+  return <span className={cn("relative inline-grid flex-none place-items-center align-middle text-current transition-colors duration-(--duration-standard) ease-(--ease-standard) data-tone:data-[status=error]:text-(--danger) data-tone:data-[status=success]:text-(--success)", className)} data-status={status} data-tone={tone ? "" : undefined}
     style={{ ...style, width: size, height: size }} role={decorative ? undefined : "status"}>
-    <svg className={styles.svg} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true" focusable="false">
+    <svg className="block overflow-visible" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true" focusable="false">
       <motion.g style={{ transform, transformOrigin: "12px 12px", transformBox: "view-box" }}>
         {strokes.map((values, index) => <Stroke key={index} values={values} wave={waves[index]} />)}
       </motion.g>
     </svg>
-    {!decorative && <span className={styles.srOnly}>{announcement}</span>}
+    {!decorative && <span className="sr-only">{announcement}</span>}
   </span>;
 }

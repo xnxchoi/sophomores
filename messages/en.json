@@ -1923,6 +1923,7 @@
       "title": "Shipping and returns",
       "introduction": "Delivery for the current product, then the full returns policy.",
       "back": "Back to Help",
+      "readFailed": "We couldn’t load the shipping and returns page.",
       "shippingTitle": "Shipping",
       "shippingDescription": "For a past order, see that order's details.",
       "fee": "Delivery charge",

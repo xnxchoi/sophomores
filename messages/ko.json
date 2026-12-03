@@ -1923,6 +1923,7 @@
       "title": "배송·반품",
       "introduction": "판매 중인 상품의 배송 안내와 반품 정책 전문이에요.",
       "back": "도움말로 돌아가기",
+      "readFailed": "배송·반품 안내를 불러오지 못했어요.",
       "shippingTitle": "배송",
       "shippingDescription": "지난 주문은 주문 상세에서 확인해 주세요.",
       "fee": "배송비",

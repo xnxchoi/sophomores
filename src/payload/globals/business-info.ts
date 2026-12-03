@@ -83,18 +83,28 @@ export function parseBusinessInformation(value: unknown): BusinessInformation {
  * blank isn't null, so Payload keeps it; only then is English read and used for that policy. If that
  * read fails, the Korean read stands as it was.
  */
-export async function loadBusinessInformation(payload: Payload, locale?: "en" | "ko"): Promise<BusinessInformation> {
+export async function loadBusinessInformation(
+  payload: Payload,
+  locale?: "en" | "ko",
+  onPolicyFallbackFailure?: (policies: readonly BusinessPolicyKey[]) => void
+): Promise<BusinessInformation> {
   const read = (code?: "en" | "ko") => payload.findGlobal({ slug: "business-info", depth: 0, overrideAccess: true,
     ...(code ? { locale: code } : {}) }) as Promise<unknown>;
   const raw = await read(locale);
   const info = parseBusinessInformation(raw);
   const doc = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const blank = (key: BusinessPolicyKey) => doc[key] != null && info.policies[key] === null;
-  if (locale !== "ko" || !(blank("terms") || blank("privacy") || blank("refund"))) return info;
+  if (locale !== "ko") return info;
+  const missing = (["terms", "privacy", "refund"] as const).filter(blank);
+  if (missing.length === 0) return info;
   let englishPolicies: BusinessInformation["policies"];
   // If the English read fails, keep the first read: the blank policy shows the page's approved fallback.
   try { englishPolicies = parseBusinessInformation(await read("en")).policies; }
-  catch { console.error("English policy text is unavailable."); return info; }
-  const pick = (key: BusinessPolicyKey) => blank(key) ? englishPolicies[key] : info.policies[key];
+  catch {
+    console.error("English policy text is unavailable.");
+    onPolicyFallbackFailure?.(missing);
+    return info;
+  }
+  const pick = (key: BusinessPolicyKey) => missing.includes(key) ? englishPolicies[key] : info.policies[key];
   return { facts: info.facts, filled: info.filled, policies: { terms: pick("terms"), privacy: pick("privacy"), refund: pick("refund") } };
 }

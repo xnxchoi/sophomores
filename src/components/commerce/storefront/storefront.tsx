@@ -11,7 +11,8 @@ type Listed = Extract<CommerceEditionShop, { status: "displayable" }>["products"
  * The storefront at /shop, after Osklen's shop home (reference record docs/reference/commerce-experience/04c-site-records/
  * osklen.md; walked live 3 Dec at 1440 and 390): a rounded image floating over a blurred, darkened enlargement of itself,
  * then a rail of products with name and price on one line, edge to edge in twos on a phone, the second photo on hover
- * where a product has one. An edition without a photograph of its own is left off the rail (it stays on the shelf). Sophomores' own type, tokens and content; nothing borrowed but the composition.
+ * where a product has one. An edition without a photograph of its own is a plain line under the rail instead: its name,
+ * price and a link, no plate. Sophomores' own type, tokens and content; nothing borrowed but the composition.
  *
  * The catalogue is the approved, published editions only, so that is what it lists, with their own photography (never a
  * cover texture or a fixture); the hero takes an edition's
@@ -30,7 +31,11 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
   const hero = listed.map(({ entry, content }) => ({ entry, art: ownArt(content.stageArt) })).find(({ art }) => art);
   // Only editions with a photograph of their own are on the rail (coordinator, 3 Dec: "If they really have no image,
   // they shouldn't be listed"); every edition stays on the shelf, which the heading links to.
-  const shown = listed.map((item) => ({ ...item, photos: productPhotos(item.entry, item.content) })).filter(({ photos }) => photos.length > 0);
+  const withPhotos = listed.map((item) => ({ ...item, photos: productPhotos(item.entry, item.content) }));
+  const shown = withPhotos.filter(({ photos }) => photos.length > 0);
+  // The rest are plain lines under it, name, price and the way to the page (coordinator, 3 Dec: "Plain lines … no box or
+  // plate"), so the storefront always shows the whole catalogue; each moves up into the rail once it has a photograph.
+  const unphotographed = withPhotos.filter(({ photos }) => photos.length === 0);
   return <main className="pb-24 text-foreground">
     <h1 className="sr-only">{t("title")}</h1>
     {hero?.art && <Hero art={hero.art} title={contents[hero.entry.product.productID]?.shelfTitle ?? hero.entry.product.title}
@@ -64,6 +69,17 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
             </Link>
           </li>;
         })}
+      </ul>}
+      {unphotographed.length > 0 && <ul aria-label={t("heading")} className={cn("px-[30px] max-md:px-4", shown.length > 0 ? "mt-10" : "mt-5 max-md:mt-4")}>
+        {unphotographed.map(({ entry, content }) => <li key={entry.product.productID} className="border-t border-foreground/15 last:border-b">
+          <Link href={productHref(entry)} className="group/focus flex min-h-12 items-center justify-between gap-6 py-2 text-sm leading-[1.35] transition-opacity hover:opacity-70 max-md:text-[13px]">
+            <FocusShape className="min-w-0 font-medium [overflow-wrap:anywhere]">{content.shelfTitle ?? entry.product.title}</FocusShape>
+            <span className="shrink-0 text-right tabular-nums text-foreground/85">
+              {money.format(entry.offer.priceKRW)}
+              {entry.offer.availableQuantity === 0 && <span className="ml-2 text-xs text-muted-foreground">{sold("editionSoldOut")}</span>}
+            </span>
+          </Link>
+        </li>)}
       </ul>}
     </section>
   </main>;

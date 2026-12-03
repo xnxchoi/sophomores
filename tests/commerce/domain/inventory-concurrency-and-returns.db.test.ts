@@ -1,3 +1,4 @@
+import { tossKeyFingerprint } from "../../../src/lib/commerce/toss/config";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -162,7 +163,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
       { collection: "commerce-events", id: eventID, data: { name: "Owned event fixture", publicationApproved: true, capacity: 10, transportCapacity: 10, reservedQuantity: 0, committedQuantity: 0, partIStartsAt: new Date(Date.now() - 60000).toISOString(), partIEndsAt: new Date(Date.now() + 3600000).toISOString(), claimCutoffAt: new Date(Date.now() + 1800000).toISOString() } },
       { collection: "products", id: productID, data: { title: "Published fixture", description: "Owned fixture, never offered", _status: "published", publicationApproved: true, event: eventID, inventory: 10, reservedQuantity: 0, priceInKRWEnabled: true, priceInKRW: productPrice, shippingFeeKRW: 3000, dispatchSchedule: "Fixture only", saleStartsAt: new Date(Date.now() - 60000).toISOString(), saleEndsAt: new Date(Date.now() + 3600000).toISOString() } },
       { collection: "carts", id: cartID, data: { customer: customerID, currency: "KRW", subtotal: quantity * productPrice, items: [{ id: randomUUID(), product: productID, quantity }] } },
-      { collection: "transactions", id: transactionID, data: { customer: customerID, cart: cartID, currency: "KRW", amount: snapshot.totalAmount, status: "pending", paymentMethod: "toss", checkoutMethod: "card", items: [{ id: randomUUID(), product: productID, quantity }], toss: { paymentID: transactionID.replaceAll("-", ""), prepareKey: commerceSnapshotHash(snapshot), snapshotHash: commerceSnapshotHash(snapshot), snapshot, paymentMode: providerConfig.mode, clientKey: providerConfig.clientKey } } },
+      { collection: "transactions", id: transactionID, data: { customer: customerID, cart: cartID, currency: "KRW", amount: snapshot.totalAmount, status: "pending", paymentMethod: "toss", checkoutMethod: "card", items: [{ id: randomUUID(), product: productID, quantity }], toss: { paymentID: transactionID.replaceAll("-", ""), prepareKey: commerceSnapshotHash(snapshot), snapshotHash: commerceSnapshotHash(snapshot), snapshot, paymentMode: providerConfig.mode, clientKey: providerConfig.clientKey, keyFingerprint: tossKeyFingerprint(providerConfig) } } },
     ];
     const req = await request();
     const tx = await begin(req);
@@ -350,7 +351,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
         customer: f.customerID, cart: replacement.cartID, currency: "KRW", amount: snapshot.totalAmount,
         status: "pending", paymentMethod: "toss", checkoutMethod: "card", items,
         toss: { paymentID: input(replacement).paymentID, prepareKey: hash, snapshotHash: hash, snapshot,
-          paymentMode: providerConfig.mode, clientKey: providerConfig.clientKey }, createdAt: now, updatedAt: now,
+          paymentMode: providerConfig.mode, clientKey: providerConfig.clientKey, keyFingerprint: tossKeyFingerprint(providerConfig) }, createdAt: now, updatedAt: now,
       }, req: replacementReq });
       replacementReservation = (await reserve({ ...replacement, snapshot }, replacementReq)).id;
       await payload.db.commitTransaction(replacementTx);

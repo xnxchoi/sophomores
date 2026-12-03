@@ -4730,6 +4730,7 @@ export const transactions = pgTable(
     toss_snapshotHash: varchar("toss_snapshot_hash"),
     toss_paymentMode: enum_transactions_toss_payment_mode("toss_payment_mode"),
     toss_clientKey: varchar("toss_client_key"),
+    toss_keyFingerprint: varchar("toss_key_fingerprint"),
     billingAddress_title: varchar("billing_address_title"),
     billingAddress_firstName: varchar("billing_address_first_name"),
     billingAddress_lastName: varchar("billing_address_last_name"),
@@ -4796,6 +4797,9 @@ export const transactions = pgTable(
           AND num_nonnulls(${columns.toss_paymentID}, ${columns.toss_prepareKey}, ${columns.toss_snapshot},
             ${columns.toss_snapshotHash}, ${columns.toss_paymentMode}, ${columns.toss_clientKey}) = 0
         END`),
+    check("transactions_toss_key_fingerprint_check", sql`${columns.toss_keyFingerprint} IS NULL OR (
+      ${columns.paymentMethod}::text = 'toss' AND ${columns.toss_paymentMode} IN ('live', 'test')
+      AND ${columns.toss_keyFingerprint} ~ '^[a-f0-9]{64}$')`),
     index("transactions_customer_idx").on(columns.customer),
     index("transactions_order_idx").on(columns.order),
     index("transactions_cart_idx").on(columns.cart),

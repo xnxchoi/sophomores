@@ -1,3 +1,4 @@
+import { tossKeyFingerprint } from "../../../src/lib/commerce/toss/config";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
@@ -97,7 +98,7 @@ test("a valid held v2 resume is status-only; foreign and mismatched attempts can
   const row = { id: transactionID, status: "pending", customer: customerID, cart: cartID,
     amount: 35000, currency: "KRW", paymentMethod: "toss", items: [item],
     toss: { paymentID, snapshot, snapshotHash, prepareKey: "a".repeat(64),
-      clientKey: config.clientKey, paymentMode: config.mode } };
+      clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) } };
   let attemptReads = 0;
   let writes = 0;
   let providerCalls = 0;
@@ -159,7 +160,7 @@ test("resume reopens payment only for the refund terms the page showed; other or
   const row = { id: transactionID, status: "pending", customer: customerID, cart: cartID,
     amount: 35000, currency: "KRW", paymentMethod: "toss", items: [item],
     toss: { paymentID, snapshot, snapshotHash, prepareKey: "a".repeat(64),
-      clientKey: config.clientKey, paymentMode: config.mode } };
+      clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) } };
   const failWrite = async () => { throw new Error("Unexpected business write"); };
   Object.assign(native.req.payload, {
     findByID: async ({ collection }: { collection: string }) => {

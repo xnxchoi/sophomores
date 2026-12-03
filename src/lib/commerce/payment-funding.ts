@@ -6,10 +6,19 @@ const staffReceiptTime = z.iso.datetime({ offset: true });
 /** Local order completion under a Toss TEST key. Not authority to deliver externally or claim real funds. */
 export function isSettledTestCardPayment(order: CommerceDocument, payment: CommerceDocument): boolean {
   return (order.status === "processing" || order.status === "completed") &&
-    order.paymentProvider === "toss" && order.paymentMethod === "card" && order.paymentMode === "test" &&
+    payment.status === "succeeded" && matchesTestCardPayment(order, payment);
+}
+
+/** Recognize a refunded sandbox card for contradiction review, not as paid or refundable. */
+export function isRefundedTestCardPayment(order: CommerceDocument, payment: CommerceDocument): boolean {
+  return order.status === "refunded" && payment.status === "cancelled" && matchesTestCardPayment(order, payment);
+}
+
+function matchesTestCardPayment(order: CommerceDocument, payment: CommerceDocument): boolean {
+  return order.paymentProvider === "toss" && order.paymentMethod === "card" && order.paymentMode === "test" &&
     typeof order.paymentChannel === "string" && order.paymentChannel.startsWith("test_gck_") &&
     order.transferReference == null && order.transferConfirmedAt == null && order.transferConfirmedBy == null &&
-    payment.paymentMethod === "toss" && payment.checkoutMethod === "card" && payment.status === "succeeded" &&
+    payment.paymentMethod === "toss" && payment.checkoutMethod === "card" &&
     typeof payment.toss === "object" && payment.toss !== null &&
     Reflect.get(payment.toss, "paymentMode") === "test" && Reflect.get(payment.toss, "clientKey") === order.paymentChannel;
 }

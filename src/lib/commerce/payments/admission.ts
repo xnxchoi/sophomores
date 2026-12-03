@@ -7,7 +7,7 @@ import { assertPaymentRiskReviewed, flushDeferredPaymentRisk, PaymentReviewRequi
 import { projectLocalResult } from './result'
 import { reconciliationPolicy } from './policy'
 import { optionalRelationshipID } from '../purchase-snapshot'
-import { acceptsProviderAttempt, canSettleTestCard } from './native-live'
+import { acceptsProviderAttempt, canSettleTestCard, tossKeyMismatch } from './native-live'
 import { accountedProviderGet, assertReconciliationFence, hasRetainedSettlementRisk } from './accounting'
 import { confirmTossPayment } from '../toss/api'
 import { tossPaymentKey } from '../toss/browser'
@@ -51,15 +51,18 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
     if (!isVerifiedCommerceWebhook(req)) throw new Error('Nested reconciliation rejected')
     return work()
   }
-  const config = adapterConfig(deps)
+  const config = adapterConfig(deps, req)
   // Browser entry: owner access before parsing, so foreign and missing attempts look the same.
   // The verified webhook resolves its attempt as SYSTEM after signature and store checks.
   const row = isVerifiedCommerceWebhook(req) ? await readPaymentTransaction(req, input.paymentID)
     : await readOwnedPaymentTransaction(req, input.paymentID, options.principal)
   const snapshot = row.toss.snapshot
   if (row.id !== input.transactionID || input.cartID && input.cartID !== snapshot.cartID
-    || !acceptsProviderAttempt(config, row)
     || req.user?.collection !== 'users' || String(req.user.id) !== snapshot.customerID) throw new Error('Attempt mismatch')
+  if (!acceptsProviderAttempt(config, row)) {
+    if (row.checkoutMethod === 'card') req.payload.logger.warn(tossKeyMismatch)
+    throw new Error(tossKeyMismatch)
+  }
   // The bank ledger alone owns a wire, even when a TEST card opened the order.
   if (row.order && config.mode === 'test' && await isLinkedTestTransfer(req, row.order)) {
     return replayTestOrder(req, row, Boolean(verifiedCommerceEvent(req)))
@@ -82,7 +85,7 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   // Preserve the signed signal before any reservation check can fail or provider read can run.
   const paidIdentity = paid ? { ...tuple, startedAt: await readReconciliationStart(req, row.id) } : undefined
   if (paidIdentity && event) await recordReconciliationEvent(req, paidIdentity, event,
-    (config.mode === 'live' || canSettleTestCard(config)) && row.status !== 'succeeded')
+    (config.mode === 'live' || canSettleTestCard(config, process.env, req)) && row.status !== 'succeeded')
   const reservations = await req.payload.find({ collection: 'commerce-reservations', req, overrideAccess: true, depth: 0,
     limit: 2, where: { attemptID: { equals: row.id } } })
   if (reservations.docs.length !== 1) throw new Error('Reservation integrity')
@@ -203,11 +206,12 @@ async function confirmBrowserReturn(req: PayloadRequest, paymentID: string, deps
   if (webhook) return 'sent'
   const browser = browserReturns.get(req)
   browserReturns.delete(req)
-  const config = adapterConfig(deps)
+  const config = adapterConfig(deps, req)
   const row = await readPaymentTransaction(req, paymentID)
   if (browser && (browser.amount !== row.amount || browser.amount !== row.toss.snapshot.totalAmount)) return 'mismatch'
   // A redirect is not proof of the method, key or buyer. The same authenticated lookup also recovers a lost redirect.
-  const observed = await providerPayment(deps, paymentID, req)
+  if (!acceptsProviderAttempt(config, row)) throw new Error(tossKeyMismatch)
+  const observed = await providerPayment(config, deps, paymentID, req)
   const authorization = recoverableAuthorization.safeParse(observed)
   if (!authorization.success) return 'sent'
   const proof = authorization.data

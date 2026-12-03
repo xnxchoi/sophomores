@@ -15,7 +15,7 @@ import { classifyPaymentRisk, validatePaidPayment, verifiesPartialCancellation }
 import { createHash } from 'node:crypto'
 import { refundTermsSchema } from '../refund-policy'
 import { currentRefundTerms, sameRefundTerms } from './refund-terms'
-import { acceptsProviderAttempt, canRecordTestCard } from './native-live'
+import { acceptsProviderAttempt, canRecordTestCard, tossKeyMismatch } from './native-live'
 
 const verifiedWebhooks = new WeakMap<PayloadRequest, { id: string; type: string }>()
 /** A capability held for one verified native request dispatch, never req.context/body. */
@@ -77,12 +77,15 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
     let principal: string | undefined
     try {
       principal = await authorizeMutation(req)
-      const config = adapterConfig(deps)
+      const config = adapterConfig(deps, req)
       const input = resumeRequestSchema.parse(req.data ?? JSON.parse(await boundedText(req, 2048)))
       const row = await readOwnedPaymentTransaction(req, input.paymentID, principal)
       if (row.id !== input.transactionID || row.toss.snapshot.customerID !== String(req.user?.id)
-        || input.cartID && input.cartID !== row.toss.snapshot.cartID
-        || !acceptsProviderAttempt(config, row)) throw new Error('Attempt mismatch')
+        || input.cartID && input.cartID !== row.toss.snapshot.cartID) throw new Error('Attempt mismatch')
+      if (!acceptsProviderAttempt(config, row)) {
+        if (row.checkoutMethod === 'card') req.payload.logger.warn(tossKeyMismatch)
+        throw new Error(tossKeyMismatch)
+      }
       const statusOnly = () => response(200, { message: 'Payment status only', outcome: 'status-only',
         transactionID: row.id, paymentID: input.paymentID, status: row.status })
       if (config.mode === 'test' && !deps.config && !canRecordTestCard(config, row.toss.snapshot.version === 2)) return statusOnly()
@@ -95,7 +98,7 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
         const terms = await currentRefundTerms(req, row.toss.snapshot)
         if (!sameRefundTerms(input.refundTerms, terms)) return response(200, { message: 'Refund terms changed', outcome: 'terms-changed',
           transactionID: row.id, paymentID: input.paymentID, refundTerms: terms })
-        const evidence = await providerPayment(deps, input.paymentID, req)
+        const evidence = await providerPayment(config, deps, input.paymentID, req)
         return withPaidReviewDecision(req, row.toss.snapshot.customerID, async local => {
           const current = await readPaymentTransaction(local, input.paymentID)
           try { await assertPurchaseWithoutPaidReview(local, row.toss.snapshot) }
@@ -133,7 +136,7 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
     }
   } }, { path: '/webhooks', method: 'post', handler: async (req) => {
     try {
-      const config = adapterConfig(deps)
+      const config = adapterConfig(deps, req)
       const url = new URL(req.url ?? '')
       const authority = config.origin.startsWith('http:') ? hasLocalRequestAuthority(req as Request, config.origin)
         : url.origin === config.origin && (!req.headers.has('host') || req.headers.get('host') === new URL(config.origin).host)
@@ -165,9 +168,12 @@ export async function reconcileProviderPayment(req: PayloadRequest, paymentID: s
   const candidate = await req.payload.findByID({ collection: 'transactions', id: orderIdFromPaymentId(paymentID),
     overrideAccess: true, disableErrors: true, depth: 0, req, select: { paymentMethod: true } })
   if (candidate?.paymentMethod !== 'toss') return response(200, { outcome: 'ignored' })
-  const config = adapterConfig(deps)
+  const config = adapterConfig(deps, req)
   const row = await readPaymentTransaction(req, paymentID)
-  if (!acceptsProviderAttempt(config, row)) throw new Error('Payment channel mismatch')
+  if (!acceptsProviderAttempt(config, row)) {
+    if (row.checkoutMethod === 'card') req.payload.logger.warn(tossKeyMismatch)
+    throw new Error(tossKeyMismatch)
+  }
   const snapshot = row.toss.snapshot
   const identity = { transactionID: row.id, paymentID, cartID: snapshot.cartID,
     customerID: snapshot.customerID, snapshotHash: row.toss.snapshotHash }

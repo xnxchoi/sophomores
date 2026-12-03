@@ -9,7 +9,7 @@ import { recordOrderRefund } from '../order-refund'
 import { releaseInvalidatedSeats } from '../seat-release'
 import { hasRefundRequest } from './refund'
 import { assertPaymentRollback, inPaymentTransaction, lockCommerce, paymentTransactionToken, readCommerce, relationshipID } from '../_shared/transaction'
-import { isSettledTestCardPayment } from '../payment-funding'
+import { isRefundedTestCardPayment, isSettledTestCardPayment } from '../payment-funding'
 import { adapterConfig, parseHistoricalPaymentTransaction, parsePaymentTransaction, providerPayment, readPaymentTransaction,
   type AdapterDependencies, type HistoricalPaymentTransaction, type PaymentTransaction } from './adapter'
 import { classifyPaymentRisk, minimalPaymentRiskProof, verifiesPartialCancellation } from './proof'
@@ -140,14 +140,14 @@ export async function assertPurchaseWithoutPaidReview(req: PayloadRequest,
 /** Explicit retirement only: uncertainty and an open/missing gateway never release capacity. */
 export async function retireFailedPayment(req: PayloadRequest, input: ReviewInput, deps: AdapterDependencies): Promise<void> {
   if (await req.transactionID) throw new Error('Retirement cannot commit caller-owned transaction')
-  const config = adapterConfig(deps)
+  const config = adapterConfig(deps, req)
   const row = await readPaymentTransaction(req, input.paymentID)
   if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== row.toss.snapshot.customerID
     || !acceptsProviderAttempt(config, row)) throw new Error('Attempt mismatch')
   if (['failed', 'cancelled', 'refunded'].includes(row.status)) return
   // Fetch/debit before opening the financial transaction; current state is still
   // rechecked under the common attempt -> reservation lock order below.
-  const evidence = failedEvidence.parse(await providerPayment(deps, input.paymentID, req))
+  const evidence = failedEvidence.parse(await providerPayment(config, deps, input.paymentID, req))
   await inPaymentTransaction(req, async () => {
     await withCommerceWrite(req, async () => {
       await lockCommerce(req, [paidReviewCustomerLock(row.toss.snapshot.customerID)])
@@ -180,10 +180,11 @@ export async function assertPaymentRiskReviewed(req: PayloadRequest, input: { tr
   if (await req.transactionID) throw new Error('Risk preflight cannot commit a caller-owned transaction')
   if (deferredRisk.has(req)) throw new Error('Previously observed payment risk remains unresolved')
   const row = await readPaymentTransaction(req, input.paymentID)
+  const config = adapterConfig(deps, req)
   if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== row.toss.snapshot.customerID ||
-    !acceptsProviderAttempt(adapterConfig(deps), row)) throw new Error('Payment owner mismatch')
+    !acceptsProviderAttempt(config, row)) throw new Error('Payment owner mismatch')
   const retained = holdOnly ? await readUnresolvedSettlementProof(req) : undefined
-  const observed = retained ?? await providerPayment(deps, input.paymentID, req)
+  const observed = retained ?? await providerPayment(config, deps, input.paymentID, req)
   const partialKey = verifiedCommerceEvent(req)?.type === 'Transaction.PartialCancelled'
     ? z.object({ lastTransactionKey: z.string().min(1).max(200).nullish() }).parse(observed).lastTransactionKey ?? undefined
     : undefined
@@ -217,7 +218,7 @@ export async function flushDeferredPaymentRisk(req: PayloadRequest): Promise<voi
 async function reviewPaymentEvidence(req: PayloadRequest, input: ReviewInput, evidence: unknown,
   providerEventID: string | undefined, deps: AdapterDependencies, holdOnly = false, partialKey?: string): Promise<void> {
   if (await req.transactionID) throw new Error('Risk preflight cannot commit a caller-owned transaction')
-  const config = adapterConfig(deps)
+  const config = adapterConfig(deps, req)
   const row = await readPaymentTransaction(req, input.paymentID)
   const snapshot = row.toss.snapshot
   if (row.id !== input.transactionID || req.user?.collection !== 'users' || String(req.user.id) !== snapshot.customerID
@@ -247,8 +248,11 @@ async function reviewPaymentEvidence(req: PayloadRequest, input: ReviewInput, ev
       const current = await readPaymentTransaction(req, input.paymentID)
       if (current.toss.snapshotHash !== row.toss.snapshotHash) throw new Error('Payment snapshot changed')
       // A test cancellation racing a manual receipt is not evidence of a wire reversal.
-      if (current.order && config.mode === 'test' &&
-          !isSettledTestCardPayment(await readCommerce(req, 'orders', relationshipID(current.order)), current)) return false
+      if (current.order && config.mode === 'test') {
+        const order = await readCommerce(req, 'orders', relationshipID(current.order))
+        if (!isSettledTestCardPayment(order, current) &&
+          !(holdOnly && isRefundedTestCardPayment(order, current))) return false
+      }
       // Serialize even the clear decision with retirement. A PAID observation
       // must not disappear merely because an older FAILED GET held this lock.
       if (!holdOnly && risk === 'clear' && !['failed', 'cancelled', 'refunded'].includes(current.status)

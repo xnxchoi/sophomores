@@ -1,3 +1,4 @@
+import { tossKeyFingerprint } from "../../../src/lib/commerce/toss/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -182,7 +183,7 @@ export async function seedConfiguredAttempt(payload: Payload, startedAt?: string
     { collection: "transactions", id: transactionID, data: { customer: customerID, cart: cartID, currency: "KRW", amount: snapshot.totalAmount, status: "pending",
       paymentMethod: "toss", checkoutMethod: "card", items: [{ id: randomUUID(), product: productID, quantity: snapshot.quantity }], toss: { paymentID: transactionID.replaceAll("-", ""),
         prepareKey: prepareKey ?? commerceSnapshotHash(snapshot), snapshotHash: commerceSnapshotHash(snapshot), snapshot,
-        paymentMode: providerConfig.mode, clientKey: providerConfig.clientKey } } },
+        paymentMode: providerConfig.mode, clientKey: providerConfig.clientKey, keyFingerprint: tossKeyFingerprint(providerConfig) } } },
   ];
   // Only fixture preparation bypasses business hooks; settlement uses unmodified Local API/hooks.
   for (const row of rows) await payload.db.create({ collection: row.collection as CollectionSlug, customID: row.id, data: { ...row.data, createdAt: now, updatedAt: now } });
@@ -317,10 +318,10 @@ export async function confirmation(payload: Payload, f: Pick<Attempt, "user" | "
   };
   return {
     req, deps, run, officialHandler: handler, reads: () => reads,
-    runBrowser: async (paymentKey: string) => {
+    runBrowser: async (paymentKey: string, origin = "http://localhost:3000") => {
       const endpoint = secureCommerceEndpoint({ method: "post", path: "/payments/toss/confirm-order", handler },
         async () => f.customerID, deps);
-      const request = new Request("http://localhost:3000/api/payments/toss/confirm-order", {
+      const request = new Request(origin + "/api/payments/toss/confirm-order", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...input, paymentKey, amount }),
       });

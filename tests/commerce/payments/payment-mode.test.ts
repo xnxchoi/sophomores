@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { loadTossConfig, reportTossConfiguration } from '../../../src/lib/commerce/toss/config'
+import { loadTossConfig, reportTossConfiguration, tossKeyFingerprint } from '../../../src/lib/commerce/toss/config'
 import { adapterConfig } from '../../../src/lib/commerce/payments/adapter'
 import { acceptsProviderAttempt } from '../../../src/lib/commerce/payments/native-live'
 import { payloadEnvironmentSchema } from '../../../src/payload/configuration'
@@ -18,9 +18,12 @@ test('the widget key pair and attempt must match the configured mode', () => {
     assert.equal(config.mode, env.TOSS_PAYMENT_MODE)
     assert.equal(config.clientKey, env.TOSS_CLIENT_KEY)
     assert.equal(adapterConfig({ config }), config)
-    assert.equal(acceptsProviderAttempt(config, { toss: { clientKey: config.clientKey, paymentMode: config.mode } }), true)
-    assert.equal(acceptsProviderAttempt(config, { toss: { clientKey: config.clientKey, paymentMode: config.mode === 'test' ? 'live' : 'test' } }), false)
-    assert.equal(acceptsProviderAttempt(config, { toss: { clientKey: 'other-fixture', paymentMode: config.mode } }), false)
+    const toss = { clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) }
+    assert.equal(acceptsProviderAttempt(config, { toss }), true)
+    assert.equal(acceptsProviderAttempt(config, { toss: { ...toss, paymentMode: config.mode === 'test' ? 'live' : 'test' } }), false)
+    assert.equal(acceptsProviderAttempt(config, { toss: { ...toss, clientKey: 'other-fixture' } }), false)
+    assert.equal(acceptsProviderAttempt({ ...config, secretKey: config.secretKey + '_rotated' }, { toss }), false)
+    assert.equal(acceptsProviderAttempt(config, { toss: { ...toss, keyFingerprint: null } }), false)
   }
   assert.throws(() => loadTossConfig({ ...liveEnv, TOSS_SECRET_KEY: testEnv.TOSS_SECRET_KEY }))
   assert.throws(() => loadTossConfig({ ...testEnv, TOSS_ORIGIN: 'https://shop.example.test' }))

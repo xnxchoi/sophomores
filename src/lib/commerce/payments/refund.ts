@@ -6,10 +6,10 @@ import { refundableOrderStatuses } from '../order-refund'
 import { refundCutoff, refundPolicy } from '../refund-policy'
 export { REFUND_CUTOFF_DAYS, refundCutoff } from '../refund-policy'
 import { createCommerce, findCommerce, inCommerceTransaction, lockCommerce, readCommerce, relationshipID } from '../_shared/transaction'
-import { adapterConfig, parsePaymentTransaction, type AdapterDependencies } from './adapter'
+import { adapterConfig, readPaymentTransaction, type AdapterDependencies } from './adapter'
 import type { TossConfig } from '../toss/config'
 import { cancelTossPayment, getTossPayment } from '../toss/api'
-import { acceptsProviderAttempt } from './native-live'
+import { acceptsProviderAttempt, tossKeyMismatch } from './native-live'
 import { isSettledTestCardPayment } from '../payment-funding'
 
 /**
@@ -74,14 +74,17 @@ async function recordRefundRequest(req: PayloadRequest, orderID: string, reason:
     const document = await readCommerce(req, 'transactions', transactionID)
     if (document.paymentMethod === 'portone') return { refused: 'other-payment-channel' }
     const paymentID = z.object({ toss: z.object({ paymentID: z.string() }) }).parse(document).toss.paymentID
-    const transaction = parsePaymentTransaction(document, paymentID)
-    if (transaction.status !== 'succeeded' || transaction.order == null || relationshipID(transaction.order) !== orderID) {
+    const transaction = await readPaymentTransaction(req, paymentID)
+    if (transaction.id !== transactionID || transaction.status !== 'succeeded' || transaction.order == null || relationshipID(transaction.order) !== orderID) {
       throw new APIError('Only a settled payment can be refunded', 409, undefined, true)
     }
     // The cancel goes to the Toss keys configured now; they may only be the ones this payment was taken with.
-    if (!acceptsProviderAttempt(config, transaction) || order.transferConfirmedAt ||
-        order.paymentMethod === 'bank-transfer' ||
-        (config.mode === 'test' && !isSettledTestCardPayment(order, transaction))) return { refused: 'other-payment-channel' }
+    if (order.transferConfirmedAt || order.paymentMethod === 'bank-transfer') return { refused: 'other-payment-channel' }
+    if (!acceptsProviderAttempt(config, transaction)) {
+      req.payload.logger.warn(tossKeyMismatch)
+      return { refused: 'other-payment-channel' }
+    }
+    if (config.mode === 'test' && !isSettledTestCardPayment(order, transaction)) return { refused: 'other-payment-channel' }
     // What may be refunded, then the cutoff, both before anything is written or sent.
     const policy = refundPolicy(transaction.toss.snapshot)
     if (!policy.refundable) return { refused: policy.reason }
@@ -120,7 +123,7 @@ export async function requestOrderRefund({ req, orderID, reason, deps = {} }: {
 }): Promise<RefundOutcome> {
   if (!isCmsSuperAdmin(req.user)) throw new APIError('Refunds are started by an administrator', 403, undefined, true)
   if (await req.transactionID) throw new Error('A refund request cannot run inside a caller transaction')
-  const config = adapterConfig(deps)
+  const config = adapterConfig(deps, req)
   const clock = deps.now ?? Date.now
   const recorded = await recordRefundRequest(req, orderID, reason, config, clock)
   if (!recorded) return { outcome: 'refunded' }

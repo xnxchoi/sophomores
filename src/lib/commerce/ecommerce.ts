@@ -30,7 +30,7 @@ import { grantOrderAdmissions } from "./guests";
 import { assertGuestSponsorMembership, grantMembershipOnPayment } from "./membership";
 import { recordSettlementWalletGrants } from "./keys/wallet-attachment";
 import { adapterConfig, assertPrincipalUnchanged, attemptReadStop, confirmTestCardTransfer, tossPaymentAdapter, wasRetiredCheckoutIntent, type AdapterDependencies } from "./payments/adapter";
-import { canSettleTestCard } from "./payments/native-live";
+import { allowsTestSettlementOrigin, canSettleTestCard } from "./payments/native-live";
 import { isSandboxRuntime } from "../auth/review-editor-policy";
 import { isVerifiedCommerceWebhook } from "./payments/endpoints";
 import { isVerifiedPaymentCancellation } from "./payments/review";
@@ -230,7 +230,8 @@ function ordersOverride(defaultCollection: CollectionConfig): CollectionConfig {
         if (data.commerceVersion !== "commerce-v1" || !z.uuid().safeParse(data.commerceAttemptID).success) throw new APIError("Invalid commerce order", 400);
         const snapshot = purchaseSnapshotSchema.parse(data.commerceSnapshot);
         const settledCard = data.status === "processing" && data.paymentMethod === "card" && (data.paymentMode === "live" ||
-          data.paymentMode === "test" && data.paymentProvider === "toss" && isSandboxRuntime());
+          data.paymentMode === "test" && data.paymentProvider === "toss" && isSandboxRuntime()
+          && allowsTestSettlementOrigin(process.env, undefined, req));
         if (data.amount !== snapshot.totalAmount || data.currency !== snapshot.currency || relationshipID(data.customer) !== snapshot.customerID || !(settledCard
           || data.status === "awaiting-transfer" && (data.paymentMode === "test" && data.paymentMethod === "card" || data.paymentMode === "manual" && data.paymentMethod === "bank-transfer"))) throw new APIError("Order snapshot mismatch", 409);
         return { ...data, id: randomUUID(), commerceSnapshot: snapshot };
@@ -284,7 +285,8 @@ function transactionsOverride(defaultCollection: CollectionConfig): CollectionCo
         if (!commerceServerWrite(req) || !await req.transactionID) throw new Error("Settlement requires its active transaction");
         const orderID = relationshipID(doc.order);
         const order = await readCommerce(req, "orders", orderID);
-        const simulated = isSandboxRuntime() && isSettledTestCardPayment(order, doc as typeof order);
+        const simulated = isSandboxRuntime() && allowsTestSettlementOrigin(process.env, undefined, req) &&
+          isSettledTestCardPayment(order, doc as typeof order);
         if (order.commerceVersion !== "commerce-v1" || (!simulated && (!isFundedPayment(order, doc as typeof order) ||
           (order.paymentMode !== "live" && !isTransferDecision(req, orderID, "processing"))))) throw new Error("Commerce settlement requires verified payment");
         const snapshot = purchaseSnapshotSchema.parse(order.commerceSnapshot);
@@ -424,9 +426,9 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
           preserveNativeCheckoutHold(ownedRequest, () => endpoint.handler(ownedRequest)));
       }
       if (endpoint.path.endsWith("/confirm-order")) return inPaymentEndpoint(req, (ownedRequest) => {
-        const config = adapterConfig(deps);
+        const config = adapterConfig(deps, ownedRequest);
         // Only the sandbox exercises the complete checkout with TEST proof.
-        return config.mode === "test" && !canSettleTestCard(config)
+        return config.mode === "test" && !canSettleTestCard(config, process.env, ownedRequest)
           ? confirmTestCardTransfer(ownedRequest, confirmInput.parse(ownedRequest.data), config)
           : endpoint.handler(ownedRequest);
       });

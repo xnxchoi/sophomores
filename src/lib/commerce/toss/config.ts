@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 
 /*
@@ -22,6 +23,11 @@ export type TossConfig = Readonly<{
 // test keys a merchant has (owner, 4 Dec). Letters, digits and underscores only, so the value is still one plain token.
 const key = (kind: 'gck' | 'gsk') => z.string().regex(new RegExp(`^(test|live)_${kind}_[A-Za-z0-9_]{8,120}$`))
 export const keyMode = (value: string): PaymentMode => value.startsWith('live_') ? 'live' : 'test'
+
+/** Stable server-only identity of the credentials used to prepare an attempt. */
+export function tossKeyFingerprint({ mode, clientKey, secretKey }: TossConfig): string {
+  return createHmac('sha256', secretKey).update(JSON.stringify(['sphmrs-toss-v1', mode, clientKey])).digest('hex')
+}
 
 /** Unset/`disabled` is off. Unknown values throw. */
 export function loadPaymentMode(env: Environment = process.env): PaymentMode | null {
@@ -55,7 +61,7 @@ export function loadTossConfig(env: Environment = process.env): TossConfig | nul
       || (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && loopback.includes(origin.hostname)))) throw new Error()
     const values = z.strictObject({ clientKey: key('gck'), secretKey: key('gsk') })
       .parse({ clientKey: env.TOSS_CLIENT_KEY, secretKey: env.TOSS_SECRET_KEY })
-    // Both keys of one pair, in the configured mode: a test key never runs live, a live key never runs as a test.
+    // Prefixes prove the mode, not that Toss issued these two credentials together.
     if (keyMode(values.clientKey) !== mode || keyMode(values.secretKey) !== mode) throw new Error()
     if (localTestCheckout && (origin.protocol !== 'http:' || !loopback.includes(origin.hostname))) throw new Error()
     return Object.freeze({ mode, origin: origin.origin, ...values, localTestCheckout })

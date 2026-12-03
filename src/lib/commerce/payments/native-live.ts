@@ -1,7 +1,7 @@
 import { isReviewEditorProfile, isSandboxRuntime, reviewEditorOrigin, staffAuthOrigin } from '../../auth/review-editor-policy'
 import { getPayloadMemberRuntime } from '../../member-auth/payload-runtime'
 import { productionOrigin } from '../../phone-verification/server/config'
-import { isPinnedSandboxClient, keyMode, loadTossConfig, type TossConfig } from '../toss/config'
+import { isPinnedSandboxClient, keyMode, loadTossConfig, tossKeyFingerprint, type TossConfig } from '../toss/config'
 
 type Environment = Readonly<Record<string, string | undefined>>
 
@@ -18,10 +18,28 @@ export function nativeLiveChannelDiagnostic(env: Environment): string {
   } catch { return 'Invalid Toss server settings; check the configured origin and key formats.' }
 }
 
+const productionHosts = new Set(['sophomores.co', 'www.sophomores.co', 'shop.sophomores.co'])
+function isProductionHost(value?: string | null): boolean {
+  const authority = value?.trim()
+  if (!authority) return false
+  try {
+    const url = new URL(authority.includes('://') ? authority : `https://${authority}`)
+    return productionHosts.has(url.hostname.replace(/\.$/, ''))
+  } catch { return false }
+}
+
+/** A sandbox flag never authorizes TEST order writes for a production request or configuration. */
+export function allowsTestSettlementOrigin(env: Environment, origin?: string, req?: { url?: string; headers?: Headers }): boolean {
+  return ![origin, env.TOSS_ORIGIN, staffAuthOrigin(env), env.MEMBER_AUTH_ORIGIN, env.SHOP_HOST, req?.url, req?.headers?.get('origin'),
+    req?.headers?.get('host'), ...(req?.headers?.get('x-forwarded-host')?.split(',') ?? [])].some(isProductionHost)
+}
+
 /** TEST payments in the sandbox exercise order settlement, never real funding. */
-export function canSettleTestCard(channel: TossConfig, env: Environment = process.env): boolean {
+export function canSettleTestCard(channel: TossConfig, env: Environment = process.env,
+  req?: Parameters<typeof allowsTestSettlementOrigin>[2]): boolean {
   return isSandboxRuntime(env) && channel.mode === 'test' &&
-    channel.clientKey.startsWith('test_gck_') && channel.secretKey.startsWith('test_gsk_')
+    channel.clientKey.startsWith('test_gck_') && channel.secretKey.startsWith('test_gsk_') &&
+    allowsTestSettlementOrigin(env, channel.origin, req)
 }
 
 /** Both production states require the active public origin AND the same configured member origin. */
@@ -33,7 +51,7 @@ export function nativeProductionCheckoutState(
   try {
     if (channel && canSettleTestCard(channel, env)) {
       const current = loadTossConfig(env)
-      return current?.clientKey === channel.clientKey && current.origin === channel.origin &&
+      return current?.clientKey === channel.clientKey && current.secretKey === channel.secretKey && current.origin === channel.origin &&
         channel.origin === staffAuthOrigin(env) && channel.origin === memberOrigin() ? 'test' : 'disabled'
     }
     if (!channel || channel.mode !== env.TOSS_PAYMENT_MODE ||
@@ -64,11 +82,13 @@ export function canRecordTestCard(config: TossConfig, nativeEdition: boolean, en
   return active.localTestCheckout || (config.origin === reviewEditorOrigin && isSandboxRuntime(env))
 }
 
+export const tossKeyMismatch = 'Toss payment key pair does not match the prepared attempt'
+
 /** A bank order and an attempt made with other keys never enter provider reconciliation. */
 export function acceptsProviderAttempt(config: TossConfig, row: {
   checkoutMethod?: string | null
-  toss: { clientKey: string; paymentMode?: string | null }
+  toss: { clientKey: string; paymentMode?: string | null; keyFingerprint?: string | null }
 }): boolean {
   return row.checkoutMethod !== 'bank-transfer' && row.toss.clientKey === config.clientKey &&
-    (row.toss.paymentMode == null || row.toss.paymentMode === config.mode)
+    row.toss.paymentMode === config.mode && row.toss.keyFingerprint === tossKeyFingerprint(config)
 }

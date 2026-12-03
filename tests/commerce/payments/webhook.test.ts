@@ -1,3 +1,4 @@
+import { tossKeyFingerprint } from '../../../src/lib/commerce/toss/config'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PayloadRequest } from 'payload'
@@ -35,7 +36,7 @@ test('authenticated read-back dispatches the same configured generated handler o
       : { id: transactionID, createdAt: new Date().toISOString(), status: 'pending', customer: snapshot.customerID, cart: snapshot.cartID,
         amount: 100, currency: 'KRW', paymentMethod: 'toss', items: [{ product: snapshot.productID, quantity: 1 }],
         toss: { paymentID, prepareKey: 'a'.repeat(64), snapshot, snapshotHash: commerceSnapshotHash(snapshot),
-          clientKey: config.clientKey, paymentMode: config.mode } },
+          clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) } },
       config: { endpoints: [{ path: '/payments/toss/confirm-order', method: 'post', handler: async (same: PayloadRequest) => {
         dispatched++
         assert.equal(same === req, true)

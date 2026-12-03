@@ -49,6 +49,7 @@ import * as migration_20261202_011945_unsplash_image_url from './20261202_011945
 import * as migration_20261203_000100_toss_additive from './20261203_000100_toss_additive';
 import * as migration_20261203_165502_interface_copy from './20261203_165502_interface_copy';
 import * as migration_20261203_170551_unsplash_placeholders from './20261203_170551_unsplash_placeholders';
+import * as migration_20261204_000100_toss_key_fingerprint from './20261204_000100_toss_key_fingerprint';
 
 export const migrations = [
   {
@@ -305,5 +306,10 @@ export const migrations = [
     up: migration_20261203_170551_unsplash_placeholders.up,
     down: migration_20261203_170551_unsplash_placeholders.down,
     name: '20261203_170551_unsplash_placeholders'
+  },
+  {
+    up: migration_20261204_000100_toss_key_fingerprint.up,
+    down: migration_20261204_000100_toss_key_fingerprint.down,
+    name: '20261204_000100_toss_key_fingerprint'
   },
 ];

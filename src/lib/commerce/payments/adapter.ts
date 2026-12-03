@@ -18,7 +18,7 @@ import { serverChosenIDContext } from '../../../payload/server-chosen-ids'
 import { lockReservationContext, reservePurchase } from '../reservations'
 import { matchesFrozenEventTicket } from '../event-tickets'
 import { counter, lockCommerce, relationshipID, requirePaymentTransaction } from '../_shared/transaction'
-import { loadTossConfig, type TossConfig } from '../toss/config'
+import { loadTossConfig, tossKeyFingerprint, type TossConfig } from '../toss/config'
 import { isReviewCopyRequest } from '../../auth/review-editor-policy'
 import { confirmTossPayment, getTossPayment, type ConfirmResult } from '../toss/api'
 import { orderIdFromPaymentId, paymentIdFromOrderId, providerPaymentId } from './payment-id'
@@ -44,7 +44,7 @@ const transactionBase = z.object({
 const savedAttempt = z.object({ paymentID: providerPaymentId, prepareKey: z.string().regex(/^[a-f0-9]{64}$/),
   paymentMode: z.enum(['test','live','manual']).nullish(), snapshot: purchaseSnapshotSchema, snapshotHash: z.string().regex(/^[a-f0-9]{64}$/) })
 const transactionSchema = transactionBase.extend({
-  paymentMethod: z.literal('toss'), toss: savedAttempt.extend({ clientKey: z.string() }),
+  paymentMethod: z.literal('toss'), toss: savedAttempt.extend({ clientKey: z.string(), keyFingerprint: z.string().regex(/^[a-f0-9]{64}$/).nullish() }),
 })
 const historicalTransactionSchema = transactionBase.extend({
   paymentMethod: z.literal('portone'), portone: savedAttempt.extend({ storeID: z.string().min(1), channelKey: z.string().min(1) }),
@@ -62,12 +62,12 @@ export type AdapterDependencies = {
   confirmPayment?: (input: { paymentKey: string; orderId: string; amount: number }, idempotencyKey: string) => Promise<ConfirmResult>
 }
 
-export function adapterConfig(deps: AdapterDependencies): TossConfig {
+export function adapterConfig(deps: AdapterDependencies, req?: PayloadRequest): TossConfig {
   const config = deps.config === undefined ? loadTossConfig() : deps.config
   // The env-configured channel of the validated mode is authoritative; disabled throws.
   if (!config || (config.mode !== 'test' && config.mode !== 'live')) throw new Error('Payment channel unavailable')
   if ((deps.config === undefined && isReviewCopyRequest()) ||
-      (process.env.PREVIEW_RUNTIME !== undefined && !canSettleTestCard(config))) {
+      (process.env.PREVIEW_RUNTIME !== undefined && !canSettleTestCard(config, process.env, req))) {
     throw new Error('Payment channel unavailable')
   }
   return config
@@ -78,8 +78,7 @@ export function canStartNativePayment(deps: AdapterDependencies, config: TossCon
   return deps.config !== undefined ? deps.allowNativeEditions === true : nativeProductionCheckoutState(config) !== 'disabled'
 }
 
-export async function providerPayment(deps: AdapterDependencies, paymentID: string, req: PayloadRequest): Promise<unknown> {
-  const config = adapterConfig(deps)
+export async function providerPayment(config: TossConfig, deps: AdapterDependencies, paymentID: string, req: PayloadRequest): Promise<unknown> {
   // GET /v1/payments/orders/{orderId} with the secret key (toss/api.ts): the authoritative read.
   const get: ProviderGet = deps.getPayment ?? ((input) => getTossPayment(config, input.paymentId))
   return accountedProviderGet(req, paymentID, () => get({ paymentId: paymentID }))
@@ -88,7 +87,7 @@ export async function providerPayment(deps: AdapterDependencies, paymentID: stri
 /** Read exact proof or a retained review obligation; effects happen only outside this reader. */
 export async function readSettlementProof(req: PayloadRequest, paymentID: string, deps: AdapterDependencies = {}) {
   assertOrdinaryReconciliation(req)
-  const config = adapterConfig(deps)
+  const config = adapterConfig(deps, req)
   const row = await readPaymentTransaction(req, paymentID)
   const snapshot = row.toss.snapshot
   if (!acceptsProviderAttempt(config, row) ||
@@ -99,7 +98,7 @@ export async function readSettlementProof(req: PayloadRequest, paymentID: string
     return 'review-required' as const
   }
   let evidence: unknown
-  try { evidence = await providerPayment(deps, paymentID, req) }
+  try { evidence = await providerPayment(config, deps, paymentID, req) }
   catch (error) {
     // If there was no acknowledged debit or the fence is lost, refuse the
     // journal write instead of inventing an observation about the provider.
@@ -231,7 +230,7 @@ async function readOwnedPaymentDocument(req: PayloadRequest, paymentID: string, 
   const principal = String(req.user.id)
   if (authorized !== undefined && principal !== authorized) throw new AttemptPrincipalChanged()
   const document = await req.payload.findByID({ collection: 'transactions' as CollectionSlug, id, req,
-    overrideAccess: false, depth: 0, disableErrors: true })
+    overrideAccess: false, depth: 0, disableErrors: true, showHiddenFields: true })
   if (req.user?.collection !== 'users' || String(req.user.id) !== principal) throw new AttemptPrincipalChanged()
   // Access already filters by owner; the second check keeps a misconfigured rule from widening it.
   if (!document || relationshipID((document as { customer?: unknown }).customer) !== principal) throw new AttemptUnavailable()
@@ -256,7 +255,7 @@ export async function readOwnedLocalPayment(req: PayloadRequest, paymentID: stri
 export async function readPaymentTransaction(req: PayloadRequest, paymentID: string, transactionsSlug = 'transactions'): Promise<PaymentTransaction> {
   const id = orderIdFromPaymentId(providerPaymentId.parse(paymentID))
   return parsePaymentTransaction(await req.payload.findByID({ collection: transactionsSlug as CollectionSlug, id,
-    req, overrideAccess: true, depth: 0 }), paymentID)
+    req, overrideAccess: true, depth: 0, showHiddenFields: true }), paymentID)
 }
 
 export function parsePaymentTransaction(document: unknown, paymentID: string): PaymentTransaction {
@@ -317,6 +316,7 @@ const group: GroupField = {
     { name: 'snapshot', type: 'json' }, { name: 'snapshotHash', type: 'text' },
     { name: 'paymentMode', type: 'select', options: ['test', 'live', 'manual'] },
     { name: 'clientKey', type: 'text' },
+    { name: 'keyFingerprint', type: 'text', hidden: true },
   ],
 }
 
@@ -329,10 +329,10 @@ export function createTossAdapter(deps: AdapterDependencies = {}): PaymentAdapte
     initiatePayment: async ({ data, req, transactionsSlug }) => {
       const checkoutMethod = z.enum(['card', 'bank-transfer']).optional().parse(req.data?.checkoutMethod) ?? 'card'
       const direct = checkoutMethod === 'bank-transfer'
-      const config = adapterConfig(deps)
+      const config = adapterConfig(deps, req)
       if (direct && nativeProductionCheckoutState(config) === 'disabled') throw new Error('Bank checkout unavailable')
-      const channel = !direct ? { clientKey: config.clientKey, paymentMode: config.mode }
-        : { clientKey: 'bank-transfer', paymentMode: 'manual' }
+      const channel = !direct ? { clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) }
+        : { clientKey: 'bank-transfer', paymentMode: 'manual', keyFingerprint: null }
       const attemptID = uuid.parse(req.data?.attemptID)
       if (!req.user || req.user.collection !== 'users') throw new Error('Customer mismatch')
       await requirePaymentTransaction(req)
@@ -347,7 +347,7 @@ export function createTossAdapter(deps: AdapterDependencies = {}): PaymentAdapte
             req, overrideAccess: false, depth: 0 })
           const shippingAddress = shippingAddressSchema.parse(data.shippingAddress)
           const found = await req.payload.find({ collection: transactionsSlug as CollectionSlug, req, overrideAccess: true,
-            pagination: false, depth: 0, limit: 2, where: { or: [
+            pagination: false, depth: 0, limit: 2, showHiddenFields: true, where: { or: [
               { 'toss.prepareKey': { equals: prepareKey } }, { 'portone.prepareKey': { equals: prepareKey } },
             ] } })
           if (found.docs.length > 1) throw new Error('Ambiguous payment preparation')
@@ -370,7 +370,7 @@ export function createTossAdapter(deps: AdapterDependencies = {}): PaymentAdapte
               || saved.quantity !== currentCart.items[0].quantity || JSON.stringify(saved.shippingAddress) !== JSON.stringify(shippingAddress)
               || optionalRelationshipID(currentCart.items[0].variant) !== (saved.version === 2 ? saved.variantID : null)
               || row.checkoutMethod !== checkoutMethod || row.toss.paymentMode !== channel.paymentMode
-              || row.toss.clientKey !== channel.clientKey) throw new Error('Payment attempt cannot be rebound')
+              || row.toss.clientKey !== channel.clientKey || (row.toss.keyFingerprint ?? null) !== channel.keyFingerprint) throw new Error('Payment attempt cannot be rebound')
             if (direct && row.order && row.status === 'processing') return { message: 'Awaiting transfer', outcome: 'awaiting-transfer', orderID: relationshipID(row.order), transactionID: row.id }
             return statusOnly
           }
@@ -452,9 +452,9 @@ export function createTossAdapter(deps: AdapterDependencies = {}): PaymentAdapte
     confirmOrder: async ({ data, req, transactionsSlug, finalizeOrder }) => {
       await requirePaymentTransaction(req)
       assertOrdinaryReconciliation(req)
-      const config = adapterConfig(deps)
+      const config = adapterConfig(deps, req)
       await lockCommerce(req, [])
-      if (config.mode === 'test' && !canSettleTestCard(config)) throw new Error('Test settlement requires the sandbox')
+      if (config.mode === 'test' && !canSettleTestCard(config, process.env, req)) throw new Error('Test settlement requires the sandbox')
       const transactionID = uuid.parse(data.transactionID)
       const row = await readPaymentTransaction(req, providerPaymentId.parse(data.paymentID), transactionsSlug)
       const snapshot = row.toss.snapshot

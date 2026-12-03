@@ -185,7 +185,9 @@ try {
       await readLegacy()
       await payload.db.migrateDown()
     } else if (phase === 'upgrade') {
-      assert.equal(migrations.at(-1)?.name, '20261203_000100_toss_additive')
+      assert.deepEqual(migrations.slice(-2).map(entry => entry.name), [
+        '20261203_000100_toss_additive', '20261204_000100_toss_key_fingerprint',
+      ])
       await payload.db.migrate({ migrations: registered })
       await readLegacy()
     } else if (phase === 'settle') {
@@ -436,19 +438,41 @@ try {
           const buyer = await seedNativeCart(payload, await seedMember(payload), editions[0], null)
           const quote = await readNativeCheckout(await createLocalReq({ user: buyer.user }, payload))
           assert.ok(quote)
-          const attempt = await initiateThroughEndpoint(payload, buyer.user, { cartID: buyer.cartID, nativeQuote: quote.quote,
+          const prepared = await initiateThroughEndpoint(payload, buyer.user, { cartID: buyer.cartID, nativeQuote: quote.quote,
             shippingAddress: ship }, undefined, true, testChannel) as { transactionID: ReturnType<typeof randomUUID>; paymentID: string }
+          const { transactionID, paymentID } = prepared
+          const attempt = { transactionID, paymentID }
+          const { tossKeyFingerprint } = await import('../../../src/lib/commerce/toss/config')
+          const pinned = await payload.findByID({ collection: 'transactions', id: transactionID, showHiddenFields: true })
+          assert.equal(pinned.toss?.keyFingerprint, tossKeyFingerprint(testChannel))
+          const visible = await payload.findByID({ collection: 'transactions', id: transactionID })
+          assert.equal(visible.toss?.keyFingerprint, undefined)
+          assert.equal(JSON.stringify(prepared).includes(pinned.toss!.keyFingerprint!), false)
+          const wrongSecret = { ...testChannel, secretKey: 'test_gsk_docs_OTHERKEY02' }
+          let wrongKeyDispatches = 0
+          await assert.rejects(reconcileProviderPayment(await createLocalReq({}, payload), paymentID,
+            { config: wrongSecret, getPayment: async () => { wrongKeyDispatches++; return null } }),
+            /Toss payment key pair does not match the prepared attempt/)
+          assert.equal(wrongKeyDispatches, 0)
+          assert.equal((await rowsFor(transactionID)).reconciliation.length, 0)
           const sandboxAttempt = { ...buyer, ...attempt, expectedAmount: quote.quote.totalAmount }
+          let reads = 0
           let approvals = 0
           const confirm = await confirmation(payload, sandboxAttempt, { providerConfig: testChannel,
             expectedAmount: sandboxAttempt.expectedAmount, provider: {
-              getPayment: async () => providerState(sandboxAttempt, approvals ? 'DONE' : 'IN_PROGRESS'),
+              getPayment: async () => { reads++; return providerState(sandboxAttempt, approvals ? 'DONE' : 'IN_PROGRESS') },
               confirmPayment: async (input) => {
                 assert.equal(input.amount, sandboxAttempt.expectedAmount)
                 approvals++
                 return { outcome: 'confirmed', evidence: providerState(sandboxAttempt, 'DONE') }
               },
             } })
+          for (const host of ['sophomores.co', 'www.sophomores.co', 'shop.sophomores.co']) {
+            assert.equal((await confirm.runBrowser('fixture-card-recovery', `https://${host}`)).status, 503)
+          }
+          assert.equal(reads, 0)
+          assert.equal(approvals, 0)
+          assert.equal((await payload.findByID({ collection: 'transactions', id: transactionID })).status, 'pending')
           const response = await confirm.runBrowser('fixture-card-recovery')
           assert.equal(response.status, 200)
           const { orderID } = await response.json()
@@ -463,6 +487,13 @@ try {
             reason: 'Fixture only', deps: { config: { ...testChannel, clientKey: 'test_gck_docs_OTHERKEY01' },
               cancelPayment: async () => assert.fail('A different key must not cancel this order') } })
           assert.deepEqual(unmatched, { outcome: 'refused', reason: 'other-payment-channel' })
+          const mismatchedSecret = await requestOrderRefund({ req: await createLocalReq({ user: staff }, payload), orderID,
+            reason: 'Fixture only', deps: { config: wrongSecret, cancelPayment: async () => {
+              wrongKeyDispatches++
+              return { ok: true }
+            } } })
+          assert.deepEqual(mismatchedSecret, { outcome: 'refused', reason: 'other-payment-channel' })
+          assert.equal(wrongKeyDispatches, 0)
           await delay(2200)
           let refunds = 0
           const refund = async () => requestOrderRefund({ req: await createLocalReq({ user: staff }, payload), orderID, reason: 'Fixture only',
@@ -479,7 +510,22 @@ try {
           const refunded = await payload.findByID({ collection: 'orders', id: orderID })
           assert.equal(refunded.status, 'refunded')
           assert.equal(refunded.commerceRefund?.source, 'admin')
-          console.log('PASS: sandbox TEST card follows settlement and receipt; matching-key staff refund closes once')
+          await delay(2200)
+          const latePaid = await reconcileProviderPayment(await createLocalReq({}, payload), paymentID,
+            { config: testChannel, getPayment: async () => providerState(sandboxAttempt, 'DONE') })
+          assert.equal((await latePaid.json()).outcome, 'late-paid-quarantined')
+          const conflicted = await payload.findByID({ collection: 'transactions', id: transactionID })
+          assert.equal(conflicted.status, 'cancelled')
+          assert.equal(conflicted.commerceResolutionConflict, true)
+          const { paymentContradictionScope } = await import('../../../src/lib/commerce/payments/accounting')
+          const contradictions = await payload.find({ collection: 'commerce-reconciliations', where: {
+            scope: { equals: paymentContradictionScope(transactionID, 1) },
+          } })
+          assert.equal(contradictions.totalDocs, 1)
+          const after = await payload.findByID({ collection: 'orders', id: orderID })
+          assert.equal(after.status, 'refunded')
+          assert.deepEqual(after.commerceRefund, refunded.commerceRefund)
+          console.log('PASS: production host blocked before TEST I/O; exact key pair settles and refunds once; post-refund Paid quarantined')
         } finally { delete process.env.PREVIEW_RUNTIME }
 
         const { EDITION_I_EVENT_ID, POLYGON_EDITION_I_LOCK, POLYGON_MEMBER_SAFE_OWNER, POLYGON_SIGNET_LOCK } =

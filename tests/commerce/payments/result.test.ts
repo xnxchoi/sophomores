@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { APIError, type PayloadRequest } from 'payload'
 import { createResultEndpoint } from '../../../src/lib/commerce/payments/result'
 import { commerceSnapshotHash } from '../../../src/lib/commerce/snapshot-hash'
+import { tossKeyFingerprint } from '../../../src/lib/commerce/toss/config'
 import { runReconciliation } from '../../../src/lib/commerce/payments/admission'
 import { createAdapterEndpoints } from '../../../src/lib/commerce/payments/endpoints'
 import { commercePlugin, secureCommerceEndpoint } from '../../../src/lib/commerce/ecommerce'
@@ -30,7 +31,8 @@ function fixture() {
   const transaction: Row = { id: transactionID, customer: customerID, cart: cartID, status: 'succeeded', order: orderID,
     paymentMethod: 'toss', checkoutMethod: 'card', amount: 45000, currency: 'KRW', items: [{ product: 'product', quantity: 1 }],
     commerceReviewHold: false, commerceResolutionConflict: false,
-    toss: { paymentID, prepareKey: 'a'.repeat(64), snapshot, snapshotHash, clientKey: widgetKeys.clientKey, paymentMode: 'live' } }
+    toss: { paymentID, prepareKey: 'a'.repeat(64), snapshot, snapshotHash, clientKey: widgetKeys.clientKey, paymentMode: 'live',
+      keyFingerprint: tossKeyFingerprint({ ...widgetKeys, mode: 'live', origin: 'http://localhost:3000', localTestCheckout: false }) } }
   const order: Row = { id: orderID, customer: customerID, commerceVersion: 'commerce-v1', commerceAttemptID: transactionID,
     commerceSnapshot: snapshot, transactions: [transactionID], amount: 45000, currency: 'KRW', status: 'processing',
     paymentMode: 'live', paymentMethod: 'card', paymentChannel: widgetKeys.clientKey,

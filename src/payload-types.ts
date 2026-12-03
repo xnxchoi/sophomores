@@ -2122,6 +2122,7 @@ export interface Transaction {
     snapshotHash?: string | null;
     paymentMode?: ('test' | 'live' | 'manual') | null;
     clientKey?: string | null;
+    keyFingerprint?: string | null;
   };
   billingAddress?: {
     title?: string | null;
@@ -3797,6 +3798,7 @@ export interface TransactionsSelect<T extends boolean = true> {
         snapshotHash?: T;
         paymentMode?: T;
         clientKey?: T;
+        keyFingerprint?: T;
       };
   billingAddress?:
     | T

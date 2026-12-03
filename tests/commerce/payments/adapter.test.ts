@@ -1,3 +1,4 @@
+import { tossKeyFingerprint } from '../../../src/lib/commerce/toss/config'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PayloadRequest } from 'payload'
@@ -28,7 +29,7 @@ async function fixture(inventory = 1, settleWhileLocking = false, admitted = tru
     amount: snapshot.totalAmount, currency: 'KRW', paymentMethod: 'toss', items: [{ product: snapshot.productID, quantity: 1 }],
     commerceReviewHold: false, commerceResolutionConflict: false,
     toss: { paymentID, prepareKey: 'a'.repeat(64), snapshot: structuredClone(snapshot), snapshotHash: commerceSnapshotHash(snapshot),
-      clientKey: config.clientKey, paymentMode: config.mode } }
+      clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) } }
   const req = { transactionID: 'real-db-session', user: { id: snapshot.customerID, collection: 'users' }, data: {},
     payload: { findByID: async ({ collection }: { collection: string }) => {
       if (collection !== 'products') return row

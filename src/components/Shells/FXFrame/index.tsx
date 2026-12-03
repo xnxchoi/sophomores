@@ -1,6 +1,7 @@
 "use client";
 import { SPRING_EASE } from "@/constants/animations";
-import { motionTokens } from "@/components/arc/_shared/motion-tokens";
+// Arc's own tokens, under their own name here: the site's are `motionTokens` from @/lib/motion-tokens (item 24).
+import { motionTokens as arcMotion } from "@/components/arc/_shared/motion-tokens";
 import { cn } from "@/lib/utils";
 import { useFrameState, useRPStore } from "@/providers/RP_Pro";
 import { AnimatePresence, useMotionValue, useSpring } from "motion/react";
@@ -51,11 +52,11 @@ export const FXFrame = () => {
           animate={{
             visibility: "visible",
             opacity: 1,
-            transition: motionTokens.spring.smooth
+            transition: arcMotion.spring.smooth
           }}
           exit={{
             opacity: 0,
-            transition: motionTokens.spring.smooth
+            transition: arcMotion.spring.smooth
           }}
           className={cn(
             "pointer-events-none fixed inset-0 z-10 mx-auto data-[visible=false]:animate-out data-[visible=false]:fade-out-0 data-[visible=true]:animate-in data-[visible=true]:fade-in-0"

@@ -327,3 +327,35 @@ export const menuCloseMotion = {
 export const eventImageMotion = {
   fade: { duration: motionTokens.duration.slow, ease: motionTokens.easing.smooth }
 } as const;
+
+/**
+ * The site's sheet curve: Osklen's floating panels and the drawer sheets (owner, 29 Nov: Osklen for the notices'
+ * animation). It was typed out by hand in each surface (motion audit, 2 Dec, item 24); `duration` is the notice strip's
+ * and help pill's, `drawer` the controlbar drawer's longer travel.
+ */
+export const sheetMotion = {
+  ease: [0.32, 0.72, 0, 1] as const,
+  duration: 0.3,
+  drawer: 0.45
+} as const;
+
+/**
+ * The header's hanging panels (shell/header-panels.tsx): the account menu and the bell panel grow slightly from the
+ * corner they hang from, top right, instead of stretching out of a sliver from their centre (motion audit, 2 Dec,
+ * item 11). The search dialog is a centred modal, so it keeps its centre.
+ */
+export const headerPanelMotion = {
+  scale: 0.96,
+  enter: { duration: 0.2, ease: motionTokens.easing.smooth },
+  exit: { duration: motionTokens.duration.fast, ease: [0.4, 0, 1, 1] as const }
+} as const;
+
+/**
+ * The cursor's hover caption (UX/Cursor): it starts from a visible size and its label arrives with it, easing out,
+ * where it grew from nothing and the label waited 0.15 s on a slow-starting curve (motion audit, 2 Dec, item 12).
+ */
+export const cursorCaptionMotion = {
+  hiddenScale: motionTokens.scale.hidden,
+  enter: { duration: motionTokens.duration.fast, ease: motionTokens.easing.smooth },
+  exit: { duration: motionTokens.duration.fast, ease: [0.4, 0, 1, 1] as const }
+} as const;

@@ -14,6 +14,7 @@ import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { FloatingFocusManager, useFloating } from "@floating-ui/react";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { reachableHref } from "@/lib/content/essays";
+import { headerPanelMotion, sheetMotion } from "@/lib/motion-tokens";
 
 function PanelRow({ href, title, hint, onClose, onClick }: { href: string; title: string; hint?: string; onClose: () => void; onClick?: (event: MouseEvent<HTMLElement>) => void }) {
   return (
@@ -71,13 +72,12 @@ export function NotificationPanel({
             }
           : undefined
       }
-      className="header-panel header-panel-notes absolute top-[calc(100%+10px)] right-0 z-45 min-w-64 w-[min(25rem,80vw)] min-h-60 rounded-lg bg-[oklch(from_var(--background)_l_c_h_/_0.8)] p-4 px-3 text-[var(--foreground)] backdrop-blur-md"
+      className="header-panel header-panel-notes absolute top-[calc(100%+10px)] right-0 z-45 min-w-64 w-[min(25rem,80vw)] min-h-60 origin-top-right rounded-lg bg-[oklch(from_var(--background)_l_c_h_/_0.8)] p-4 px-3 text-[var(--foreground)] backdrop-blur-md"
       role="dialog"
       aria-label={t('notifications')}
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9 }}
-      transition={{ duration: 0.2, ease: "easeOut" }}
+      initial={{ opacity: 0, scale: headerPanelMotion.scale }}
+      animate={{ opacity: 1, scale: 1, transition: headerPanelMotion.enter }}
+      exit={{ opacity: 0, scale: headerPanelMotion.scale, transition: headerPanelMotion.exit }}
     >
       <p className="mb-1 text-base font-normal tracking-[-0.01em]">{t('notifications')}</p>
       <div className="flex max-h-[18rem] flex-col gap-2 overflow-auto">
@@ -99,13 +99,17 @@ export function NotificationPanel({
               <m.article
                 key={item.id}
                 className="relative overflow-hidden rounded-lg p-4"
-                initial={{ translateX: "50%", opacity: 0 }}
-                animate={{
-                  translateX: "0%",
-                  opacity: 1,
-                  transition: { type: "spring", damping: 12, mass: 0.5, visualDuration: 0.1 }
+                // A dismissed row folds its height away as it fades, on the panel's sheet curve, so the rows below close
+                // up with it instead of jumping (motion audit, 2 Dec, item 14).
+                initial={{ opacity: 0, height: "auto" }}
+                animate={{ opacity: 1, height: "auto", transition: { duration: sheetMotion.duration, ease: sheetMotion.ease } }}
+                exit={{
+                  opacity: 0,
+                  height: 0,
+                  paddingTop: 0,
+                  paddingBottom: 0,
+                  transition: { duration: sheetMotion.duration, ease: sheetMotion.ease }
                 }}
-                exit={{ translateX: "-100%" }}
               >
                 {href ? (
                   <Link href={href} onClick={onClose} className="block pr-8 focus-visible:underline focus-visible:underline-offset-4">
@@ -158,12 +162,11 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
     <m.div
       inert={!present}
       data-header-panel
-      className="header-panel absolute top-[calc(100%+10px)] right-0 z-45 min-w-64 rounded-lg bg-[oklch(from_var(--background)_l_c_h_/_0.8)] p-4 px-3 text-[var(--foreground)] backdrop-blur-md"
+      className="header-panel absolute top-[calc(100%+10px)] right-0 z-45 min-w-64 origin-top-right rounded-lg bg-[oklch(from_var(--background)_l_c_h_/_0.8)] p-4 px-3 text-[var(--foreground)] backdrop-blur-md"
       role="menu"
-      initial={{ opacity: 0, scaleX: 0.01 }}
-      animate={{ opacity: 1, scaleX: 1 }}
-      exit={{ opacity: 0, scaleX: 0.01 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
+      initial={{ opacity: 0, scale: headerPanelMotion.scale }}
+      animate={{ opacity: 1, scale: 1, transition: headerPanelMotion.enter }}
+      exit={{ opacity: 0, scale: headerPanelMotion.scale, transition: headerPanelMotion.exit }}
     >
       {ACCOUNT_LINKS.map((link) => (
         <PanelRow key={link.title} href={link.href} title={rowT(link.title)} onClose={onClose} />

@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/core/Button";
 import { Link } from "@/components/core/Link/Link";
 import { siteLayer } from "@/constants/site-layers";
+import { noticeMotion, sheetMotion } from "@/lib/motion-tokens";
 import { useRPStore } from "@/providers/RP_Pro";
 import { useIsMobile } from "@/providers/MiddleMan";
 import { siteNoticesURL, toSiteNotices, type SiteNotice } from "@/lib/content/site-notices";
@@ -284,8 +285,8 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
               key="strip"
               aria-hidden="true"
               initial={{ x: "100%", opacity: 0 }}
-              animate={{ x: 0, opacity: 1, transition: { duration: 0.3, ease: [0.32, 0.72, 0, 1] } }}
-              exit={{ x: "100%", opacity: 0, transition: { duration: 0.3, ease: [0.32, 0.72, 0, 1] } }}
+              animate={{ x: 0, opacity: 1, transition: { duration: sheetMotion.duration, ease: sheetMotion.ease } }}
+              exit={{ x: "100%", opacity: 0, transition: { duration: sheetMotion.duration, ease: sheetMotion.ease } }}
               className="pointer-events-none fixed right-0 bottom-0 w-[min(28rem,45vw)]"
               style={{ top: place.strip, zIndex: siteLayer.notices }}
             >
@@ -303,9 +304,19 @@ function Stack({ notices: pending }: { notices: Promise<SiteNotice[]> }) {
               {visible.map((notice, index) => (
                 <m.div
                   key={notice.id}
-                  initial={{ opacity: 0, y: "-100%" }}
-                  animate={{ opacity: 1, y: 0, transition: { duration: 0.5, delay: 0.06 + index * 0.05, ease: [0, 0, 0.2, 1] } }}
-                  exit={{ opacity: 0, y: "-60%", transition: { duration: 0.2, ease: [0.4, 0, 0.2, 1] } }}
+                  initial={{ opacity: 0, y: noticeMotion.enterY }}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    transition: {
+                      duration: noticeMotion.enter.duration,
+                      delay: noticeMotion.enter.delay + index * noticeMotion.enter.stagger,
+                      ease: noticeMotion.enter.ease
+                    }
+                  }}
+                  // A closed card folds its height and gap away as it leaves, so the cards below close up with it instead
+                  // of jumping when it is gone (motion audit, 2 Dec, item 14).
+                  exit={{ opacity: 0, y: noticeMotion.exitY, height: 0, marginBottom: 0, transition: noticeMotion.exit }}
                   className="group relative mb-1.5 max-w-full rounded-[14px] bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] backdrop-blur-xl md:mb-2 pointer-coarse:mb-5"
                 >
                   <NoticeBody notice={notice} />

@@ -4,8 +4,10 @@ import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
 import { Drawer } from "@base-ui/react/drawer";
 import { useTranslations } from "next-intl";
 import { AnimatePresence } from "motion/react";
-import { useEffect, useRef, type RefObject } from "react";
+import * as m from "motion/react-m";
+import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { siteLayer } from "@/constants/site-layers";
+import { sheetMotion } from "@/lib/motion-tokens";
 import type { Notification } from "@/lib/content/slots";
 import { useRPStore } from "@/providers/RP_Pro";
 import {
@@ -70,15 +72,23 @@ export function ControlbarDrawer({
     >
       <Drawer.Portal container={container}>
         {/* Our own backdrop: a non-modal drawer has no outside-press dismissal, and this one sits under
-            the strip (28 under 29) so the strip stays tappable. */}
-        {open && (
-          <div
-            aria-hidden="true"
-            onClick={() => setSideDrawerOpen(false)}
-            className="fixed inset-0 bg-background/50 backdrop-blur-sm"
-            style={{ zIndex: siteLayer.controlbarDrawer }}
-          />
-        )}
+            the strip (28 under 29) so the strip stays tappable. It fades with the panel's slide instead of snapping
+            on and off (motion audit, 2 Dec, item 15). */}
+        <AnimatePresence>
+          {open && (
+            <m.div
+              key="drawer-backdrop"
+              aria-hidden="true"
+              onClick={() => setSideDrawerOpen(false)}
+              className="fixed inset-0 bg-background/50 backdrop-blur-sm"
+              style={{ zIndex: siteLayer.controlbarDrawer }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: sheetMotion.drawer, ease: sheetMotion.ease }}
+            />
+          )}
+        </AnimatePresence>
         <Drawer.Viewport
           className="pointer-events-none fixed inset-0 flex items-end"
           style={{ zIndex: siteLayer.controlbarDrawer }}
@@ -87,12 +97,19 @@ export function ControlbarDrawer({
             finalFocus={() =>
               focusElsewhereRef.current ? false : (returnFocus.current ?? true)
             }
-            className="pointer-events-auto flex h-[65dvh] w-full [transform:translateY(var(--drawer-swipe-movement-y))] flex-col rounded-t-[16px] bg-background pt-7 text-foreground transition-transform duration-[450ms] ease-[cubic-bezier(0.32,0.72,0,1)] outline-none data-ending-style:[transform:translateY(100%)] data-ending-style:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-starting-style:[transform:translateY(100%)] data-swiping:select-none"
+            style={
+              {
+                "--sheet-duration": `${sheetMotion.drawer}s`,
+                "--sheet-ease": `cubic-bezier(${sheetMotion.ease.join(",")})`
+              } as CSSProperties
+            }
+            className="pointer-events-auto flex h-[65dvh] w-full [transform:translateY(var(--drawer-swipe-movement-y))] flex-col rounded-t-[16px] bg-background pt-7 text-foreground transition-transform duration-(--sheet-duration) ease-(--sheet-ease) outline-none data-ending-style:[transform:translateY(100%)] data-ending-style:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-starting-style:[transform:translateY(100%)] data-swiping:select-none"
           >
             <Drawer.Title className="sr-only">{t("menu")}</Drawer.Title>
             <Drawer.Content className="flex min-h-0 flex-1 flex-col">
-              <div className="flex-1 overflow-hidden">
-                <AnimatePresence mode="wait" initial={false}>
+              {/* The views overlap as they swap (each fills this box), so there is no empty beat between them (item 15). */}
+              <div className="relative flex-1 overflow-hidden">
+                <AnimatePresence initial={false}>
                   {view === "notifications" ? (
                     <NotificationsView
                       key="v-notif"

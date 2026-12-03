@@ -1,4 +1,5 @@
 "use client";
+import { motionTokens } from "@/lib/motion-tokens";
 import { Button } from "@/components/core/Button";
 
 import { useTranslations } from "next-intl";
@@ -59,8 +60,8 @@ export function DefaultLinks() {
       variants={defaultLinksContainer}
       initial="hidden"
       animate="show"
-      exit={{ opacity: 0 }}
-      className="flex h-full flex-col overflow-y-auto px-8 pt-4 pb-8 font-sans text-[23px]"
+      exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+      className="absolute inset-0 flex flex-col overflow-y-auto px-8 pt-4 pb-8 font-sans text-[23px]"
     >
       {menuLinks.map((link) => (
         <m.div key={link.href} variants={defaultLinksItem}>
@@ -91,8 +92,8 @@ export function NotificationsView({ notifications }: { notifications: Notificati
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      exit={{ opacity: 0 }}
-      className="flex h-full w-full flex-col"
+      exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+      className="absolute inset-0 flex flex-col"
     >
       <m.div variants={itemVariants} className="flex items-center justify-between px-6 pt-2 pb-3">
         <span className="font-sans text-[11px] tracking-widest text-foreground/55 uppercase">{t("notifications")}</span>
@@ -179,8 +180,8 @@ export function AccountView({ member }: { member?: Promise<HeaderMemberState> })
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      exit={{ opacity: 0 }}
-      className="flex h-full w-full flex-col"
+      exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+      className="absolute inset-0 flex flex-col"
     >
       <m.ul className="flex-1 px-3 pt-3">
         <m.li variants={itemVariants}>

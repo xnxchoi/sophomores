@@ -12,6 +12,7 @@ import { useControlbarHelp } from "@/components/shell/controlbar/slot";
 import { useFooterReveal } from "@/components/shell/Footer/footer-visibility";
 import { siteLayer } from "@/constants/site-layers";
 import { cn } from "@/lib/utils";
+import { sheetMotion } from "@/lib/motion-tokens";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { useIsMobile } from "@/providers/MiddleMan";
 import { useRPStore } from "@/providers/RP_Pro";
@@ -169,7 +170,7 @@ export function HelpPill({
           initial={inRow ? { opacity: 0 } : { opacity: 0, y: 12 }}
           animate={inRow ? { opacity: 1 } : { opacity: 1, y: 0 }}
           exit={inRow ? { opacity: 0 } : { opacity: 0, y: 12 }}
-          transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
+          transition={{ duration: sheetMotion.duration, ease: sheetMotion.ease }}
           className={cn(
             inRow
               ? "relative flex items-center"
@@ -184,7 +185,7 @@ export function HelpPill({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 8 }}
-                transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
+                transition={{ duration: sheetMotion.duration, ease: sheetMotion.ease }}
                 className={cn(
                   "w-max origin-bottom-left pl-2",
                   // Above the bar the list lies over the page, so it takes the page's ink back from the bar's own.

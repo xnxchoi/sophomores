@@ -138,7 +138,10 @@ const SLOT_DEFAULTS: Record<PlaceholderSlot, boolean> = { eventHeroImage: true, 
 
 const placeholderSwitches = cache(async (payload: Payload): Promise<Record<PlaceholderSlot, boolean>> => {
   const feed = await payload.findGlobal({ slug: "unsplash-feed" as GlobalSlug, depth: 0, overrideAccess: true })
-    .catch(() => null) as { placeholders?: Partial<Record<PlaceholderSlot, boolean | null>> | null } | null;
+    .catch((error: unknown) => {
+      payload.logger.warn({ msg: "Unsplash placeholder switches unreadable; using defaults", err: error instanceof Error ? error.message : String(error) });
+      return null;
+    }) as { placeholders?: Partial<Record<PlaceholderSlot, boolean | null>> | null } | null;
   const set = feed?.placeholders ?? {};
   return Object.fromEntries((Object.keys(SLOT_DEFAULTS) as PlaceholderSlot[]).map((slot) =>
     [slot, typeof set[slot] === "boolean" ? set[slot] : SLOT_DEFAULTS[slot]])) as Record<PlaceholderSlot, boolean>;

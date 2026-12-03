@@ -142,8 +142,8 @@ function Hero({ art, title, href, label }: { art: ProductMedia; title: string; h
       <img src={art.url} alt={art.alt ?? ""} loading="eager" draggable={false} className="block aspect-[16/9] w-full object-cover max-md:aspect-[4/5]" />
       <figcaption className="absolute inset-0 flex items-center justify-center p-6 text-center">
         <HeroCaption title={title} titleId="storefront-hero" href={href} label={label} />
+        {art.credit && <UnsplashCredit credit={art.credit} className="absolute bottom-3 left-4 z-1 rounded-full bg-background/75 px-2 text-foreground/80" />}
       </figcaption>
-      {art.credit && <UnsplashCredit credit={art.credit} className="absolute bottom-3 left-4 z-1 rounded-full bg-background/75 px-2 text-foreground/80" />}
     </figure>
   </section>;
 }

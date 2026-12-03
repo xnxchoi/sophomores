@@ -5,9 +5,10 @@ import { staffLabel } from "@/payload/staff-labels";
 const label = staffLabel;
 
 /**
- * The Unsplash feed (owner, 2 Dec): one Unsplash collection the owner keeps adding to fills empty event images, product
- * stage art and shelf piece images (lib/media/unsplash.server.ts). Staff choose the collection and how often it is read
- * again; `syncedAt` is the feed's own record of its last read, so a read happens only once the window has passed.
+ * The Unsplash feed (owner, 2 Dec): one Unsplash collection the owner keeps adding to fills empty image fields
+ * (lib/content/unsplash.server.ts), each only where Placeholders switches it on (owner, 4 Dec); a record's own
+ * *Placeholder field overrides its switch. Staff choose the collection and how often it is read again; `syncedAt` is the
+ * feed's own record of its last read, so a read happens only once the window has passed.
  */
 export const UnsplashFeed: GlobalConfig = {
   slug: "unsplash-feed",

@@ -4,6 +4,7 @@
 Description=Weekly restore check of the newest preview database dump
 Requires=docker.service
 After=docker.service preview-db-backup.service
+OnFailure=preview-db-backup-alert@%n.service
 
 [Service]
 Type=oneshot

@@ -3,6 +3,7 @@
 Description=Nightly dump of the preview database (sophomores_preview)
 Requires=docker.service
 After=docker.service
+OnFailure=preview-db-backup-alert@%n.service
 
 [Service]
 Type=oneshot

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- ~/Library/LaunchAgents/co.sophomores.preview-backup-pull.plist: the off-host copy of the preview database dumps
+     (deployment/ops/pull-preview-backups.sh, installed as ~/.local/bin/sophomores-pull-preview-backups).
+     Daily at 10:00 and at login; launchd runs a missed calendar slot after the Mac wakes. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>co.sophomores.preview-backup-pull</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>-c</string><string>exec /bin/bash "$HOME/.local/bin/sophomores-pull-preview-backups"</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+</dict>
+</plist>

@@ -15,8 +15,10 @@
 # container. It passes when pg_restore exits 0, the restored database has every table the dump lists, and its latest
 # applied Payload migration equals the live database's. The scratch database is dropped afterwards, pass or fail.
 #
-# Same host, same disk: these dumps protect against bad writes, bad migrations and a lost container volume. They do
-# not survive the loss of the VPS itself (no off-host copy yet).
+# Off-host copy: each kept dump is also encrypted with age to the owner's backup recipient
+# (/etc/sophomores/preview-backup-recipients.txt, public keys only) into /home/deploy/backup-outbox (deploy 0700, files
+# 0600), where the owner's Mac pulls it (deployment/ops/pull-preview-backups.sh, daily). Only ciphertext leaves the box.
+# A dump that cannot be encrypted fails the run, so the failure alert fires; the plaintext dump is still kept here.
 set -Eeuo pipefail
 umask 077
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -31,6 +33,8 @@ SCRATCH=sophomores_preview_restore_check
 DIR=/var/backups/sophomores-preview
 KEEP_DAYS=14
 KEEP_MIN=14
+RECIPIENTS=/etc/sophomores/preview-backup-recipients.txt
+OUTBOX=/home/deploy/backup-outbox
 
 say() { echo "preview-db-backup: $*"; }
 die() { say "FAIL: $*"; exit 1; }
@@ -63,20 +67,38 @@ backup() {
   (cd "$DIR" && sha256sum -- "${final##*/}" >"${final##*/}.sha256")
   sync -- "$DIR"
   say "PASS: $final ($(stat -c %s "$final") bytes, $entries tables with data)"
-  prune
+  prune "$DIR" dump
+  outbox "$final"
 }
 
-# Older than KEEP_DAYS, but never one of the newest KEEP_MIN dumps. Only files this script names are touched.
+# The encrypted copy for the owner's Mac. age refuses a recipients file it cannot parse.
+outbox() {
+  local src="$1" name tmp
+  [ -f "$RECIPIENTS" ] && [ ! -L "$RECIPIENTS" ] || die "no recipients file $RECIPIENTS: no off-host copy"
+  install -d -m 700 -o deploy -g deploy "$OUTBOX"
+  name="${src##*/}.age"; tmp="$OUTBOX/.partial-$name"
+  trap 'rm -f -- "$tmp"' EXIT
+  age -R "$RECIPIENTS" -o "$tmp" "$src" || die "age could not encrypt $src"
+  chown deploy:deploy "$tmp"; chmod 600 "$tmp"
+  sync -- "$tmp"; mv -T -- "$tmp" "$OUTBOX/$name"; trap - EXIT
+  sync -- "$OUTBOX"
+  say "PASS: encrypted copy $OUTBOX/$name for the off-host pull"
+  prune "$OUTBOX" dump.age
+}
+
+# $1 one of the two fixed folders, $2 dump|dump.age. Older than KEEP_DAYS, but never one of the newest KEEP_MIN.
+# Only files this script names are touched.
 prune() {
-  local f keep old=0
-  keep="$(find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump" -printf '%f\n' | sort | tail -n "$KEEP_MIN")"
+  local where="$1" ext="$2" f keep old=0
+  case "$where|$ext" in "$DIR|dump" | "$OUTBOX|dump.age") ;; *) die "prune: unexpected $where $ext" ;; esac
+  keep="$(find "$where" -maxdepth 1 -type f -name "$DB-*.$ext" -printf '%f\n' | sort | tail -n "$KEEP_MIN")"
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     grep -qxF -- "$f" <<<"$keep" && continue
-    rm -f -- "$DIR/$f" "$DIR/$f.sha256"
+    rm -f -- "$where/$f" "$where/$f.sha256"
     old=$((old + 1))
-  done < <(find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump" -mtime +$((KEEP_DAYS - 1)) -printf '%f\n')
-  say "kept $(find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump" | wc -l) dumps; removed $old older than $KEEP_DAYS days"
+  done < <(find "$where" -maxdepth 1 -type f -name "$DB-*.$ext" -mtime +$((KEEP_DAYS - 1)) -printf '%f\n')
+  say "$where: kept $(find "$where" -maxdepth 1 -type f -name "$DB-*.$ext" | wc -l); removed $old older than $KEEP_DAYS days"
 }
 
 drop_scratch() { q postgres -c "DROP DATABASE IF EXISTS $SCRATCH WITH (FORCE)" >/dev/null; }

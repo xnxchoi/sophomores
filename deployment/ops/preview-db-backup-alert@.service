@@ -1,0 +1,11 @@
+# /etc/systemd/system/preview-db-backup-alert@.service: OnFailure of the preview backup units. %i is the failed unit's
+# name; deployment/ops/preview-db-backup-alert.sh mails the owner once an hour at most.
+[Unit]
+Description=Mail the owner that %i failed
+
+[Service]
+Type=oneshot
+RuntimeDirectory=preview-db-backup-alert-%i
+RuntimeDirectoryMode=0700
+ExecStart=/usr/local/sbin/sophomores-preview-db-backup-alert %i
+TimeoutStartSec=90

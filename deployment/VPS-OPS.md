@@ -54,10 +54,26 @@
   - the backup PASSed: `sophomores_preview-20261203T171816Z.dump`, 738 KB;
   - the restore check PASSed: 169 tables, latest migration `20261203_165502_interface_copy`, the same as live;
   - the scratch database was dropped.
-- **Not covered:**
-  - The dumps sit on the same disk. They do not survive the loss of the VPS (no off-host copy yet).
-  - A failed run shows only in the journal and in `systemctl --failed`; nothing mails anyone.
-  - The `sophomores_review` database in the same container is not dumped.
+- **Failure mail:** both units have `OnFailure=preview-db-backup-alert@%n.service` (`deployment/ops/preview-db-backup-alert.sh`, installed as `/usr/local/sbin/sophomores-preview-db-backup-alert`).
+  - It mails the owner through the key-grant alert mailbox (Zoho SMTP, same settings file), at most once an hour per unit.
+  - The SMTP password goes to curl through a 0600 netrc in the unit's runtime folder, never on a command line.
+  - Test it: `sudo systemd-run --wait --collect -p RuntimeDirectory=preview-db-backup-alert-test -E ALERT_TEST=1 /usr/local/sbin/sophomores-preview-db-backup-alert preview-db-backup.service`. A test mail went out on 4 Dec, and SMTP accepted it.
+- **Off-host copy:**
+  - After each kept dump, the backup also encrypts it with age into `/home/deploy/backup-outbox` (deploy 0700, files 0600), with the same retention.
+  - The recipient is in `/etc/sophomores/preview-backup-recipients.txt`, public key only: the owner's `hideaway-20261011.agekey` identity on his Mac.
+  - A failed encryption fails the run, so the alert fires.
+  - The Mac pulls the outbox with `deployment/ops/pull-preview-backups.sh`. It checks that each new file decrypts to a pg_dump (`PGDMP`) without writing plaintext, keeps 60 days in `~/Backups/Sophomores-preview` (0700) and logs to `pull.log` there.
+  - A pull by hand on 4 Dec PASSed with 1 file.
+  - **To run it daily** (10:00, at login, and after a missed sleep), install the LaunchAgent once on the Mac:
+
+    ```sh
+    install -m 700 deployment/ops/pull-preview-backups.sh ~/.local/bin/sophomores-pull-preview-backups
+    install -m 644 deployment/ops/co.sophomores.preview-backup-pull.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/co.sophomores.preview-backup-pull.plist
+    ```
+
+  - Keep a second copy of the age identity: it is the only key that opens these copies and the Hideaway backups.
+- **Not covered:** the `sophomores_review` database in the same container is not dumped.
 
 ### Restoring the live preview database
 
@@ -148,4 +164,7 @@ Their `docker inspect` JSON is in `/var/lib/sophomores-ops/stale-previews-202612
      - preview answers 401 on `/`, 303 on `/ar/` and 200 on `/api/health`;
      - the Hideaway names answer 503;
      - `sudo sshd -T` is still keys-only;
-     - `systemctl --failed` lists nothing new. Before the reboot it listed four old failures: three October one-shot preview units (`sophomores-ar-activate-20261017`, `sophomores-preview-prepare-20261015`, `sophomores-preview-session-activate-20261017`) and `systemd-networkd-wait-online`, which has failed since August.
+     - `systemctl --failed` is empty.
+- **Cleared before the reboot (4 Dec):**
+  - three failed October one-shot preview units (`reset-failed`);
+  - `systemd-networkd-wait-online`, which had failed on every boot since August. netplan waits for eth1–eth3, which have no carrier, so boot stalled 120 s. A drop-in, `/etc/systemd/system/systemd-networkd-wait-online.service.d/99-eth0-only.conf`, waits for eth0 only, and the unit now passes.

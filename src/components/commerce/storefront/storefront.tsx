@@ -3,6 +3,7 @@ import type { CommerceEditionShop } from "@/lib/commerce/editions";
 import { Link } from "@/components/core/Link/Link";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { cn } from "@/lib/utils";
+import { EditionsRail, HeroCaption } from "./storefront-motion";
 import { labelledSeedArt, readProductPageContent, type ProductMedia, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
 
 type Listed = Extract<CommerceEditionShop, { status: "displayable" }>["products"][number];
@@ -47,30 +48,24 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
           <FocusShape>{t("viewShelf")} →</FocusShape>
         </Link>
       </div>
-      {shown.length > 0 && <ul className="mt-5 flex snap-x snap-mandatory scroll-px-[30px] gap-[21px] overflow-x-auto overscroll-x-contain px-[30px] [scrollbar-width:none] max-md:mt-4 max-md:scroll-px-0 max-md:gap-0 max-md:px-0 [&::-webkit-scrollbar]:hidden">
-        {shown.map(({ entry, content, photos }) => {
-          const title = content.shelfTitle ?? entry.product.title;
-          return <li key={entry.product.productID} className="w-[408px] shrink-0 snap-start max-md:w-1/2">
-            <Link href={productHref(entry)} className="group/card group/focus block outline-none">
-              <FocusShape className="block rounded-[14px]">
-                <span className="relative block aspect-[408/567] overflow-hidden rounded-[14px] bg-muted">
-                  <img src={photos[0].url} alt={photos[0].alt ?? ""} loading="lazy" draggable={false} className="absolute inset-0 size-full object-cover" />
-                  {photos[1] && <img src={photos[1].url} alt="" aria-hidden="true" loading="lazy" draggable={false}
-                    className="absolute inset-0 size-full object-cover opacity-0 pointer-fine:group-hover/card:opacity-100" />}
-                </span>
-              </FocusShape>
-              <span className="mt-3 flex items-start justify-between gap-4 px-3 text-sm leading-[1.35] max-md:px-4 max-md:text-[13px]">
-                <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{title}</span>
-                <span className="shrink-0 text-right tabular-nums text-foreground/85">
-                  {money.format(entry.offer.priceKRW)}
-                  {entry.offer.availableQuantity === 0 && <span className="block text-xs text-muted-foreground">{sold("editionSoldOut")}</span>}
-                </span>
-              </span>
-            </Link>
-          </li>;
-        })}
+      {/* Three or more: Osklen's rail. Fewer would leave most of a rail empty, so two stand as a pair across the width (their
+          two-up category cards) and one as a feature, its photo beside its name, price and way in. */}
+      {shown.length >= 3 && <EditionsRail count={shown.length}>
+        {shown.map(({ entry, content, photos }) => <li key={entry.product.productID} className="w-[408px] shrink-0 snap-start max-md:w-1/2">
+          <EditionCard href={productHref(entry)} title={content.shelfTitle ?? entry.product.title} photos={photos}
+            price={money.format(entry.offer.priceKRW)} soldOut={entry.offer.availableQuantity === 0 ? sold("editionSoldOut") : null} />
+        </li>)}
+      </EditionsRail>}
+      {shown.length === 2 && <ul role="list" className="mt-5 grid grid-cols-2 gap-[21px] px-[30px] max-md:mt-4 max-md:gap-0 max-md:px-0">
+        {shown.map(({ entry, content, photos }) => <li key={entry.product.productID}>
+          <EditionCard href={productHref(entry)} title={content.shelfTitle ?? entry.product.title} photos={photos} tall={false}
+            price={money.format(entry.offer.priceKRW)} soldOut={entry.offer.availableQuantity === 0 ? sold("editionSoldOut") : null} />
+        </li>)}
       </ul>}
-      {unphotographed.length > 0 && <ul aria-label={t("heading")} className={cn("px-[30px] max-md:px-4", shown.length > 0 ? "mt-10" : "mt-5 max-md:mt-4")}>
+      {shown.length === 1 && shown.map(({ entry, content, photos }) => <Feature key={entry.product.productID} href={productHref(entry)}
+        title={content.shelfTitle ?? entry.product.title} photos={photos} price={money.format(entry.offer.priceKRW)} label={t("seeDetails")}
+        soldOut={entry.offer.availableQuantity === 0 ? sold("editionSoldOut") : null} />)}
+      {unphotographed.length > 0 && <ul role="list" className={cn("px-[30px] max-md:px-4", shown.length > 0 ? "mt-10" : "mt-5 max-md:mt-4")}>
         {unphotographed.map(({ entry, content }) => <li key={entry.product.productID} className="border-t border-foreground/15 last:border-b">
           <Link href={productHref(entry)} className="group/focus flex min-h-12 items-center justify-between gap-6 py-2 text-sm leading-[1.35] transition-opacity hover:opacity-70 max-md:text-[13px]">
             <FocusShape className="min-w-0 font-medium [overflow-wrap:anywhere]">{content.shelfTitle ?? entry.product.title}</FocusShape>
@@ -85,6 +80,53 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
   </main>;
 }
 
+/** One edition's card: its photo (the second on hover where it has one, as Osklen's), then name and price on one line.
+ * `tall`: the rail's portrait card (Osklen's 408 x 567); the pair's is a little squarer, and on wider windows no taller
+ * than the window leaves room for, so its name and price stay in view (the photo crops). */
+function EditionCard({ href, title, photos, price, soldOut, tall = true }: { href: string; title: string; photos: ProductMedia[]; price: string;
+  soldOut: string | null; tall?: boolean }) {
+  return <Link href={href} className="group/card group/focus block outline-none">
+    <FocusShape className="block rounded-[14px]">
+      <span className={cn("relative block overflow-hidden rounded-[14px] bg-muted", tall ? "aspect-[408/567]" : "aspect-[4/5] w-full md:max-h-[calc(100dvh-16rem)]")}>
+        <EditionPhotos photos={photos} />
+      </span>
+    </FocusShape>
+    <span className="mt-3 flex items-start justify-between gap-4 px-3 text-sm leading-[1.35] max-md:px-4 max-md:text-[13px]">
+      <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{title}</span>
+      <span className="shrink-0 text-right tabular-nums text-foreground/85">
+        {price}
+        {soldOut && <span className="block text-xs text-muted-foreground">{soldOut}</span>}
+      </span>
+    </span>
+  </Link>;
+}
+
+/** The only photographed edition: its photo at half the width, its name, price and way in beside it; on a phone, the
+ * card across the width. */
+function Feature({ href, title, photos, price, soldOut, label }: { href: string; title: string; photos: ProductMedia[]; price: string;
+  soldOut: string | null; label: string }) {
+  return <div className="mt-5 grid grid-cols-2 items-end gap-[21px] px-[30px] max-md:mt-4 max-md:grid-cols-1 max-md:gap-3 max-md:px-0">
+    <Link href={href} className="group/card group/focus block outline-none" tabIndex={-1} aria-hidden="true">
+      <span className="relative block aspect-[4/5] w-full overflow-hidden rounded-[14px] bg-muted md:max-h-[calc(100dvh-16rem)]"><EditionPhotos photos={photos} /></span>
+    </Link>
+    <div className="flex flex-col items-start gap-1 pb-1 max-md:px-4">
+      <p className="text-[22px] leading-[1.15] font-medium tracking-[-0.02em] [overflow-wrap:anywhere] max-md:text-[17px]">{title}</p>
+      <p className="text-sm tabular-nums text-foreground/85">{price}{soldOut && <span className="ml-2 text-xs text-muted-foreground">{soldOut}</span>}</p>
+      <Link href={href} className="group/focus mt-2 inline-flex min-h-11 items-center text-[13px] transition-opacity hover:opacity-70">
+        <FocusShape>{label} →<span className="sr-only">: {title}</span></FocusShape>
+      </Link>
+    </div>
+  </div>;
+}
+
+function EditionPhotos({ photos }: { photos: ProductMedia[] }) {
+  return <>
+    {photos[0] && <img src={photos[0].url} alt={photos[0].alt ?? ""} loading="lazy" draggable={false} className="absolute inset-0 size-full object-cover" />}
+    {photos[1] && <img src={photos[1].url} alt="" aria-hidden="true" loading="lazy" draggable={false}
+      className="absolute inset-0 size-full object-cover opacity-0 pointer-fine:group-hover/card:opacity-100" />}
+  </>;
+}
+
 /** Osklen's hero: the picture, rounded, over a blurred and darkened enlargement of itself (measured there: blur 56px,
  * brightness 0.75), with the product's name and its way in at the centre. */
 function Hero({ art, title, href, label }: { art: ProductMedia; title: string; href: string; label: string }) {
@@ -92,12 +134,8 @@ function Hero({ art, title, href, label }: { art: ProductMedia; title: string; h
     <img src={art.url} alt="" aria-hidden="true" draggable={false} className="absolute inset-0 -z-1 size-full scale-110 object-cover blur-[56px] brightness-75" />
     <figure className="relative w-[min(70vw,1000px)] overflow-hidden rounded-[32px] max-md:w-full max-md:rounded-[24px]">
       <img src={art.url} alt={art.alt ?? ""} loading="eager" draggable={false} className="block aspect-[16/9] w-full object-cover max-md:aspect-[4/5]" />
-      <figcaption className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-        {/* Frosted capsules in the page's own colours (Osklen's floating glass), so the name reads over any art in either mode. */}
-        <span id="storefront-hero" className="max-w-full rounded-[14px] bg-background/55 px-3 py-1 text-xl leading-tight font-medium text-balance text-foreground backdrop-blur-[12px] [overflow-wrap:anywhere]">{title}</span>
-        <Link href={href} className="group/focus inline-flex min-h-11 items-center">
-          <FocusShape className="inline-flex h-7 items-center rounded-full bg-background/55 px-3 text-[13px] text-foreground backdrop-blur-[12px] transition-colors hover:bg-background/75">{label}</FocusShape>
-        </Link>
+      <figcaption className="absolute inset-0 flex items-center justify-center p-6 text-center">
+        <HeroCaption title={title} titleId="storefront-hero" href={href} label={label} />
       </figcaption>
     </figure>
   </section>;

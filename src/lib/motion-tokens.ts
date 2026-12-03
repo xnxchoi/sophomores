@@ -315,5 +315,6 @@ export const invitationDialogMotion = {
 export const menuCloseMotion = {
   duration: 0.8,
   ease: motionTokens.easing.smooth,
-  previewFade: { duration: 0.22, ease: "power2.out" }
+  // The card's DOM layer (GSAP ease name) and its WebGL field (Motion ease) fade together.
+  previewFade: { duration: 0.22, ease: "power2.out", motionEase: [0.25, 0.46, 0.45, 0.94] as const }
 } as const;

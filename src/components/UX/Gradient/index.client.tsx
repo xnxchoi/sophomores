@@ -9,7 +9,7 @@ import {
 } from "@react-three/drei";
 import { extend, useFrame } from "@react-three/fiber";
 import { animate, useMotionValueEvent } from "motion/react";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   Color as ThreeColor,
   DoubleSide,
@@ -21,6 +21,7 @@ import {
 } from "three";
 import { useShallow } from "zustand/shallow";
 import { TWEEN_EASE } from "@/constants/animations";
+import { menuCloseMotion } from "@/lib/motion-tokens";
 import { useFrameFactor, useRPStore } from "@/providers/RP_Pro";
 import { useCanvasClaim } from "@/components/gl/canvas-frameloop";
 import fragmentShader from "./shaders/fragment.glsl";
@@ -28,12 +29,21 @@ import vertexShader from "./shaders/vertex.glsl";
 
 export function VGradient() {
   const navIsOpen = useRPStore((l) => l.navIsOpen);
-  useCanvasClaim(navIsOpen);
+  // The menu card's field fades out on close (menuCloseMotion.previewFade) instead of switching off in one frame,
+  // which showed the shrunken page in the card before it began to grow (motion audit, 2 Dec).
+  const [closing, setClosing] = useState(false);
+  const [wasOpen, setWasOpen] = useState(navIsOpen);
+  if (wasOpen !== navIsOpen) {
+    setWasOpen(navIsOpen);
+    setClosing(!navIsOpen);
+  }
+  const shown = navIsOpen || closing;
+  useCanvasClaim(shown);
 
   return (
     <View
       className="absolute inset-0 z-200"
-      visible={navIsOpen}
+      visible={shown}
       data-active={navIsOpen}
     >
       <PerspectiveCamera
@@ -42,9 +52,9 @@ export function VGradient() {
         position={[0, 0, 1]}
         fov={45}
         aspect={2}
-        makeDefault={navIsOpen}
+        makeDefault={shown}
       />
-      <GradientInner />
+      <GradientInner closing={closing} onClosed={() => setClosing(false)} />
     </View>
   );
 }
@@ -56,7 +66,7 @@ type UpdateColorProps =
       | { focused: string | -1; selected: string | -1 }
     );
 useTexture.preload("/assets/seamless.png");
-function GradientInner() {
+function GradientInner({ closing, onClosed }: { closing: boolean; onClosed: () => void }) {
   const navIsOpen = useRPStore(useShallow((l) => l.navIsOpen));
   const noiseTexture = useTexture("/assets/seamless.png", (texture) => {
     texture.wrapS = texture.wrapT = RepeatWrapping;
@@ -275,13 +285,39 @@ function GradientInner() {
     gradientt.current &&
       (gradientt.current.uniforms.u_time.value += delta * 0.02);
   });
+  // The close fade runs on the shader's own opacity; opening restores it at once.
+  const onClosedRef = useRef(onClosed);
+  useEffect(() => {
+    onClosedRef.current = onClosed;
+  });
+  // Shader uniforms are the live GPU state, not React state (as menu-gradient.tsx).
+  /* eslint-disable react-hooks/immutability */
+  useEffect(() => {
+    const opacity = gradientt.current?.uniforms.u_opacity;
+    if (!opacity) return;
+    if (!closing) {
+      if (navIsOpen) opacity.value = 1;
+      return;
+    }
+    const fade = animate(opacity.value, 0, {
+      duration: menuCloseMotion.previewFade.duration,
+      ease: menuCloseMotion.previewFade.motionEase,
+      onUpdate: (value) => {
+        opacity.value = value;
+      },
+      onComplete: () => onClosedRef.current()
+    });
+    return () => fade.stop();
+  }, [closing, navIsOpen]);
+  /* eslint-enable react-hooks/immutability */
   return (
     <>
-      <mesh raycast={meshBounds} visible={navIsOpen}>
+      <mesh raycast={meshBounds} visible={navIsOpen || closing}>
         <planeGeometry args={[10, 10, 192, 192]} />
         {/** @ts-ignore */}
         <gradientShader
           ref={gradientt}
+          transparent
           extensions={{
             derivatives: "#extension GL_OES_standard_derivatives: enable"
           }}

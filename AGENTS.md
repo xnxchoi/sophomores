@@ -42,6 +42,17 @@ TDD/coverage/test-only, blanket isolation and project-level proposal-approval ho
   and unresolved behavior. Actual broken journeys inform repair without freezing
   unrelated work. Source review/council/ADR is not owner/live/provider acceptance.
 
+## No rule goes unchecked (owner rule, 2026-12-04)
+
+Owner, verbatim: "no rule goes unchecked is the only rule … We don't gloss over the details." This applies to every model and session (Claude, Codex, Gemini): this file is the one place all of them read.
+
+- **Rules live in the repo, not in one model's memory.** Every owner rule and decision is in this file, the ADRs (`docs/adr/`) or the owner-rule ledger (`docs/owner-rules.md`). A rule known only to one agent's private memory does not count until it is written there.
+- **Check before you start, check before you report.** At the start of a task, list the owner rules and ADRs that govern it. Before reporting it done, check the change against each one and say which you checked. "Probably fine" is not a check.
+- **No discretionary gates.** Don't add a boot refusal, sale/readiness/attestation flag, format restriction, "needs X first" step or legacy-preservation path the owner didn't ask for. If safety seems to need one, ask first. Any you find already in the code, report.
+- **Verify every claim before it reaches the owner.** Something "can't be used", "is revoked", "is unavailable" or "is done" only after you checked the code, the provider or the live system. Say what you checked.
+- **Regular drift check.** At least once a day while work is landing, and before any public release, the coordinator checks main against the ADRs, the governing plan and the owner rules. It records the result in `docs/qa/drift/<date>.md`: drifted or stale ADRs, plan items that are claimed but missing, new discretionary gates, and rules broken. Owner-decided fixes go to the owning lane the same day.
+- **When the owner says something went wrong,** stop and sweep for every similar shortcut or gate, not just the one he named, and report them all in one list.
+
 ## Local workload safety
 
 - Agent-started dev servers, builds, typechecks and Node test runs must use

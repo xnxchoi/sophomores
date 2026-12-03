@@ -13,6 +13,7 @@ function problemMessage(problem: OverrideProblem, key: string, language: unknown
   const schema = language === "ko" && korean.Staff.schema.interfaceCopyKeyUnknown ? korean.Staff.schema : english.Staff.schema;
   if (problem === "unknownKey") return schema.interfaceCopyKeyUnknown;
   if (problem === "buildTimeKey") return schema.interfaceCopyKeyBuildTime;
+  if (problem === "directReadKey") return schema.interfaceCopyKeyDirectRead;
   if (problem === "invalidMessage") return schema.interfaceCopyInvalidMessage;
   const names = builtInArguments(key);
   return schema.interfaceCopyPlaceholders.replace("{names}", names.length > 0 ? names.join(", ") : "—");

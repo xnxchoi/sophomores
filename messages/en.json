@@ -1203,6 +1203,7 @@
       "interfaceCopyBuiltInKoreanDescription": "Blank means the site shows the English.",
       "interfaceCopyKeyUnknown": "This key isn’t in the site’s text. Copy it from messages/en.json.",
       "interfaceCopyKeyBuildTime": "We set admin labels when we build the site, so they can’t be changed here.",
+      "interfaceCopyKeyDirectRead": "Emails, phone verification and the developer panels don’t read these entries yet, so this key can’t be changed here.",
       "interfaceCopyInvalidMessage": "This text has a broken placeholder. Check that every opening brace has a closing one.",
       "interfaceCopyPlaceholders": "Use the same placeholders as the built-in English: {names}."
     }

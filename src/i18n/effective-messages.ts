@@ -33,14 +33,13 @@ let applied: { signature: string; messages: ReturnType<typeof applyOverrides> } 
 export async function getEffectiveMessages(locale: Locale) {
   // `next build` prerenders without a database; built-in text is correct there.
   if (process.env.NEXT_PHASE === "phase-production-build") return messagesByLocale[locale];
-  let overrides: CopyOverride[];
   try {
-    overrides = await readOverrides();
+    const overrides = await readOverrides();
+    if (overrides.length === 0) return messagesByLocale[locale];
+    const signature = JSON.stringify(overrides);
+    if (applied?.signature !== signature) applied = { signature, messages: applyOverrides(overrides) };
+    return applied.messages[locale];
   } catch {
     return messagesByLocale[locale];
   }
-  if (overrides.length === 0) return messagesByLocale[locale];
-  const signature = JSON.stringify(overrides);
-  if (applied?.signature !== signature) applied = { signature, messages: applyOverrides(overrides) };
-  return applied.messages[locale];
 }

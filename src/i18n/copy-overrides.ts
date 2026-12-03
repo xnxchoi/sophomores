@@ -12,10 +12,16 @@ import { withEnglishFallback } from "./messages";
 export const INTERFACE_COPY_SLUG = "interface-copy";
 
 export type CopyOverride = { key: string; en?: string | null; ko?: string | null };
-export type OverrideProblem = "unknownKey" | "buildTimeKey" | "invalidMessage" | "placeholders";
+export type OverrideProblem = "unknownKey" | "buildTimeKey" | "directReadKey" | "invalidMessage" | "placeholders";
 
 /** Payload reads these as plain strings when it builds its config, so an admin entry could never reach them. */
 const buildTimePrefix = "Staff.schema.";
+/**
+ * Read straight from the files, outside the page's messages: emails (src/components/mail, src/lib/{commerce,member-auth}
+ * mail content), the phone verification sheet (src/lib/phone-verification/messages.server.ts) and the developer
+ * panels. Refused until those readers use getEffectiveMessages, so a save never looks done without showing.
+ */
+const directReadPrefixes = ["Mail.", "Verification.", "VerificationTrial.", "Developer."];
 
 export function builtInText(key: string, locale: "en" | "ko"): string | undefined {
   const value: unknown = get(locale === "en" ? english : korean, key);
@@ -25,6 +31,7 @@ export function builtInText(key: string, locale: "en" | "ko"): string | undefine
 export function checkKey(key: string): OverrideProblem | null {
   if (builtInText(key, "en") === undefined) return "unknownKey";
   if (key.startsWith(buildTimePrefix)) return "buildTimeKey";
+  if (directReadPrefixes.some((prefix) => key.startsWith(prefix))) return "directReadKey";
   return null;
 }
 

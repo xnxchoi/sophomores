@@ -1203,6 +1203,7 @@
       "interfaceCopyBuiltInKoreanDescription": "비어 있으면 사이트에 영어가 나옵니다.",
       "interfaceCopyKeyUnknown": "사이트 문구에 없는 키입니다. messages/en.json에서 키를 복사해 넣으세요.",
       "interfaceCopyKeyBuildTime": "관리자 화면 라벨은 사이트를 빌드할 때 정해지므로 여기서 바꿀 수 없습니다.",
+      "interfaceCopyKeyDirectRead": "이메일, 전화번호 인증, 개발자 패널은 아직 이 항목을 읽지 않으므로 여기서 이 키를 바꿀 수 없습니다.",
       "interfaceCopyInvalidMessage": "자리표시자가 깨져 있습니다. 여는 중괄호마다 닫는 중괄호가 있는지 확인하세요.",
       "interfaceCopyPlaceholders": "기본 영어 문구와 같은 자리표시자를 쓰세요: {names}"
     }

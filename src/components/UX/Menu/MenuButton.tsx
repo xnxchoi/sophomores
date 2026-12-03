@@ -20,6 +20,7 @@ import React, {
   RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef
 } from "react";
 import { useShallow } from "zustand/shallow";
@@ -54,6 +55,26 @@ const t = useTranslations("Customer.menuButton");
   }, [isMobile, isTouch, mobileState, phoneState]);
   const px = useTransform(() => (phoneState.get() ? 12 : mobileState.get() ? 8 : (10 as number)));
   const wd = useMotionValue(64);
+  // The pill's rest width is its label plus padding, the same sum the open/close animation targets, so the closed pill
+  // is the same width on load as after a first open and close (was 64 px on load, then 53 px: motion audit, 2 Dec).
+  // Measured again when the label's box changes (font load, locale).
+  useLayoutEffect(() => {
+    const menuText = menuTextRef.current;
+    const closeText = closeTextRef.current;
+    if (!menuText || !closeText) return;
+    const measure = () => {
+      if (navState.isAnimating() || wd.isAnimating()) return;
+      // The padding as px gives it (read from the hook's values, which this layout effect sees before px's own sources).
+      const padding = isMobile && isTouch ? 12 : isMobile ? 8 : 10;
+      wd.set(padding * 2 + (navState.get() ? closeText.offsetWidth : menuText.offsetWidth));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(menuText);
+    observer.observe(closeText);
+    return () => observer.disconnect();
+  }, [navState, wd, isMobile, isTouch]);
   const __iconY = useTransform(() => (navState.get() ? 0 : (50 as number)));
   const _iconY = useSpring(__iconY, {
     visualDuration: 0.6,
@@ -154,7 +175,7 @@ const t = useTranslations("Customer.menuButton");
       className={cn(
         "rp_btn relative flex h-6 max-md:h-8! phone:h-7! items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs backdrop-blur-[var(--header-button-blur,24px)] outline-none",
         "leading-[140%] font-normal tracking-[-0.01em]",
-        "w-[64px] overflow-hidden transition-all duration-300 ease-out-power3 hover:border-current! hover:bg-transparent! data-[state=true]:w-[77px] data-[state=true]:border-current! data-[state=true]:bg-transparent!",
+        "w-[64px] overflow-hidden transition-[border-color,background-color] duration-300 ease-out-power3 hover:border-current! hover:bg-transparent! data-[state=true]:w-[77px] data-[state=true]:border-current! data-[state=true]:bg-transparent!",
         className
       )}
       style={{

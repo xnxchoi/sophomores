@@ -21,18 +21,47 @@ export function editionIRunnerConfigured(env: Readonly<Record<string, string | u
     env.KEY_GRANT_POLYGON_EVENT_LOCKS?.toLowerCase() === POLYGON_EDITION_I_LOCK.toLowerCase();
 }
 
+const FEE_HISTORY_BLOCKS = 20;
+/** Gas one grant can use: about 261,000 observed on Polygon (3 Dec), with headroom. */
+const GRANT_GAS_UPPER = 350_000n;
+
+/**
+ * The balance one grant needs at a likely-high fee: GRANT_GAS_UPPER × (base fee + tip), where
+ * - base fee = the larger of mean + 2σ over the recent blocks and the latest base fee raised by two full EIP-1559
+ *   steps (12.5% each), so a short spike or a rising trend is covered;
+ * - tip = the highest 90th-percentile tip seen in those blocks;
+ * then 50% margin, and never more than the per-transaction cap `budget`.
+ */
+export function requiredBalance(baseFees: readonly bigint[], tips: readonly bigint[], budget: bigint): bigint {
+  if (baseFees.length === 0) return budget;
+  const values = baseFees.map(Number);
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const sigma = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
+  const latest = baseFees[baseFees.length - 1];
+  const spread = BigInt(Math.ceil(mean + 2 * sigma));
+  const rising = (latest * 81n) / 64n; // two 12.5% steps
+  const baseFee = spread > rising ? spread : rising;
+  const tip = tips.reduce((top, value) => (value > top ? value : top), 0n);
+  const estimate = (GRANT_GAS_UPPER * (baseFee + tip) * 3n) / 2n;
+  return estimate < budget ? estimate : budget;
+}
+
 /** Read only. Check the pinned signer's roles, ownership and available POL before opening the grant queue. */
 export async function editionIPreflight(transport: Transport, budget: bigint) {
   const client = createPublicClient({ chain: polygon, transport });
   try {
     if (await client.getChainId() !== POLYGON_CHAIN_ID) return "chain_mismatch";
     const blockNumber = await client.getBlockNumber();
-    // Require funds for at least one transaction at the approved cap; count pending expenditure too.
-    const [current, pending] = await Promise.all([
+    // Require funds for one grant at a likely-high fee, not the whole per-transaction cap: the cap stays the ceiling
+    // each send is checked against (transactions.ts), but holding it in reserve stranded most of the balance
+    // (owner, 4 Dec). Fee history is a free read; see requiredBalance.
+    const [current, pending, history] = await Promise.all([
       client.getBalance({ address: POLYGON_KEY_GRANTER, blockNumber }),
       client.getBalance({ address: POLYGON_KEY_GRANTER, blockTag: "pending" }),
+      client.getFeeHistory({ blockCount: FEE_HISTORY_BLOCKS, rewardPercentiles: [90] }),
     ]);
-    if (current < budget || pending < budget) return "insufficient_pol";
+    const required = requiredBalance(history.baseFeePerGas, history.reward?.map((tips) => tips[0] ?? 0n) ?? [], budget);
+    if (current < required || pending < required) return "insufficient_pol";
     for (const [address, expectedVersion] of [[POLYGON_SIGNET_LOCK, 15], [POLYGON_EDITION_I_LOCK, 14]] as const) {
       const at = { address, abi, blockNumber } as const;
       if (await client.readContract({ ...at, functionName: "publicLockVersion" }) !== expectedVersion) return "lock_version_mismatch";

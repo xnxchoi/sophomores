@@ -352,13 +352,16 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     return navState.get() ? 0 : 4 + progress * 10;
   });
   const btBlur = useMotionTemplate`${btBlurPx}px`;
-  const logoSize = useTransform(scrubPosition, [0.1, 0.3], [28, 22]);
-  const logoPx = useMotionTemplate`${logoSize}px`;
+  // The mark shrinks from 28 to 22 px with the scrub (phones keep a fixed 22). It scales instead of changing its font
+  // size, so the scrub lays out no text (motion audit, 2 Dec, item 19).
+  const logoScale = useTransform(scrubPosition, [0.1, 0.3], [1, 22 / 28]);
   const mainY = useTransform(() => {
     const scrub = scrubPosition.get();
     return mobileState.get() ? 5 + 7 * scrub : scrub * 12;
   });
-  const transform = useMotionTemplate`translate(-50%,${mainY}px)`;
+  // The frame's top offset rides in the transform with the scrub's drop, not in `top`, so neither lays out the header.
+  const headerY = useTransform(() => mainY.get() + mainTop.get());
+  const transform = useMotionTemplate`translate(-50%,${headerY}px)`;
   const paddingBottom = useTransform(() => {
     const scrub = scrubPosition.get();
     return scrub < 0.5 ? scrub * 20 : -20 * scrub + 20;
@@ -394,11 +397,19 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
     const { y, delay, duration } = headerInnerTranslate(latestValue, visibleness.get());
     animate(innerTranslate, y, { delay, duration, type: "tween", ease: TWEEN_EASE.power4.inOut });
   });
-  const sectionY = useMotionTemplate`-${sectionTranslate}%`;
-  const sectionLX = useMotionTemplate`-${sectionTranslate}%`;
-  const sectionRX = useMotionTemplate`${sectionTranslate}%`;
+  // The row's scrubbed insets move the sides as transforms instead of padding: the side gutters (innerPX) as x, and the
+  // early top inset (innerPTop) as y by half of it, where the centred row's padding put them. The mark is absolute in
+  // the row's padding box, so the padding never moved it.
+  const sectionY = useTransform(() => `calc(${-sectionTranslate.get()}% + ${innerPTop.get() / 2}px)`);
+  const sectionLX = useTransform(() => `calc(${-sectionTranslate.get()}% + ${innerPX.get()}px)`);
+  const sectionRX = useTransform(() => `calc(${sectionTranslate.get()}% - ${innerPX.get()}px)`);
   const innerY = useMotionTemplate`${rowY}%`;
-  const scy = useTransform(() => headerLogoY(sectionTranslate.get(), mobileState.get(), scrubPosition.get()));
+  // headerLogoY is a share of the mark's own height. The mark's box now keeps its 28 px height and scales by r, so the
+  // same visual centre is f·r + 50·(r − 1) percent of the unscaled box.
+  const scy = useTransform(() => {
+    const r = mobileState.get() ? 1 : logoScale.get();
+    return headerLogoY(sectionTranslate.get(), mobileState.get(), scrubPosition.get()) * r + 50 * (r - 1);
+  });
   const sectionCY = useMotionTemplate`translate(-50%,${scy}%)`;
   const innerLeft = useTransform(
     () => headerInnerOffsets({ navOpen: navState.get(), left: left.get(), right: right.get(), early: ssss.get(), scrub: scrubPosition.get() }).left
@@ -621,11 +632,10 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
       }}
       // The glass: the mode's two greys mixed by the scroll (The Hideaway's HeaderClient.tsx glass, its per-theme ends now
       // tokens). The ring: the mode's strength (0 in light), drawn past 30% of the scroll while the header is shown.
-      className="site-header group/header fixed left-1/2 m-0 w-full max-md:w-[calc(100%-20px)] overflow-hidden rounded-full p-0 [--button-background:oklch(from_color-mix(in_oklab,var(--gris-200)_clamp(0%,calc(var(--header-glass-mix)_+_var(--header-glass-mix-step)_*_var(--header-scrub,0)),100%),var(--gris-500))_l_c_h_/_var(--header-glass-alpha,0.25))] [box-shadow:0_0_calc(0.5px_*_var(--header-scrub,0))_calc(1.2px_*_var(--header-scrub,0))_oklch(from_var(--gris-700)_l_c_h_/_calc(var(--header-ring)_*_var(--header-scrub,0)_*_var(--header-ring-shown,0)_*_clamp(0,calc((var(--header-scrub,0)_-_0.3)_*_100000),1)))] data-[menu=open]:text-foreground data-[menu=open]:[--foreground:var(--menu-open-ink)] data-[menu=open]:[--background:var(--menu-open-surface)] data-[menu=open]:[&_:where(button,a)]:text-foreground!"
+      className="site-header group/header fixed top-0! left-1/2 m-0 w-full max-md:w-[calc(100%-20px)] overflow-hidden rounded-full p-0 [--button-background:oklch(from_color-mix(in_oklab,var(--gris-200)_clamp(0%,calc(var(--header-glass-mix)_+_var(--header-glass-mix-step)_*_var(--header-scrub,0)),100%),var(--gris-500))_l_c_h_/_var(--header-glass-alpha,0.25))] [box-shadow:0_0_calc(0.5px_*_var(--header-scrub,0))_calc(1.2px_*_var(--header-scrub,0))_oklch(from_var(--gris-700)_l_c_h_/_calc(var(--header-ring)_*_var(--header-scrub,0)_*_var(--header-ring-shown,0)_*_clamp(0,calc((var(--header-scrub,0)_-_0.3)_*_100000),1)))] data-[menu=open]:text-foreground data-[menu=open]:[--foreground:var(--menu-open-ink)] data-[menu=open]:[--background:var(--menu-open-surface)] data-[menu=open]:[&_:where(button,a)]:text-foreground!"
       // The mark and controls use the same ink as the open menu links, not the page theme's ink.
       data-menu={open ? "open" : "closed"}
       style={{
-        top: mainTop,
         zIndex,
         width: mounted ? mainWidth : undefined,
         transform,
@@ -634,7 +644,6 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
         ["--header-scrub" as string]: scrubVar,
         ["--header-glass-alpha" as string]: glassAlphaVar,
         ["--header-ring-shown" as string]: ringShownVar,
-        ["--header-logo" as string]: logoPx,
         ["--header-button-blur" as string]: btBlur
       }}
     >
@@ -649,7 +658,7 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
           they stay focusable, and focus shows the header. */}
       <m.div
         className={cn("site-header-inner relative z-20 flex h-12 lg:h-[54px] items-center justify-between", !visible && "pointer-events-none")}
-        style={{ y: innerY, paddingLeft: innerPX, paddingRight: innerPX, paddingTop: innerPTop, left: innerLeft, right: innerRight }}
+        style={{ y: innerY, left: innerLeft, right: innerRight }}
       >
         <m.div id="l-side" className="z-20 flex items-center gap-1" style={{ opacity: internalOpacity, y: sectionY, x: sectionLX }}>
           {/* The pill clips its rolling label, so its 44px target comes from this wrapper and its focus ring from a
@@ -675,12 +684,12 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
         {/* The Hideaway's centred mark (#c-side, absolute in its estate.scss:137): its height is the mark's, so the
             scrub moves it -25% to -50% of its own height. The 44px target is the link's ::before; the keyboard ring
             hugs the mark (FocusShape). */}
-        <m.div id="c-side" className="absolute top-1/2 left-1/2 z-20" style={{ opacity: internalOpacity, transform: sectionCY }}>
+        <m.div id="c-side" className="absolute top-1/2 left-1/2 z-20" style={{ opacity: internalOpacity, transform: sectionCY, ["--header-logo-scale" as string]: logoScale }}>
           <Link href="/" aria-label="Sophomores" onClick={closeMenu} className="site-header-logo group/focus relative flex items-center rounded-full before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-['']">
             {/* On phones a fixed 22px (owner, 2026-11-19). The logo stands at the old wordmark's cap height (0.72em), so it
                 keeps that size: at 1em it ran 203px wide at 390px and met the menu button. */}
-            <FocusShape className="flex group-focus-visible/focus:outline-current">
-              <BrandMark className="site-header-mark h-[0.72em] text-[length:var(--header-logo,28px)] max-md:text-[22px]" />
+            <FocusShape className="flex group-focus-visible/focus:outline-current md:scale-(--header-logo-scale,1)">
+              <BrandMark className="site-header-mark h-[0.72em] text-[28px] max-md:text-[22px]" />
             </FocusShape>
           </Link>
         </m.div>

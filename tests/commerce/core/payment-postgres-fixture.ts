@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { Socket } from "node:net";
 import { pathToFileURL } from "node:url";
 import { postgresAdapter, sql, type PostgresAdapter } from "@payloadcms/db-postgres";
-import { buildConfig, createLocalReq, getPayload, type CollectionConfig, type CollectionSlug, type Endpoint, type JobsConfig, type Payload, type PayloadRequest, type TypedUser } from "payload";
+import { buildConfig, createLocalReq, getPayload, type CollectionConfig, type CollectionSlug, type Config, type GlobalConfig, type Endpoint, type JobsConfig, type Payload, type PayloadRequest, type TypedUser } from "payload";
 import { Pool } from "pg";
 import type { TestContext } from "node:test";
 import { commercePlugin, createSecureCart, secureCommerceEndpoint } from "../../../src/lib/commerce/ecommerce";
@@ -74,7 +74,9 @@ export function isolateTransport(t: TestContext, allowedPort = i0Target.port) {
 export async function openProofDatabase(push = true, continuations: ReadonlySet<Promise<unknown>> = new Set(), target: ProofTarget = i0Target,
   hooks: { jobs?: JobsConfig; checkpointWritten?: (req: PayloadRequest) => Promise<void>; query?: (text: string, params: unknown[]) => void;
     /** Stands in for the browser member authority (origin, session, active membership) so the cart guard's member branch runs. */
-    cartAuthorizer?: (req: PayloadRequest) => Promise<string> } = {},
+    cartAuthorizer?: (req: PayloadRequest) => Promise<string>;
+    /** The site's per-language storage and any extra globals a proof writes (both off unless a proof passes them). */
+    localization?: Config["localization"]; globals?: GlobalConfig[] } = {},
 ) {
   const databaseURL = targetURL(target);
   const sqlTrace: string[] = [];
@@ -113,7 +115,8 @@ export async function openProofDatabase(push = true, continuations: ReadonlySet<
       { slug: "media", upload: { disableLocalStorage: true }, fields: [] }, MemberWallets, MemberWalletCatchUp,
     ],
     jobs: { ...walletCatchUpJobs, ...hooks.jobs, deleteJobOnComplete: false },
-    globals: [CommercePublication], plugins: [commercePlugin, commerceDomainPlugin, (config) => ({ ...config,
+    ...(hooks.localization ? { localization: hooks.localization } : {}),
+    globals: [CommercePublication, ...(hooks.globals ?? [])], plugins: [commercePlugin, commerceDomainPlugin, (config) => ({ ...config,
       collections: config.collections?.map((collection): CollectionConfig => ({ ...collection, hooks: { ...collection.hooks,
         ...(collection.slug === "carts" && hooks.cartAuthorizer ? { beforeChange: [createSecureCart(hooks.cartAuthorizer)] } : {}),
         afterChange: [...(collection.hooks?.afterChange ?? []), async ({ doc, req }) => {

@@ -10,10 +10,28 @@ import { portHolder, proofTargets } from "./proof-ports.mjs";
 // the standalone reconciliation proof), so the proof is refused and nothing of it
 // is touched. The volume is named per run, and only this run's container ID and
 // labelled volume are removed.
-// No application .env or DATABASE_URI is read.
+// No application .env or inherited DATABASE_URI is passed to the proof.
 // Container, port and database come from the shared map (proof-ports.mjs), which
 // the fixtures read too.
 const proofs = [
+
+  {
+    file: "tests/commerce/core/payment-durability.db.test.ts",
+    flag: "COMMERCE_PAYLOAD_DATABASE_TESTS",
+    ...proofTargets.paymentDurability,
+  },
+
+  {
+    file: "tests/commerce/domain/inventory-concurrency-and-returns.db.test.ts",
+    flag: "COMMERCE_PAYLOAD_DATABASE_TESTS", fullSchema: true,
+    ...proofTargets.inventoryAndReturns,
+  },
+
+  {
+    file: "tests/commerce/keys/wallet-attachment.db.test.ts",
+    flag: "W1_WALLET_DATABASE_TESTS",
+    ...proofTargets.walletAttachment,
+  },
   {
     file: "tests/commerce/core/membership-grant.db.test.ts",
     flag: "SUNDAY_MEMBERSHIP_DATABASE_TESTS",
@@ -63,6 +81,14 @@ if (args.includes("--list")) {
 const docker = (...dockerArgs) => spawnSync("docker", dockerArgs, { encoding: "utf8", maxBuffer: 1 << 20 });
 const runLabel = "sphmrs.database-proof.run";
 const runID = randomUUID();
+// Keep process and Docker client location, not provider/PG credentials or Node preloads.
+const runtimeEnv = Object.fromEntries(
+  ["HOME", "PATH", "TMPDIR", "TZ", "DOCKER_CONFIG", "DOCKER_CONTEXT", "DOCKER_HOST"]
+    .filter((key) => process.env[key] !== undefined)
+    .map((key) => [key, process.env[key]]),
+);
+// The guard appends its normalized heap flag as the last option.
+const heapOption = process.env.NODE_OPTIONS?.match(/(?:^|\s)(--max-old-space-size=[1-9]\d*)$/)?.[1];
 const exists = (kind, name) => docker(kind, "inspect", "--format", "{{.Name}}", name).status === 0;
 // Cleanup acts only on this run's immutable container ID and its per-run volume
 // name; a failed removal is reported and fails the run rather than being ignored.
@@ -127,7 +153,8 @@ for (const proof of selected ? [selected] : proofs.filter(({ explicit }) => !exp
     }
     let ready = false;
     for (let attempt = 0; attempt < 60 && !ready; attempt += 1) {
-      ready = docker("exec", owned.containerID, "pg_isready", "-U", "postgres", "-d", proof.database).status === 0;
+      // The entrypoint's transient init server listens on a Unix socket only.
+      ready = docker("exec", owned.containerID, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", proof.database).status === 0;
       if (!ready) await delay(1000);
     }
     if (!ready) throw new Error(`${proof.container} did not become ready`);
@@ -138,7 +165,17 @@ for (const proof of selected ? [selected] : proofs.filter(({ explicit }) => !exp
     ], {
       stdio: "inherit",
       env: {
-        ...process.env, [proof.flag]: "1", DISABLE_PAYLOAD_HMR: "true", GOMAXPROCS: "1", SPHMRS_PROOF_VOLUME: volume,
+        ...runtimeEnv, ...(heapOption ? { NODE_OPTIONS: heapOption } : {}),
+        [proof.flag]: "1", DISABLE_PAYLOAD_HMR: "true", GOMAXPROCS: "1", SPHMRS_PROOF_VOLUME: volume,
+        ...(proof.fullSchema ? {
+          DATABASE_URI: `postgresql://postgres@127.0.0.1:${proof.port}/${proof.database}`,
+          PROOF_DB_PORT: String(proof.port),
+          SPHMRS_PROOF_RUN: runID,
+          PAYLOAD_SECRET: randomUUID(),
+          TOSS_PAYMENT_MODE: "disabled",
+          MEMBER_AUTH_MAIL_MODE: "disabled",
+          UNLOCK_TICKET_EMAIL_ENABLED: "0",
+        } : {}),
         ...(proof.flag === "W2_RUNNER_DATABASE_TESTS"
           ? { W2_RUNNER_PROOF_CONTAINER: proof.container, W2_RUNNER_PROOF_RUN: runID } : {}),
         TSX_TSCONFIG_PATH: fileURLToPath(new URL("../tsconfig.json", import.meta.url)),

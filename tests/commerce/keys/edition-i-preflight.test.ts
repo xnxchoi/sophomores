@@ -34,6 +34,10 @@ test("each scheduled tick needs POL and grant-only authority on both locks; pref
         assert.equal(String(who).toLowerCase(), signer);
         return fault === "pending_spend" && at === "pending" ? "0x1" : "0x2";
       },
+      eth_feeHistory: (params) => {
+        assert.deepEqual(params, ["0x14", "latest", [90]]);
+        return { oldestBlock: "0x64", baseFeePerGas: ["0x1", "0x1"], gasUsedRatio: [0.5], reward: [["0x1"]] };
+      },
       eth_call: lockCalls({
         publicLockVersion: (p) => {
           if (fault === "rpc") throw new Error("sensitive provider error must not escape");
@@ -52,6 +56,6 @@ test("each scheduled tick needs POL and grant-only authority on both locks; pref
       }),
     });
     assert.equal(await editionIPreflight(chain.transport, 2n), expected, fault);
-    assert.equal(chain.methods().every((method) => ["eth_chainId", "eth_blockNumber", "eth_getBalance", "eth_call"].includes(method)), true);
+    assert.equal(chain.methods().every((method) => ["eth_chainId", "eth_blockNumber", "eth_getBalance", "eth_feeHistory", "eth_call"].includes(method)), true);
   }
 });

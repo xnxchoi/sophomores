@@ -4,6 +4,7 @@ import { createLocalReq, type CollectionSlug } from "payload";
 import { productionEditions, seedProductionEditions } from "../../scripts/production/edition-seed";
 import { isolateTransport, openProofDatabase } from "../commerce/core/payment-postgres-fixture";
 import { proofTargets } from "../support/proof-ports.mjs";
+import { BusinessInfo } from "../../src/payload/globals/business-info";
 
 const target = proofTargets.contentLocales;
 
@@ -13,7 +14,10 @@ test("saving one language's text leaves the other language's text as it was", {
   skip: process.env.CONTENT_LOCALES_DATABASE_TESTS !== "1", timeout: 60_000,
 }, async (t) => {
   isolateTransport(t, target.port);
-  const db = await openProofDatabase(true, new Set(), target);
+  // The site's localization block (src/payload.config.ts) and the business facts global.
+  const db = await openProofDatabase(true, new Set(), target, { globals: [BusinessInfo], localization: {
+    locales: [{ label: "English", code: "en", fallbackLocale: "ko" }, { label: "Korean", code: "ko", fallbackLocale: "en" }],
+    defaultLocale: "ko", fallback: true } });
   t.after(db.close);
   const req = await createLocalReq({}, db.payload);
   const local = { req, overrideAccess: true, depth: 0 } as const;

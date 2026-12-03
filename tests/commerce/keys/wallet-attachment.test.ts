@@ -17,7 +17,9 @@ const identity = {
   operationKey: "unlock-grant:v1:order:1", recipientMode: "member_safe", state: "awaiting_wallet", attempts: 0,
 };
 const admission = { id: "admission", order: "order", transaction: "payment", buyer: member, unit: 1, status: "available" };
-const payment = { id: "payment", order: "order", customer: member, status: "succeeded" };
+const tossClientKey = "live_gck_FAKEONLY001";
+const payment = { id: "payment", order: "order", customer: member, status: "succeeded",
+  paymentMethod: "toss", checkoutMethod: "card", toss: { paymentMode: "live", clientKey: tossClientKey } };
 const guestLock = "0x" + "b".repeat(40);
 const guestTarget = { chainID: 84532, lock: guestLock };
 const guestSnapshot = {
@@ -27,10 +29,12 @@ const guestSnapshot = {
   shippingAddress: { country: "KR", recipientName: "Fixture", phone: "01012345678", postalCode: "12345", addressLine1: "Fixture" },
   ticketTarget: guestTarget,
 };
+const order = { id: "order", commerceSnapshot: guestSnapshot, status: "processing", paymentMethod: "card",
+  paymentMode: "live", paymentProvider: "toss", paymentChannel: tossClientKey };
 
 async function fixture({
-  noWallet = false, intent = {}, admissionPatch = {}, paymentPatch = {}, walletPatch = {}, configuredGuestLock = guestLock,
-}: { noWallet?: boolean; intent?: object; admissionPatch?: object; paymentPatch?: object; walletPatch?: object; configuredGuestLock?: string } = {}) {
+  noWallet = false, intent = {}, admissionPatch = {}, orderPatch = {}, paymentPatch = {}, walletPatch = {}, configuredGuestLock = guestLock,
+}: { noWallet?: boolean; intent?: object; admissionPatch?: object; orderPatch?: object; paymentPatch?: object; walletPatch?: object; configuredGuestLock?: string } = {}) {
   const f = await nativeTransactionFixture();
   const config = loadWalletConfig(env);
   assert.ok(config);
@@ -44,7 +48,7 @@ async function fixture({
       if (collection === "commerce-key-grant-intents") return row;
       if (collection === "commerce-admissions") return { ...admission, ...admissionPatch };
       if (collection === "transactions") return { ...payment, ...paymentPatch };
-      if (collection === "orders") return { id: "order", commerceSnapshot: guestSnapshot };
+      if (collection === "orders") return { ...order, ...orderPatch };
       if (collection === "commerce-events") return { id: "event", checkInAuthority: "unlock-events",
         unlockTicketConfiguration: { chainID: 84532, guestLock: configuredGuestLock, memberLock: env.MEMBER_WALLET_LOCK_ADDRESS, guestProductID: "guest-product" } };
       throw new Error("Unexpected collection");
@@ -104,6 +108,8 @@ test("missing or conflicting bindings, holds and prior attempt evidence never wr
     [{ paymentPatch: { commerceReviewHold: true } }, "held"],
     [{ paymentPatch: { commerceResolutionConflict: true } }, "held"],
     [{ paymentPatch: { status: "pending" } }, "held"],
+    [{ orderPatch: { paymentMode: "test", paymentChannel: "test_gck_FAKEONLY001" },
+      paymentPatch: { toss: { paymentMode: "test", clientKey: "test_gck_FAKEONLY001" } } }, "held"],
     [{ admissionPatch: { benefitReview: true } }, "held"],
     [{ admissionPatch: { returnAcceptedAt: "2026-11-22" } }, "held"],
     [{ intent: { cancelRequested: true } }, "held"],

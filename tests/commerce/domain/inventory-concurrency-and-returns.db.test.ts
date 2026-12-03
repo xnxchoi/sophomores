@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { Socket } from "node:net";
 import { createRequire } from "node:module";
@@ -15,7 +16,9 @@ import { withCommerceWrite } from "../../../src/lib/commerce/access";
 import { commerceSnapshotHash } from "../../../src/lib/commerce/snapshot-hash";
 import type { CommerceSnapshot } from "../../../src/lib/commerce/contracts";
 import { capturePayloadTestLifecycle } from "../../support/payload-lifecycle";
+import { proofTargets } from "../../support/proof-ports.mjs";
 import { providerConfig, confirmation } from "../core/payment-postgres-fixture";
+import { editions, seedEvent, seedMember, seedNativeCart } from "../editions/native-settlement-fixture";
 import { inPaymentEndpoint, paymentTransactionOutcome, relationshipID } from "../../../src/lib/commerce/_shared/transaction";
 import { runReconciliation } from "../../../src/lib/commerce/payments/admission";
 import { createAdapterEndpoints } from "../../../src/lib/commerce/payments/endpoints";
@@ -25,22 +28,42 @@ import { recordKeyGrantIntents } from "../../../src/lib/commerce/keys/intents";
 import { retireFailedPayment } from "../../../src/lib/commerce/payments/review";
 
 // This suite commits receipts and ledger entries. Its test-owned DB/volume is
-// destroyed by the isolated Returns launcher; never load a checkout's dotenv.
+// destroyed by the guarded proof runner; never load a checkout's dotenv.
 test("real Payload commerce inventory, CMS concurrency and held return acceptance", {
   skip: process.env.COMMERCE_PAYLOAD_DATABASE_TESTS !== "1", timeout: 90_000,
 }, async (t) => {
   process.env.DISABLE_PAYLOAD_HMR = "true";
-  const database = new URL(process.env.DATABASE_URI ?? "");
+  const database = URL.parse(process.env.DATABASE_URI ?? "");
+  assert.ok(database, "Expected the runner's database URL");
   assert.equal(database.protocol, "postgresql:");
-  assert.equal(database.hostname, "127.0.0.1");
-  assert.equal(database.pathname, "/returns_proof");
-  assert.ok(database.port && database.port === process.env.PROOF_DB_PORT);
-  assert.equal(database.search + database.hash, "");
+  assert.equal(database.hostname === "127.0.0.1", true);
+  const target = proofTargets.inventoryAndReturns;
+  assert.equal(database.pathname, `/${target.database}`);
+  assert.equal(database.port, String(target.port));
+  assert.equal(process.env.PROOF_DB_PORT, String(target.port));
+  assert.equal(database.username === "postgres", true);
+  assert.equal(database.password + database.search + database.hash === "", true);
+  const run = process.env.SPHMRS_PROOF_RUN;
+  const volume = process.env.SPHMRS_PROOF_VOLUME;
+  assert.ok(run && volume === `${target.container}-data-${run.slice(0, 8)}`);
+  const [container] = JSON.parse(execFileSync("docker", ["container", "inspect", target.container], {
+    encoding: "utf8", maxBuffer: 65536,
+  }));
+  assert.equal(container.Config.Labels["sphmrs.database-proof.run"], run);
+  assert.equal(container.Config.Env.includes(`POSTGRES_DB=${target.database}`), true);
+  assert.equal(container.State.Running, true);
+  assert.equal(container.HostConfig.Memory, 384 * 1024 * 1024);
+  assert.deepEqual(container.HostConfig.PortBindings, {
+    "5432/tcp": [{ HostIp: "127.0.0.1", HostPort: String(target.port) }],
+  });
+  assert.equal(container.Mounts.some((mount: { Name?: string; Destination: string }) =>
+    mount.Name === volume && mount.Destination === "/var/lib/postgresql/data"), true);
   for (const key of ["MEMBER_WALLET_OWNER_ADDRESS", "MEMBER_WALLET_CHAIN_ID"]) {
     assert.equal(process.env[key] === undefined, true, "Wallet configuration is not admitted");
   }
-  assert.equal(process.env.PORTONE_PAYMENT_MODE, "disabled");
+  assert.equal(process.env.TOSS_PAYMENT_MODE, "disabled");
   assert.equal(process.env.MEMBER_AUTH_MAIL_MODE, "disabled");
+  assert.equal(process.env.UNLOCK_TICKET_EMAIL_ENABLED, "0");
   const origin = "http://localhost:3000";
   const memberProfile = {
     MEMBER_AUTH_MODE: "local", MEMBER_AUTH_ORIGIN: origin,
@@ -76,7 +99,20 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     }
     return Reflect.apply(originalConnect, this, args);
   });
-  const [{ getPayload }, { createLocalReq }] = await Promise.all([import("../../../src/payload"), import("payload")]);
+  const [{ default: config }, { migrations }, { createLocalReq, getPayload: getLocalPayload }] = await Promise.all([
+    import("../../../src/payload.config"), import("../../../src/payload/migrations"), import("payload"),
+  ]);
+  // Migrate the fresh volume through Payload without running the application's startup seeds.
+  // The CLI would also load dotenv; this instance uses only the runner's environment.
+  const migrator = await getLocalPayload({ config, key: "inventory-proof-migrator", disableOnInit: true });
+  const closeMigrator = capturePayloadTestLifecycle(migrator);
+  try {
+    const registered = migrations as unknown as NonNullable<NonNullable<Parameters<typeof migrator.db.migrate>[0]>["migrations"]>;
+    await migrator.db.migrate({ migrations: registered });
+  } finally {
+    await closeMigrator();
+  }
+  const { getPayload } = await import("../../../src/payload");
   const payload = await getPayload();
   const close = capturePayloadTestLifecycle(payload);
   let closeMemberPool: (() => Promise<void>) | undefined;
@@ -93,7 +129,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
       AND NOT EXISTS (SELECT 1 FROM users) AND NOT EXISTS (SELECT 1 FROM commerce_reconciliations)
       AND NOT EXISTS (SELECT 1 FROM commerce_admissions) AS fresh
   `);
-  assert.equal(selectedDatabase.rows[0].name, "returns_proof");
+  assert.equal(selectedDatabase.rows[0].name, target.database);
   assert.equal(selectedDatabase.rows[0].fresh, true, "Receipts require a fresh migrated disposable DB");
 
   const request = async (user?: TypedUser) => createLocalReq({ user }, payload);
@@ -206,6 +242,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
         const order = await withCommerceWrite(owned, () => finalizeOrder({
           transactionID: f.transactionID, orderData: { amount: f.snapshot.totalAmount, currency: "KRW",
             customer: f.customerID, items: [{ product: f.productID, quantity: 1 }], status: "processing",
+            paymentProvider: "toss", paymentMethod: "card", paymentMode: "live", paymentChannel: providerConfig.clientKey,
             commerceVersion: "commerce-v1", commerceAttemptID: f.transactionID, commerceSnapshot: f.snapshot },
         }));
         rolledBackOrderID = String(order.id);
@@ -248,7 +285,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     await assertSettledOnce(f, orderID);
   });
 
-  await t.test("actual PortOne adapter validates injected PAID proof and finalizes stock exactly once", async () => {
+  await t.test("actual Toss adapter validates injected PAID proof and finalizes stock exactly once", async () => {
     await delay(1100); // Clear the shared real one-second GET window.
     const f = await fixture(1);
     const reservationID = await commitReservation(f);
@@ -372,9 +409,16 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
   });
 
   await t.test("normal customer cart creation and editing preserve plugin calculations", async (cartTest) => {
-    const f = await fixture(1);
-    const other = await fixture(1, 14000);
-    const req = await request(f.user);
+    const customer = await seedMember(payload);
+    const book = await seedNativeCart(payload, await seedMember(payload), editions[0], null);
+    const eventID = await seedEvent(payload, "Cart bundle admission fixture");
+    const bundle = await seedNativeCart(payload, await seedMember(payload), editions[1], eventID);
+    // Only cookie decoding is stood in for. The cart guard still checks this exact
+    // session and its account against the real PostgreSQL tables.
+    const { internalAdapter } = await payload.betterAuth.$context;
+    const session = await internalAdapter.createSession(String(customer.id));
+    assert.ok(session);
+    const req = await request(customer);
     const tx = await begin(req);
     try {
       const { getPayloadMemberRuntime } = await import("../../../src/lib/member-auth/payload-runtime");
@@ -383,33 +427,28 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
       closeMemberPool = () => runtime.pool.end();
       assert.equal(runtime.config.databaseUrl, database.href);
       assert.equal(runtime.config.origin, origin);
-      const sessionID = randomUUID();
-      cartTest.mock.method(runtime, "toMemberPrincipal", async () => ({ userId: f.customerID, sessionId: sessionID, emailVerified: true, email: `commerce-${f.customerID}@fixture.invalid`, sessionCreatedAt: new Date() }));
-      cartTest.mock.method(runtime.repository, "isActiveMember", async (customerID: string) => customerID === f.customerID);
+      cartTest.mock.method(runtime, "toMemberPrincipal", async () => ({ userId: String(customer.id), sessionId: session.id,
+        emailVerified: true, email: customer.email, sessionCreatedAt: new Date(session.createdAt) }));
       Object.defineProperties(req, {
         url: { value: new URL("/api/carts", runtime.config.origin).href, configurable: true },
         method: { value: "POST", configurable: true },
       });
       req.headers = new Headers({ origin: runtime.config.origin, host: new URL(runtime.config.origin).host, "sec-fetch-site": "same-origin" });
-      const policy = { effectiveDate: "2020-01-01", sections: [{ heading: "Synthetic acceptance policy", paragraphs: ["Fixture only, never approved for publication."] }] };
-      const publication = { _status: "published", publicationApproved: true, physicalProductApproved: true, fulfillmentReady: true, addressRetentionApproved: true, shippingCountries: ["KR"], disclosure: { seller: { name: "Synthetic seller", registrationNumber: "123-45-67890", representative: "Fixture", address: "Fixture address", phone: "02-1234-5678" }, policies: { terms: policy, privacy: policy, refund: policy } } };
-      const findGlobal = payload.findGlobal.bind(payload);
-      cartTest.mock.method(payload, "findGlobal", async (args: Parameters<typeof payload.findGlobal>[0]) => args.slug === "commerce-publication" ? structuredClone(publication) as unknown as Awaited<ReturnType<typeof payload.findGlobal>> : findGlobal(args));
-      const mediaID = randomUUID();
-      await payload.db.create({ collection: "media", customID: mediaID, data: { filename: `fixture-${mediaID}.png`, mimeType: "image/png", filesize: 0, width: 1, height: 1, alt: "Synthetic acceptance metadata only", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, req });
-      for (const id of [f.productID, other.productID]) {
-        await payload.db.updateOne({ collection: "products", id, data: { images: [{ id: randomUUID(), image: mediaID }] }, req });
-      }
-      const cart = await payload.create({ collection: "carts", data: { customer: f.customerID, currency: "KRW", items: [{ product: f.productID, quantity: 1 }] }, overrideAccess: false, req });
-      assert.equal(cart.subtotal, 10000);
-      const edited = await payload.update({ collection: "carts", id: cart.id, data: { items: [{ product: other.productID, quantity: 1 }] }, overrideAccess: false, req });
-      assert.equal(edited.subtotal, 14000);
+      const cart = await payload.create({ collection: "carts", data: { customer: String(customer.id), currency: "KRW",
+        items: [{ product: book.productID, quantity: 1 }] }, overrideAccess: false, req });
+      assert.equal(cart.subtotal, book.edition.price);
+      const edited = await payload.update({ collection: "carts", id: cart.id,
+        data: { items: [{ product: bundle.productID, quantity: 1 }] }, overrideAccess: false, req });
+      assert.equal(edited.subtotal, bundle.edition.price);
       const stored = await canonical("carts", String(cart.id), req);
-      assert.equal(stored.subtotal, 14000);
-      assert.equal(relationshipID((stored.items as { product: unknown }[])[0]?.product), other.productID);
-      assert.equal((await canonical("products", other.productID, req)).reservedQuantity, 0);
-      assert.equal((await canonical("products", f.productID, req)).inventory, 10);
-      assert.equal((await canonical("products", f.productID, req)).reservedQuantity, 0);
+      assert.equal(stored.subtotal, bundle.edition.price);
+      const line = (stored.items as { product: unknown; variant: unknown }[])[0];
+      assert.equal(relationshipID(line?.product), bundle.productID);
+      assert.equal(relationshipID(line?.variant), bundle.variantID);
+      for (const { productID, variantID } of [book, bundle]) {
+        assert.equal((await canonical("variants", variantID, req)).inventory, 10);
+        assert.equal((await canonical("products", productID, req)).reservedQuantity, 0);
+      }
     } finally { cartTest.mock.restoreAll(); await payload.db.rollbackTransaction(tx); }
   });
 
@@ -444,9 +483,8 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     }
   });
 
-  // Only setup writes historical accounting directly. No new multi-unit
-  // checkout is admitted; the real admission grant and return/claim code run.
-  async function seedHistoricalSettlement(f: Fixture, req: PayloadRequest) {
+  // Seed a synthetic settled order so return/claim tests don't need an actual payment.
+  async function seedSettledOrder(f: Fixture, req: PayloadRequest) {
     const orderID = randomUUID();
     const now = new Date().toISOString();
     const { customerID, eventID, productID, cartID, transactionID, snapshot } = f;
@@ -455,6 +493,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     await payload.db.create({ collection: "orders", customID: orderID, data: {
       amount: snapshot.totalAmount, currency: "KRW", customer: customerID, items,
       transactions: [transactionID], status: "processing", commerceVersion: "commerce-v1",
+      paymentProvider: "toss", paymentMethod: "card", paymentMode: "live", paymentChannel: providerConfig.clientKey,
       commerceAttemptID: transactionID, commerceSnapshot: snapshot, createdAt: now, updatedAt: now,
     }, req });
     const updated = [
@@ -463,15 +502,15 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
       await payload.db.updateOne({ collection: "products", id: productID, data: { inventory: 10 - quantity }, req }),
       await payload.db.updateOne({ collection: "commerce-events", id: eventID, data: { committedQuantity: quantity }, req }),
     ];
-    assert.equal(updated.every(Boolean), true, "Historical settlement preimages must exist");
+    assert.equal(updated.every(Boolean), true, "Synthetic settlement preimages must exist");
     const snapshotHash = commerceSnapshotHash(snapshot);
-    const accountReleaseKey = createHash("sha256").update(JSON.stringify([customerID, productID])).digest("hex");
+    const accountReleaseKey = createHash("sha256").update(JSON.stringify([customerID, snapshot.releaseID])).digest("hex");
     await payload.db.create({ collection: "commerce-allowances", customID: randomUUID(), data: {
-      accountReleaseKey, customer: customerID, releaseID: "membership", reservedQuantity: 0, paidQuantity: quantity,
+      accountReleaseKey, customer: customerID, releaseID: snapshot.releaseID, reservedQuantity: 0, paidQuantity: quantity,
       createdAt: now, updatedAt: now,
     }, req });
     await payload.db.create({ collection: "commerce-reservations", customID: randomUUID(), data: {
-      attemptID: transactionID, customer: customerID, product: productID, event: eventID, releaseID: "membership",
+      attemptID: transactionID, customer: customerID, product: productID, event: eventID, releaseID: snapshot.releaseID,
       quantity, snapshotHash, state: "settled", order: orderID, returnedUnits: [], createdAt: now, updatedAt: now,
     }, req });
     const admissions = await withCommerceWrite(req, async () => {
@@ -489,7 +528,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     const req = await request(f.user);
     const tx = await begin(req);
     try {
-      const orderID = await seedHistoricalSettlement(f, req);
+      const orderID = await seedSettledOrder(f, req);
       await withCommerceWrite(req, () => payload.update({ collection: "transactions", id: f.transactionID,
         data: { commerceReviewHold: true }, overrideAccess: true, req }));
       const allowance = async () => {
@@ -547,7 +586,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     const req = await request(f.user);
     const tx = await begin(req);
     try {
-      const orderID = await seedHistoricalSettlement(f, req);
+      const orderID = await seedSettledOrder(f, req);
       const admissions = await payload.find({ collection: "commerce-admissions" as CollectionSlug, where: { and: [{ order: { equals: orderID } }, { unit: { equals: 2 } }] }, depth: 0, overrideAccess: true, req });
       assert.equal(admissions.docs.length, 1, "Exactly the pending gift unit is selected");
       const admissionID = String(admissions.docs[0].id);
@@ -628,7 +667,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
         // Both calls reach this resource lock first (distinct attempt locks).
         // Match the exact bigint advisory key, not a row/unique-index wait or a
         // different advisory lock that could mask a missing allowance lock.
-        const allowanceKey = createHash("sha256").update(JSON.stringify([f.customerID, f.productID])).digest("hex");
+        const allowanceKey = createHash("sha256").update(JSON.stringify([f.customerID, f.snapshot.releaseID])).digest("hex");
         const lockName = `commerce:allowance:${allowanceKey}`;
         pending = Promise.allSettled([reserve({ ...f, transactionID: losingID }, loser)]);
         let observed = false;

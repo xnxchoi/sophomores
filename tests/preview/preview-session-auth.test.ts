@@ -184,7 +184,8 @@ test("forms are strict and Unicode-safe, with no duplicate/unknown fields", () =
     "username=team",
     "username=team&password=",
     "username=a&username=b&password=c",
-    "username=a&password=b&next=https://evil.test",
+    "username=a&password=b&redirect=/shop",
+    "username=a&password=b&next=/shop&next=/events",
     "username=a&password=%QZ",
     "username=a&password=%FF",
     "username=a&password=b&remember=no",
@@ -197,6 +198,12 @@ test("remember and session login retain cookie compatibility and fixed safe redi
   const call = fixture();
   assert.equal((await call("/api/session/verify")).status, 401);
   assert.equal(await (await call("/api/session/verify", { method: "HEAD" })).text(), "");
+  for (const [next, destination] of [["/shop?edition=one", "/shop?edition=one"], ["https://other.test/shop", "/"], ["/.//other.test", "/"]]) {
+    const body = new URLSearchParams({ username: "team", password, next }).toString();
+    const response = await fixture()("/api/session", login({ body }));
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), destination);
+  }
   for (const remember of [true, false]) {
     const fields = { username: "team", password, ...(remember ? { remember: "yes" } : {}) };
     const response = await call("/api/session", login({ body: new URLSearchParams(fields).toString() }));

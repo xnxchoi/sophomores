@@ -1,0 +1,48 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck-and-unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install locked dependencies
+        run: corepack enable && corepack install && pnpm install --frozen-lockfile
+
+      - name: Generate route types
+        run: python3 scripts/resource-guard.py --max-gib 4 --timeout 120 --log "$RUNNER_TEMP/sphmrs-typegen.log" -- pnpm exec next typegen
+
+      - name: Typecheck
+        run: pnpm typecheck:guarded
+
+      - name: Run the serial unit suite
+        run: pnpm test:guarded
+
+      - name: Keep failed check logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guarded-check-logs
+          path: |
+            ${{ runner.temp }}/sphmrs-typegen.log.*.log*
+            /tmp/sphmrs-typecheck.log.*.log*
+            /tmp/sphmrs-tests.log.*.log*
+          if-no-files-found: ignore
+          retention-days: 7

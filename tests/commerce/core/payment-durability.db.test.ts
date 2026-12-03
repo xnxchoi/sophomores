@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout } from "node:timers/promises";
 import test, { type TestContext } from "node:test";
+import { reconciliationPolicy } from "@/lib/commerce/payments/policy";
 import type { Attempt } from "./payment-postgres-fixture";
 
 const pending = { orders: 0, stock: 10, reserved: 1, allowance: 0, admissions: 0, fulfillment: 0, status: "pending" };
@@ -127,10 +128,15 @@ test("I0 isolated PostgreSQL payment durability", {
         const progress = await nativeProgress(req, f);
         assert.equal(progress.orders, 1);
         assert.equal(progress.stock, 10, "Kill occurs after order but before stock deduction");
-        const result = await db.control.query("SELECT pg_terminate_backend($1) AS killed", [progress.pid]);
+        const result = await db.control.query("SELECT pg_terminate_backend($1, 5000) AS killed", [progress.pid]);
         assert.equal(result.rows[0].killed, true);
         killed = true;
-        if (fault === "rollback-rejection") throw new Error("Injected callback rejection after connection termination");
+        if (fault === "rollback-rejection") {
+          // Observe termination on the transaction's own connection before rejecting; otherwise the
+          // callback can race the disconnect and PostgreSQL can still acknowledge its rollback.
+          await assert.rejects((await nativeSession(req)).execute(sql`SELECT 1`));
+          throw new Error("Injected callback rejection after connection termination");
+        }
       } });
       await assert.rejects(attempt.runAdmitted(), /Reconciliation completion unknown/);
       assert.equal(killed, true);
@@ -139,6 +145,8 @@ test("I0 isolated PostgreSQL payment durability", {
       assert.deepEqual(await effects(db.control, f), pending);
       await assertUnknownOnRetry(f);
       st.diagnostic("backend terminated after uncommitted order; no effects; fresh request remains fenced");
+      // Completion is unknown: the durable gate keeps the unused widget slot until its lease expires.
+      await setTimeout(reconciliationPolicy.foregroundWaitMs);
     })) return;
   }
 
@@ -150,7 +158,7 @@ test("I0 isolated PostgreSQL payment durability", {
     const attempt = await confirmation(db.payload, f, { disputeOnSecondRead: true, beforeEvidence: async (req, read) => {
       if (read !== 3) return;
       const { pid } = await nativeProgress(req, f);
-      assert.equal((await db.control.query("SELECT pg_terminate_backend($1) AS killed", [pid])).rows[0].killed, true);
+      assert.equal((await db.control.query("SELECT pg_terminate_backend($1, 5000) AS killed", [pid])).rows[0].killed, true);
       killed = true;
     } });
     await assert.rejects(attempt.runAdmitted(), /Reconciliation completion unknown/);
@@ -196,6 +204,7 @@ test("I0 isolated PostgreSQL payment durability", {
     assert.equal((await projectLocalResult(fresh, row)).outcome, "review-required");
     await assertUnknownOnRetry(f);
     st.diagnostic("retained second-read dispute remains visible without another GET or a financial write");
+    await setTimeout(reconciliationPolicy.foregroundWaitMs);
   })) return;
 
   if (!await step("a concurrent confirmer joins the admitted owner and replay returns one receipt", async (st) => {

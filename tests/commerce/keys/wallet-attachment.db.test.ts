@@ -13,7 +13,7 @@ import { assertPaymentRiskReviewed } from "@/lib/commerce/payments/review";
 import { runReconciliation } from "@/lib/commerce/payments/admission";
 import type { KeyGrantAdapter } from "@/lib/commerce/keys/contracts";
 import { loadWalletConfig, predictMemberSafe } from "@/lib/member-auth/wallet/safe";
-import { confirmation, isolateTransport, nativeSession, openProofDatabase, seedAttempt } from "../core/payment-postgres-fixture";
+import { confirmation, isolateTransport, nativeSession, openProofDatabase, providerConfig, seedAttempt } from "../core/payment-postgres-fixture";
 import { proofTargets } from "../../support/proof-ports.mjs";
 
 const target = proofTargets.walletAttachment;
@@ -61,6 +61,7 @@ test("W1 binds only the canonical Safe in real PostgreSQL", { skip: !postgres, t
     await db.payload.db.create({ collection: "orders", customID: order, data: {
       customer: f.customerID, commerceVersion: "commerce-v1", commerceAttemptID: f.transactionID, commerceSnapshot: f.snapshot,
       currency: "KRW", amount: f.snapshot.totalAmount, status: "processing", transactions: [f.transactionID],
+      paymentProvider: "toss", paymentMethod: "card", paymentMode: providerConfig.mode, paymentChannel: providerConfig.clientKey,
     } });
     await db.payload.db.create({ collection: "commerce-admissions", customID: admission, data: {
       orderUnitKey: `${order}:1`, unit: 1, order, transaction: f.transactionID, event: f.eventID,

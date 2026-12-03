@@ -27,6 +27,11 @@ const token = "x".repeat(43);
 const memberLock = "0x" + "a".repeat(40);
 const guestLock = "0x" + "b".repeat(40);
 const target = { chainID: 137, lock: guestLock };
+const tossClientKey = "live_gck_FAKEONLY001";
+const fundedOrder = { status: "processing", paymentMethod: "card", paymentProvider: "toss",
+  paymentMode: "live", paymentChannel: tossClientKey };
+const fundedPayment = { status: "succeeded", paymentMethod: "toss", checkoutMethod: "card",
+  toss: { paymentMode: "live", clientKey: tossClientKey } };
 
 function fixture(ticketTier: "member" | "guest") {
   const seed = saleSeed();
@@ -79,8 +84,8 @@ function paidGuestTicket(configuration: unknown) {
   return commerceStorageFake({
     ...seed,
     "commerce-events": [{ ...seed["commerce-events"][0], checkInAuthority: "unlock-events", unlockTicketConfiguration: configuration }],
-    orders: [{ ...seed.orders[0], commerceSnapshot: snapshot }],
-    transactions: [{ ...seed.transactions[0], customer: buyer.id, amount: 200, currency: "KRW" }],
+    orders: [{ ...seed.orders[0], ...fundedOrder, commerceSnapshot: snapshot }],
+    transactions: [{ ...seed.transactions[0], ...fundedPayment, customer: buyer.id, amount: 200, currency: "KRW" }],
     "commerce-reservations": [{ id: "reservation", attemptID: "attempt", state: "settled", order: "order",
       product: "g", event: "e", releaseID: "g", customer: buyer.id, quantity: 2, ticketTarget: target, snapshotHash: commerceSnapshotHash(snapshot) }],
   });
@@ -246,7 +251,7 @@ async function memberTicket(t: { after: (fn: () => void) => void }, deps: Partia
   const safe = await predictMemberSafe(loadWalletConfig()!, buyerID);
   const sharedTarget = { chainID: 137, lock: guestLock, mode: "shared" as const };
   const seed = saleSeed();
-  const order = { ...seed.orders[0], id: "123e4567-e89b-42d3-a456-426614174190", customer: buyerID, commerceSnapshot: {
+  const order = { ...seed.orders[0], ...fundedOrder, id: "123e4567-e89b-42d3-a456-426614174190", customer: buyerID, commerceSnapshot: {
     version: 2, kind: "native-edition-v1", customerID: buyerID, cartID: "cart", productID: "edition", releaseID: "edition", eventID: "e",
     productVersion: "1", variantID: "personal", variantVersion: "1", optionID: "personal", variantTypeID: "edition-type", editionLabel: "Personal",
     editionKind: "personal", editionRuleVersion: 1, editionEntitlements: { membershipSignet: true, freeLaunchTicket: true }, maximumQuantity: 1,
@@ -266,7 +271,7 @@ async function memberTicket(t: { after: (fn: () => void) => void }, deps: Partia
     "commerce-events": [{ ...seed["commerce-events"][0], name: "Launch night", checkInAuthority: "unlock-events",
       unlockTicketConfiguration: { version: 1, mode: "shared", chainID: 137, eventLock: guestLock, guestProductID: "g" } }],
     orders: [order], "commerce-admissions": [admission],
-    transactions: [{ ...seed.transactions[0], order: order.id, customer: buyerID }],
+    transactions: [{ ...seed.transactions[0], ...fundedPayment, order: order.id, customer: buyerID }],
     "commerce-key-grant-intents": [intent],
     "member-wallets": [{ id: "wallet", ...safe, member: buyerID, activeSlot: buyerID, status: "active", walletKey: `137:${safe.safeAddress}` }],
   });
@@ -328,6 +333,18 @@ test("a member ticket whose key is not yet issued says so, with no pass links", 
     assert.equal(opened.headers.get("location"), m.back);
   }
   assert.equal(m.calls.length, 0);
+});
+
+test("a succeeded payment from another Toss channel cannot list or open a Wallet pass", async t => {
+  const m = await memberTicket(t);
+  assert.equal((await m.links()).walletPass, "ready");
+  m.fake.rows.transactions = m.fake.rows.transactions.map(payment => ({
+    ...payment, toss: { paymentMode: "live", clientKey: "live_gck_OTHERFAKE001" },
+  }));
+  assert.deepEqual(await m.links(), { walletPass: "unavailable", applePassURL: null, androidPassURL: null });
+  assert.equal((await m.open("ios", undefined, "application/json")).status, 404);
+  assert.equal(m.held.length, 0, "an unfunded ticket never reaches the holder check");
+  assert.equal(m.calls.length, 0, "an unfunded ticket never calls Unlock");
 });
 
 test("a member ticket with no key, or a cancelled one, has no Wallet pass", async t => {

@@ -51,7 +51,8 @@ test("the cart's write hook and its item endpoints use the account check; paymen
   assert.match(source, /filter\(\(endpoint\) => !endpoint\.path\.includes\("merge"\)\)\.map\(secureCartEndpoint\)/);
   // Payment endpoints are wrapped by secureEndpoint, whose authorizer stays the purchase mutation.
   assert.match(source, /endpoint\.path\.startsWith\("\/payments\/"\) \? secureEndpoint\(endpoint\)/);
-  assert.match(source, /secureCommerceEndpoint = \(endpoint: Endpoint, authorizeMutation: \(req: PayloadRequest\) => Promise<string> = assertCommerceBrowserMutation\)/);
+  assert.match(source, /const secureEndpoint = \(endpoint: Endpoint\): Endpoint => secureCommerceEndpoint\(endpoint\)/);
+  assert.match(source, /secureCommerceEndpoint = \(endpoint: Endpoint, authorizeMutation: \(req: PayloadRequest\) => Promise<string> = assertCommerceBrowserMutation,\s*deps: AdapterDependencies = \{\}\)/);
   // The address book stays closed; the client's unused fetch reads a constant empty list instead.
   assert.match(source, /access: \{ admin: deny, create: deny, read: deny, update: deny, delete: deny \}/);
   const checkout = readFileSync(new URL("../../../src/components/commerce/checkout.tsx", import.meta.url), "utf8");

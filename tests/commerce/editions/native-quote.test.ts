@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { PayloadRequest } from "payload";
 import { loadCommerceEditionOffer } from "@/lib/commerce/editions";
 import { readNativeEditionQuote } from "@/lib/commerce/native-edition-quote";
+import { localPayloadConfig } from "../../fixtures/commerce/local-payload-config";
 
 const selection = { productID: "p", variantID: "v" };
 const now = Date.parse("2026-11-18T00:00:00Z");
@@ -51,10 +52,12 @@ function fixture({
   const req = {
     user: { collection: "users", id: "buyer", emailVerified: verified },
     payload: {
+      config: localPayloadConfig,
       collections: { products: {}, variants: {}, variantTypes: {}, variantOptions: {} },
       async findGlobal() { return approvedPublication; },
       async find({ collection, limit }: { collection: string; limit: number }) {
         const rows = {
+          orders: [],
           products: [{
             id: productID, commerceModel: "native-edition-v2", _status: "published", publicationApproved: parentApproved,
             title: productTitle, description: "Book description", images: [{ image: "img" }],
@@ -112,9 +115,9 @@ for (const [editionKind, productTitle, priceKRW, bundle] of [
     assert.equal(published.title, productTitle);
     assert.equal(published.priceKRW, priceKRW);
     assert.equal(published.maximumQuantity, 1);
-    assert.equal(published.editionRuleVersion, 1);
+    assert.equal(published.editionRuleVersion, 2);
     assert.equal(published.purchaseReady, false);
-    assert.deepEqual(published.editionEntitlements, { membershipSignet: bundle, freeLaunchTicket: bundle });
+    assert.deepEqual(published.editionEntitlements, { membershipSignet: bundle, freeLaunchTicket: bundle, privateBlend: false, cardCustomization: false });
     const quoted = await quote();
     assert.ok(quoted);
     assert.equal(quoted.productID, published.productID);

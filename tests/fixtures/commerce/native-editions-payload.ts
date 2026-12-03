@@ -1,4 +1,5 @@
 import type { Payload } from "payload";
+import { localPayloadConfig } from "./local-payload-config";
 
 /** A fake Payload holding the owner's three native products (one SKU each), for the real E1 loaders. Test-only. */
 type Row = Record<string, unknown>;
@@ -15,6 +16,7 @@ export function nativeEditionsPayload({ extra = [] as typeof nativeProducts, has
   missingTypeFor = "", dbFault = false, productMaximums = {} as Record<string, unknown> } = {}) {
   const all = [...nativeProducts, ...extra].map((p) => ({ ...p, price: p.price + priceOffset }));
   const rows: Record<string, Row[]> = {
+    orders: [],
     products: all.map((p) => ({ id: p.id, commerceModel: "native-edition-v2", _status: "published", publicationApproved: true,
       title: p.title, description: "Description", images: [{ image: "img" }], variantTypes: [p.id === missingTypeFor ? "gone" : "type"], updatedAt: "r1",
       saleStartsAt: "2026-01-01T00:00:00.000Z", saleEndsAt: "2027-01-01T00:00:00.000Z", event, reservedQuantity,
@@ -27,6 +29,7 @@ export function nativeEditionsPayload({ extra = [] as typeof nativeProducts, has
   const reads: Record<string, number> = {};
   const count = (key: string) => { reads[key] = (reads[key] ?? 0) + 1; };
   return {
+    config: localPayloadConfig,
     reads,
     collections: schema ? { products: {}, variants: {}, variantTypes: {}, variantOptions: {} } : {},
     async find({ collection, where }: { collection: string; where: unknown }) {

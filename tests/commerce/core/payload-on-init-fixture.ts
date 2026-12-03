@@ -18,17 +18,21 @@ export function payloadOnInit(
   const factory = source.statements.filter(ts.isVariableStatement).flatMap((statement) => [...statement.declarationList.declarations])
     .find((declaration) => declaration.name.getText(source) === "buildSiteConfig")?.initializer;
   assert.ok(factory && ts.isArrowFunction(factory) && ts.isBlock(factory.body));
-  const configCall = factory.body.statements.find(ts.isReturnStatement)?.expression;
+  const returned = factory.body.statements.find(ts.isReturnStatement)?.expression;
+  // The config's document-lock postprocessor does not supply or wrap onInit.
+  const configCall = returned && ts.isCallExpression(returned) &&
+    ts.isPropertyAccessExpression(returned.expression) && returned.expression.name.text === "then"
+    ? returned.expression.expression : returned;
   assert.ok(configCall && ts.isCallExpression(configCall) && configCall.expression.getText(source) === "buildConfig");
   const config = configCall.arguments[0];
   assert.ok(config && ts.isObjectLiteralExpression(config));
   const hook = config.properties.find((property) => ts.isPropertyAssignment(property) && property.name.getText(source) === "onInit");
   assert.ok(hook && ts.isPropertyAssignment(hook), "Production Payload onInit must own driver error listeners");
-  const prelude = factory.body.statements.filter(ts.isVariableStatement).map((statement) => statement.getText(source)).join("\n");
-  const compiled = ts.transpileModule(`((mode) => { ${prelude}\n return ${hook.initializer.getText(source)}; })(mode)`, {
+  // onInit captures the pool binding; unrelated auth initializers would import real auth configuration.
+  const compiled = ts.transpileModule(`(() => { let authPool; return ${hook.initializer.getText(source)}; })()`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
-  const onInit = runInNewContext(compiled, { console: consoleTarget, mode });
+  const onInit = runInNewContext(compiled, { console: consoleTarget });
   assert.equal(typeof onInit, "function", `${mode} must install the production storage error hook`);
   return onInit as NonNullable<Config["onInit"]>;
 }

@@ -107,7 +107,7 @@ test("a verified named editor can log in, but removal denies their old CMS sessi
   });
   assert.equal((await bridge("")).user, null);
   assert.equal(creates, 0);
-  assert.equal((await bridge()).user?.role, "staff");
+  assert.equal((await bridge()).user?.role, "viewer", "the login bridge does not grant editing privileges");
   assert.equal(creates, 1);
   assert.equal((await bridge()).user?.id, "editor-admin");
   docs = [];

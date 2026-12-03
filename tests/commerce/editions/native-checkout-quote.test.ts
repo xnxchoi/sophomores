@@ -4,6 +4,7 @@ import type { PayloadRequest } from "payload";
 import { nativeCheckoutQuote, readNativeCheckout, sameNativeCheckoutQuote } from "@/lib/commerce/native-checkout-quote";
 import { buildNativePurchaseSnapshot } from "@/lib/commerce/native-edition-purchase";
 import { currentRefundTerms } from "@/lib/commerce/payments/refund-terms";
+import { localPayloadConfig } from "../../fixtures/commerce/local-payload-config";
 
 // The checkout page's quote and prepare's snapshot come from one derivation (quoteNativeEditionProduct); the page reads
 // only the member's own active cart and fails closed on anything else.
@@ -37,11 +38,13 @@ function fixture({ approvedPublication = publication } = {}) {
   const req = {
     user: { collection: "users", id: "buyer", emailVerified: true },
     payload: {
+      config: localPayloadConfig,
       collections: { products: {}, variants: {}, variantTypes: {}, variantOptions: {} },
       async findGlobal() { return approvedPublication; },
       async find(args: { collection: string; limit: number; depth: number }) {
         if (args.collection === "carts") return { docs: [activeCart] };
         const rows = {
+          orders: [],
           products: [{ ...product, reservedQuantity: 0 }],
           variants: [sku],
           variantOptions: [{ id: "o", variantType: "type", label: "Chosen Edition", value: "book-only", updatedAt: "o1" }],

@@ -32,7 +32,8 @@ export const privatePageCacheControl = "private, no-store";
  * the cart opens in place on /shop and /shop/products/* (a shallow push to /shop/cart), so those pages carry the
  * member's cart. /shop/cart and the purchase steps under /shop stay private pages, with the guard.
  */
-export const sessionVaryingPagePrefixes = ["/essays", "/music", "/setlists", "/shop"] as const;
+// The event and pre-launch pages can serve unpublished copy to verified CMS staff in draft mode.
+export const sessionVaryingPagePrefixes = ["/essays", "/events", "/music", "/pre-launch", "/setlists", "/shop"] as const;
 
 /** Every path the proxy sends private, no-store: private pages and session-varying public ones. */
 export function isNoStorePagePath(pathname: string): boolean {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { APIError, type Payload, type PayloadRequest } from "payload";
 import { buildCommerceSnapshot, commerceProductSchema, commercePublicationSchema, loadCommerceOffer } from "../../../src/lib/commerce/catalogue";
+import { localPayloadConfig } from "../../fixtures/commerce/local-payload-config";
 
 test("catalogue does not invent shipping fees, stock, approval or dispatch facts", () => {
   const doc = { id: "p", title: "Coin", _status: "published", publicationApproved: true, event: "e", saleStartsAt: "2026-01-01T00:00:00Z", saleEndsAt: "2027-01-01T00:00:00Z", dispatchSchedule: "Owner-approved schedule", shippingFeeKRW: 0, reservedQuantity: 0, inventory: 2, priceInKRWEnabled: true, priceInKRW: 1000, updatedAt: "v1", description: "Physical coin", images: [{ image: "img" }] };
@@ -15,7 +16,14 @@ test("unapproved or draft legal/fulfillment content cannot open public commerce"
 
 test("missing CMS publication never falls back to legacy/static commerce facts", async () => {
   let productReads = 0;
-  const payload = { findGlobal: async () => ({}), find: async () => { productReads++; return { docs: [] }; } } as unknown as Payload;
+  const payload = {
+    config: localPayloadConfig,
+    findGlobal: async () => ({}),
+    async find({ collection }: { collection: string }) {
+      if (collection !== "orders") productReads++;
+      return { docs: [], hasNextPage: false };
+    },
+  } as unknown as Payload;
   assert.equal(await loadCommerceOffer(payload), null);
   assert.equal(productReads, 0);
 });
@@ -36,7 +44,22 @@ test("CMS quote uses admission capacity and canonical price, never submitted sub
     event: "e", saleStartsAt: "2000-01-01T00:00:00Z", saleEndsAt: "2100-01-01T00:00:00Z", dispatchSchedule: "Approved fixture",
     shippingFeeKRW: 2500, inventory: 8, reservedQuantity: 0, priceInKRWEnabled: true, priceInKRW: 1000, updatedAt: "v1" };
   const event = { id: "e", name: "Event", publicationApproved: true, partIStartsAt: "2027-02-01T00:00:00Z", updatedAt: "v2", capacity: 5, committedQuantity: 2, reservedQuantity: 0 };
-  const payload = { findGlobal: async () => publication, find: async () => ({ docs: [product] }), findByID: async () => event } as unknown as Payload;
+  const payload = {
+    config: localPayloadConfig,
+    findGlobal: async () => publication,
+    async find({ collection, req }: { collection: string; req?: PayloadRequest }) {
+      if (collection === "orders") {
+        assert.ok(req);
+        assert.equal(req.payloadAPI, "local");
+        assert.equal(req.user, null);
+        assert.equal(req.transactionID, undefined);
+        return { docs: [], hasNextPage: false };
+      }
+      assert.equal(collection, "products");
+      return { docs: [product], hasNextPage: false };
+    },
+    findByID: async () => event,
+  } as unknown as Payload;
   const offer = await loadCommerceOffer(payload, undefined, "p", Date.parse("2026-11-09T00:00:00Z"));
   assert.equal(offer?.availableQuantity, 3, "total inventory remains independent of the account limit");
   assert.equal(offer?.maximumQuantity, 1, "the existing membership offer never advertises more than one per account");

@@ -62,8 +62,8 @@ const publicPagesReadingTheMember: Record<string, string> = {
   "/shop/editions": "the in-place cart panel (loadCartProps), behind PrivateRoute",
   "/shop/products/[id]": "the in-place cart panel (loadCartProps), behind PrivateRoute"
 };
-// Reads a staff session only in draft mode, which Next never caches; not a member's page.
-const staffDraftOnly = new Set(["/"]);
+// Public routes with staff drafts vary by session but do not render a member's data.
+const staffDraftOnly = new Set(["/events", "/events/[slug]", "/pre-launch", "/shop"]);
 
 // A page reads the member when it, or a server module it imports directly, calls a session read: one level, so a
 // delegated loader (welcome, essays, the setlist page under /music) counts, while a module that only might reach the
@@ -103,8 +103,8 @@ test("every private page renders per request with the guard, and every page that
   // A page that reads the signed-in member shows that member's data, so it has to be on the list.
   for (const page of pages(site)) {
     const route = routeOf(page);
-    if (!readsTheMember(page) || staffDraftOnly.has(route)) continue;
-    if (route in publicPagesReadingTheMember) assert.equal(isNoStorePagePath(route.replace(/\[[^\]]+\]/g, "x")), true, `${route} is sent no-store`);
+    if (!readsTheMember(page)) continue;
+    if (staffDraftOnly.has(route) || route in publicPagesReadingTheMember) assert.equal(isNoStorePagePath(route.replace(/\[[^\]]+\]/g, "x")), true, `${route} is sent no-store`);
     else assert.equal(isPrivatePagePath(route), true, `${route} reads the member and must be in privatePagePrefixes`);
   }
 });
@@ -128,10 +128,10 @@ test("private pages are sent private, no-store, as documents and as RSC payloads
       assert.equal(await cacheControl(pathname, headers), "private, no-store", `${pathname} ${JSON.stringify(headers)}`);
     }
     // The editions shelf and the book detail can open the cart in place.
-    for (const pathname of ["/music", "/setlists/spring-2026", "/essays", "/essays/on-wanting", "/essays/in/2", "/shop/editions", "/shop/products/e1"]) {
+    for (const pathname of ["/music", "/setlists/spring-2026", "/essays", "/essays/on-wanting", "/essays/in/2", "/events", "/events/edition-i", "/pre-launch", "/shop", "/shop/editions", "/shop/products/e1"]) {
       assert.equal(await cacheControl(pathname, headers), "private, no-store", `session-varying ${pathname}`);
     }
-    for (const pathname of ["/", "/shopx", "/shopping", "/tickets", "/meet", "/musical", "/essaysx"]) {
+    for (const pathname of ["/", "/shopx", "/shopping", "/tickets", "/meet", "/musical", "/essaysx", "/eventsx", "/pre-launchx"]) {
       assert.equal(await cacheControl(pathname, headers), null, pathname);
     }
   }

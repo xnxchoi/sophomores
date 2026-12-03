@@ -5,6 +5,7 @@ import { usePointerTargets } from "./use-pointer-targets";
 
 import { useInteractiveCursorHover } from "@/components/core/cursorWrapper";
 import { cn } from "@/lib/utils";
+import { cursorCaptionMotion } from "@/lib/motion-tokens";
 import { useCursor, useDeviceInfo, useRPStore } from "@/providers/RP_Pro";
 import { useTheme } from "@/providers/Theme";
 
@@ -191,11 +192,18 @@ export default function RP_Cursor() {
   ]);
   const textCursorVariants = useMemo(
     () => ({
-      hidden: { opacity: 0, visibility: "hidden", scale: 0 },
+      // From a visible size, easing out (motion audit, 2 Dec, item 12): it grew from nothing on Motion's default spring.
+      hidden: {
+        opacity: 0,
+        scale: cursorCaptionMotion.hiddenScale,
+        transition: cursorCaptionMotion.exit,
+        transitionEnd: { visibility: "hidden" }
+      },
       animate: {
         opacity: 1,
         visibility: "visible",
-        scale: 1
+        scale: 1,
+        transition: cursorCaptionMotion.enter
       }
     }),
     []
@@ -360,24 +368,10 @@ export default function RP_Cursor() {
                     fontVariationSettings: "normal"
                   }}
                   data-theme={cursorTheme}
+                  // The label arrives with its caption, easing out, where it waited 0.15 s on a slow-starting curve.
                   initial={{ opacity: 0 }}
-                  animate={{
-                    opacity: 1,
-                    transition: {
-                      type: "tween",
-                      duration: 0.225,
-                      ease: [0.55, 0.055, 0.675, 0.19],
-                      delay: 0.15
-                    }
-                  }}
-                  exit={{
-                    opacity: 0,
-                    transition: {
-                      type: "tween",
-                      duration: 0.25,
-                      ease: [0.55, 0.055, 0.675, 0.19]
-                    }
-                  }}
+                  animate={{ opacity: 1, transition: { type: "tween", ...cursorCaptionMotion.enter } }}
+                  exit={{ opacity: 0, transition: { type: "tween", ...cursorCaptionMotion.exit } }}
                 >
                   {cursorState &&
                     ((textMarq && <Marquee caption={cursorState} />) ||

@@ -44,7 +44,7 @@ export async function HelpContact({ contact, seller }: {
   // No published contact: the section steps aside, never an "aren't available" line (owner, 1-2 Dec).
   if (!channel) return null;
   const dial = channel.phone ? dialTarget(channel.phone) : null;
-  return <section className="mt-14 scroll-mt-header border-t border-border pt-10" id="help-contact-section" aria-labelledby="help-contact">
+  return <section className="mt-14 scroll-mt-header border-t border-border pt-10 first:mt-0 first:border-t-0 first:pt-0" id="help-contact-section" aria-labelledby="help-contact">
     <h2 id="help-contact" className="scroll-mt-header font-heading text-2xl tracking-tight sm:text-3xl">{t("contact.title")}</h2>
     <p className="mt-4 text-base leading-relaxed text-muted-foreground">{t("contact.description")}</p>
       <p className="mt-8 text-sm">{channel.name}</p>

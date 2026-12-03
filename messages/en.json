@@ -1971,7 +1971,7 @@
       "visitShop": "Visit the shop",
       "shippingAndReturns": "Shipping and returns",
       "writeOfferUnavailable": "That item isn't on sale now, so it wasn't added.",
-      "writeLimitReached": "It's one per account, and you already have one.",
+      "writeLimitReached": "Adding this selection would exceed the purchase limit for your account.",
       "writeMembershipInCart": "Your cart can hold only one item that includes membership.",
       "writeGuestTicketAlone": "Guest tickets can't be ordered with other items.",
       "writeProductLimitReached": "That quantity exceeds the purchase limit for this item.",

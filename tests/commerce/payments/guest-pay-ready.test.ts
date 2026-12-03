@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guestPayReady, guestPayState, type GuestPayReadinessSources } from "../../../src/lib/commerce/payments/guest-pay-ready";
-import type { TossConfig } from "../../../src/lib/tickets/portone/config";
+import type { TossConfig } from "../../../src/lib/commerce/toss/config";
 
 // Guest Pay readiness (Wave 2, Auth msg_031db119ff7a): the mounted adapter's own configuration read, served from the
 // origin commerce mutations are held to; every other answer fails closed.
 const site = "https://sophomores.example";
-const live: TossConfig = Object.freeze({ mode: "live", origin: site, storeId: "store-fixture", channelKey: "channel-fixture",
-  apiSecret: "fixture-api", webhookSecret: "fixture-webhook", localTestCheckout: false });
+const live: TossConfig = Object.freeze({ mode: "live", origin: site, clientKey: "live_gck_FAKEONLY001",
+  secretKey: "live_gsk_FAKEONLY002", localTestCheckout: false });
+const sandbox: TossConfig = { ...live, mode: "test", clientKey: "test_gck_FAKEONLY001", secretKey: "test_gsk_FAKEONLY002" };
 const open: GuestPayReadinessSources = { config: () => live, memberOrigin: () => site, siteOrigin: () => site,
   reviewCopy: () => false, previewRuntime: () => undefined, sandbox: () => false, testCard: () => true };
 const ready = (over: GuestPayReadinessSources = {}) => guestPayReady({ ...open, ...over });
@@ -15,9 +16,9 @@ const ready = (over: GuestPayReadinessSources = {}) => guestPayReady({ ...open, 
 test("a configured adapter on the member and site origin is ready", () => {
   assert.equal(ready(), true);
   // The pinned sandbox preview reads the same way.
-  assert.equal(ready({ previewRuntime: () => "sandbox", sandbox: () => true, config: () => ({ ...live, mode: "test" }) }), true);
+  assert.equal(ready({ previewRuntime: () => "sandbox", sandbox: () => true, config: () => sandbox }), true);
   // A TEST channel that can't record a guest card attempt here never offers a new payment (fdd86163b).
-  assert.equal(ready({ previewRuntime: () => "sandbox", sandbox: () => true, config: () => ({ ...live, mode: "test" }), testCard: () => false }), false);
+  assert.equal(ready({ previewRuntime: () => "sandbox", sandbox: () => true, config: () => sandbox, testCard: () => false }), false);
 });
 
 test("payments off, held or invalid fail closed", () => {
@@ -37,9 +38,9 @@ test("an origin that isn't both the member mutation origin and the site origin f
     siteOrigin: () => "http://sophomores.example" }), false, "plain http off localhost");
 });
 
-test("localhost is ready only for the local KPN test checkout", () => {
+test("localhost is ready only for the local Toss test checkout", () => {
   const local = "http://localhost:3000";
-  const at = (over: Partial<TossConfig>) => ready({ config: () => ({ ...live, origin: local, mode: "test", ...over }),
+  const at = (over: Partial<TossConfig>) => ready({ config: () => ({ ...sandbox, origin: local, ...over }),
     memberOrigin: () => local, siteOrigin: () => local });
   assert.equal(at({ localTestCheckout: true }), true);
   assert.equal(at({ localTestCheckout: false }), false);
@@ -49,17 +50,17 @@ test("localhost is ready only for the local KPN test checkout", () => {
 test("the state separates closed sales from an unreachable adapter", () => {
   const state = (over: GuestPayReadinessSources = {}) => guestPayState({ ...open, ...over });
   assert.equal(state(), "ready");
-  // A genuinely fresh-only restriction with every recovery authority on this origin: local http without the KPN test
+  // A genuinely fresh-only restriction with every recovery authority on this origin: local http without the Toss test
   // checkout can't start a payment, but Check, Resume and Retire still reach a same-origin adapter.
-  const local = { config: () => ({ ...live, mode: "test" as const, origin: "http://localhost:3007", localTestCheckout: false }),
+  const local = { config: () => ({ ...sandbox, origin: "http://localhost:3007", localTestCheckout: false }),
     memberOrigin: () => "http://localhost:3007", siteOrigin: () => "http://localhost:3007" };
   assert.equal(state(local), "closed");
-  assert.equal(state({ ...local, config: () => ({ ...live, mode: "test" as const, origin: "http://localhost:3007", localTestCheckout: true }) }), "ready");
+  assert.equal(state({ ...local, config: () => ({ ...sandbox, origin: "http://localhost:3007", localTestCheckout: true }) }), "ready");
   // The review copy: secureCommerceEndpoint denies its payment actions before the adapter.
   assert.equal(state({ reviewCopy: () => true }), "unavailable");
   // A preview that isn't the pinned sandbox.
   assert.equal(state({ previewRuntime: () => "preview", sandbox: () => false }), "unavailable");
-  // The adapter on another origin: a resume's redirectUrl would fail the page's own origin check.
+  // The adapter on another origin: the widget's return URL would fail the page's own origin check.
   assert.equal(state({ config: () => ({ ...live, origin: "https://other.example" }) }), "unavailable");
   // The adapter's own read refuses (disabled, invalid, unpinned preview): recovery would be refused too.
   assert.equal(state({ config: () => { throw new Error("Payment channel unavailable"); } }), "unavailable");
@@ -70,5 +71,5 @@ test("the state separates closed sales from an unreachable adapter", () => {
   assert.equal(state({ memberOrigin: () => "https://other.example" }), "unavailable");
   assert.equal(state({ siteOrigin: () => "https://other.example" }), "unavailable");
   // TEST mode where a guest card attempt can't be recorded: recovery would be refused as well.
-  assert.equal(state({ config: () => ({ ...live, mode: "test" as const }), testCard: () => false }), "unavailable");
+  assert.equal(state({ config: () => sandbox, testCard: () => false }), "unavailable");
 });

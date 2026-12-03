@@ -132,10 +132,9 @@ test('the receiver secrets file moves only in the preview sandbox runtime, to an
   assert.throws(() => receiverSecretsPath({ PREVIEW_RUNTIME: 'sandbox', PHONE_VERIFICATION_RECEIVER_SECRETS_FILE: 'zoho.env' }, '/app'));
 });
 
-const portone = { PORTONE_PAYMENT_MODE: 'test', PORTONE_ORIGIN: 'https://preview.sophomores.co',
-  PORTONE_STORE_ID: 'store-sandbox-fixture', PORTONE_CHANNEL_KEY: 'channel-sandbox-fixture',
-  PORTONE_API_SECRET: 'api-secret-fixture-value', PORTONE_WEBHOOK_SECRET: 'whsec_' + Buffer.alloc(32, 7).toString('base64'),
-  PORTONE_SANDBOX_TEST_STORE_ID: 'store-sandbox-fixture', PORTONE_SANDBOX_TEST_CHANNEL_KEY: 'channel-sandbox-fixture' };
+const toss = { TOSS_PAYMENT_MODE: 'test', TOSS_ORIGIN: 'https://preview.sophomores.co',
+  TOSS_CLIENT_KEY: 'test_gck_FAKEONLY001', TOSS_SECRET_KEY: 'test_gsk_FAKEONLY002',
+  TOSS_SANDBOX_TEST_CLIENT_KEY: 'test_gck_FAKEONLY001' };
 const runtime = { NEXT_PUBLIC_SERVER_URL: 'https://preview.sophomores.co', PREVIEW_RUNTIME: 'sandbox', ...toss,
   PHONE_VERIFICATION_MODE: 'production', PHONE_VERIFICATION_ORIGIN: 'https://preview.sophomores.co',
   MEMBER_AUTH_MODE: 'production', MEMBER_AUTH_ORIGIN: 'https://preview.sophomores.co' };
@@ -149,8 +148,8 @@ test('new bindings consume the pilot proof only in local mode and the trial proo
     { PHONE_VERIFICATION_MODE: 'production', MEMBER_AUTH_MODE: 'production' },
     { PREVIEW_RUNTIME: 'sandbox', PHONE_VERIFICATION_MODE: 'production', PHONE_VERIFICATION_ORIGIN: 'https://preview.sophomores.co' },
     { ...runtime, REVIEW_OWNER_EMAIL: 'x@sophomores.co' },
-    { ...runtime, PORTONE_PAYMENT_MODE: 'live' },
-    { ...runtime, PORTONE_SANDBOX_TEST_CHANNEL_KEY: 'another-channel' },
+    { ...runtime, TOSS_PAYMENT_MODE: 'live' },
+    { ...runtime, TOSS_SANDBOX_TEST_CLIENT_KEY: 'test_gck_FAKEOTHER01' },
     { ...runtime, PHONE_VERIFICATION_ORIGIN: 'https://sophomores.co', MEMBER_AUTH_ORIGIN: 'https://sophomores.co' },
   ]) assert.deepEqual(bindablePhonePolicies(env), [], JSON.stringify(Object.keys(env)));
 });
@@ -163,7 +162,7 @@ test('pilot bindings count in local mode, trial bindings under the preview autho
   assert.deepEqual(recognisedPhonePolicies({ ...runtime, REVIEW_OWNER_EMAIL: 'x@sophomores.co' }), []);
 });
 
-test('the preview receiver service starts only on the full sandbox profile and passes an attestation, not PortOne settings', async () => {
+test('the preview receiver service starts only on the full sandbox profile and passes an attestation, not Toss settings', async () => {
   const { previewReceiverServiceEnvironment } = await import('../../scripts/phone-verification-receiver-service');
   const service = { ...preview, ...toss, PHONE_VERIFICATION_RECEIVER_HEALTH_DIRECTORY: '/run/phone-receiver-health' };
   const child = previewReceiverServiceEnvironment(service);
@@ -171,13 +170,13 @@ test('the preview receiver service starts only on the full sandbox profile and p
   assert.equal(child.PHONE_VERIFICATION_PREVIEW_ATTESTATION, attestation);
   const passed = receiverProcessEnvironment(child);
   assert.equal(passed.PHONE_VERIFICATION_PREVIEW_ATTESTATION, attestation);
-  assert.equal(Object.keys(passed).some((key) => key.startsWith('PORTONE_') || key === 'REVIEW_OWNER_EMAIL'), false);
+  assert.equal(Object.keys(passed).some((key) => key.startsWith('TOSS_') || key.startsWith('PORTONE_') || key === 'REVIEW_OWNER_EMAIL'), false);
   // A forged attestation in the service's own environment is replaced, never trusted.
   assert.equal(previewReceiverServiceEnvironment({ ...service, PHONE_VERIFICATION_PREVIEW_ATTESTATION: 'f'.repeat(64) })?.PHONE_VERIFICATION_PREVIEW_ATTESTATION, attestation);
   for (const env of [
     { ...service, REVIEW_OWNER_EMAIL: 'x@sophomores.co' },
-    { ...service, PORTONE_PAYMENT_MODE: 'live' },
-    { ...service, PORTONE_SANDBOX_TEST_STORE_ID: undefined },
+    { ...service, TOSS_PAYMENT_MODE: 'live' },
+    { ...service, TOSS_SANDBOX_TEST_CLIENT_KEY: undefined },
     { ...service, PREVIEW_RUNTIME: undefined },
     { ...service, PHONE_VERIFICATION_ORIGIN: 'https://sophomores.co' },
     { ...service, PHONE_VERIFICATION_CARRIER_POLICY: 'local-skt-zoho-arc-v1' },

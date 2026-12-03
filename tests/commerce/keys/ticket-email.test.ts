@@ -54,7 +54,7 @@ async function fixture(tier: "member" | "guest" = "guest", faults: NativeFaults 
   f.rows.orders = [{ ...f.rows.orders[0], customer: buyer, commerceVersion: "commerce-v1", commerceSnapshot: structuredClone(frozen),
     commerceAttemptID: "payment", transactions: ["payment"], amount: frozen.totalAmount, currency: frozen.currency }];
   Object.assign(f.rows.transactions[0], { paymentMethod: "toss", cart: frozen.cartID, amount: frozen.totalAmount, currency: frozen.currency,
-    toss: { paymentMode: "live", channelKey: "fixture-live", snapshot: structuredClone(frozen), snapshotHash: commerceSnapshotHash(frozen) } });
+    toss: { paymentMode: "live", clientKey: "live_gck_FAKEONLY001", snapshot: structuredClone(frozen), snapshotHash: commerceSnapshotHash(frozen) } });
   f.rows["commerce-events"] = [{ id: "event", checkInAuthority: "unlock-events",
     unlockTicketConfiguration: { version: 1, mode: "shared", chainID: 84532, eventLock: lock,
       guestProductID: tier === "guest" ? "offer" : "other-offer" } }];
@@ -115,10 +115,10 @@ test("the grant and pre-grant email wait for actual funds, independently of a su
     ["live", "card", "processing", {}, true],
   ] as const) {
     const f = await fixture();
-    const channelKey = mode === "manual" ? "bank-transfer" : `fixture-${mode}`;
-    Object.assign(f.rows.orders[0], { paymentMode: mode, paymentMethod: method, paymentChannel: channelKey, status, ...evidence });
+    const clientKey = mode === "manual" ? "bank-transfer" : `${mode}_gck_FAKEONLY001`;
+    Object.assign(f.rows.orders[0], { paymentMode: mode, paymentMethod: method, paymentChannel: clientKey, paymentProvider: method === "bank-transfer" ? "bank-transfer" : "toss", status, ...evidence });
     const payment = f.rows.transactions[0];
-    Object.assign(payment, { checkoutMethod: method, toss: { ...payment.toss as object, paymentMode: mode, channelKey } });
+    Object.assign(payment, { checkoutMethod: method, toss: { ...payment.toss as object, paymentMode: mode, clientKey } });
     const metadata = async () => { f.sequence.push("metadata"); return "acknowledged" as const; };
     assert.equal(await f.dispatch(metadata), permitted ? 1 : 0);
     assert.equal(await f.dispatch(metadata), 0);
@@ -251,7 +251,7 @@ test("attempt, sole linked transaction, frozen snapshot and settled charge must 
     await f.reconcile();
     const order = f.rows.orders[0];
     const payment = f.rows.transactions[0];
-    const portone = payment.toss as { snapshot: { orderName: string }; snapshotHash: string };
+    const toss = payment.toss as { snapshot: { orderName: string }; snapshotHash: string };
     if (disagreement === "attempt") order.commerceAttemptID = "different";
     if (disagreement === "foreign") order.transactions = ["different"];
     if (disagreement === "two") order.transactions = ["payment", "different"];

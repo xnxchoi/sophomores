@@ -32,7 +32,7 @@ let readPublic: typeof import("@/lib/member-auth/public-capabilities.server").lo
 let renderAccount: typeof import("@/app/(site)/account/page").default;
 let redirectContinuation: typeof import("@/app/(site)/account/continue/page").default;
 let renderTickets: () => ReactElement;
-let renderLegacyPayment: typeof import("@/app/(site)/tickets/payment/page").default;
+let renderPayment: typeof import("@/app/(site)/shop/payment/page").default;
 const moduleUrl = (source: string) => `data:text/javascript,${encodeURIComponent(source)}`;
 const state = `globalThis.${key}`;
 
@@ -60,14 +60,15 @@ before(async () => {
         if (specifier.endsWith("ticket-account-entry")) return { url: moduleUrl("export function TicketAccountEntry(){return null;}"), shortCircuit: true };
         if (specifier.endsWith("ticket-selection")) return { url: moduleUrl("export function TicketSelection(){return null;}"), shortCircuit: true };
       }
-      if (parent.endsWith("/tickets/payment/page.tsx")) {
-        if (specifier === "next/server") return { url: moduleUrl(`export async function connection(){${state}.events.push("connection");}`), shortCircuit: true };
-        if (specifier === "@payload-config") return { url: moduleUrl("export default {};"), shortCircuit: true };
-        if (specifier === "payload") return { url: moduleUrl(`export async function getPayload(){${state}.events.push("payload"); return {};}`), shortCircuit: true };
-        if (specifier === "@/lib/commerce/catalogue") return { url: moduleUrl("export async function loadPublishedCommerceDisclosure(){return null;}"), shortCircuit: true };
-        if (specifier.endsWith("/business-info")) return { url: moduleUrl("export function parseBusinessInformation(){return {facts:true};} export async function loadBusinessInformation(){return {facts:true};}"), shortCircuit: true };
-        if (specifier.endsWith("/seller-disclosure")) return { url: moduleUrl("export function SellerDisclosure(){return null;}"), shortCircuit: true };
-        if (specifier.endsWith("/portone-payment-result")) return { url: moduleUrl("export function PortOnePaymentResult(){return null;}"), shortCircuit: true };
+      if (parent.endsWith("/shop/payment/page.tsx")) {
+        if (specifier === "next/server") return { url: moduleUrl(`export async function connection(){${state}.events.push("connection"); await ${state}.connect();}`), shortCircuit: true };
+        if (specifier === "next-intl/server") return { url: moduleUrl("export async function getTranslations(){return key=>key;}"), shortCircuit: true };
+        if (specifier.endsWith("public-capabilities.server")) return { url: moduleUrl(`export const loadPublicMemberCapabilities=()=>${state}.loadFlags();`), shortCircuit: true };
+        if (specifier.endsWith("/checkout")) return { url: moduleUrl("export function CommerceAccountGate(){return null;}"), shortCircuit: true };
+        if (specifier.endsWith("/payment")) return { url: moduleUrl("export function CommercePayment(){return null;}"), shortCircuit: true };
+        if (/(page-frame|Link|FocusShape)$/.test(specifier)) {
+          return { url: moduleUrl("export function PageFrame(){return null;} export function Link(){return null;} export function FocusShape(){return null;}"), shortCircuit: true };
+        }
       }
       if (specifier === "pg" || /payload-runtime|next\/headers/.test(specifier)) {
         throw new Error("Bootstrap must not load database or session modules.");
@@ -85,24 +86,28 @@ before(async () => {
   renderAccount = (await import("@/app/(site)/account/page")).default;
   redirectContinuation = (await import("@/app/(site)/account/continue/page")).default;
   renderTickets = (await import("@/app/(site)/tickets/page")).default;
-  renderLegacyPayment = (await import("@/app/(site)/tickets/payment/page")).default;
+  renderPayment = (await import("@/app/(site)/shop/payment/page")).default;
   assert.deepEqual(harness.events, [], "module loading must not read runtime config");
 });
 
-test("the review profile selects a settled notice before capabilities or payment are loaded", async (t) => {
+test("the review profile disables the canonical payment account gate without starting payment", async (t) => {
   t.mock.method(harness, "connect", async () => {});
   const original = process.env.NEXT_PUBLIC_SERVER_URL;
   process.env.NEXT_PUBLIC_SERVER_URL = "https://preview.sophomores.co";
   try {
-    const payment = () => renderLegacyPayment({ searchParams: Promise.resolve({ paymentId: "fixture-charge" }) });
-    const account = () => renderAccount({ searchParams: Promise.resolve({}) });
-    for (const [render, kind] of [[account, "account"], [payment, "payment"]] as const) {
-      harness.events = [];
-      const result = await render();
-      assert.ok(typeof result.type === "function" && result.type.name === "ReviewCustomerNoticePage");
-      assert.deepEqual(result.props, { kind });
-      assert.deepEqual(harness.events, ["connection"]);
-    }
+    harness.events = [];
+    const account = await renderAccount({ searchParams: Promise.resolve({}) });
+    assert.ok(typeof account.type === "function" && account.type.name === "ReviewCustomerNoticePage");
+    assert.deepEqual(account.props, { kind: "account" });
+    assert.deepEqual(harness.events, ["connection"]);
+
+    harness.events = [];
+    const page = await renderPayment();
+    const { children } = page.props as { children: [ReactElement, ReactElement] };
+    const gate = children[1];
+    assert.ok(typeof gate.type === "function" && gate.type.name === "CommerceAccountGate");
+    assert.equal((gate.props as { signInOffInReview: boolean }).signInOffInReview, true);
+    assert.deepEqual(harness.events, ["connection", "flags"]);
   } finally {
     if (original === undefined) delete process.env.NEXT_PUBLIC_SERVER_URL;
     else process.env.NEXT_PUBLIC_SERVER_URL = original;

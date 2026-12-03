@@ -1309,7 +1309,7 @@
       "thisInvitationLinkIsMissingOrInvalidAskThe": "This invitation link is missing or invalid. Ask the buyer for a private claim link.",
       "registrationIsOptionalForAdmissionToClaimYourOwn": "Registration is optional for admission. To claim your own guest package, complete your verified account here, then confirm below.",
       "existingAccountSignIn": "Already registered? Sign in here with an email code.",
-      "noAccountSignUpReturn": "There’s no account for this email. To sign up, open “Open account options,” choose “Sign up,” and select an available social account. To claim your guest package, reopen the buyer’s original invitation link after signing up.",
+      "noAccountSignUpReturn": "We couldn’t find an account for this email. To sign up, open “Open account options,” choose “Sign up,” and select an available social account. To claim your guest package, reopen the buyer’s original invitation link after signing up.",
       "socialSignUpReturn": "To create an account, open account options and choose an available social sign-up option. This leaves your invitation page. After setup, reopen the buyer’s original invitation link to claim your guest package.",
       "openAccountOptions": "Open account options",
       "theInvitationCouldNotBeClaimedItMayBe": "The invitation could not be claimed. It may be expired, already claimed, or your account may already have a package for this event. Contact the buyer if needed.",

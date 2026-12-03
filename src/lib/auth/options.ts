@@ -31,6 +31,8 @@ import { bootstrapSuperAdminEmail } from "@/payload/seed/super-admin";
 import { logAuthFailure } from "@/lib/auth/failure-log";
 import { assertReviewEditorRecipient, hasReviewOwner, isReviewEditorProfile, staffAuthOrigin } from "@/lib/auth/review-editor-policy";
 import { authShopOrigin, sharedAuthCookieOptions } from "@/lib/auth/shop-host";
+import { MEMBER_EMAIL_ENTRY_PATH } from "@/lib/member-auth/paths";
+import type { PostgresAdapter } from "@payloadcms/db-postgres";
 
 const appURL = staffAuthOrigin();
 const reviewOnly = isReviewEditorProfile(appURL);
@@ -67,7 +69,11 @@ export function createBetterAuthPlugins(
 ) {
   const origin = delivery.appURL ?? appURL;
   return [
-    memberEmailEntry(origin),
+    memberEmailEntry(origin, async (ip, email) => {
+      const [{ getPayload }, { lookupMemberEmail }] = await Promise.all([import("@/payload"), import("@/lib/member-auth/lookup-store.server")]);
+      const { pool } = (await getPayload()).db as PostgresAdapter;
+      return lookupMemberEmail(pool, ip, email);
+    }),
     // Keep the installed schema stable, but phone is proof/identification, never authentication.
     phoneNumber({
       expiresIn: 300,
@@ -149,7 +155,8 @@ export const betterAuthOptions = {
     storage: "database",
     window: 60,
     max: 60,
-    customRules: { "/sign-in/email-otp": { window: 60, max: 5 }, [MEMBER_EMAIL_CODE_SEND_PATH]: memberEmailCodeRateLimit }
+    customRules: { "/sign-in/email-otp": { window: 60, max: 5 }, [MEMBER_EMAIL_CODE_SEND_PATH]: memberEmailCodeRateLimit,
+      [MEMBER_EMAIL_ENTRY_PATH]: false }
   },
   telemetry: { enabled: false },
   user: {

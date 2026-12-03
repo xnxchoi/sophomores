@@ -9,6 +9,8 @@ import { memberJson, memberRequestFailure, readMemberBody } from "./http";
 import { memberSocialProviders } from "./contracts";
 import { MEMBER_EMAIL_ENTRY_PATH } from "./paths";
 import { hitWindow, windowTable } from "@/utils/server/fixed-window";
+import { correlateUnavailable } from "@/lib/auth/failure-log";
+import type { lookupMemberEmail } from "./lookup-store.server";
 
 export const MEMBER_EMAIL_CODE_SEND_PATH = "/email-otp/send-verification-otp";
 const unverifiedClient = "0.0.0.0";
@@ -39,10 +41,10 @@ export function limitNormalizedEmailCodeSend(request: Request): Response | null 
 }
 
 /** Explicitly approved existence disclosure, never proof or account authority. */
-export function memberEmailEntry(origin: string) {
+export function memberEmailEntry(origin: string, lookup?: (ip: string, email: string) => ReturnType<typeof lookupMemberEmail>) {
   return {
     id: "member-email-entry",
-    rateLimit: [{ pathMatcher: (path: string) => path === MEMBER_EMAIL_ENTRY_PATH, window: 60, max: 10 }],
+    rateLimit: lookup ? [] : [{ pathMatcher: (path: string) => path === MEMBER_EMAIL_ENTRY_PATH, window: 60, max: 10 }],
     endpoints: {
       checkMemberEmailEntry: createAuthEndpoint(MEMBER_EMAIL_ENTRY_PATH, {
         method: "POST",
@@ -56,6 +58,21 @@ export function memberEmailEntry(origin: string) {
         if (!email || !ctx.request || !own
           || new URL(ctx.request.url).search || ctx.request.headers.get("sec-fetch-site") === "cross-site") {
           throw new APIError("FORBIDDEN", { message: "This authentication request is unavailable." });
+        }
+        if (lookup) {
+          try {
+            const ip = trustedClientAddress(ctx.request, from ?? origin);
+            if (!ip) throw new Error("Member lookup socket unavailable.");
+            const result = await lookup(ip, email);
+            if ("retryAfter" in result) {
+              const response = memberJson(429, { code: "RATE_LIMITED", message: "Too many requests. Try again shortly." });
+              response.headers.set("Retry-After", String(result.retryAfter));
+              return response;
+            }
+            return memberJson(200, { success: true, data: result });
+          } catch (error) {
+            return correlateUnavailable(memberRequestFailure(error), "Member email lookup unavailable.", error);
+          }
         }
         // Linked provider types only (owner, 29 Nov: sign-in offers the ways the account already has, never guessed from
         // the email's domain). No ids, names, emails or account details leave; the same rate limit applies.
@@ -98,7 +115,8 @@ export async function normalizeMemberEmailEntryRequest(request: Request, bodyTim
   const headers = new Headers(request.headers);
   headers.delete("content-length");
   const verifiedIP = own === null ? null : trustedClientAddress(request, own, env);
-  for (const name of ["forwarded", "x-real-ip", "cf-connecting-ip", "true-client-ip"]) headers.delete(name);
+  for (const name of ["forwarded", "cf-connecting-ip", "true-client-ip"]) headers.delete(name);
+  if (endpoint === MEMBER_EMAIL_CODE_SEND_PATH) headers.delete("x-real-ip");
   headers.set("x-forwarded-for", verifiedIP ?? (endpoint === MEMBER_EMAIL_CODE_SEND_PATH ? unverifiedClient : "127.0.0.1"));
   headers.set("x-member-local-ip", endpoint === MEMBER_EMAIL_ENTRY_PATH ? verifiedIP ?? "127.0.0.1" : "127.0.0.1");
   return new Request(request.url, { method: request.method, headers, body: JSON.stringify(body), signal: request.signal });

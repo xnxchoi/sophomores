@@ -51,10 +51,15 @@ export function ShelfPills({ shown, hub, rects, labels, onDetails, onOpenBook, o
 
   useEffect(() => {
     if (!shown) return;
+    // Every frame reads only the scene's refs and the cached row height, and writes the row's transform only when its
+    // place changes: no layout read after a style write, so the shelf's scroll frames stay cheap. (The row's centring
+    // classes set the CSS `translate` property, which composes with this transform.)
     let frame = 0, key = hub.spineSelectionLiveRef.current.to, readyAt = 0, on = false;
-    let top: number | null = null, left: number | null = null;
+    let top: number | null = null, left: number | null = null, placed = "", height = row.current?.offsetHeight ?? 0;
     const reset = () => { top = null; left = null; };
     window.addEventListener("resize", reset);
+    const sized = new ResizeObserver(([entry]) => { height = entry.borderBoxSize[0]?.blockSize ?? height; });
+    if (row.current) sized.observe(row.current);
     const tick = () => {
       const now = performance.now(), to = hub.spineSelectionLiveRef.current.to;
       if (to !== key) { key = to; readyAt = now + 500; left = null; }
@@ -66,19 +71,21 @@ export function ShelfPills({ shown, hub, rects, labels, onDetails, onOpenBook, o
         if (settled.valid && settled.to === to) top = rect.topPx + rect.heightPx / 2 - settled.seatDyPx;
       }
       if (rect && ready && (!on || left == null)) left = rect.leftPx + rect.widthPx / 2;
-      const half = (row.current?.offsetHeight ?? 0) / 2;
+      const half = height / 2;
       const fits = Boolean(rect && top != null && left != null && top - half >= rect.topPx && top + half <= rect.topPx + rect.heightPx);
       const show = (coarse.current || hub.bookHoverIndexLiveRef.current === to || hovered.current || inside) && fits && ready;
       if (show !== on) { on = show; setVisible(show); }
       const element = row.current;
-      if (element) {
-        if (rect) { if (left != null) element.style.left = left + "px"; if (top != null) element.style.top = top + "px"; element.style.visibility = "visible"; }
+      const place = !rect ? "hidden" : left != null && top != null ? "translate3d(" + left + "px," + top + "px,0)" : placed;
+      if (element && place !== placed) {
+        placed = place;
+        if (rect) { element.style.transform = place; element.style.visibility = "visible"; }
         else element.style.visibility = "hidden";
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener("resize", reset); setVisible(false); };
+    return () => { cancelAnimationFrame(frame); sized.disconnect(); window.removeEventListener("resize", reset); setVisible(false); };
   }, [shown, hub, rects]);
 
   // While shown, the pointer within 50 px of the pills keeps them (their onHoverChange); below that it lets go.
@@ -137,9 +144,13 @@ export function ShelfPager({ shown, hub, rects, count, slotOf, sectionTop, label
 
   useEffect(() => {
     if (!shown) return;
+    // As the pills: refs and a cached height each frame; the place written by transform, only when it changes.
     let frame = 0, on = false, shownAt = -1, top: number | null = null, width = 0, placedTop: number | null = null, placedWidth = 0, below = false;
+    let height = row.current?.offsetHeight ?? 0;
     const reset = () => { top = null; };
     window.addEventListener("resize", reset);
+    const sized = new ResizeObserver(([entry]) => { height = entry.borderBoxSize[0]?.blockSize ?? height; });
+    if (row.current) sized.observe(row.current);
     const tick = () => {
       const to = hub.spineSelectionLiveRef.current.to, at = slotOf(to) + 1;
       if (at !== shownAt) { shownAt = at; setPosition(at); }
@@ -150,19 +161,20 @@ export function ShelfPager({ shown, hub, rects, count, slotOf, sectionTop, label
       if (!on && rest != null && rect && !suppressed && (hub.spineYawBySlotLiveRef.current[to] ?? 0) >= 0.98) {
         top = Math.round(rest + 42); width = Math.round(rect.widthPx + 18);
       }
-      const element = row.current, height = element?.offsetHeight ?? 0, gap = 16 + (on ? 0 : 4);
+      const element = row.current, gap = 16 + (on ? 0 : 4);
       if (rect && top != null) below = rect.topPx + rect.heightPx <= top - gap;
       const section = sectionTop();
       const clear = top == null || section == null || section >= top + height + gap;
       const show = top != null && below && clear && !suppressed;
       if (element && top != null && (top !== placedTop || width !== placedWidth)) {
-        placedTop = top; placedWidth = width; element.style.top = top + "px"; element.style.width = width + "px";
+        placedTop = top; element.style.transform = "translate3d(0," + top + "px,0)";
+        if (width !== placedWidth) { placedWidth = width; element.style.width = width + "px"; }
       }
       if (show !== on) { on = show; setVisible(show); }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener("resize", reset); setVisible(false); };
+    return () => { cancelAnimationFrame(frame); sized.disconnect(); window.removeEventListener("resize", reset); setVisible(false); };
   }, [shown, hub, rects, slotOf, sectionTop]);
 
   return <div aria-hidden={!visible} className={cn("pointer-events-none fixed inset-0 z-30 min-[900px]:hidden", visible ? "opacity-100 transition-opacity duration-240 ease-[ease-out]" : "opacity-0")}>

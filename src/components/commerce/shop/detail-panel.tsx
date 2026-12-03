@@ -6,7 +6,7 @@ import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical
 import { ArrowUpRightIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { useLocale, useTranslations } from "next-intl";
 import { steps, useAnimate } from "motion/react";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { addGuestCartLine, listGuestCart, removeGuestCartLine, subscribeGuestCart } from "@/lib/commerce/browser-cart";
 import type { CommerceEditionOffer } from "@/lib/commerce/editions";
 import { editionRefundTerms } from "@/lib/commerce/refund-policy";
@@ -189,15 +189,48 @@ function Production({ colophon, gallery, labels }: { colophon: { label: string; 
   labels: { colophon: string; expand: string; collapse: string } }) {
   const [collapsed, setCollapsed] = useState(true), [index, setIndex] = useState(0);
   const step = (direction: 1 | -1) => setIndex((current) => Math.max(0, Math.min(gallery.length - 1, current + direction)));
+  // A phone's colophon opens and closes by easing the list's height between two measured heights (its first row's
+  // toggle, and the whole list), with everything kept in place under the clip, so it no longer snaps. The first paint
+  // collapses by CSS as before (the server can't know the width); once measured, the clip takes over and the rows the
+  // CSS hid are measured again as they appear (the observer below). Wider windows
+  // never collapse it.
+  const list = useRef<HTMLDivElement>(null);
+  const rowsKey = colophon.map((section) => section.label + ":" + section.items.length).join("|");
+  const [fit, setFit] = useState<{ phone: boolean; closed: number; open: number } | null>(null);
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const media = window.matchMedia("(max-width: 899.98px)");
+    const measure = () => {
+      const toggle = element.querySelector<HTMLElement>("[aria-expanded]");
+      const top = element.getBoundingClientRect().top;
+      const closed = toggle ? Math.ceil(toggle.getBoundingClientRect().bottom - top) : 0;
+      // The rows keep their own height under the clip, so the last one's bottom is the open height even while the list
+      // is held at a fixed height (scrollHeight never drops below that, so a narrower window would keep a gap).
+      const lastRow = element.lastElementChild;
+      // (A row the first paint hid by CSS has no box yet: never below the closed height until it appears.)
+      const open = Math.max(closed, lastRow ? Math.ceil(lastRow.getBoundingClientRect().bottom - top) : 0);
+      setFit((last) => last && last.phone === media.matches && last.closed === closed && last.open === open ? last
+        : { phone: media.matches, closed, open });
+    };
+    measure();
+    const sized = new ResizeObserver(measure);
+    for (const child of element.children) sized.observe(child);
+    media.addEventListener("change", measure);
+    return () => { sized.disconnect(); media.removeEventListener("change", measure); };
+    // Keyed on the rows, not the array (rebuilt on every render); the observer covers size changes within them.
+  }, [rowsKey]);
+  const clipped = fit?.phone ? collapsed : false;
   return <section aria-label={labels.colophon} className={cn("relative pt-[60px] pb-[120px] max-[900px]:-order-1 min-[900px]:in-[[data-detail-panel-index]]:ml-[calc(-60vw-24px)] min-[900px]:in-[[data-detail-panel-index]]:w-screen min-[900px]:in-[[data-detail-panel-index]]:px-4",
-    collapsed ? "max-[900px]:pb-[19px]" : "max-[900px]:pb-[30px]")}>
+    "max-[900px]:transition-[padding-bottom] max-[900px]:duration-300 max-[900px]:ease-[cubic-bezier(0.22,1,0.36,1)]", collapsed ? "max-[900px]:pb-[19px]" : "max-[900px]:pb-[30px]")}>
     <div className="grid grid-cols-1 min-[900px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] min-[900px]:grid-rows-[auto_1fr_auto] min-[900px]:gap-x-16">
       <div className="max-[900px]:order-1 min-[900px]:col-span-full min-[900px]:row-start-1"><Rule /></div>
       <div className="flex min-w-0 flex-col max-[900px]:contents min-[900px]:col-start-1 min-[900px]:row-start-2 min-[900px]:justify-between">
         <div className="max-[900px]:order-2 max-[900px]:mb-[34px]"><Label>{labels.colophon}</Label></div>
-        {colophon.length > 0 && <div data-collapsed={collapsed || undefined}
-          className="group/colophon grid grid-cols-[minmax(0,1fr)_max-content] gap-y-[30px] max-[900px]:order-5 max-[900px]:grid-cols-1 max-[900px]:data-collapsed:[&>*+*]:hidden">
-          {colophon.map((section, at) => <div key={section.label}
+        {colophon.length > 0 && <div ref={list} style={fit?.phone ? { height: collapsed ? fit.closed : fit.open } : undefined}
+          className={cn("grid grid-cols-[minmax(0,1fr)_max-content] gap-y-[30px] max-[900px]:order-5 max-[900px]:grid-cols-1 max-[900px]:content-start max-[900px]:overflow-hidden max-[900px]:transition-[height] max-[900px]:duration-300 max-[900px]:ease-[cubic-bezier(0.22,1,0.36,1)]",
+            collapsed && !fit?.phone && "max-[900px]:[&>*+*]:hidden")}>
+          {colophon.map((section, at) => <div key={section.label} inert={clipped && at > 0}
             className="relative col-span-full grid grid-cols-subgrid items-start gap-x-6 pt-1.5 max-[900px]:grid-cols-1 max-[900px]:gap-y-1.5">
             <DashedRule className="absolute inset-x-0 top-0" />
             {at === 0
@@ -213,7 +246,7 @@ function Production({ colophon, gallery, labels }: { colophon: { label: string; 
                   </Button>
                 </>
               : <Label>{section.label}</Label>}
-            <ul className={cn("pl-3.5 text-base leading-[1.65]", at === 0 && "max-[900px]:group-data-collapsed/colophon:hidden")}>
+            <ul inert={clipped && at === 0} className={cn("pl-3.5 text-base leading-[1.65]", at === 0 && collapsed && !fit?.phone && "max-[900px]:hidden")}>
               {section.items.map((item) => <li key={item}>– {item}</li>)}
             </ul>
           </div>)}

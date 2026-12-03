@@ -765,6 +765,11 @@ let Book = React.memo(({
   let [deferredLoadReleased, setDeferredLoadReleased] = useState(false);
   let coverAppliedRef = useRef(!deferTextures);
   let detailEntranceRef = useRef((0, offscreenEntry.f)());
+  // Ours (Courtney, 2 Dec: "Keep the flying book on screen until the detail page's book has painted"): the book the open
+  // carried into its details stays drawn, with the cover it flew in with, until its own cover is applied. Theirs hides a
+  // detail book whose cover isn't ready and slides it back in from off-screen once it is, so a cover that loads only at
+  // open made the carried book vanish for the length of the load.
+  let carriedInRef = useRef(false);
   React.useLayoutEffect(() => {
     if (!isDetailOpen) {
       hub.detailExitAnimatingLiveRef.current = false;
@@ -1049,6 +1054,11 @@ let Book = React.memo(({
     let effectiveScroll = detailReturnActive ? frozenScrollProgressRef.current : scrollProgress;
     stackAnimatingRef.current = false;
     let detailIdle = isDetailView && stackMode !== "cart" && !hub.bookOpenTransitionLiveRef.current.active;
+    let openCarry = hub.bookOpenTransitionLiveRef.current;
+    if (openCarry.active && !openCarry.returning && openCarry.index === index) carriedInRef.current = true;
+    // Let go once its close starts or another book is the detail's (not on the frame between the carry's end and the
+    // detail view's first render, so the hand-off never drops a frame).
+    else if (openCarry.active && openCarry.returning || isDetailView && detailBookIndex !== index) carriedInRef.current = false;
     let detailRoleKey = isDetailView ? detailBookIndex === index ? 1 : 2 : 0;
     if (detailRoleKeyRef.current !== detailRoleKey) {
       detailRoleKeyRef.current = detailRoleKey;
@@ -3468,7 +3478,9 @@ let Book = React.memo(({
         hitRectState.i.current.delete(index);
       }
     }
-    let entryAnimating = detailEntranceRef.current.update(bookGroupRef.current, frameState.camera, frameState.gl.domElement, staticPageStackBuilt && !coversEvicted && coverAppliedRef.current, detailIdle, frameState.clock.elapsedTime * 1000, bookScreenY, applyScrollRotationForOffset, detailBookIndex === index);
+    let entryReady = staticPageStackBuilt && !coversEvicted && coverAppliedRef.current;
+    if (entryReady) carriedInRef.current = false;
+    let entryAnimating = detailEntranceRef.current.update(bookGroupRef.current, frameState.camera, frameState.gl.domElement, entryReady || carriedInRef.current && detailBookIndex === index, detailIdle, frameState.clock.elapsedTime * 1000, bookScreenY, applyScrollRotationForOffset, detailBookIndex === index);
     if (entryAnimating) {
       (0, bookStack.J)();
     }

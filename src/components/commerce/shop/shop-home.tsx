@@ -290,7 +290,8 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   const [railIndex, setRailIndex] = useState(landing ?? 0);
   const listeners = useRef(new Set<() => void>());
   useEffect(() => {
-    let settle = 0, debounce = 0, index = 0;
+    // Runs on every scroll and Lenis frame: React state is set only when a value changes (the progress itself goes to refs).
+    let settle = 0, debounce = 0, index = 0, rail = Number.NaN, shelf: boolean | null = null;
     const read = () => {
       if (held.current) return;
       const { extents, height, lock, offset } = geo.current;
@@ -303,9 +304,10 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
       const centred = locked - offset;
       if (Math.abs(centred - index) > 0.65) index = Math.round(centred);
       const book = catalogue.a(index), next = book == null ? J : Math.max(0, Math.min(count - 1, book));
-      setRailIndex(next);
+      if (next !== rail) { rail = next; setRailIndex(next); }
       window.clearTimeout(debounce); debounce = window.setTimeout(() => setActive(next), 200);
-      setOnShelf(raw >= K - 0.5);
+      const past = raw >= K - 0.5;
+      if (past !== shelf) { shelf = past; setOnShelf(past); }
       window.clearTimeout(settle); settle = window.setTimeout(() => setCommitted(locked), 100);
     };
     read();
@@ -887,11 +889,24 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     return Math.round((starts[K] ?? total) + 0.2 * (extents[K] ?? 0) + lvh);
   }, [geometry, seatBottom, seats, hub, K]);
 
-  // How far the rising row covers the titles (their header sampler's `rowOverTitles`, 06w9:11870-11895): the rail's
-  // share under the row's top at the lift the next section gives it, in 40ths; −1 while the seat isn't locked. The
-  // rail fades by half of it (their footerFade), at every width. Without WebGL it's the 2D row's rise over its seat
-  // instead (`rD.f`, module 44870, written by no-webgl-spine-row.tsx).
-  const [rowOver, setRowOver] = useState(-1);
+  // The title rail's fade, written straight onto the rail as --rail-fade (no React state: it changes every scroll frame).
+  // Two inputs are sampled on scroll: how far the rising row covers the titles (their header sampler's `rowOverTitles`,
+  // 06w9:11870-11895: the rail's share under the row's top at the lift the next section gives it; −1 while the seat isn't
+  // locked; without WebGL it's the 2D row's rise over its seat, `rD.f`, module 44870, written by no-webgl-spine-row.tsx),
+  // and how far the pinned footer has risen (their footerProgressLiveRef, 06w9:14839: 0 at the page's end, 1 with the
+  // whole footer in view). The rail fades by max(footer, rowOver / 2) (their footerFade), at every width; before the row
+  // locks, by the committed progress past the featured books; not at all while a book is open.
+  const railFade = useRef({ rowOver: -1, footer: 0, open: landing != null, committed: landing ?? 0, written: Number.NaN });
+  const writeRailFade = useCallback(() => {
+    const state = railFade.current, rail = titles.current;
+    const fade = state.open ? 0 : Math.max(state.footer, state.rowOver >= 0 ? 0.5 * state.rowOver : Math.max(0, Math.min(1, (state.committed - K - 0.2) / 0.3)));
+    if (!rail || fade === state.written) return;
+    state.written = fade; rail.style.setProperty("--rail-fade", String(fade));
+  }, [K]);
+  useLayoutEffect(() => {
+    railFade.current.open = detail.open != null; railFade.current.committed = committed;
+    writeRailFade();
+  }, [detail.open, committed, writeRailFade]);
   useEffect(() => {
     let frame = 0;
     const sample = () => {
@@ -902,38 +917,22 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
       const flat = flatRow();
       if (flat && flat.seatScrollY != null && rail) {
         const box = rail.getBoundingClientRect();
-        over = box.height < 1 ? 0 : Math.round(40 * Math.max(0, Math.min(1, -flat.dyPx / box.height))) / 40;
+        over = box.height < 1 ? 0 : Math.max(0, Math.min(1, -flat.dyPx / box.height));
       } else if (geom?.valid && geom.lock && rail && section) {
         const lift = hub.spineRowLiftForWebsitesTop(section.getBoundingClientRect().top), box = rail.getBoundingClientRect();
-        over = lift <= 0 || box.height < 1 ? 0 : Math.round(40 * Math.max(0, Math.min(1, (box.bottom - hub.spineRowTopPxAtLift(lift)) / box.height))) / 40;
+        over = lift <= 0 || box.height < 1 ? 0 : Math.max(0, Math.min(1, (box.bottom - hub.spineRowTopPxAtLift(lift)) / box.height));
       }
-      setRowOver(over);
+      const end = useFooterReveal.getState().pageEnd, span = document.documentElement.scrollHeight - end;
+      const footer = Number.isFinite(end) && span > 1 ? Math.max(0, Math.min(1, (window.scrollY + window.innerHeight - end) / span)) : 0;
+      railFade.current.rowOver = over; railFade.current.footer = footer;
+      writeRailFade();
     };
     const request = () => { if (!frame) frame = requestAnimationFrame(sample); };
     sample();
     window.addEventListener("scroll", request, { passive: true });
     window.addEventListener("resize", request);
     return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", request); window.removeEventListener("resize", request); };
-  }, [hub]);
-
-  // How far the pinned footer has risen (their footerProgressLiveRef, 06w9:14839: 0 at the page's end, 1 with the whole
-  // footer in view). The rail fades with it too (their footerFade = max(footer, rowOver / 2)), so it has gone by half way.
-  const [footerRise, setFooterRise] = useState(0);
-  useEffect(() => {
-    let frame = 0;
-    const sample = () => {
-      frame = 0;
-      const end = useFooterReveal.getState().pageEnd, total = document.documentElement.scrollHeight;
-      const span = total - end;
-      setFooterRise(Number.isFinite(end) && span > 1
-        ? Math.round(40 * Math.max(0, Math.min(1, (window.scrollY + window.innerHeight - end) / span))) / 40 : 0);
-    };
-    const request = () => { if (!frame) frame = requestAnimationFrame(sample); };
-    sample();
-    window.addEventListener("scroll", request, { passive: true });
-    window.addEventListener("resize", request);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", request); window.removeEventListener("resize", request); };
-  }, []);
+  }, [hub, writeRailFade]);
 
   // On the shelf the rail names the selected spine (their rail follows the spine selection there). While the selection
   // is settled the active title also stands over the face-out book, 2.5vw left of its centre (their `getActiveBookRect`,
@@ -943,14 +942,17 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   const [anchor, setAnchor] = useState<number | null>(null);
   useEffect(() => {
     if (!onShelf) { setSelected(null); setAnchor(null); return; }
-    let frame = 0, key = "";
+    // Reads the scene's refs every frame but only sets state when the selection or its settle changes, so a still shelf
+    // doesn't re-render the page.
+    let frame = 0, key = "", last: number | null = null, unsettled = false;
     const follow = () => {
       const selection = hub.spineSelectionLiveRef.current as { to?: number; settled?: boolean } | null;
       const settled = hub.spineSelectedSettledLiveRef.current as { valid: boolean; to: number; nonce: number; centerPx: number };
       const to = selection?.to;
-      if (typeof to === "number") setSelected(to);
-      if (!selection?.settled || !settled.valid || settled.to !== to) { key = ""; setAnchor(null); }
+      if (typeof to === "number" && to !== last) { last = to; setSelected(to); }
+      if (!selection?.settled || !settled.valid || settled.to !== to) { if (!unsettled) { unsettled = true; key = ""; setAnchor(null); } }
       else if (key !== to + "|" + settled.nonce) {
+        unsettled = false;
         key = to + "|" + settled.nonce;
         setAnchor(Math.round(settled.centerPx - 0.025 * window.innerWidth));
       }
@@ -1030,7 +1032,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
       </Button>
     </div>
     <TitleRail railRef={titles} label={labels.titles} titles={items.map((entry) => entry.title)} refunds={items.map((entry) => entry.refund)} active={detail.open ?? selected ?? railIndex}
-      fade={detail.open != null ? 0 : Math.max(footerRise, rowOver >= 0 ? 0.5 * rowOver : Math.max(0, Math.min(1, (committed - K - 0.2) / 0.3)))} shelf={committed >= J}
+      shelf={committed >= J}
       detail={detail.shifted} anchor={detail.open != null ? null : anchor}
       hidden={fadeReadingScene || phoneDetail || (geometry.mobile && detail.pending != null)}
       onPick={(index) => detail.open != null ? openRef.current(index) : index < catalogue.t ? scrollTo(bookY(index), stepMs(bookY(index))) : scrollTo(shelfY(), 1833)} />
@@ -1072,8 +1074,8 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
       // Faded out (the shelf, an open book, the cart) means out of reach too: no focus and no hit (Review-B HOLD).
       tabIndex={lensHidden ? -1 : 0} aria-hidden={lensHidden || undefined} inert={lensHidden} onClick={(event) => { event.stopPropagation(); toggleMagnifier(); }}
       style={{ top: geometry.top + 4 }}
-      className={cn("group/focus group/mag fixed z-20 flex size-9 items-center justify-center text-foreground transition-[right,opacity] duration-300 max-[900px]:hidden pointer-coarse:hidden",
-        detail.open != null ? "right-[calc(1rem+6px+0.4*(100vw-2rem))]" : "right-[calc(1rem+6px)]",
+      className={cn("group/focus group/mag fixed z-20 flex size-9 items-center justify-center text-foreground right-[calc(1rem+6px)] transition-[translate,opacity] duration-300 max-[900px]:hidden pointer-coarse:hidden",
+        detail.open != null && "-translate-x-[calc(0.4*(100vw-2rem))]",
         lensHidden ? "pointer-events-none opacity-0" : "opacity-100")}>
       <FocusShape><MagnifierGlyph active={magnifierOn} className="block size-[17px]" /></FocusShape>
     </Button>}
@@ -1215,9 +1217,9 @@ function Cards({ narrow, items, featured, geometry, progressRef, listeners, read
  * upright and centred at 47.5 % of the width (500 ms ease-in-out), the rest italic at 0.8; each title's refund rule on a
  * line under it (owner, 25 Nov); the titles fade in 1.2 s after load and fade out as the shelf takes the screen.
  */
-function TitleRail({ railRef, label, titles, refunds, active, fade, shelf, detail, anchor, hidden, onPick }: { railRef: Ref<HTMLElement>; label: string; titles: string[];
+function TitleRail({ railRef, label, titles, refunds, active, shelf, detail, anchor, hidden, onPick }: { railRef: Ref<HTMLElement>; label: string; titles: string[];
   /** Each title's refund rule, a line under it. */
-  refunds: ReactNode[]; active: number; fade: number;
+  refunds: ReactNode[]; active: number;
   /** Past the featured books: the rail fades with the rising row over 350 ms (theirs: opacity 350 ms ease on the shelf). */
   shelf: boolean;
   detail: boolean;
@@ -1240,7 +1242,7 @@ function TitleRail({ railRef, label, titles, refunds, active, fade, shelf, detai
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, [active, titles, detail, anchor]);
-  return <nav ref={railRef} aria-label={label} aria-hidden={hidden || undefined} inert={hidden} style={{ opacity: shown && !hidden ? "calc(var(--cart-page-opacity, 1) * " + (1 - 2 * fade) + ")" : 0 }}
+  return <nav ref={railRef} aria-label={label} aria-hidden={hidden || undefined} inert={hidden} style={{ opacity: shown && !hidden ? "calc(var(--cart-page-opacity, 1) * (1 - 2 * var(--rail-fade, 0)))" : 0 }}
     className={cn("pointer-events-none fixed inset-x-0 top-[calc(70px+var(--shop-shift,0px))] z-20 overflow-hidden px-5 pt-5 pb-3 transition-[opacity,clip-path] duration-[1600ms] max-[900px]:top-[calc(63px+var(--shop-shift,0px))]",
       hidden ? "duration-300" : detail ? "[clip-path:inset(0_40%_0_0)] [transition-duration:1600ms,600ms] [transition-timing-function:ease,cubic-bezier(0.16,1,0.3,1)]" : "[clip-path:inset(0_0_0_0)] ease-[ease]",
       shown && shelf && !detail && !hidden && "duration-[350ms]")}>
@@ -1263,10 +1265,11 @@ function TitleRail({ railRef, label, titles, refunds, active, fade, shelf, detai
       </li>; })}
     </ul>
     {/* Their TitleBandAbyss pair (21ix:230-280), desktop only: page-coloured plates over the strip, opaque on the outer 8 %
-        of each side, so the clipped titles fade out at the edges; the right one stops at the details column while it's open. */}
+        of each side, so the clipped titles fade out at the edges; the left one stops at the details column while it's open,
+        scaled from its left edge rather than resized (its mask is all percentages, so it draws as the narrower plate did). */}
     <div aria-hidden="true" data-themed="background-color" className="pointer-events-none absolute inset-x-0 top-0 bottom-2 z-1 bg-background [mask-image:linear-gradient(270deg,transparent_0%,transparent_92%,#000_100%)] max-[900px]:hidden" />
-    <div aria-hidden="true" className={cn("pointer-events-none absolute top-0 bottom-2 left-0 z-1 bg-background [mask-image:linear-gradient(90deg,transparent_0%,transparent_92%,#000_100%)] transition-[right] max-[900px]:hidden",
-      detail ? "right-[calc(40%-1px)] duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)]" : "-right-px duration-[400ms] ease-[cubic-bezier(0.32,0,0.67,0)]")} />
+    <div aria-hidden="true" className={cn("pointer-events-none absolute top-0 bottom-2 left-0 z-1 bg-background [mask-image:linear-gradient(90deg,transparent_0%,transparent_92%,#000_100%)] -right-px origin-left transition-[scale] max-[900px]:hidden",
+      detail ? "scale-x-[0.601] duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)]" : "duration-[400ms] ease-[cubic-bezier(0.32,0,0.67,0)]")} />
   </nav>;
 }
 
@@ -1287,9 +1290,11 @@ function ViewDetails({ href, label, hidden, inDetail, onOpen, book }: { href: st
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const menuOpen = useRPStore((state) => state.navIsOpen);
   if (!mounted) return null;
-  return createPortal(<div style={{ zIndex: siteLayer.shopCorner }} className={cn("fixed bottom-3 flex h-[30px] text-foreground items-center gap-3 pointer-coarse:h-11 transition-[transform,right] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] max-[900px]:hidden",
-    inDetail ? "right-[calc(40%+16px)]" : "right-4",
-    shown && !hidden && !menuOpen ? "translate-y-0" : "translate-y-[calc(100%+36px)]")}>
+  // The details column is 40 % of the window (scrollbars are hidden site-wide, so that is 40vw): the corner eases across
+  // it by translate, not right. Its show and hide stay on an inner row that snaps, as before.
+  return createPortal(<div style={{ zIndex: siteLayer.shopCorner }} className={cn("fixed right-4 bottom-3 transition-[translate] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] max-[900px]:hidden",
+    inDetail && "-translate-x-[40vw]")}>
+  <div className={cn("flex h-[30px] items-center gap-3 text-foreground pointer-coarse:h-11", shown && !hidden && !menuOpen ? "translate-y-0" : "translate-y-[calc(100%+36px)]")}>
     {book && <>
       {book.unavailable
         ? <Button variant="bare" type="button" disabled className="text-xs uppercase tracking-[-0.02em] opacity-45 cursor-not-allowed pointer-coarse:min-h-11">
@@ -1300,7 +1305,7 @@ function ViewDetails({ href, label, hidden, inDetail, onOpen, book }: { href: st
     </>}
     {!inDetail && <Link href={href} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); onOpen(); }}
       className="group/focus inline-flex items-center text-xs uppercase tracking-[-0.02em] transition-opacity hover:opacity-70 pointer-coarse:min-h-11 pointer-coarse:min-w-11"><FocusShape>{label} [+]</FocusShape></Link>}
-  </div>, document.body);
+  </div></div>, document.body);
 }
 
 /** Their peek pill ("+ Open book +", 06w9:17934-17957): over the open book in the details, at 30 % of the width. */

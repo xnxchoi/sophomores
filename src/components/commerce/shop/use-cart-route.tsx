@@ -31,7 +31,7 @@ export function useCartRoute({ enabled, cart, detailOpen, open, close, beforeOpe
    * closes a home reading there and puts its base address back, so the cart's way back is never a spread's. */
   beforeOpen?: () => void;
 }) {
-  const from = useRef("/shop");
+  const from = useRef("/shop/editions");
   const live = useRef({ enabled, cart, detailOpen, open, close, beforeOpen });
   useLayoutEffect(() => { live.current = { enabled, cart, detailOpen, open, close, beforeOpen }; });
 

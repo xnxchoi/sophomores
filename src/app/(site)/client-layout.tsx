@@ -75,7 +75,7 @@ function SitePage({ children }: { children: ReactNode }) {
   // the fade (SHELL), as in The Hideaway, where RPage sits inside each settings page under a persistent layout.
   // The shop shelf and its product pages are one page too, so the shop layout's book canvas stays mounted.
   return (
-    <RPage key={isSettingsPath(pathname) ? "/me/settings" : isShopShelfPath(pathname) ? "/shop" : pathname} type="pages" slug={slug.length > 0 ? slug : ["home"]} headerVisibility={!hidesHeader(pathname) && !slidesHeaderAway(pathname)}>
+    <RPage key={isSettingsPath(pathname) ? "/me/settings" : isShopShelfPath(pathname) ? "/shop/editions" : pathname} type="pages" slug={slug.length > 0 ? slug : ["home"]} headerVisibility={!hidesHeader(pathname) && !slidesHeaderAway(pathname)}>
       {children}
     </RPage>
   );

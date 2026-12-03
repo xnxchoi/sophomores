@@ -45,7 +45,7 @@ export function ProductPage({ product, offer, content, shelf, ticketName }: { pr
 
     <div className="relative z-1 min-w-0 bg-background pt-6 lg:col-start-2 lg:row-start-1 lg:min-h-[calc(100lvh+488px)] lg:bg-transparent lg:pt-0">
       <div className="flex h-14 items-center">
-        <Link href="/shop" className="group/focus inline-flex min-h-11 items-center gap-1.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground">
+        <Link href="/shop/editions" className="group/focus inline-flex min-h-11 items-center gap-1.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground">
           <FocusShape className="inline-flex items-center gap-[inherit]"><ArrowLeftIcon aria-hidden="true" className="size-3.5" />{t("allProducts")}</FocusShape>
         </Link>
       </div>

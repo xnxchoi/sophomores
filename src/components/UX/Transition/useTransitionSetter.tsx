@@ -334,8 +334,11 @@ export function pickTransitionType(ctx: TransitionContext): TransitionDecision {
   }
   // The shop shelf and its product pages share one page and one book canvas (UI-Commerce, 24 Nov; stripe.press keeps
   // the shelf, detail and canvas mounted and only the URL changes): no page cover between them, the shop layout
-  // owns the move.
-  if (isShopShelfPath(from.pathname) && isShopShelfPath(to.pathname) && from.pathname !== to.pathname) {
+  // owns the move. The cart's address belongs to that page only while the cart is open in place over the shelf (the
+  // shelf takes cart links on the client); a router move to it lands on the ordinary cart, and the ordinary cart leaving
+  // for the shelf mounts the shelf afresh, so both take the standard fade.
+  if (isShopShelfPath(from.pathname) && isShopShelfPath(to.pathname) && from.pathname !== to.pathname
+    && normalizePath(to.pathname) !== "/shop/cart" && (normalizePath(from.pathname) !== "/shop/cart" || shelfMounted())) {
     return { type: "SHELL", from, to };
   }
   // A page known to load long takes the curtain over the whole page, so the wait shows nothing half-built (owner, 2 Dec:
@@ -357,14 +360,19 @@ export function expectsLongLoad(pathname: string): boolean {
   return path === "/pre-launch" || path === "/";
 }
 
+/** The editions shelf's scene is on the page (shop/shop-home.tsx marks its root), so an in-place cart is open over it. */
+function shelfMounted(): boolean {
+  return typeof document !== "undefined" && document.querySelector("[data-shop-root]") !== null;
+}
+
 export function isShopShelfPath(pathname: string): boolean {
   const path = normalizePath(pathname);
-  return path === "/shop" || path === "/shop/cart" || path.startsWith("/shop/products/");
+  return path === "/shop/editions" || path === "/shop/cart" || path.startsWith("/shop/products/");
 }
 
 // The shop shelf and a product page are one mounted page (SHELL): the shelf keeps its scroll when a product opens
 // and when it closes, as stripe.press's does (UI-Commerce, 24 Nov); the cart is the same page in cart mode (stripe's
-// /cart), so closing it back to /shop keeps the scene mounted (26 Nov). The router's enter gets no from/to
+// /cart), so closing it back to /shop/editions keeps the scene mounted (26 Nov). The router's enter gets no from/to
 // (next-transition-router dist/index.js:139), so this reads where the move arrived: SHELL is only picked within
 // one family (pickTransitionType above), so a SHELL arrival on a shelf path came from one.
 export function keepsShelfScroll(type: string | null | undefined, arrivedAt: string): boolean {

@@ -66,7 +66,7 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
   const baseCover = shared ? coverTextures(shared.content) : {};
   const coverOf = (content: ProductPageContent) => Object.fromEntries(Object.entries({ ...baseCover, ...coverTextures(content) })
     .map(([slot, url]) => [slot, url ?? baseCover[slot as keyof typeof baseCover]]));
-  const standInItems = standIns.map((standIn) => ({ id: standIn.id, title: standIn.title, price: "", href: "/shop",
+  const standInItems = standIns.map((standIn) => ({ id: standIn.id, title: standIn.title, price: "", href: "/shop/editions",
     link: standIn.href ?? undefined, closed: true, stageArt: standIn.image,
     cover: { diffuse: "/shop/covers/" + encodeURIComponent(standIn.id) + "?locale=" + (locale === "ko" ? "ko" : "en") },
     details: <StandInPanel kind={standIn.kind} title={standIn.title} line={standIn.line} href={standIn.href} external={standIn.external}

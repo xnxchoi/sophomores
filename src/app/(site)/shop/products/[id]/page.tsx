@@ -79,7 +79,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
   }
   // A book that isn't published, or can't be read, goes back to the book list (owner, 2 Dec), with no apology page. A page
   // load is redirected by the proxy before anything renders (lib/site-host/book-gate.ts); this covers in-app navigation.
-  if (!(product && offer)) redirect("/shop");
+  if (!(product && offer)) redirect("/shop/editions");
   return <div className="min-h-dvh bg-background text-foreground">
     {staff && <RefreshOnSave />}
     {shop?.status === "displayable" ? <CommerceShopView shop={shop} contents={contents} event={event} standIns={standIns} initialOpen={id} initialFolio={folio} cartPanel={<PrivateRoute><ShopCartPanel inPlace {...await loadCartProps()} /></PrivateRoute>} />

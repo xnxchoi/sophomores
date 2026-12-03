@@ -1275,6 +1275,12 @@
       "lostInSeoul": "LOSTINSEOUL",
       "notForSale": "Not for sale."
     },
+    "components_commerce_storefront": {
+      "title": "Shop",
+      "heading": "Editions",
+      "viewShelf": "View the shelf",
+      "seeDetails": "See details"
+    },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "Customer sign-in is off in this review copy.",
       "yourSessionCouldNotBeVerifiedYourInputsAre": "Your session could not be verified. Your inputs are retained.",

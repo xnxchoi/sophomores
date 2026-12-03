@@ -9,6 +9,7 @@ const allowed: readonly RegExp[] = [
   /^\/events$/,
   /^\/events\/[a-z0-9]+(?:-[a-z0-9]+)*$/,
   /^\/shop$/,
+  /^\/shop\/editions$/,
   /^\/shop\/products\/[A-Za-z0-9_-]{1,64}$/
 ];
 

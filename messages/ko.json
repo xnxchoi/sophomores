@@ -1275,6 +1275,12 @@
       "lostInSeoul": "LOSTINSEOUL",
       "notForSale": "판매하지 않아요."
     },
+    "components_commerce_storefront": {
+      "title": "숍",
+      "heading": "",
+      "viewShelf": "책장 보기",
+      "seeDetails": "자세히 보기"
+    },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "이 검토용 사이트에서는 고객 로그인을 쓸 수 없어요.",
       "yourSessionCouldNotBeVerifiedYourInputsAre": "로그인 상태를 확인하지 못했어요. 입력한 내용은 유지돼요.",

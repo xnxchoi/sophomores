@@ -49,7 +49,7 @@ before(async () => {
         return { url: moduleUrl(`export const loadPayloadMemberConfig=()=>${state}.loadConfig(); export const configuredMemberCapabilities=(config)=>${state}.project(config); export const resolveMemberCapabilities=(config)=>Promise.resolve(${state}.project(config));`), shortCircuit: true };
       }
       if (/\/app\/\(site\)\/(?:account(?:\/continue)?|tickets)\/page\.tsx$/.test(parent)) {
-        if (parent.endsWith("/tickets/page.tsx") && specifier === "../shop/page") return { url: moduleUrl("export default function ShopPage(){return null;}"), shortCircuit: true };
+        if (parent.endsWith("/tickets/page.tsx") && specifier === "../shop/editions/page") return { url: moduleUrl("export default function EditionsPage(){return null;}"), shortCircuit: true };
         if (specifier === "next/server") return { url: moduleUrl(`export async function connection(){${state}.events.push("connection"); await ${state}.connect();}`), shortCircuit: true };
         // A signed-out /account redirects to /sign-in (owner, 24 Nov); these tests render the signed-in account.
         if (parent.endsWith("/account/page.tsx") && specifier === "@/lib/auth/server") return { url: moduleUrl("export async function currentUser(){return {id:\"member\"};}"), shortCircuit: true };
@@ -143,10 +143,10 @@ test("invalid configuration fails closed with only a sanitized static diagnostic
   } finally { harness.error = null; }
 });
 
-test("tickets delegates capabilities and request ownership to the canonical shop page", () => {
+test("tickets delegates capabilities and request ownership to the editions shelf page", () => {
   harness.events = [];
   const result = renderTickets();
-  assert.ok(typeof result.type === "function" && result.type.name === "ShopPage");
+  assert.ok(typeof result.type === "function" && result.type.name === "EditionsPage");
   assert.deepEqual(result.props, {});
   assert.deepEqual(harness.events, []);
 });

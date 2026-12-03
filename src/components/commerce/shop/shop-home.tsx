@@ -411,10 +411,10 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   const direct = Boolean(cartPanel && cartOpen);
   const cartOn = useRef(direct);
   // Opening a book into its details inside the scene (use-book-detail.tsx), at every width.
-  const detailSource = useRef<BookDetailSource>({ rawProgress: () => 0, hrefOf: () => null, home: "/shop", placeOf: () => 0, shelfAt: () => null,
+  const detailSource = useRef<BookDetailSource>({ rawProgress: () => 0, hrefOf: () => null, home: "/shop/editions", placeOf: () => 0, shelfAt: () => null,
     pin: () => undefined, unpin: () => undefined, pagesOpen: () => false, cartHoldsShift: () => cartOn.current });
   useEffect(() => { detailSource.current = { rawProgress: () => hub.scrollProgressDirectLiveRef.current as number,
-    hrefOf: addressOf, home: "/shop", placeOf: bookY, shelfAt: seatY, pagesOpen: () => lookOpen.current,
+    hrefOf: addressOf, home: "/shop/editions", placeOf: bookY, shelfAt: seatY, pagesOpen: () => lookOpen.current,
     cartHoldsShift: () => cartOn.current,
     // The scene poses an open book by the progress in its details: at the open book's own index, the top of them. As
     // theirs (06w9:15271-15273), the scene's row smoother snaps to it (snap 6 frames, row seed 3) instead of easing
@@ -677,7 +677,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     commandKeys.current = {
       cart: () => {
         if (cart.modeRef.current) { route.toggleCart(); return; }
-        // Closing the reading puts its base address back first, so the cart's way back is /shop, not the spread.
+        // Closing the reading puts its base address back first, so the cart's way back is /shop/editions, not the spread.
         if (look.open && look.home) { look.close(); spreadAddress.settle(); }
         if (!cartPanel || detail.open != null) { navigate.push("/shop/cart"); return; }
         route.toggleCart();
@@ -733,7 +733,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
   // wheel or touch stops the next glides but not the one in flight: theirs runs it to the end on its own token
   // (`lo`), which only opening a book bumps. Measured on stripe.press: first glide 5.9 s after load, 2.0 s pauses.
   // An open look-inside stands it down too: theirs moves the address to /book/<id>/page/<n> and the timer only runs
-  // on "/" (14540-14552); ours keeps /shop, so it reads the open pages instead (measured: theirs holds y while open).
+  // on "/" (14540-14552); ours keeps /shop/editions, so it reads the open pages instead (measured: theirs holds y while open).
   useEffect(() => {
     let timer = 0, stopped = false;
     const stop = () => { stopped = true; window.clearTimeout(timer); };
@@ -1461,7 +1461,7 @@ function EndLinks({ items, index, labels, onOpen, onShelf }: { items: readonly I
   return <nav aria-label={labels.productNavigation} className="absolute inset-x-6 bottom-0 z-1 grid grid-cols-[1fr_auto] gap-x-6 gap-y-3 py-2.5 text-[11px] tracking-[0.04em] uppercase max-[900px]:inset-x-4 not-focus-within:size-px not-focus-within:overflow-hidden not-focus-within:p-0 not-focus-within:whitespace-nowrap not-focus-within:[clip-path:inset(50%)]">
     {previous && <EndLink href={previous.href} className="col-start-1 row-start-1 justify-self-start" onClick={go(index - 1)}>← {labels.previousProduct}</EndLink>}
     {next && <EndLink href={next.href} className="col-start-2 row-start-1 justify-self-end" onClick={go(index + 1)}>{labels.nextProduct} →</EndLink>}
-    <EndLink href="/shop" className="col-start-1 row-start-2 justify-self-start" onClick={(event) => { if (plainClick(event)) { event.preventDefault(); onShelf(); } }}>↙ {labels.toShelf}</EndLink>
+    <EndLink href="/shop/editions" className="col-start-1 row-start-2 justify-self-start" onClick={(event) => { if (plainClick(event)) { event.preventDefault(); onShelf(); } }}>↙ {labels.toShelf}</EndLink>
     <EndLink href="#footer" className="col-start-2 row-start-2 justify-self-end" onClick={toFooter}>{labels.footer} ↓</EndLink>
   </nav>;
 }

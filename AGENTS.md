@@ -195,6 +195,8 @@ Owner-approved on 4 Dec ("Yes, all of it") after a review found too many idle ag
 
 > Let me be clear: - backend is what's important - frontend just needs to exist, prioritize being modular so that my edits don't cause cascading failure; in the same vein, make ui-related tests narrow in scope: 'does it work?' is all that matters. No screenreaders, no accessibility tests.
 
+**Update, owner 2026-12-04 (supersedes "no accessibility tests" above):** run accessibility audits (Arc Pro's included) and report every item that fails a standard criterion, with what it needs to pass. Don't auto-fix visual treatments, focus rings above all: the owner chooses how they look and makes them pass. Non-visual fixes (semantics, labels, roles) may be applied directly.
+
 ## Owner rule: design reference and implementation (2026-11-19)
 
 > For visual design and interaction UX : The Hideaway is the default standard; however code implementation is always NextJS + other technical doc/official sources etc that wins if it collides.
@@ -331,7 +333,7 @@ This section is agent-authored process, adopted through the coordinator on 23 No
 | Library or framework API | `ecc:documentation-lookup` (Context7 first) | `ecc:search-first` before writing a helper |
 | Changing working behaviour / new capability / bug | `ecc:change-impact` → `ecc:orch-change-feature` / `ecc:orch-add-feature` or `ecc:multi-workflow` / `ecc:orch-fix-defect` | `ecc:plan-orchestrate`; `ecc:council` for owner-level choices |
 | Orca multi-lane work | `orchestration`, `orca-cli` | `orca-resumed-session-mailbox-recovery`; `orca-worker-delivery-pitfalls` before `worker_done` |
-| Live browser check | Chrome DevTools MCP | `ecc:browser-qa` without its axe or accessibility phase |
+| Live browser check | Chrome DevTools MCP | `ecc:browser-qa` (its accessibility phase reports failures; no auto-fix of visual treatments such as focus rings) |
 | Self-review before a packet | built-in `code-review` | `simplify`; `ecc:santa-method`; `ecc:astra-review` |
 | Harness, settings or hooks | `update-config`, `ecc:hookify-rules` | `ecc:security-scan` |
 

@@ -186,5 +186,5 @@ Format: one rule per bullet, the date it was given (YYYY-MM-DD), a short owner q
 ## Conflicts for the owner
 
 - Resolved 2026-12-04 in AGENTS.md: who writes files (Codex lanes write their own packets, owner 2026-11-22), who writes main (the coordinator, owner 2026-11-29), and review timing (review levels and batching in § Orchestration operating rules, owner-approved 2026-12-04).
-- Owner-decision surface: ticked boxes in the live plan's "Waiting for you" section counted as approval, but that live doc was retired on 2026-11-17. Is there still a tick-to-approve surface (the master-plan doc?), or do decisions go only to chat and this ledger?
-- Arc Pro audits vs. no accessibility work: the 2026-11-28 Arc Pro setup notes list an accessibility-audit workflow, while the 2026-11-19 rule says "No screenreaders, no accessibility tests". Which wins?
+- Owner-decision surface (open, 2026-12-04): the owner wants the live plan kept but rebuilt to be readable; where approvals are recorded follows from that redesign. Previously: ticked boxes in the live plan's "Waiting for you" section counted as approval, but that live doc was retired on 2026-11-17. Is there still a tick-to-approve surface (the master-plan doc?), or do decisions go only to chat and this ledger?
+- Resolved 2026-12-04: accessibility. Audits run and report failing criteria with what is needed to pass; visual treatments such as focus rings are never auto-fixed, because the owner designs them (see AGENTS.md § backend priority and UI scope, update).

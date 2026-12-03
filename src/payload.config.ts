@@ -22,6 +22,7 @@ import { contentCollections } from "@/payload/collections";
 import { betterAuthOptions, betterAuthPluginOptions } from "@/lib/auth/options";
 import { staffCmsLoginPlugin } from "@/payload/admin/staff-login-plugin";
 import { payloadEnvironmentSchema } from "@/payload/configuration";
+import { reportTossConfiguration } from "@/lib/commerce/toss/config";
 import { commercePlugin } from "@/lib/commerce/ecommerce";
 import { commerceDomainPlugin } from "@/lib/commerce/domain";
 import { CommercePublication } from "@/lib/commerce/catalogue";
@@ -51,6 +52,7 @@ if (!environment.success) {
   throw new Error(`Missing or invalid Payload configuration: ${environment.error.issues.map((issue) => issue.path.join(".")).join(", ")}`);
 }
 const { DATABASE_URI, PAYLOAD_SECRET } = environment.data;
+reportTossConfiguration();
 
 const superAdmin = ({ req }: { req: { user?: unknown } }) => isCmsSuperAdmin(req.user);
 

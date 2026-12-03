@@ -7,7 +7,7 @@ import { loadCommerceOffer } from "@/lib/commerce/catalogue";
 import { hasGuestSponsorMembership } from "@/lib/commerce/membership";
 import { guestPayState } from "@/lib/commerce/payments/guest-pay-ready";
 import { adapterConfig } from "@/lib/commerce/payments/adapter";
-import { nativeProductionCheckoutState } from "@/lib/commerce/payments/native-live";
+import { canSettleTestCard, nativeProductionCheckoutState } from "@/lib/commerce/payments/native-live";
 import { readBankTransferSettings } from "@/payload/globals/bank-transfer-settings";
 import { GuestTicketPurchase } from "@/components/commerce/guest-ticket-purchase";
 import { PageFrame } from "@/components/commerce/page-frame";
@@ -40,7 +40,7 @@ export default async function GuestInvitationsPage() {
       <GuestTicketPurchase customerID={String(user.id)} productID={offer.productID} title={offer.title}
         priceKRW={offer.priceKRW} available={Math.min(offer.maximumQuantity, offer.availableQuantity)}
         limit={offer.maximumQuantity} locale={await getLocale()} payState={payState}
-        bankTransferAvailable={bankTransferAvailable} inspection={channel?.mode === "test"}
+        bankTransferAvailable={bankTransferAvailable} inspection={channel?.mode === "test" && !canSettleTestCard(channel)}
         // The same rule staff refunds apply to a guest ticket for this event, as of now (eventStartsAt is its Part I start).
         refundTerms={refundTerms(refundPolicy({ version: 3, kind: "guest-ticket-v1", eventID: offer.event.id }), offer.event.eventStartsAt)} />
     </PageFrame>;

@@ -10,9 +10,8 @@ type Environment = Readonly<Record<string, string | undefined>>;
 /**
  * The preview carrier trial's receiver as a long-running service (owner, 24 Nov: staff test on preview).
  * It supervises the same receive-only child as the local launcher, without the localhost-only preview launcher.
- * It starts only when the full sandbox profile holds (isSandboxRuntime: exact flag, no review owner, PortOne test
- * mode on the pinned TEST pair) on exactly the preview origin, with the trial policy, the Zoho poll transport and an
- * absolute health directory. The child receives an attestation, never the PortOne or review settings.
+ * It starts only in the sandbox runtime on the exact preview origin, with the trial policy, the Zoho poll transport
+ * and an absolute health directory. The child receives an attestation, never payment credentials or review settings.
  * Returns the child's environment, or null when the service must not start.
  */
 export function previewReceiverServiceEnvironment(env: Environment): Environment | null {

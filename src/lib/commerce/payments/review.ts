@@ -8,7 +8,8 @@ import { holdOrderBenefits, revokeOrderBenefits } from '../benefit-review'
 import { recordOrderRefund } from '../order-refund'
 import { releaseInvalidatedSeats } from '../seat-release'
 import { hasRefundRequest } from './refund'
-import { assertPaymentRollback, inPaymentTransaction, lockCommerce, paymentTransactionToken, relationshipID } from '../_shared/transaction'
+import { assertPaymentRollback, inPaymentTransaction, lockCommerce, paymentTransactionToken, readCommerce, relationshipID } from '../_shared/transaction'
+import { isSettledTestCardPayment } from '../payment-funding'
 import { adapterConfig, parseHistoricalPaymentTransaction, parsePaymentTransaction, providerPayment, readPaymentTransaction,
   type AdapterDependencies, type HistoricalPaymentTransaction, type PaymentTransaction } from './adapter'
 import { classifyPaymentRisk, minimalPaymentRiskProof, verifiesPartialCancellation } from './proof'
@@ -246,7 +247,8 @@ async function reviewPaymentEvidence(req: PayloadRequest, input: ReviewInput, ev
       const current = await readPaymentTransaction(req, input.paymentID)
       if (current.toss.snapshotHash !== row.toss.snapshotHash) throw new Error('Payment snapshot changed')
       // A test cancellation racing a manual receipt is not evidence of a wire reversal.
-      if (current.order && config.mode === 'test') return false
+      if (current.order && config.mode === 'test' &&
+          !isSettledTestCardPayment(await readCommerce(req, 'orders', relationshipID(current.order)), current)) return false
       // Serialize even the clear decision with retirement. A PAID observation
       // must not disappear merely because an older FAILED GET held this lock.
       if (!holdOnly && risk === 'clear' && !['failed', 'cancelled', 'refunded'].includes(current.status)

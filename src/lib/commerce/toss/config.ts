@@ -49,8 +49,7 @@ export function loadTossConfig(env: Environment = process.env): TossConfig | nul
     const mode = loadPaymentMode(env)
     if (!localTestCheckout && !mode) return null
     if (!mode || (localTestCheckout && mode !== 'test')) throw new Error()
-    // Set only after the separate historical-provider disposition and review.
-    if (mode === 'live' && env.TOSS_LEGACY_CUTOVER !== 'reviewed') throw new Error()
+    if (env.PREVIEW_RUNTIME !== undefined && mode !== 'test') throw new Error()
     const origin = new URL(env.TOSS_ORIGIN ?? '')
     if (origin.origin !== env.TOSS_ORIGIN || origin.username || origin.password
       || (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && loopback.includes(origin.hostname)))) throw new Error()
@@ -61,4 +60,17 @@ export function loadTossConfig(env: Environment = process.env): TossConfig | nul
     if (localTestCheckout && (origin.protocol !== 'http:' || !loopback.includes(origin.hostname))) throw new Error()
     return Object.freeze({ mode, origin: origin.origin, ...values, localTestCheckout })
   } catch { throw new Error('Toss configuration unavailable.') }
+}
+
+let reportedUnavailable = false
+
+/** Boot diagnostics are independent of the Payload environment schema and never include keys. */
+export function reportTossConfiguration(env: Environment = process.env, log = console.error): void {
+  try {
+    if (loadTossConfig(env) || (env.TOSS_PAYMENT_MODE === 'disabled' && env.PREVIEW_RUNTIME === undefined)) return
+  } catch { /* Invalid configuration is rejected by payment entrypoints, not by app boot. */ }
+  if (!reportedUnavailable) {
+    reportedUnavailable = true
+    log('Toss payments unavailable: check payment configuration.')
+  }
 }

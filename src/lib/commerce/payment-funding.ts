@@ -3,6 +3,17 @@ import type { CommerceDocument } from "./_shared/transaction";
 
 const staffReceiptTime = z.iso.datetime({ offset: true });
 
+/** Local order completion under a Toss TEST key. Not authority to deliver externally or claim real funds. */
+export function isSettledTestCardPayment(order: CommerceDocument, payment: CommerceDocument): boolean {
+  return (order.status === "processing" || order.status === "completed") &&
+    order.paymentProvider === "toss" && order.paymentMethod === "card" && order.paymentMode === "test" &&
+    typeof order.paymentChannel === "string" && order.paymentChannel.startsWith("test_gck_") &&
+    order.transferReference == null && order.transferConfirmedAt == null && order.transferConfirmedBy == null &&
+    payment.paymentMethod === "toss" && payment.checkoutMethod === "card" && payment.status === "succeeded" &&
+    typeof payment.toss === "object" && payment.toss !== null &&
+    Reflect.get(payment.toss, "paymentMode") === "test" && Reflect.get(payment.toss, "clientKey") === order.paymentChannel;
+}
+
 /** Receipt of test-channel funds is never inferred from the gateway result or the current deployment mode. */
 export function isFundedOrder(order: CommerceDocument): boolean {
   if ((order.status !== "processing" && order.status !== "completed") ||

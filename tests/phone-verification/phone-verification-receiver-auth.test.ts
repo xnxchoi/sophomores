@@ -143,13 +143,12 @@ test('new bindings consume the pilot proof only in local mode and the trial proo
   const { bindablePhonePolicies } = await import('@/lib/member-auth/phone-policies');
   assert.deepEqual(bindablePhonePolicies({ PHONE_VERIFICATION_MODE: 'local', MEMBER_AUTH_MODE: 'local' }), ['local-skt-zoho-arc-v1']);
   assert.deepEqual(bindablePhonePolicies(runtime), ['preview-trial-zoho-arc-v1']);
+  assert.deepEqual(bindablePhonePolicies({ ...runtime, TOSS_PAYMENT_MODE: undefined }), ['preview-trial-zoho-arc-v1']);
   for (const env of [
     {},
     { PHONE_VERIFICATION_MODE: 'production', MEMBER_AUTH_MODE: 'production' },
     { PREVIEW_RUNTIME: 'sandbox', PHONE_VERIFICATION_MODE: 'production', PHONE_VERIFICATION_ORIGIN: 'https://preview.sophomores.co' },
     { ...runtime, REVIEW_OWNER_EMAIL: 'x@sophomores.co' },
-    { ...runtime, TOSS_PAYMENT_MODE: 'live' },
-    { ...runtime, TOSS_SANDBOX_TEST_CLIENT_KEY: 'test_gck_FAKEOTHER01' },
     { ...runtime, PHONE_VERIFICATION_ORIGIN: 'https://sophomores.co', MEMBER_AUTH_ORIGIN: 'https://sophomores.co' },
   ]) assert.deepEqual(bindablePhonePolicies(env), [], JSON.stringify(Object.keys(env)));
 });
@@ -175,8 +174,6 @@ test('the preview receiver service starts only on the full sandbox profile and p
   assert.equal(previewReceiverServiceEnvironment({ ...service, PHONE_VERIFICATION_PREVIEW_ATTESTATION: 'f'.repeat(64) })?.PHONE_VERIFICATION_PREVIEW_ATTESTATION, attestation);
   for (const env of [
     { ...service, REVIEW_OWNER_EMAIL: 'x@sophomores.co' },
-    { ...service, TOSS_PAYMENT_MODE: 'live' },
-    { ...service, TOSS_SANDBOX_TEST_CLIENT_KEY: undefined },
     { ...service, PREVIEW_RUNTIME: undefined },
     { ...service, PHONE_VERIFICATION_ORIGIN: 'https://sophomores.co' },
     { ...service, PHONE_VERIFICATION_CARRIER_POLICY: 'local-skt-zoho-arc-v1' },

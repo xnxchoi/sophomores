@@ -1,7 +1,6 @@
 import { APIError } from "better-auth/api";
 import { isMemberMailAddress } from "@/lib/member-auth/mail-config";
 import { hasConfiguredRequestAuthority } from "@/lib/phone-verification/server/local-request";
-import { isPinnedSandboxClient, loadPaymentMode } from "@/lib/commerce/toss/config";
 import { cmsAdminCallbackPath } from "./cms-login";
 import { isStaffEmail } from "./staff-email";
 
@@ -17,19 +16,11 @@ export function staffAuthOrigin(env: Env = process.env): string {
 /**
  * The explicit sandbox runtime: the preview host (behind its password gate) runs customer
  * operations as production does, against the Toss test widget, with the normal staff rules.
- * Fails closed: only the exact value "sandbox", with no review owner (even an empty one), the
- * Toss test mode and the client key equal to the pinned TEST widget; anything else leaves
- * the runtime as the review copy.
- * Boot validation (src/payload/configuration.ts) refuses the same combinations.
+ * Runtime identity is independent of payment configuration. The payment boundary itself
+ * refuses LIVE keys in preview and refuses any invalid or absent key pair.
  */
 export function isSandboxRuntime(env: Env = process.env): boolean {
-  if (env.PREVIEW_RUNTIME !== "sandbox" || env.REVIEW_OWNER_EMAIL !== undefined) return false;
-  try {
-    return loadPaymentMode(env) === "test" &&
-      isPinnedSandboxClient({ clientKey: env.TOSS_CLIENT_KEY }, env);
-  } catch {
-    return false;
-  }
+  return env.PREVIEW_RUNTIME === "sandbox" && env.REVIEW_OWNER_EMAIL === undefined;
 }
 
 /** The known review host cannot accidentally fall back to domain-only staff access, unless it is the sandbox runtime. */

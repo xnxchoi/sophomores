@@ -1,5 +1,5 @@
 import { APIError, type PayloadRequest } from 'payload'
-import { inCommerceTransaction, relationshipID, paymentTransactionOutcome } from '../_shared/transaction'
+import { inCommerceTransaction, readCommerce, relationshipID, paymentTransactionOutcome } from '../_shared/transaction'
 import { adapterConfig, assertPrincipalUnchanged, assertReservedCardCanSettle, hasOrderBacklink, providerPayment, readOwnedPaymentTransaction, readPaymentTransaction, readSettlementProof, type AdapterDependencies } from './adapter'
 import { admitReconciliation, endReconciliation, hasReconciliationOwner, recordReconciliationEvent, readReconciliationStart, recordPaidReviewCase, hasPaidReviewCase, isPaidReplayBeforeCancellation, isClosedByVerifiedCancellation, type ReconciliationKind } from './accounting'
 import { isVerifiedCommerceWebhook, verifiedCommerceEvent } from './endpoints'
@@ -7,7 +7,7 @@ import { assertPaymentRiskReviewed, flushDeferredPaymentRisk, PaymentReviewRequi
 import { projectLocalResult } from './result'
 import { reconciliationPolicy } from './policy'
 import { optionalRelationshipID } from '../purchase-snapshot'
-import { acceptsProviderAttempt } from './native-live'
+import { acceptsProviderAttempt, canSettleTestCard } from './native-live'
 import { accountedProviderGet, assertReconciliationFence, hasRetainedSettlementRisk } from './accounting'
 import { confirmTossPayment } from '../toss/api'
 import { tossPaymentKey } from '../toss/browser'
@@ -60,9 +60,10 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   if (row.id !== input.transactionID || input.cartID && input.cartID !== snapshot.cartID
     || !acceptsProviderAttempt(config, row)
     || req.user?.collection !== 'users' || String(req.user.id) !== snapshot.customerID) throw new Error('Attempt mismatch')
-  // Once a test card has produced its order, the bank ledger alone owns
-  // cancellation, expiry and settlement. Even signed TEST events can't undo a wire.
-  if (row.order && config.mode === 'test') return replayTestOrder(req, row, Boolean(verifiedCommerceEvent(req)))
+  // The bank ledger alone owns a wire, even when a TEST card opened the order.
+  if (row.order && config.mode === 'test' && await isLinkedTestTransfer(req, row.order)) {
+    return replayTestOrder(req, row, Boolean(verifiedCommerceEvent(req)))
+  }
   if (!isVerifiedCommerceWebhook(req)) {
     if ((kind === 'resume' || kind === 'retire') && row.status !== 'succeeded' &&
         await hasPaidReviewCase(req, { transactionID: row.id, paymentID: input.paymentID, customerID: snapshot.customerID,
@@ -80,7 +81,8 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   if (paid && await isPaidReplayBeforeCancellation(req, tuple, event.id)) return reply('already-cancelled', 200)
   // Preserve the signed signal before any reservation check can fail or provider read can run.
   const paidIdentity = paid ? { ...tuple, startedAt: await readReconciliationStart(req, row.id) } : undefined
-  if (paidIdentity && event) await recordReconciliationEvent(req, paidIdentity, event, config.mode === 'live' && row.status !== 'succeeded')
+  if (paidIdentity && event) await recordReconciliationEvent(req, paidIdentity, event,
+    (config.mode === 'live' || canSettleTestCard(config)) && row.status !== 'succeeded')
   const reservations = await req.payload.find({ collection: 'commerce-reservations', req, overrideAccess: true, depth: 0,
     limit: 2, where: { attemptID: { equals: row.id } } })
   if (reservations.docs.length !== 1) throw new Error('Reservation integrity')
@@ -120,7 +122,7 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   try {
     // Another native owner may have settled between the first read and admission.
     const current = await readPaymentTransaction(req, input.paymentID)
-    if (current.order && config.mode === 'test') {
+    if (current.order && config.mode === 'test' && await isLinkedTestTransfer(req, current.order)) {
       response = await replayTestOrder(req, current, Boolean(event))
     } else if (current.status === 'succeeded' && kind !== 'risk') {
       response = kind === 'confirm' ? await replaySettlement(req, current, Boolean(event)) : reply('local-read-required', event ? 409 : 202)
@@ -275,6 +277,12 @@ async function replayTestOrder(req: PayloadRequest, row: Awaited<ReturnType<type
     ? reply('already-recorded', 200)
     : reply(local.outcome, 200, { orderID: local.orderID, transactionID: row.id })
   return reply(local.outcome, local.outcome === 'local-terminal' && webhook ? 200 : 409)
+}
+
+async function isLinkedTestTransfer(req: PayloadRequest, order: NonNullable<Awaited<ReturnType<typeof readPaymentTransaction>>['order']>) {
+  const stored = await readCommerce(req, 'orders', relationshipID(order))
+  return stored.status === 'awaiting-transfer' || stored.transferReference != null ||
+    stored.transferConfirmedAt != null || stored.transferConfirmedBy != null
 }
 
 /**

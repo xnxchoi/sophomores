@@ -10,7 +10,6 @@ export function nativeLiveChannelDiagnostic(env: Environment): string {
   const missing = ['TOSS_PAYMENT_MODE', 'TOSS_ORIGIN', 'TOSS_CLIENT_KEY', 'TOSS_SECRET_KEY'].filter(key => !env[key]?.trim())
   if (missing.length) return 'Missing server settings: ' + missing.join(', ')
   if (env.TOSS_PAYMENT_MODE !== 'live') return 'TOSS_PAYMENT_MODE is not live.'
-  if (env.TOSS_LEGACY_CUTOVER !== 'reviewed') return 'Historical payment disposition is not approved.'
   try {
     const channel = loadTossConfig(env)
     if (!channel || productionOrigin(channel.origin) !== channel.origin || keyMode(channel.clientKey) !== 'live' ||
@@ -19,20 +18,10 @@ export function nativeLiveChannelDiagnostic(env: Environment): string {
   } catch { return 'Invalid Toss server settings; check the configured origin and key formats.' }
 }
 
-/**
- * The protected preview's TEST checkout (owner, 29 Nov: "we can't test purchasing"): inspection only when every one
- * of these holds: a production build; the preview origin as the payment, staff and member origin; the password gate
- * on (PREVIEW_AUTH_MODE protected); the sandbox runtime; TEST keys and TEST mode; and the pinned sandbox client key as
- * the active configuration. Live mode never qualifies here.
- */
-function previewTestInspection(channel: TossConfig, env: Environment, memberOrigin: () => string | null | undefined): boolean {
-  if (env.NODE_ENV !== 'production' || env.TOSS_PAYMENT_MODE !== 'test' || channel.mode !== 'test' ||
-    channel.localTestCheckout || env.PREVIEW_AUTH_MODE !== 'protected' || !isSandboxRuntime(env)) return false
-  if (channel.origin !== reviewEditorOrigin || staffAuthOrigin(env) !== reviewEditorOrigin ||
-    memberOrigin() !== reviewEditorOrigin) return false
-  const current = loadTossConfig(env)
-  return current?.mode === 'test' && current.origin === channel.origin && current.clientKey === channel.clientKey &&
-    isPinnedSandboxClient(current, env)
+/** TEST payments in the sandbox exercise order settlement, never real funding. */
+export function canSettleTestCard(channel: TossConfig, env: Environment = process.env): boolean {
+  return isSandboxRuntime(env) && channel.mode === 'test' &&
+    channel.clientKey.startsWith('test_gck_') && channel.secretKey.startsWith('test_gsk_')
 }
 
 /** Both production states require the active public origin AND the same configured member origin. */
@@ -40,9 +29,13 @@ export function nativeProductionCheckoutState(
   channel: TossConfig | null,
   env: Environment = process.env,
   memberOrigin = () => getPayloadMemberRuntime()?.config.origin,
-): 'disabled' | 'inspection' | 'live' {
+): 'disabled' | 'inspection' | 'test' | 'live' {
   try {
-    if (channel && previewTestInspection(channel, env, memberOrigin)) return 'inspection'
+    if (channel && canSettleTestCard(channel, env)) {
+      const current = loadTossConfig(env)
+      return current?.clientKey === channel.clientKey && current.origin === channel.origin &&
+        channel.origin === staffAuthOrigin(env) && channel.origin === memberOrigin() ? 'test' : 'disabled'
+    }
     if (!channel || channel.mode !== env.TOSS_PAYMENT_MODE ||
       env.NODE_ENV !== 'production' || env.PREVIEW_AUTH_MODE !== 'public' || env.PREVIEW_RUNTIME !== undefined ||
       isReviewEditorProfile(channel.origin, env) || channel.localTestCheckout) return 'disabled'
@@ -63,7 +56,8 @@ export function nativeLiveCheckoutReady(...args: Parameters<typeof nativeProduct
 export function canRecordTestCard(config: TossConfig, nativeEdition: boolean, env: Environment = process.env,
   memberOrigin = () => getPayloadMemberRuntime()?.config.origin): boolean {
   if (config.mode !== 'test') return false
-  if (nativeProductionCheckoutState(config, env, memberOrigin) === 'inspection') return true
+  const state = nativeProductionCheckoutState(config, env, memberOrigin)
+  if (state === 'inspection' || state === 'test') return true
   if (nativeEdition || config.origin !== staffAuthOrigin(env) || config.origin !== memberOrigin()) return false
   const active = loadTossConfig(env)
   if (!active || active.mode !== 'test' || active.clientKey !== config.clientKey || active.origin !== config.origin) return false

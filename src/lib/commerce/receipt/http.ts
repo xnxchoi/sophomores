@@ -4,7 +4,7 @@ import { guestPayReady } from "../payments/guest-pay-ready";
 import { z } from "zod";
 import { isCmsSuperAdmin } from "@/lib/auth/access";
 import { projectOrderReceipt, projectOrderRecord, type OrderReceipt } from "./order-receipt";
-import { isFundedPayment } from "../payment-funding";
+import { isFundedPayment, isSettledTestCardPayment } from "../payment-funding";
 
 const privateHeaders = {
   "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
@@ -44,7 +44,7 @@ export async function readOrderDetail({ payload, user }: Principal, id: string, 
     // Only after owner access. The staff identifier is needed to verify the receipt, never returned to the buyer.
     const proof = await payload.findByID({ collection: "orders", id, depth: 0, overrideAccess: true, disableErrors: true,
       select: { status: true, customer: true, commerceAttemptID: true, transactions: true, paymentProvider: true,
-        paymentMode: true, paymentChannel: true, paymentMethod: true, transferConfirmedAt: true, transferConfirmedBy: true } });
+        paymentMode: true, paymentChannel: true, paymentMethod: true, transferReference: true, transferConfirmedAt: true, transferConfirmedBy: true } });
     const attemptID = proof?.commerceAttemptID;
     if (!proof || proof.id !== id || proof.customer !== owner || proof.status !== order.status ||
       !attemptID || proof.transactions?.length !== 1 || proof.transactions[0] !== attemptID)
@@ -53,7 +53,8 @@ export async function readOrderDetail({ payload, user }: Principal, id: string, 
         select: { status: true, order: true, customer: true, amount: true, currency: true, paymentMethod: true,
           checkoutMethod: true, portone: { channelKey: true, paymentMode: true }, toss: { clientKey: true, paymentMode: true } } });
     if (!payment || payment.id !== attemptID || payment.order !== id || payment.customer !== owner || payment.amount !== order.amount ||
-      payment.currency !== order.currency || !isFundedPayment({ ...proof }, { ...payment }))
+      payment.currency !== order.currency || (!isFundedPayment({ ...proof }, { ...payment }) &&
+        !isSettledTestCardPayment({ ...proof }, { ...payment })))
       return { kind: "record" as const, record: projectOrderRecord(order) };
   }
   let guestTickets: ReceiptGuestTickets = "hidden";

@@ -10,6 +10,7 @@ import { adapterConfig, parsePaymentTransaction, type AdapterDependencies } from
 import type { TossConfig } from '../toss/config'
 import { cancelTossPayment, getTossPayment } from '../toss/api'
 import { acceptsProviderAttempt } from './native-live'
+import { isSettledTestCardPayment } from '../payment-funding'
 
 /**
  * Staff full refund (refunds S2, ADR-0047). The owner starts it from the admin; Toss does the money. This module only:
@@ -78,8 +79,9 @@ async function recordRefundRequest(req: PayloadRequest, orderID: string, reason:
       throw new APIError('Only a settled payment can be refunded', 409, undefined, true)
     }
     // The cancel goes to the Toss keys configured now; they may only be the ones this payment was taken with.
-    if (config.mode !== 'live' || !acceptsProviderAttempt(config, transaction) || order.transferConfirmedAt ||
-        order.paymentMethod === 'bank-transfer') return { refused: 'other-payment-channel' }
+    if (!acceptsProviderAttempt(config, transaction) || order.transferConfirmedAt ||
+        order.paymentMethod === 'bank-transfer' ||
+        (config.mode === 'test' && !isSettledTestCardPayment(order, transaction))) return { refused: 'other-payment-channel' }
     // What may be refunded, then the cutoff, both before anything is written or sent.
     const policy = refundPolicy(transaction.toss.snapshot)
     if (!policy.refundable) return { refused: policy.reason }

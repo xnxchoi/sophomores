@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { loadTossConfig } from '../../../src/lib/commerce/toss/config'
+import { loadTossConfig, reportTossConfiguration } from '../../../src/lib/commerce/toss/config'
 import { adapterConfig } from '../../../src/lib/commerce/payments/adapter'
 import { acceptsProviderAttempt } from '../../../src/lib/commerce/payments/native-live'
 import { payloadEnvironmentSchema } from '../../../src/payload/configuration'
@@ -9,7 +9,7 @@ import { payloadEnvironmentSchema } from '../../../src/payload/configuration'
 const testEnv = { TOSS_PAYMENT_MODE: 'test', TOSS_ORIGIN: 'http://localhost:3000',
   TOSS_CLIENT_KEY: 'test_gck_FAKEONLY001', TOSS_SECRET_KEY: 'test_gsk_FAKEONLY002', TOSS_LOCAL_TEST: 'enabled' }
 const liveEnv = { TOSS_PAYMENT_MODE: 'live', TOSS_ORIGIN: 'https://shop.example.test',
-  TOSS_CLIENT_KEY: 'live_gck_FAKEONLY001', TOSS_SECRET_KEY: 'live_gsk_FAKEONLY002', TOSS_LEGACY_CUTOVER: 'reviewed' }
+  TOSS_CLIENT_KEY: 'live_gck_FAKEONLY001', TOSS_SECRET_KEY: 'live_gsk_FAKEONLY002' }
 const base = { DATABASE_URI: 'postgres://fixture@localhost:4141/sopho', PAYLOAD_SECRET: 'a'.repeat(64) }
 
 test('the widget key pair and attempt must match the configured mode', () => {
@@ -33,13 +33,20 @@ test('disabled stays the default and unknown modes are rejected', () => {
   assert.throws(() => adapterConfig({ config: null }))
 })
 
-test('incomplete live configuration fails the boot environment schema', () => {
-  assert.equal(payloadEnvironmentSchema.safeParse(base).success, true)
-  assert.equal(payloadEnvironmentSchema.safeParse({ ...base, ...testEnv }).success, true)
-  assert.equal(payloadEnvironmentSchema.safeParse({ ...base, ...liveEnv }).success, true)
-  for (const missing of ['TOSS_CLIENT_KEY', 'TOSS_SECRET_KEY', 'TOSS_ORIGIN', 'TOSS_LEGACY_CUTOVER']) {
-    const result = payloadEnvironmentSchema.safeParse({ ...base, ...liveEnv, [missing]: undefined })
-    assert.equal(result.success, false, missing)
-    assert.equal(result.error?.issues[0]?.path.join('.'), 'TOSS_PAYMENT_MODE')
+test('missing, invalid and live sandbox settings do not stop Payload boot, but cannot enable payments', (t) => {
+  const preview = { ...base, NEXT_PUBLIC_SERVER_URL: 'https://preview.sophomores.co', PREVIEW_RUNTIME: 'sandbox' }
+  const valid = { ...preview, ...testEnv, TOSS_ORIGIN: preview.NEXT_PUBLIC_SERVER_URL, TOSS_LOCAL_TEST: undefined,
+    TOSS_CLIENT_KEY: 'test_gck_docs_FAKEONLY01', TOSS_SECRET_KEY: 'test_gsk_docs_FAKEONLY02' }
+  const log = t.mock.fn()
+  reportTossConfiguration(valid, log)
+  assert.equal(log.mock.callCount(), 0)
+  assert.equal(loadTossConfig(valid)?.mode, 'test')
+  for (const env of [preview, { ...valid, TOSS_SECRET_KEY: 'bad-secret-not-for-output' }, { ...preview, ...liveEnv }]) {
+    assert.equal(payloadEnvironmentSchema.safeParse(env).success, true)
+    assert.throws(() => adapterConfig({ config: loadTossConfig(env) }))
+    reportTossConfiguration(env, log)
   }
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [['Toss payments unavailable: check payment configuration.']])
+  assert.equal(payloadEnvironmentSchema.safeParse({ ...base, ...liveEnv }).success, true)
+  assert.equal(payloadEnvironmentSchema.safeParse({ ...preview, REVIEW_OWNER_EMAIL: 'owner@fixture.invalid' }).success, false)
 })

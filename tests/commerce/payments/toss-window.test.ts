@@ -9,12 +9,11 @@ const secretKey = 'test_gsk_FAKEONLY002'
 const env = { TOSS_PAYMENT_MODE: 'test', TOSS_ORIGIN: 'http://localhost:3000',
   TOSS_CLIENT_KEY: clientKey, TOSS_SECRET_KEY: secretKey, TOSS_SANDBOX_TEST_CLIENT_KEY: clientKey }
 
-test('live cannot activate absent a distinct historical payment disposition', () => {
+test('valid live keys load without a history attestation, but never in preview', () => {
   const live = { TOSS_PAYMENT_MODE: 'live', TOSS_ORIGIN: 'https://fixture.example.invalid',
     TOSS_CLIENT_KEY: 'live_gck_FAKEONLY001', TOSS_SECRET_KEY: 'live_gsk_FAKEONLY002' }
-  assert.throws(() => loadTossConfig(live))
-  assert.throws(() => loadTossConfig({ ...live, TOSS_LEGACY_CUTOVER: 'pending' }))
-  assert.equal(loadTossConfig({ ...live, TOSS_LEGACY_CUTOVER: 'reviewed' })?.mode, 'live')
+  assert.equal(loadTossConfig(live)?.mode, 'live')
+  assert.throws(() => loadTossConfig({ ...live, PREVIEW_RUNTIME: 'sandbox' }))
 })
 
 test('only matched widget key families open Quick Open; sandbox pins a test widget client', () => {

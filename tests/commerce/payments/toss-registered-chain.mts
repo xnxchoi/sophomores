@@ -428,6 +428,60 @@ try {
         assert.equal((await payload.findByID({ collection: 'commerce-admissions', id: admissions.docs[0].id })).status, 'revoked')
         console.log('PASS: five partial replays use no GET, separate partial budget exhausts, and exact full cancellation refunds and revokes benefits')
 
+        await delay(1100)
+        const testChannel = { ...proof, mode: 'test' as const,
+          clientKey: 'test_gck_docs_FAKEONLY01', secretKey: 'test_gsk_docs_FAKEONLY02' }
+        process.env.PREVIEW_RUNTIME = 'sandbox'
+        try {
+          const buyer = await seedNativeCart(payload, await seedMember(payload), editions[0], null)
+          const quote = await readNativeCheckout(await createLocalReq({ user: buyer.user }, payload))
+          assert.ok(quote)
+          const attempt = await initiateThroughEndpoint(payload, buyer.user, { cartID: buyer.cartID, nativeQuote: quote.quote,
+            shippingAddress: ship }, undefined, true, testChannel) as { transactionID: ReturnType<typeof randomUUID>; paymentID: string }
+          const sandboxAttempt = { ...buyer, ...attempt, expectedAmount: quote.quote.totalAmount }
+          let approvals = 0
+          const confirm = await confirmation(payload, sandboxAttempt, { providerConfig: testChannel,
+            expectedAmount: sandboxAttempt.expectedAmount, provider: {
+              getPayment: async () => providerState(sandboxAttempt, approvals ? 'DONE' : 'IN_PROGRESS'),
+              confirmPayment: async (input) => {
+                assert.equal(input.amount, sandboxAttempt.expectedAmount)
+                approvals++
+                return { outcome: 'confirmed', evidence: providerState(sandboxAttempt, 'DONE') }
+              },
+            } })
+          const response = await confirm.runBrowser('fixture-card-recovery')
+          assert.equal(response.status, 200)
+          const { orderID } = await response.json()
+          assert.equal(approvals, 1)
+          const order = await payload.findByID({ collection: 'orders', id: orderID })
+          assert.equal(order.paymentMode, 'test')
+          assert.equal(order.status, 'processing')
+          assert.equal(order.transferReference ?? null, null)
+          assert.equal((await localResult(buyer.user, attempt.transactionID, buyer.cartID)).outcome, 'confirmed')
+          assert.equal((await readOrderDetail({ payload, user: buyer.user }, orderID))?.kind, 'receipt')
+          const unmatched = await requestOrderRefund({ req: await createLocalReq({ user: staff }, payload), orderID,
+            reason: 'Fixture only', deps: { config: { ...testChannel, clientKey: 'test_gck_docs_OTHERKEY01' },
+              cancelPayment: async () => assert.fail('A different key must not cancel this order') } })
+          assert.deepEqual(unmatched, { outcome: 'refused', reason: 'other-payment-channel' })
+          await delay(2200)
+          let refunds = 0
+          const refund = async () => requestOrderRefund({ req: await createLocalReq({ user: staff }, payload), orderID, reason: 'Fixture only',
+            deps: { config: testChannel, getPayment: async () => providerState(sandboxAttempt, 'CANCELED', sandboxAttempt.expectedAmount),
+              cancelPayment: async (input) => {
+                assert.equal(input.amount, sandboxAttempt.expectedAmount)
+                assert.equal(input.idempotencyKey, `refund:${attempt.transactionID}`)
+                refunds++
+                return { ok: true }
+              } } })
+          assert.deepEqual(await refund(), { outcome: 'refunded' })
+          assert.deepEqual(await refund(), { outcome: 'refunded' })
+          assert.equal(refunds, 1)
+          const refunded = await payload.findByID({ collection: 'orders', id: orderID })
+          assert.equal(refunded.status, 'refunded')
+          assert.equal(refunded.commerceRefund?.source, 'admin')
+          console.log('PASS: sandbox TEST card follows settlement and receipt; matching-key staff refund closes once')
+        } finally { delete process.env.PREVIEW_RUNTIME }
+
         const { EDITION_I_EVENT_ID, POLYGON_EDITION_I_LOCK, POLYGON_MEMBER_SAFE_OWNER, POLYGON_SIGNET_LOCK } =
           await import('../../../src/lib/commerce/keys/unlock/edition-i')
         const ticketSwitch = 'UNLOCK_SHARED_TICKET_EVENT_ID'

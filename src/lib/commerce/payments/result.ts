@@ -10,7 +10,7 @@ import { paymentIdFromOrderId, providerPaymentId } from './payment-id'
 import { AttemptPrincipalChanged, AttemptUnavailable, readOwnedLocalPayment, type LocalPaymentTransaction } from './adapter'
 import { hasPaidReviewCase, hasRetainedSettlementRisk, isClosedByVerifiedCancellation } from './accounting'
 import type { LocalPaymentResult } from './outcome'
-import { isFundedPayment } from '../payment-funding'
+import { isFundedPayment, isSettledTestCardPayment } from '../payment-funding'
 import { expireOwnedTransferHold } from '../bank-transfer'
 import { isRetiredInspectionAttempt } from './inspection-retirement'
 
@@ -135,8 +135,7 @@ export async function projectLocalResult(req: PayloadRequest, row: LocalPaymentT
   if (await hasRetainedSettlementRisk(req, identity)) {
     return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
   }
-  // The gateway's verified TEST Paid signal can open a review case, but it is never receipt of funds.
-  // A linked order with an intact reserve (or a released, cancelled one) is its local disposition.
+  // Transfer orders have a separate local disposition from settled sandbox card orders.
   const raw = orders[0]
   if (order && (order.status === 'awaiting-transfer' || order.status === 'cancelled') &&
       (raw.paymentMode === 'test' || raw.paymentMode === 'manual') && raw.transferConfirmedAt == null && raw.transferConfirmedBy == null) {
@@ -167,7 +166,7 @@ export async function projectLocalResult(req: PayloadRequest, row: LocalPaymentT
   }
   if (!order) throw new Error('Missing canonical order')
   if (order.status === 'cancelled' || order.status === 'refunded') return { outcome: 'review-required', orderID: order.id }
-  if (!isFundedPayment(raw, row)) return { outcome: 'review-required', orderID: order.id }
+  if (!isFundedPayment(raw, row) && !isSettledTestCardPayment(raw, row)) return { outcome: 'review-required', orderID: order.id }
   if (reservation.state !== 'settled' || relationshipID(reservation.order) !== order.id) throw new Error('Unsettled order')
   if (await settlementEvidence(req, row, order.id)) return { outcome: 'review-required', orderID: order.id }
   // Independent visible local consistency, not a claim of DB crash durability.

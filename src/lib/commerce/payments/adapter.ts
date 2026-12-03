@@ -5,7 +5,7 @@ import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import { z } from 'zod'
 import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, shippingAddressSchema } from '../contracts'
 import { nativeCheckoutQuote, sameNativeCheckoutQuote } from '../native-checkout-quote'
-import { acceptsProviderAttempt, canRecordTestCard, nativeProductionCheckoutState } from './native-live'
+import { acceptsProviderAttempt, canRecordTestCard, canSettleTestCard, nativeProductionCheckoutState } from './native-live'
 import { placeAwaitingTransfer } from '../bank-transfer'
 import { readBankTransferSettings } from '../../../payload/globals/bank-transfer-settings'
 import { lockGlobal } from '../../../payload/globals/singleton-lock'
@@ -18,7 +18,8 @@ import { serverChosenIDContext } from '../../../payload/server-chosen-ids'
 import { lockReservationContext, reservePurchase } from '../reservations'
 import { matchesFrozenEventTicket } from '../event-tickets'
 import { counter, lockCommerce, relationshipID, requirePaymentTransaction } from '../_shared/transaction'
-import { isPinnedSandboxClient, loadTossConfig, type TossConfig } from '../toss/config'
+import { loadTossConfig, type TossConfig } from '../toss/config'
+import { isReviewCopyRequest } from '../../auth/review-editor-policy'
 import { confirmTossPayment, getTossPayment, type ConfirmResult } from '../toss/api'
 import { orderIdFromPaymentId, paymentIdFromOrderId, providerPaymentId } from './payment-id'
 import { classifyReconciliationPayment, minimalPaymentRiskProof } from './proof'
@@ -65,8 +66,8 @@ export function adapterConfig(deps: AdapterDependencies): TossConfig {
   const config = deps.config === undefined ? loadTossConfig() : deps.config
   // The env-configured channel of the validated mode is authoritative; disabled throws.
   if (!config || (config.mode !== 'test' && config.mode !== 'live')) throw new Error('Payment channel unavailable')
-  // The sandbox runtime re-checks its pinned TEST client key before every Toss use, checkout initiation included.
-  if (process.env.PREVIEW_RUNTIME !== undefined && (config.mode !== 'test' || !isPinnedSandboxClient(config))) {
+  if ((deps.config === undefined && isReviewCopyRequest()) ||
+      (process.env.PREVIEW_RUNTIME !== undefined && !canSettleTestCard(config))) {
     throw new Error('Payment channel unavailable')
   }
   return config
@@ -453,7 +454,7 @@ export function createTossAdapter(deps: AdapterDependencies = {}): PaymentAdapte
       assertOrdinaryReconciliation(req)
       const config = adapterConfig(deps)
       await lockCommerce(req, [])
-      if (config.mode !== 'live') throw new Error('Test channels cannot finalize a funded order')
+      if (config.mode === 'test' && !canSettleTestCard(config)) throw new Error('Test settlement requires the sandbox')
       const transactionID = uuid.parse(data.transactionID)
       const row = await readPaymentTransaction(req, providerPaymentId.parse(data.paymentID), transactionsSlug)
       const snapshot = row.toss.snapshot
@@ -467,7 +468,7 @@ export function createTossAdapter(deps: AdapterDependencies = {}): PaymentAdapte
       await assertReconciliationFence(req)
       const order = await withCommerceWrite(req, () => finalizeOrder({ transactionID: row.id, orderData: {
         commerceVersion: 'commerce-v1', commerceSnapshot: snapshot, commerceAttemptID: row.id,
-        paymentProvider: 'toss', paymentMethod: 'card', paymentMode: 'live', paymentChannel: config.clientKey,
+        paymentProvider: 'toss', paymentMethod: 'card', paymentMode: config.mode, paymentChannel: config.clientKey,
         customer: snapshot.customerID, amount: snapshot.totalAmount, currency: snapshot.currency,
         items: row.items, status: 'processing', shippingAddress: snapshot.shippingAddress,
       } })).catch(() => { throw new Error('Order finalization could not complete') })

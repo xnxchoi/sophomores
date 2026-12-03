@@ -181,15 +181,15 @@ def registered_chain(pg_bin, root, sql):
             text=True, timeout=15, env=pg_env).splitlines()
 
     before = refunded_orders()
-    if len(before) != 2:
-        raise RuntimeError("Expected the staff refund and the full cancellation after partial reversals")
+    if len(before) != 3:
+        raise RuntimeError("Expected both staff refunds and the full cancellation after partial reversals")
     refusal = subprocess.run(args, text=True, input="BEGIN;" + migration_sql()[1] + "COMMIT;", env=pg_env,
                              capture_output=True, timeout=15)
     if refusal.returncode == 0 or "Toss rows exist" not in refusal.stderr:
         raise RuntimeError("Real-chain down did not refuse durable Toss writes")
     if refunded_orders() != before:
         raise RuntimeError("Expected exactly the same refunded Toss orders after down refusal")
-    print("PASS: registered-chain post-write rollback refusal leaves both refunded Toss orders intact")
+    print("PASS: registered-chain post-write rollback refusal leaves all refunded Toss orders intact")
 
 
 if __name__ == "__main__":

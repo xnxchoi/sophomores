@@ -6,7 +6,7 @@ import { canRecordTestCard } from "./native-live";
 
 /** The parts of the server a readiness answer reads; tests stand them in, production uses the defaults. */
 export type GuestPayReadinessSources = {
-  /** The mounted adapter's own configuration read: throws when payments are disabled, a preview isn't the pinned sandbox, or it is invalid. */
+  /** The mounted adapter's own configuration read: unavailable payment modes fail closed. */
   config?: () => TossConfig;
   /** The origin browser commerce mutations are checked against (assertCommerceBrowserMutation). */
   memberOrigin?: () => string | null | undefined;
@@ -18,7 +18,7 @@ export type GuestPayReadinessSources = {
   testCard?: (channel: TossConfig) => boolean;
 };
 
-/** A new Guest payment must have a valid completion path. TEST can record a transfer, never settle as paid.
+/** A new Guest payment must have a valid completion path. Sandbox TEST exercises settlement without real funds.
  * Closed blocks a new sale; unavailable also blocks resuming a provider flow on an untrusted origin. */
 export type GuestPayState = "ready" | "closed" | "unavailable";
 
@@ -33,13 +33,15 @@ export function guestPayState(sources: GuestPayReadinessSources = {}): GuestPayS
     testCard = (channel) => canRecordTestCard(channel, false)
   } = sources;
   try {
-    if (reviewCopy() || (previewRuntime() !== undefined && !sandbox())) return "unavailable";
+    const preview = previewRuntime() !== undefined;
+    if (reviewCopy() || (preview && !sandbox())) return "unavailable";
     const channel = config();
     const adapter = channel.origin;
     const site = siteOrigin();
     const authority = memberOrigin();
     if (!authority || authority !== site || adapter !== site) return "unavailable";
-    if (channel.mode === "test" && !testCard(channel)) return "unavailable";
+    if (preview && channel.mode !== "test" || channel.mode === "test" && !testCard(channel)) return "unavailable";
+    if (preview) return "ready";
     const origin = new URL(adapter);
     if (["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)) return channel.mode === "test" && channel.localTestCheckout ? "ready" : "closed";
     return origin.protocol === "https:" ? "ready" : "closed";

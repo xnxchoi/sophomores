@@ -24,12 +24,14 @@ import { readCommerceJSON } from "./_shared/request-body";
 import { inPaymentEndpoint, lockCommerce, readCommerce, relationshipID } from "./_shared/transaction";
 import { queueOrderMail } from "./mail/queue";
 import { releaseDueBeforeAvailability, transferEditFields, isTransferDecision, isRestoredTransferSettlement } from "./bank-transfer";
-import { isFundedPayment } from "./payment-funding";
+import { isFundedPayment, isSettledTestCardPayment } from "./payment-funding";
 import { accountAllowanceAdmits, settleReservation } from "./reservations";
 import { grantOrderAdmissions } from "./guests";
 import { assertGuestSponsorMembership, grantMembershipOnPayment } from "./membership";
 import { recordSettlementWalletGrants } from "./keys/wallet-attachment";
 import { adapterConfig, assertPrincipalUnchanged, attemptReadStop, confirmTestCardTransfer, tossPaymentAdapter, wasRetiredCheckoutIntent, type AdapterDependencies } from "./payments/adapter";
+import { canSettleTestCard } from "./payments/native-live";
+import { isSandboxRuntime } from "../auth/review-editor-policy";
 import { isVerifiedCommerceWebhook } from "./payments/endpoints";
 import { isVerifiedPaymentCancellation } from "./payments/review";
 import { isVerifiedOrderRefund, refundableOrderStatuses } from "./order-refund";
@@ -227,7 +229,9 @@ function ordersOverride(defaultCollection: CollectionConfig): CollectionConfig {
       if (operation === "create") {
         if (data.commerceVersion !== "commerce-v1" || !z.uuid().safeParse(data.commerceAttemptID).success) throw new APIError("Invalid commerce order", 400);
         const snapshot = purchaseSnapshotSchema.parse(data.commerceSnapshot);
-        if (data.amount !== snapshot.totalAmount || data.currency !== snapshot.currency || relationshipID(data.customer) !== snapshot.customerID || !(data.status === "processing" && data.paymentMode === "live" && data.paymentMethod === "card"
+        const settledCard = data.status === "processing" && data.paymentMethod === "card" && (data.paymentMode === "live" ||
+          data.paymentMode === "test" && data.paymentProvider === "toss" && isSandboxRuntime());
+        if (data.amount !== snapshot.totalAmount || data.currency !== snapshot.currency || relationshipID(data.customer) !== snapshot.customerID || !(settledCard
           || data.status === "awaiting-transfer" && (data.paymentMode === "test" && data.paymentMethod === "card" || data.paymentMode === "manual" && data.paymentMethod === "bank-transfer"))) throw new APIError("Order snapshot mismatch", 409);
         return { ...data, id: randomUUID(), commerceSnapshot: snapshot };
       }
@@ -280,12 +284,13 @@ function transactionsOverride(defaultCollection: CollectionConfig): CollectionCo
         if (!commerceServerWrite(req) || !await req.transactionID) throw new Error("Settlement requires its active transaction");
         const orderID = relationshipID(doc.order);
         const order = await readCommerce(req, "orders", orderID);
-        if (order.commerceVersion !== "commerce-v1" || !isFundedPayment(order, doc as typeof order) ||
-          (order.paymentMode !== "live" && !isTransferDecision(req, orderID, "processing"))) throw new Error("Commerce settlement requires real funds");
+        const simulated = isSandboxRuntime() && isSettledTestCardPayment(order, doc as typeof order);
+        if (order.commerceVersion !== "commerce-v1" || (!simulated && (!isFundedPayment(order, doc as typeof order) ||
+          (order.paymentMode !== "live" && !isTransferDecision(req, orderID, "processing"))))) throw new Error("Commerce settlement requires verified payment");
         const snapshot = purchaseSnapshotSchema.parse(order.commerceSnapshot);
         await settleReservation({ req, attemptID: String(order.commerceAttemptID), orderID });
         // The order is paid once this transaction commits: confirm it to the buyer then, never inside it.
-        queueOrderMail(req, "order-confirmation", orderID, doc.customer);
+        if (!simulated) queueOrderMail(req, "order-confirmation", orderID, doc.customer);
         if (snapshot.eventID === null) return doc;
         await lockCommerce(req, [`order-benefits:${orderID}`]);
         const admissions = await grantOrderAdmissions({ req, orderID, transactionID: String(doc.id) });
@@ -420,9 +425,8 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
       }
       if (endpoint.path.endsWith("/confirm-order")) return inPaymentEndpoint(req, (ownedRequest) => {
         const config = adapterConfig(deps);
-        // The plugin finalizer consumes stock and marks funds received. TEST
-        // proof buys only a reservation, never permission to invoke it.
-        return config.mode === "test"
+        // Only the sandbox exercises the complete checkout with TEST proof.
+        return config.mode === "test" && !canSettleTestCard(config)
           ? confirmTestCardTransfer(ownedRequest, confirmInput.parse(ownedRequest.data), config)
           : endpoint.handler(ownedRequest);
       });

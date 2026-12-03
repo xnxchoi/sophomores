@@ -1,0 +1,151 @@
+# Preview VPS operations
+
+**Host:** `hideawayseoul.com` (Ubuntu 24.04, 3.9 GiB). It serves preview.sophomores.co, the retired Hideaway holder page and the key-grant job.
+
+**Access:** as `deploy`, with its SSH key, then `sudo`.
+
+**Last verified:** 4 Dec 2026 by Hardy (Hardening). Every command below was run on the box that day unless it says otherwise.
+
+## SSH and recovery
+
+**Owner, 4 Dec 2026:** keys only, no root. Password login is off for every user, `PermitRootLogin no`, and the ITEASY password web console no longer works. Recovery goes through the provider's rescue console.
+
+- **`/etc/ssh/sshd_config.d/00-sophomores-keys-only.conf`** (from `deployment/ops/sshd-00-sophomores-keys-only.conf`) sets `PermitRootLogin no`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no` and `AuthenticationMethods publickey`.
+  - sshd keeps the first value it reads for each keyword, and this file loads first.
+  - So `50-cloud-init.conf` cannot turn passwords back on, even if cloud-init rewrites it. It said `PasswordAuthentication yes`, and that had silently overridden the old hardening file for every user.
+- **`99-hideaway-hardening.conf`** keeps its limits: `MaxAuthTries 3`, no forwarding, idle timeout. Its `Match User root` password block is removed. The originals are kept as `*.bak-20261204`, next to the edited files.
+- **fail2ban** still guards ssh.
+- **Check the effective config:**
+
+  ```sh
+  sudo sshd -T -C user=root,host=x,addr=203.0.113.9 | grep -E '^(permitrootlogin|passwordauthentication|authenticationmethods) '
+  ```
+
+  It must show `no`, `no`, `publickey`. Run it for `user=deploy` too.
+- **Keys:** `deploy` has one authorized key, shared by the agent sessions. If the owner sends a second, personal key, it goes into `/home/deploy/.ssh/authorized_keys`, one line, kept 0600.
+- **Changing sshd safely:**
+  1. Keep one session open.
+  2. Run `sudo sshd -t`.
+  3. Run `sudo systemctl reload ssh`.
+  4. Prove a **new** key login as `deploy` from another terminal before closing the old session.
+- **Locked out (no working key):** use the ITEASY control panel's rescue or recovery console, from the owner's account. Mount the disk and put a key into `/home/deploy/.ssh/authorized_keys`, or revert the drop-in. This path is the provider's and has not been exercised.
+
+## Preview database backup
+
+**Database:** `sophomores_preview` (owner role `sophomores_preview`), in container `sophomores-review-pg` (PostgreSQL 16).
+
+**Script:** `deployment/ops/preview-db-backup.sh`, installed as `/usr/local/sbin/sophomores-preview-db-backup` (root 0700).
+
+| Unit | When | What |
+| --- | --- | --- |
+| `preview-db-backup.timer` / `.service` | nightly, 04:15 KST (± 5 min), `Persistent=true` | `pg_dump -Fc` inside the container, streamed to `/var/backups/sophomores-preview/sophomores_preview-<UTC>.dump` with a `.sha256`. It is kept only after `pg_restore --list` reads it whole. |
+| `preview-db-restore-check.timer` / `.service` | Sundays, 04:45 KST | Restores the newest dump into the scratch database `sophomores_preview_restore_check`. It checks that the table count equals the dump's list and that the latest migration equals live, then drops the scratch database. |
+
+- **Files:** root 0600, in a root 0700 folder.
+- **Retention:** 14 days. Older dumps are removed only after a successful backup, and the newest 14 are always kept.
+- **Run either check now:**
+
+  ```sh
+  sudo systemctl start preview-db-backup.service      # or preview-db-restore-check.service
+  sudo journalctl -u preview-db-backup.service -n 5 --no-pager
+  ```
+
+- **First run, 4 Dec 2026:**
+  - the backup PASSed: `sophomores_preview-20261203T171816Z.dump`, 738 KB;
+  - the restore check PASSed: 169 tables, latest migration `20261203_165502_interface_copy`, the same as live;
+  - the scratch database was dropped.
+- **Not covered:**
+  - The dumps sit on the same disk. They do not survive the loss of the VPS (no off-host copy yet).
+  - A failed run shows only in the journal and in `systemctl --failed`; nothing mails anyone.
+  - The `sophomores_review` database in the same container is not dumped.
+
+### Restoring the live preview database
+
+**Drilled 4 Dec 2026** into a scratch database with these exact commands:
+- 169 tables, all owned by `sophomores_preview`;
+- the user and order counts equal live;
+- the drill database was dropped.
+
+Run as `deploy`:
+
+```sh
+F=sophomores_preview-<UTC>.dump                       # pick one: sudo ls /var/backups/sophomores-preview/
+sudo sh -c "cd /var/backups/sophomores-preview && sha256sum -c $F.sha256"
+sudo systemctl start preview-db-backup.service        # 1. keep a dump of the state you are replacing
+sudo docker stop sophomores-review-<live>              # 2. stop the app (the name in /etc/sophomores/preview/deploy.conf)
+P() { sudo docker exec -i sophomores-review-pg sh -c 'exec psql -U "$POSTGRES_USER" -X -v ON_ERROR_STOP=1 -d "$0" "$@"' "$@"; }
+P postgres -c "DROP DATABASE sophomores_preview WITH (FORCE)"
+P postgres -c "CREATE DATABASE sophomores_preview OWNER sophomores_preview"
+sudo cat /var/backups/sophomores-preview/$F | sudo docker exec -i sophomores-review-pg \
+  sh -c 'exec pg_restore -U "$POSTGRES_USER" -d sophomores_preview --exit-on-error --single-transaction'
+sudo docker start sophomores-review-<live>             # 3. start the app again; check /api/health/ready
+```
+
+- If the dump is older than the running image's newest migration, run the migration step below before step 3.
+- To look at old data without replacing live, restore into another name, as the restore check does, and drop it afterwards.
+
+## Deploy: migrate, then swap
+
+- `sophomores-deploy-swap` never migrates.
+- The app image (standalone `server.js`) cannot migrate.
+- Migrations run from the key-grant image, which carries `src/` (with `src/payload/migrations`) and `node_modules`.
+- **The order is always migrate first, then the app.** New code expects the new columns, and additive migrations are safe for the old app.
+- Never migrate while a deploy-swap is running.
+
+These are the steps used on 3–4 Dec, relayed by the coordinator. Run them as `deploy` on the VPS:
+
+1. **Build the key-grant image from main.** Run `gh workflow run build-key-grant-image.yml --ref main` and take the digest from the run log (`sophomores-key-grant@sha256:…`).
+2. **Back up:** `sudo systemctl start preview-db-backup.service`, then check its PASS line in the journal.
+3. **Pull the image:** `IMG=ghcr.io/xnxchoi/sophomores-key-grant@sha256:<digest>; sudo docker pull -q $IMG`.
+4. **Check the status, then migrate:**
+
+   ```sh
+   sudo timeout 600 docker run --rm --network sophomores-review-db --env-file /etc/sophomores/preview/app.env \
+     -e PAYLOAD_CONFIG_PATH=./src/payload.config.ts -e NODE_OPTIONS="--no-deprecation --max-old-space-size=768" \
+     --memory 1g $IMG node --import tsx ./node_modules/payload/bin.js --disable-transpile migrate:status
+   ```
+
+   Then run the same command with `migrate` in place of `migrate:status`. The app env must pass boot validation (for example, the `TOSS_*` keys), or Payload refuses to load.
+5. **Swap**, only after the migration succeeds: `sudo sophomores-deploy-swap preview <app image digest>`.
+
+**Readiness is checked by the swap.**
+- Besides liveness (`/api/health`, which touches nothing), the swap requires the candidate's `/api/health/ready` to answer 200 before it moves the alias.
+- 200 means `SELECT 1` works and the latest applied migration is the newest one in the image, or later. Migrations are additive, so a database migrated ahead still serves an older image.
+- A 503 means `database_unreachable` or `migrations_behind`, and the swap rolls back to the previous container. The JSON reason is in the swap log.
+- The previous container is restored on liveness alone.
+- **Install order:** the readiness swap goes onto the VPS (`/usr/local/sbin/sophomores-deploy-swap`) only once an image that has `/api/health/ready` is the one being deployed. An image without the route would answer 404 and be rolled back.
+
+## Containers
+
+**Removed 4 Dec 2026:** seven October preview containers that nginx no longer routed to:
+- `sophomores-preview-app`
+- `sophomores-preview-auth`
+- `sophomores-preview-field-20261022`
+- `sophomores-preview-next-20261017`
+- `sophomores-preview-refresh-20261019-r2`
+- `sophomores-preview-ui-20261018`
+- `sophomores-review-d7409895`
+
+Their `docker inspect` JSON is in `/var/lib/sophomores-ops/stale-previews-20261204/`. Their images and volumes are kept: `sophomores-review-media`, `review-d7409895-phone-health`.
+
+**Kept:** `sophomores-preview-ar`. nginx still routes `/ar/` to it (the "isolated AR trial" block in `sophomores-preview.conf`).
+
+## Updates and reboot
+
+- **4 Dec 2026:**
+  - The 19 pending security updates were installed with `NEEDRESTART_MODE=l`, so no service or container restarted.
+  - The kernel is installed but not running: `6.8.0-137` runs, `6.8.0-151` waits. So does the new libc, and needrestart lists ssh, journald, fail2ban and dbus.
+  - A reboot completes the update, and it needs the owner's go.
+- **Reboot procedure.** It keeps the key-grant tick whole and its gap short (KEY-GRANTS.md: a stop of more than about 8.5 minutes can leave a receipt past the 256-block cap).
+  1. Choose a time outside 02:30–03:30 KST (certbot) and 04:10–04:50 KST (backups), with no deploy running. `/var/lib/sophomores-deploy/preview/state.json` must not exist.
+  2. `sudo systemctl start preview-db-backup.service` and check its PASS line.
+  3. `sudo systemctl stop key-grant-tick.timer`. This stops future ticks without touching a running one. Wait until `systemctl is-active key-grant-tick.service` is not `active` and `sudo docker ps -q -f name=key-grant-tick` is empty.
+  4. `sudo systemctl reboot`.
+  5. **After boot,** as `deploy`:
+     - `uname -r` is `6.8.0-151-generic`;
+     - `systemctl is-active key-grant-tick.timer` is active (the timer is enabled; the fence restore runs before Docker), and the next tick's journal line is clean;
+     - the containers are back (`unless-stopped`);
+     - preview answers 401 on `/`, 303 on `/ar/` and 200 on `/api/health`;
+     - the Hideaway names answer 503;
+     - `sudo sshd -T` is still keys-only;
+     - `systemctl --failed` lists nothing new. Before the reboot it listed four old failures: three October one-shot preview units (`sophomores-ar-activate-20261017`, `sophomores-preview-prepare-20261015`, `sophomores-preview-session-activate-20261017`) and `systemd-networkd-wait-online`, which has failed since August.

@@ -12,9 +12,11 @@ Two workflows, both started by hand from the Actions tab until the first live cu
     receipt only from a successful, hand-started run of this repository's deploy workflow on `main`, at a commit in
     `main`'s history, then waits for your approval. A preview deployed from any other branch can't be promoted.
   - On the VPS, `sophomores-deploy-swap` starts the new container next to the old one, checks that `GET /api/health`
-    answers 2xx with the new release, and moves the app alias over. It passes only when the name and alias read back on
+    answers 2xx with the new release and `GET /api/health/ready` answers 200 (the database answers and has at least the image's
+    newest migration), and moves the app alias over. It passes only when the name and alias read back on
     the new container alone and the public path (nginx) reaches the new release. Any failure or interruption restores
-    the old container and alias, then runs the same checks before it reports the rollback. It never runs migrations.
+    the old container and alias, then runs the same checks before it reports the rollback. It never runs migrations:
+    migrate the target's database first ([VPS-OPS.md](VPS-OPS.md), "Deploy: migrate, then swap").
     Actions shows only step names and PASS/FAIL; logs stay on the VPS in `/var/log/sophomores-deploy/<target>/`.
   - Before each step the swap writes `/var/lib/sophomores-deploy/<target>/state.json` (root 0600: step, previous and
     candidate container ids, alias, image, releases). If the swap is killed outright (SIGKILL, lost connection to a

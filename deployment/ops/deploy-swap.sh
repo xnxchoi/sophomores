@@ -6,9 +6,11 @@
 # a symlink to it; run by the deploy user (swap) or an operator (recover) via sudo. Two targets (owner, 29 Nov): preview
 # (preview.sophomores.co, internal) and production (sophomores.co, public). Each reads its own root-only
 # /etc/sophomores/<target>/deploy.conf; nothing here is a default, so it refuses to run until the sealed launch spec has
-# filled that file. The same image digest is promoted preview -> production. No migrations.
+# filled that file. The same image digest is promoted preview -> production. The swap runs no migrations: migrate the
+# target's database first (deployment/VPS-OPS.md, "Deploy: migrate, then swap").
 #
-# Swap: start the new image next to the live container, check it (2xx from /api/health naming its release), move the
+# Swap: start the new image next to the live container, check it (2xx from /api/health naming its release, then 200
+# from /api/health/ready: the database answers and carries the newest migration in the image or later), move the
 # app alias over, then PASS only when the name and alias read back on the new container alone and the public path
 # (nginx) reaches the new release. Any failure or trappable interruption restores the previous container and alias.
 #
@@ -36,6 +38,7 @@ LOG_DIR="/var/log/sophomores-deploy/$TARGET"
 STATE_DIR="/var/lib/sophomores-deploy/$TARGET"
 STATE="$STATE_DIR/state.json"
 HEALTH_PATH=/api/health
+READY_PATH=/api/health/ready
 exec 3>&1
 say() { echo "deploy-swap: $*" >&3; }
 die() { say "FAIL: $*"; exit 1; }
@@ -144,6 +147,21 @@ healthy() {
   while [ "$tries" -gt 0 ]; do
     if timeout 15 docker exec -e EXPECT="$release" "$id" node -e \
       "fetch('http://127.0.0.1:3000$HEALTH_PATH').then(async r=>{const b=await r.json().catch(()=>null);process.exit(r.status>=200&&r.status<300&&b&&b.release===process.env.EXPECT?0:1)},()=>process.exit(1))"; then
+      return 0
+    fi
+    tries=$((tries - 1)); sleep 2
+  done
+  return 1
+}
+
+# Readiness, the candidate only: 200 from /api/health/ready with ok, naming the release this container should run.
+# The previous container is restored on liveness alone, as before.
+ready() {
+  local id="$1" release="$2" tries=15
+  [ -n "$release" ] || return 1
+  while [ "$tries" -gt 0 ]; do
+    if timeout 15 docker exec -e EXPECT="$release" "$id" node -e \
+      "fetch('http://127.0.0.1:3000$READY_PATH').then(async r=>{const b=await r.json().catch(()=>null);if(r.status!==200)console.log(JSON.stringify(b));process.exit(r.status===200&&b&&b.ok===true&&b.release===process.env.EXPECT?0:1)},()=>process.exit(1))"; then
       return 0
     fi
     tries=$((tries - 1)); sleep 2
@@ -308,6 +326,7 @@ d start "$CAND_ID"
 
 step "check candidate"
 healthy "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not 2xx with the new release)"; restore; }
+ready "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not ready: database unreachable or migrations differ; see the log)"; restore; }
 
 step "switch"
 d network disconnect "$APP_NETWORK" "$CAND_ID"

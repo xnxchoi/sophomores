@@ -1,0 +1,10 @@
+# /etc/systemd/system/preview-db-restore-check.timer: every Sunday at 04:45 KST, after that night's dump.
+[Unit]
+Description=Weekly restore check of the preview database dump
+
+[Timer]
+OnCalendar=Sun *-*-* 04:45:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

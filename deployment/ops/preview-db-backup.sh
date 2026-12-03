@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# sophomores-preview-db-backup backup         nightly dump of the preview database (run by its systemd timer)
+# sophomores-preview-db-backup restore-check  restore the newest dump into a scratch database, compare, drop it
+#
+# Installed on the VPS as /usr/local/sbin/sophomores-preview-db-backup (root 0700). Units:
+# preview-db-backup.{service,timer} (nightly) and preview-db-restore-check.{service,timer} (weekly).
+#
+# The preview database `sophomores_preview` lives in the container `sophomores-review-pg` (PostgreSQL 16). The dump is
+# taken inside that container (its own pg_dump, the same major version as the server) in custom format and streamed to
+# the host. Dumps are root 0600 in a root 0700 folder, named sophomores_preview-<UTC time>.dump, each with a .sha256.
+# A dump is kept only after pg_restore can read its whole table of contents. Dumps older than 14 days are removed
+# after each successful backup, and the newest 14 are always kept, so a run of failed nights never empties the folder.
+#
+# restore-check restores the newest dump into the fixed scratch database sophomores_preview_restore_check in the same
+# container. It passes when pg_restore exits 0, the restored database has every table the dump lists, and its latest
+# applied Payload migration equals the live database's. The scratch database is dropped afterwards, pass or fail.
+#
+# Same host, same disk: these dumps protect against bad writes, bad migrations and a lost container volume. They do
+# not survive the loss of the VPS itself (no off-host copy yet).
+set -Eeuo pipefail
+umask 077
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+MODE="${1:-}"
+case "$MODE" in backup|restore-check) ;; *) echo "usage: sophomores-preview-db-backup backup|restore-check" >&2; exit 2 ;; esac
+[ "$(id -u)" = 0 ] || { echo "root required" >&2; exit 2; }
+
+PG_CONTAINER=sophomores-review-pg
+DB=sophomores_preview
+SCRATCH=sophomores_preview_restore_check
+DIR=/var/backups/sophomores-preview
+KEEP_DAYS=14
+KEEP_MIN=14
+
+say() { echo "preview-db-backup: $*"; }
+die() { say "FAIL: $*"; exit 1; }
+d() { timeout --kill-after=10 "${DOCKER_TIMEOUT:-300}" docker "$@"; }
+# psql inside the container as its superuser (local socket); $1 database, then psql arguments.
+q() { local db="$1"; shift; d exec -i "$PG_CONTAINER" sh -c 'exec psql -U "$POSTGRES_USER" -X -v ON_ERROR_STOP=1 -At -d "$0" "$@"' "$db" "$@"; }
+
+install -d -m 700 -o root -g root "$DIR"
+exec 9>"$DIR/.lock"
+flock -n 9 || die "another backup or restore check is running"
+[ "$(d inspect -f '{{.State.Running}}' "$PG_CONTAINER" 2>/dev/null)" = true ] || die "$PG_CONTAINER is not running"
+
+newest() { find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump" -printf '%f\n' | sort | tail -1; }
+
+backup() {
+  local stamp tmp final entries
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  final="$DIR/$DB-$stamp.dump"
+  tmp="$DIR/.partial-$stamp.dump"
+  [ ! -e "$final" ] || die "$final already exists"
+  trap 'rm -f -- "$tmp"' EXIT
+  d exec "$PG_CONTAINER" sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$0" -Fc -Z 6' "$DB" >"$tmp" || die "pg_dump failed"
+  [ -s "$tmp" ] || die "pg_dump wrote nothing"
+  # The dump must be readable as a whole: pg_restore lists its table of contents from the bytes on the host.
+  entries="$(d exec -i "$PG_CONTAINER" pg_restore --list <"$tmp" | grep -c ' TABLE DATA ')" || die "pg_restore cannot read the dump"
+  [ "$entries" -gt 0 ] || die "the dump lists no table data"
+  sync -- "$tmp" || die "sync failed"
+  mv -T -- "$tmp" "$final"
+  trap - EXIT
+  (cd "$DIR" && sha256sum -- "${final##*/}" >"${final##*/}.sha256")
+  sync -- "$DIR"
+  say "PASS: $final ($(stat -c %s "$final") bytes, $entries tables with data)"
+  prune
+}
+
+# Older than KEEP_DAYS, but never one of the newest KEEP_MIN dumps. Only files this script names are touched.
+prune() {
+  local f keep old=0
+  keep="$(find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump" -printf '%f\n' | sort | tail -n "$KEEP_MIN")"
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    grep -qxF -- "$f" <<<"$keep" && continue
+    rm -f -- "$DIR/$f" "$DIR/$f.sha256"
+    old=$((old + 1))
+  done < <(find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump" -mtime +$((KEEP_DAYS - 1)) -printf '%f\n')
+  say "kept $(find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump" | wc -l) dumps; removed $old older than $KEEP_DAYS days"
+}
+
+drop_scratch() { q postgres -c "DROP DATABASE IF EXISTS $SCRATCH WITH (FORCE)" >/dev/null; }
+
+restore_check() {
+  local f listed restored live_mig restored_mig
+  f="$(newest)"; [ -n "$f" ] || die "no dump in $DIR"
+  (cd "$DIR" && sha256sum -c --quiet -- "$f.sha256") || die "$f does not match its .sha256"
+  trap 'drop_scratch || say "WARNING: could not drop $SCRATCH"' EXIT
+  drop_scratch
+  q postgres -c "CREATE DATABASE $SCRATCH" >/dev/null
+  d exec -i "$PG_CONTAINER" sh -c 'exec pg_restore -U "$POSTGRES_USER" -d "$0" --exit-on-error --no-owner --no-privileges' "$SCRATCH" <"$DIR/$f" \
+    || die "pg_restore of $f failed"
+  listed="$(d exec -i "$PG_CONTAINER" pg_restore --list <"$DIR/$f" | grep -c ' TABLE public ')"
+  restored="$(q "$SCRATCH" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")"
+  [ "$listed" = "$restored" ] || die "the dump lists $listed tables, the restore has $restored"
+  live_mig="$(q "$DB" -c "SELECT name FROM payload_migrations ORDER BY name DESC LIMIT 1")"
+  restored_mig="$(q "$SCRATCH" -c "SELECT name FROM payload_migrations ORDER BY name DESC LIMIT 1")"
+  [ -n "$restored_mig" ] && [ "$restored_mig" = "$live_mig" ] || die "latest migration: restored '$restored_mig', live '$live_mig'"
+  say "PASS: $f restored into $SCRATCH: $restored tables, latest migration $restored_mig (same as live); scratch dropped"
+}
+
+case "$MODE" in
+  backup) backup ;;
+  restore-check) restore_check ;;
+esac

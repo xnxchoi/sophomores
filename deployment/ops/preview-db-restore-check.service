@@ -1,0 +1,13 @@
+# /etc/systemd/system/preview-db-restore-check.service: restore the newest dump into a scratch database, compare it
+# with the live database, drop the scratch database (deployment/ops/preview-db-backup.sh restore-check).
+[Unit]
+Description=Weekly restore check of the newest preview database dump
+Requires=docker.service
+After=docker.service preview-db-backup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sophomores-preview-db-backup restore-check
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=20min

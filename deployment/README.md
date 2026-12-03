@@ -270,6 +270,9 @@ The [private staging implementation checkpoint](STAGING.md) describes the local
 artifact/isolation contract and the remaining SSH-only adapter modules. It is
 not an executable remote profile and does not authorize a VPS mutation.
 
+For running the preview VPS today (SSH keys only and recovery, nightly database backups and restore, the
+migrate-then-swap deploy order with its readiness check, the reboot procedure), see [VPS-OPS.md](VPS-OPS.md).
+
 See the [VPS checkpoint and TLS repair handoff](VPS-PREFLIGHT.md)
 (updated 2026-10-10 UTC): the approved Nginx-only repair is complete, but the
 backup evidence gap remains. Preserve the server-side Hideaway changes before

@@ -1,0 +1,12 @@
+# /etc/systemd/system/preview-db-backup.service: one dump of the preview database (deployment/ops/preview-db-backup.sh).
+[Unit]
+Description=Nightly dump of the preview database (sophomores_preview)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sophomores-preview-db-backup backup
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=15min

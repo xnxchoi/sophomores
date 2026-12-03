@@ -1,0 +1,12 @@
+# /etc/systemd/system/preview-db-backup.timer: every night at 04:15 KST, outside the 03:00 certbot window.
+# Persistent: a night missed while the host was down runs at the next boot.
+[Unit]
+Description=Nightly dump of the preview database
+
+[Timer]
+OnCalendar=*-*-* 04:15:00 Asia/Seoul
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

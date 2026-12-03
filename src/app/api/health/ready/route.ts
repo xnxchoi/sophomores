@@ -1,23 +1,23 @@
-// Readiness probe for the VPS swap (deployment/ops/deploy-swap.sh): this build can reach its database, and the database
-// carries every migration this build ships. 200 only when `SELECT 1` answers and the latest applied Payload migration is
-// the newest one in src/payload/migrations or later (a database migrated ahead still serves an older image: migrations
-// are additive); otherwise 503 with a fixed reason. The swap requires 200 from the candidate
-// before it moves the alias, so an image deployed onto an unmigrated database is rolled back instead of serving.
-// Liveness stays at /api/health (no database), which the swap's rollback uses for the previous container.
+// Readiness probe for the VPS swap (deployment/ops/deploy-swap.sh): this build can reach its database, and every migration
+// this build ships (src/payload/migrations) is applied there. Migrations applied beyond that set (a database migrated
+// ahead of an older image) do not block it: migrations are additive. The swap requires 200 from the candidate before it
+// moves the alias, so an image deployed onto an unmigrated database is rolled back instead of serving.
+//
+// It answers only {ok, release}: 200 ready, 503 not ready. Why it is not ready (database unreachable, or which shipped
+// migrations are missing) goes to the server log only, never into the response. src/proxy.ts lets exactly this GET/HEAD
+// through the preview gate, like /api/health (liveness, no database).
 import { sql, type PostgresAdapter } from "@payloadcms/db-postgres";
 import { getPayload } from "@/payload";
 import { migrations } from "@/payload/migrations";
 
 export const dynamic = "force-dynamic";
 
-const EXPECTED = migrations.at(-1)?.name ?? null;
+const SHIPPED = migrations.map((migration) => migration.name);
 const TIMEOUT_MS = 3000;
 
-type Reason = "database_unreachable" | "migrations_behind";
-
-function answer(status: 200 | 503, body: { ok: boolean; reason?: Reason; migration: string | null }) {
+function answer(ok: boolean) {
   const release = process.env.SOPHOMORES_RELEASE_ID ?? "unknown";
-  return Response.json({ ...body, release, expected: EXPECTED }, { status, headers: { "Cache-Control": "no-store" } });
+  return Response.json({ ok, release }, { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } });
 }
 
 async function withTimeout<T>(work: Promise<T>): Promise<T> {
@@ -35,27 +35,28 @@ async function withTimeout<T>(work: Promise<T>): Promise<T> {
 }
 
 export async function GET() {
-  let applied: string | null;
+  let applied: Set<string>;
   try {
     applied = await withTimeout(
       (async () => {
         const payload = await getPayload();
         await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`SELECT 1`);
-        const latest = await payload.find({
+        const rows = await payload.find({
           collection: "payload-migrations",
-          sort: "-name",
-          limit: 1,
+          select: { name: true },
           depth: 0,
           pagination: false,
           overrideAccess: true
         });
-        return latest.docs[0]?.name ?? null;
+        return new Set(rows.docs.flatMap((doc) => (doc.name ? [doc.name] : [])));
       })()
     );
-  } catch {
-    return answer(503, { ok: false, reason: "database_unreachable", migration: null });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "readiness_failed", reason: "database_unreachable", error: error instanceof Error ? error.message : "unknown" }));
+    return answer(false);
   }
-  // Names start with a UTC timestamp, so they order as text.
-  if (EXPECTED === null || (applied !== null && applied >= EXPECTED)) return answer(200, { ok: true, migration: applied });
-  return answer(503, { ok: false, reason: "migrations_behind", migration: applied });
+  const missing = SHIPPED.filter((name) => !applied.has(name));
+  if (missing.length === 0) return answer(true);
+  console.error(JSON.stringify({ event: "readiness_failed", reason: "migrations_missing", missing }));
+  return answer(false);
 }

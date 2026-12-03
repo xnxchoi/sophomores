@@ -106,13 +106,15 @@ function isTossWebhook(request: NextRequest): boolean {
 }
 
 /**
- * The VPS swap's liveness probe (deployment/ops/deploy-swap.sh): a GET or HEAD of exactly `/api/health`, with no query
- * and no prefix, so a deploy can check the candidate behind the preview gate. The route returns only {ok, release}.
+ * The VPS swap's probes (deployment/ops/deploy-swap.sh): a GET or HEAD of exactly `/api/health` (liveness) or
+ * `/api/health/ready` (readiness: database and shipped migrations), with no query and no prefix, so a deploy can check
+ * the candidate behind the preview gate. Both routes return only {ok, release}.
  */
+const HEALTH_PROBES = new Set(["/api/health", "/api/health/ready"]);
 function isHealthProbe(request: NextRequest): boolean {
   return (
     (request.method === "GET" || request.method === "HEAD") &&
-    request.nextUrl.pathname === "/api/health" &&
+    HEALTH_PROBES.has(request.nextUrl.pathname) &&
     !request.nextUrl.search &&
     !isRsc(request)
   );

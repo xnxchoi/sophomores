@@ -59,11 +59,19 @@
   - The SMTP password goes to curl through a 0600 netrc in the unit's runtime folder, never on a command line.
   - Test it: `sudo systemd-run --wait --collect -p RuntimeDirectory=preview-db-backup-alert-test -E ALERT_TEST=1 /usr/local/sbin/sophomores-preview-db-backup-alert preview-db-backup.service`. A test mail went out on 4 Dec, and SMTP accepted it.
 - **Off-host copy:**
-  - After each kept dump, the backup also encrypts it with age into `/home/deploy/backup-outbox` (deploy 0700, files 0600), with the same retention.
+  - After each kept dump, the backup also encrypts it with age, with the same retention.
+    - It encrypts in a root-only staging folder (`/var/backups/sophomores-preview/.stage`, via `mktemp`).
+    - It moves the finished file into `/var/backups/sophomores-preview-outbox` (root:deploy 0750, files root:deploy 0640). deploy can read and pull from there but cannot write, so no part of the path is deploy-controlled.
   - The recipient is in `/etc/sophomores/preview-backup-recipients.txt`, public key only: the owner's `hideaway-20261011.agekey` identity on his Mac.
   - A failed encryption fails the run, so the alert fires.
-  - The Mac pulls the outbox with `deployment/ops/pull-preview-backups.sh`. It checks that each new file decrypts to a pg_dump (`PGDMP`) without writing plaintext, keeps 60 days in `~/Backups/Sophomores-preview` (0700) and logs to `pull.log` there.
-  - A pull by hand on 4 Dec PASSed with 1 file.
+  - **The Mac pulls the outbox** with `deployment/ops/pull-preview-backups.sh`, and fetches each new file into `.incoming/`.
+    - It promotes a file only after the **whole** file decrypts. age authenticates every chunk and the end of the stream, so a truncated or altered file fails.
+    - The plaintext must also read as a complete pg_dump: `pg_restore --list` if installed, otherwise its `PGDMP` header.
+    - The plaintext only passes through a pipe. A file that fails is dropped and fetched again on the next run.
+    - It keeps 60 days in `~/Backups/Sophomores-preview` (0700) and logs to `pull.log` there.
+  - **Not yet run:** the root-only staging, the new outbox path and this pull.
+    - The first version wrote into `/home/deploy/backup-outbox`, and one pull of it by hand PASSed on 4 Dec. That file is still on the Mac and still in the old outbox; nothing was deleted.
+    - The reinstall was refused by this session's tooling. Install the script as shown under "Install the fixed backup script" below, run one backup, then one pull.
   - **To run it daily** (10:00, at login, and after a missed sleep), install the LaunchAgent once on the Mac:
 
     ```sh
@@ -74,6 +82,23 @@
 
   - Keep a second copy of the age identity: it is the only key that opens these copies and the Hideaway backups.
 - **Not covered:** the `sophomores_review` database in the same container is not dumped.
+
+### Install the fixed backup script
+
+From the repository root on the Mac, at this branch's head:
+
+```sh
+scp deployment/ops/preview-db-backup.sh hideawayseoul.com:/home/deploy/hardy-vps-20261204/
+ssh hideawayseoul.com 'sudo install -m 700 -o root -g root /home/deploy/hardy-vps-20261204/preview-db-backup.sh /usr/local/sbin/sophomores-preview-db-backup \
+  && sudo systemctl start preview-db-backup.service; systemctl show -p Result --value preview-db-backup.service; \
+  sudo journalctl -u preview-db-backup.service -n 6 --no-pager -o cat; ls -la /var/backups/sophomores-preview-outbox/'
+bash deployment/ops/pull-preview-backups.sh; tail -4 ~/Backups/Sophomores-preview/pull.log
+```
+
+It passes when:
+- `Result` is `success`;
+- the journal shows both PASS lines (the dump, and the encrypted copy in `/var/backups/sophomores-preview-outbox`);
+- `pull.log` ends `pulled 1 new, failed 0`.
 
 ### Restoring the live preview database
 
@@ -126,9 +151,12 @@ These are the steps used on 3–4 Dec, relayed by the coordinator. Run them as `
 
 **Readiness is checked by the swap.**
 - Besides liveness (`/api/health`, which touches nothing), the swap requires the candidate's `/api/health/ready` to answer 200 before it moves the alias.
-- 200 means `SELECT 1` works and the latest applied migration is the newest one in the image, or later. Migrations are additive, so a database migrated ahead still serves an older image.
-- A 503 means `database_unreachable` or `migrations_behind`, and the swap rolls back to the previous container. The JSON reason is in the swap log.
-- The previous container is restored on liveness alone.
+- 200 means `SELECT 1` works and every migration the image ships is applied. Extra applied migrations are fine: migrations are additive, so a database migrated ahead still serves an older image.
+- A 503 means not ready, and the swap rolls back to the previous container.
+- The response is only `{ok, release}`. The reason goes to the app's log only: the event is `readiness_failed`, and its reason is `database_unreachable` or `migrations_missing` with the missing names.
+- When it rolls back, the swap writes the candidate's last 80 log lines into the root-only swap log (`/var/log/sophomores-deploy/<target>/`).
+- `src/proxy.ts` lets exactly a GET or HEAD of `/api/health` and of `/api/health/ready` (no query) through the preview gate, so the swap can reach the candidate.
+- The previous container is restored on liveness alone (follow-up: readiness for it too).
 - **Install order:** the readiness swap goes onto the VPS (`/usr/local/sbin/sophomores-deploy-swap`) only once an image that has `/api/health/ready` is the one being deployed. An image without the route would answer 404 and be rolled back.
 
 ## Containers

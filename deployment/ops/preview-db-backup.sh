@@ -16,8 +16,10 @@
 # applied Payload migration equals the live database's. The scratch database is dropped afterwards, pass or fail.
 #
 # Off-host copy: each kept dump is also encrypted with age to the owner's backup recipient
-# (/etc/sophomores/preview-backup-recipients.txt, public keys only) into /home/deploy/backup-outbox (deploy 0700, files
-# 0600), where the owner's Mac pulls it (deployment/ops/pull-preview-backups.sh, daily). Only ciphertext leaves the box.
+# (/etc/sophomores/preview-backup-recipients.txt, public keys only) into /var/backups/sophomores-preview-outbox (root:deploy
+# 0750, files root:deploy 0640: deploy can read and pull them but cannot write there, so nothing in the path is
+# deploy-controlled), where the owner's Mac pulls it (deployment/ops/pull-preview-backups.sh, daily). The ciphertext is
+# written in a root-only staging folder and moved in only when complete. Only ciphertext leaves the box.
 # A dump that cannot be encrypted fails the run, so the failure alert fires; the plaintext dump is still kept here.
 set -Eeuo pipefail
 umask 077
@@ -34,7 +36,8 @@ DIR=/var/backups/sophomores-preview
 KEEP_DAYS=14
 KEEP_MIN=14
 RECIPIENTS=/etc/sophomores/preview-backup-recipients.txt
-OUTBOX=/home/deploy/backup-outbox
+OUTBOX=/var/backups/sophomores-preview-outbox
+STAGE="$DIR/.stage"
 
 say() { echo "preview-db-backup: $*"; }
 die() { say "FAIL: $*"; exit 1; }
@@ -73,16 +76,23 @@ backup() {
 
 # The encrypted copy for the owner's Mac. age refuses a recipients file it cannot parse.
 outbox() {
-  local src="$1" name tmp
+  local src="$1" name work enc
   [ -f "$RECIPIENTS" ] && [ ! -L "$RECIPIENTS" ] || die "no recipients file $RECIPIENTS: no off-host copy"
-  install -d -m 700 -o deploy -g deploy "$OUTBOX"
-  name="${src##*/}.age"; tmp="$OUTBOX/.partial-$name"
-  trap 'rm -f -- "$tmp"' EXIT
-  age -R "$RECIPIENTS" -o "$tmp" "$src" || die "age could not encrypt $src"
-  chown deploy:deploy "$tmp"; chmod 600 "$tmp"
-  sync -- "$tmp"; mv -T -- "$tmp" "$OUTBOX/$name"; trap - EXIT
+  install -d -m 750 -o root -g deploy "$OUTBOX"
+  [ -d "$OUTBOX" ] && [ ! -L "$OUTBOX" ] && [ "$(stat -c '%U:%G %a' "$OUTBOX")" = "root:deploy 750" ] || die "$OUTBOX is not root:deploy 0750"
+  install -d -m 700 -o root -g root "$STAGE"
+  name="${src##*/}.age"
+  [ ! -e "$OUTBOX/$name" ] || die "$OUTBOX/$name already exists"
+  work="$(mktemp -d "$STAGE/outbox.XXXXXXXX")"; enc="$work/$name"
+  trap 'rm -f -- "$enc"; rmdir -- "$work" 2>/dev/null || true' EXIT
+  age -R "$RECIPIENTS" -o "$enc" "$src" || die "age could not encrypt $src"
+  [ -s "$enc" ] && [ "$(head -c 21 "$enc")" = "age-encryption.org/v1" ] || die "age wrote no valid header for $src"
+  chown root:deploy "$enc"; chmod 640 "$enc"
+  sync -- "$enc" || die "sync failed"
+  mv -T -- "$enc" "$OUTBOX/$name"
+  rmdir -- "$work"; trap - EXIT
   sync -- "$OUTBOX"
-  say "PASS: encrypted copy $OUTBOX/$name for the off-host pull"
+  say "PASS: encrypted copy $OUTBOX/$name ($(stat -c %s "$OUTBOX/$name") bytes) for the off-host pull"
   prune "$OUTBOX" dump.age
 }
 

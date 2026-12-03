@@ -10,7 +10,7 @@
 # target's database first (deployment/VPS-OPS.md, "Deploy: migrate, then swap").
 #
 # Swap: start the new image next to the live container, check it (2xx from /api/health naming its release, then 200
-# from /api/health/ready: the database answers and carries the newest migration in the image or later), move the
+# from /api/health/ready: the database answers and every migration the image ships is applied), move the
 # app alias over, then PASS only when the name and alias read back on the new container alone and the public path
 # (nginx) reaches the new release. Any failure or trappable interruption restores the previous container and alias.
 #
@@ -155,7 +155,8 @@ healthy() {
 }
 
 # Readiness, the candidate only: 200 from /api/health/ready with ok, naming the release this container should run.
-# The previous container is restored on liveness alone, as before.
+# The route answers only {ok, release}; why it is not ready is in the candidate's own log (docker logs), which the
+# swap log keeps. The previous container is restored on liveness alone, as before.
 ready() {
   local id="$1" release="$2" tries=15
   [ -n "$release" ] || return 1
@@ -192,7 +193,11 @@ restore_previous() {
   set +e
   trap - ERR INT TERM HUP
   echo "== restore (from: $STEP)"
-  if [ -n "$CAND_ID" ] && exists "$CAND_ID"; then d rm -f "$CAND_ID" >/dev/null || return 1; fi
+  if [ -n "$CAND_ID" ] && exists "$CAND_ID"; then
+    # Its last log lines stay in this root-only swap log (why it was not healthy or not ready), then it goes.
+    echo "-- candidate log (last 80 lines)"; d logs --tail 80 "$CAND_ID" 2>&1 | cut -c1-500; echo "-- end candidate log"
+    d rm -f "$CAND_ID" >/dev/null || return 1
+  fi
   # Killed between create and the id being recorded: the candidate is still under its -next name.
   if exists "$NEXT" && [ "$(d container inspect -f '{{.Id}}' "$NEXT")" != "$OLD_ID" ] \
     && [ "$(d container inspect -f '{{index .Config.Labels "co.sophomores.image"}}' "$NEXT")" = "$IMAGE" ]; then

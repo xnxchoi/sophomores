@@ -75,7 +75,11 @@ export function ReadingAccountButton({ bar = false, signedIn = false, setup = fa
     const button = svg.closest("a");
     if (!button) return;
     let running: Animation[] = [];
+    // Each arc's drawn offset right now, read before its animations are cancelled, so a new scan or reset carries on
+    // from where the strokes are instead of snapping them back (motion audit, 2 Dec, item 23).
+    const currentOffsets = () => paths.map((element) => getComputedStyle(element).strokeDashoffset);
     const scan = () => {
+      const from = currentOffsets();
       running.forEach((animation) => animation.cancel());
       running = STAGGER_ORDER.flatMap((arcIndex, index) => {
         const element = paths[arcIndex];
@@ -84,25 +88,27 @@ export function ReadingAccountButton({ bar = false, signedIn = false, setup = fa
         return [
           element.animate(
             [
-              { strokeDashoffset: 0, offset: 0 },
+              { strokeDashoffset: from[arcIndex], offset: 0 },
               { strokeDashoffset: length, offset: 0.4 },
               { strokeDashoffset: length, offset: 0.6 },
               { strokeDashoffset: 0, offset: 1 }
             ],
-            { duration: 1600, delay: index * 120, iterations: 1, fill: "forwards", easing: "ease-in-out" }
+            // "both": through its stagger delay each arc holds where it was, not its resting offset.
+            { duration: 1600, delay: index * 120, iterations: 1, fill: "both", easing: "ease-in-out" }
           )
         ];
       });
     };
     const reset = () => {
+      const from = currentOffsets();
       running.forEach((animation) => animation.cancel());
-      running = [];
-      paths.forEach((element) => {
+      // Tracked with the scan, so hovering again mid-reset cancels it from where it is.
+      running = paths.map((element, index) =>
         element.animate(
-          [{ strokeDashoffset: getComputedStyle(element).strokeDashoffset }, { strokeDashoffset: 0 }],
+          [{ strokeDashoffset: from[index] }, { strokeDashoffset: 0 }],
           { duration: 250, easing: "ease-out", fill: "forwards" }
-        );
-      });
+        )
+      );
     };
     const hoverCapable = window.matchMedia("(hover: hover)").matches;
     if (hoverCapable) {
@@ -128,7 +134,7 @@ export function ReadingAccountButton({ bar = false, signedIn = false, setup = fa
       onClick={(event: MouseEvent<HTMLAnchorElement>) => { if (!signedIn) signIn.onClick(event); closeMenu(event); }}
       aria-label={label}
       href={!signedIn ? signIn.href : setup ? "/account" : "/me"}
-      className={cn("rp_btn relative flex h-6 m-0 px-4 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color] duration-200 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] gap-2", open && "border-current", bar && "h-auto! border-0! bg-transparent! px-1! text-foreground/75! backdrop-blur-none! transition-opacity group-active:opacity-60")}
+      className={cn("rp_btn relative flex h-6 m-0 px-4 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color,scale]! duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] gap-2", open && "border-current", bar && "h-auto! border-0! bg-transparent! px-1! text-foreground/75! backdrop-blur-none! transition-opacity group-active:opacity-60")}
     >
       <svg ref={svgRef} width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
         {ARC_PATHS.map((path, index) => (
@@ -233,7 +239,7 @@ export function SearchButton({ posts = [] }: { posts?: SearchPost[] }) {
       <Button variant="bare"
         ref={trigger}
         type="button"
-        className={cn("rp_btn relative flex h-6 m-0 px-4 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color] duration-200 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] gap-x-1", open && "border-current")}
+        className={cn("rp_btn relative flex h-6 m-0 px-4 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color,scale]! duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] gap-x-1", open && "border-current")}
         aria-label={t('openSearch')}
         data-state={open}
         onClick={() => setDialog((current) => !current)}
@@ -306,7 +312,7 @@ export function NotificationButton({ notifications = [] }: { notifications?: Not
     <Button
       ref={trigger}
       type="button"
-      className={cn("rp_btn bell-button relative flex h-6 m-0 px-2 gap-[3px] items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color] duration-200 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)]", open && "border-current")}
+      className={cn("rp_btn bell-button relative flex h-6 m-0 px-2 gap-[3px] items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color,scale]! duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)]", open && "border-current")}
       aria-label={t('notifications')}
       aria-expanded={expanded}
       onClick={toggle}
@@ -338,7 +344,7 @@ export function AccountButton() {
   useEscapeToClose(menu, () => setMenu(false), trigger, open);
   return (
     <span className="relative">
-      <span className="flex rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-current"><Button variant="bare" ref={trigger} type="button" className={cn("rp_btn circ-bt relative flex size-6 p-0 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color] duration-200 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)]", open && "border-current")} aria-label={t('account')} aria-expanded={menu} onClick={() => setMenu((current) => !current)}>
+      <span className="flex rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-current"><Button variant="bare" ref={trigger} type="button" className={cn("rp_btn circ-bt relative flex size-6 p-0 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color,scale]! duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)]", open && "border-current")} aria-label={t('account')} aria-expanded={menu} onClick={() => setMenu((current) => !current)}>
         <span className="account-mark size-3 rounded-full border border-current" aria-hidden="true" />
       </Button></span>
       <AnimatePresence>{menu ? <AccountPanel onClose={() => setMenu(false)} /> : null}</AnimatePresence>
@@ -416,7 +422,7 @@ function HeaderLink({ href, label, icon, className, onClick }: { href: string; l
     <Link
       href={href}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); closeMenu(event); }}
-      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 gap-1.5 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color] duration-200 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px]", icon && "max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current", className)}
+      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 gap-1.5 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color,scale]! duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px]", icon && "max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current", className)}
     >
       {/* Below md the icon stands for the label; from md the pills read as text, like Menu and Shop, so the group stays
           narrow enough to clear the logo in the scrubbed 645px header. */}
@@ -447,7 +453,7 @@ function CartLink({ count, label }: { count: number | null | "loading"; label: s
       href="/shop/cart"
       aria-label={count === "loading" ? t("cartLoading") : known ? t("cartCount", { count }) : label}
       onClick={closeMenu}
-      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] whitespace-nowrap no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current")}
+      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] whitespace-nowrap no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[opacity,scale] duration-200 active:scale-95 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current")}
     >
       {/* Below md, use the bag icon to keep the control clear of the logo. A positive count sits on its corner. */}
       <span aria-hidden="true" className="relative flex md:hidden">

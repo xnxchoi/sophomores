@@ -14,7 +14,7 @@ import {
 import type { KeyGrantTarget, RebroadcastInput } from "./contracts";
 import { attemptGrantedTicketEmail, verifiedTicketBuyer } from "./ticket-email";
 import { isFundedPayment } from "../payment-funding";
-import { unlockTicketEmailMode, type PrepareTicketEmail, type TicketEmailTransport } from "./ticket-email-contract";
+import { unlockTicketEmailMode, ticketEmailState, type PrepareTicketEmail, type TicketEmailTransport } from "./ticket-email-contract";
 
 /*
  * ADR-0004 worker. Explicitly invoked (no scheduler yet) with a chain adapter.
@@ -453,7 +453,7 @@ async function requeueRetryable(payload: Payload, now: () => Date, deadline?: nu
   }
 }
 
-/** Mock-only post-grant seam. No deployed runner, HTTP endpoint or retry scheduler calls it. */
+/** One fenced delivery attempt; a provider acknowledgement is not proof of inbox receipt. */
 export async function deliverGrantedTicketEmail({ payload, intentID, transport, action, keyStillHeld, now = () => new Date(), deadline, log = console.error }: {
   payload: Payload; intentID: string; transport: TicketEmailTransport; action: "initial" | "resend";
   keyStillHeld: (key: { lock: string; chainID: number; recipient: string; tokenID: string }, signal: AbortSignal) => Promise<boolean>;
@@ -473,6 +473,37 @@ export async function deliverGrantedTicketEmail({ payload, intentID, transport, 
       catch { /* An unavailable log sink cannot alter a grant. */ }
     },
   });
+}
+
+export type GrantedTicketDelivery = Pick<Parameters<typeof deliverGrantedTicketEmail>[0], "transport" | "keyStillHeld">;
+
+/** One bounded, keyset-ordered batch; the tick owns the durable cursor and scope. */
+export async function deliverGrantedTicketEmailBatch({ payload, delivery, limit, now, deadline, scope, log, after }: {
+  payload: Payload; delivery: GrantedTicketDelivery; limit: number; now: () => Date; deadline: number;
+  scope?: ReadonlySet<string>; log: (line: string) => void; after: string | null;
+}): Promise<string | null> {
+  if (limit <= 0 || scope?.size === 0 || pastDeadline(deadline, now)) return after;
+  const where: Where = { and: [
+    { state: { equals: "granted" } }, { cancelRequested: { not_equals: true } },
+    { "target.ticketTier": { in: ["member", "guest"] } },
+    { or: [{ ticketEmail: { exists: false } }, { and: [
+      { "ticketEmail.delivery": { equals: "not_sent" } }, { "ticketEmail.attempts": { equals: 1 } },
+    ] }] },
+    ...(after ? [{ id: { greater_than: after } }] : []),
+  ] };
+  const found = await payload.find({ collection: INTENTS, where: scopedWhere(where, scope) as Where,
+    limit, sort: "id", depth: 0, overrideAccess: true });
+  let cursor = after;
+  for (const row of found.docs) {
+    if (pastDeadline(deadline, now)) return cursor;
+    cursor = row.id;
+    if (!inScope(scope, row.id) || row.state !== "granted" || row.cancelRequested) continue;
+    const prior = ticketEmailState.safeParse(row.ticketEmail);
+    const action = row.ticketEmail == null ? "initial" : prior.success &&
+      prior.data.delivery === "not_sent" && prior.data.attempts === 1 ? "resend" : null;
+    if (action) await deliverGrantedTicketEmail({ payload, ...delivery, intentID: row.id, action, now, deadline, log });
+  }
+  return found.hasNextPage ? cursor : null;
 }
 
 type DispatchPass = Pass & { prepareTicketEmail?: PrepareTicketEmail };

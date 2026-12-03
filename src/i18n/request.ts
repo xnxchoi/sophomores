@@ -1,7 +1,7 @@
 import { getRequestConfig } from "next-intl/server";
 import { cookies, headers } from "next/headers";
 import { defaultLocale, locales, type Locale } from "./locales";
-import { messagesByLocale } from "./messages";
+import { getEffectiveMessages } from "./effective-messages";
 
 export default getRequestConfig(async ({ requestLocale }) => {
   let locale = await requestLocale;
@@ -30,6 +30,6 @@ export default getRequestConfig(async ({ requestLocale }) => {
 
   return {
     locale,
-    messages: messagesByLocale[locale as Locale],
+    messages: await getEffectiveMessages(locale as Locale),
   };
 });

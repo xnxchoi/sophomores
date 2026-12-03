@@ -100,6 +100,7 @@ export interface Config {
     'setlist-positions': SetlistPosition;
     notifications: Notification;
     'site-notices': SiteNotice;
+    'interface-copy': InterfaceCopy;
     events: Event;
     'team-members': TeamMember;
     'nfc-cards': NfcCard;
@@ -173,6 +174,7 @@ export interface Config {
     'setlist-positions': SetlistPositionsSelect<false> | SetlistPositionsSelect<true>;
     notifications: NotificationsSelect<false> | NotificationsSelect<true>;
     'site-notices': SiteNoticesSelect<false> | SiteNoticesSelect<true>;
+    'interface-copy': InterfaceCopySelect<false> | InterfaceCopySelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     'team-members': TeamMembersSelect<false> | TeamMembersSelect<true>;
     'nfc-cards': NfcCardsSelect<false> | NfcCardsSelect<true>;
@@ -807,9 +809,6 @@ export interface Product {
        * Images: upload each page in the list below. PDF: turn the printed book's PDF into pages. Draft: lay out pages from text you write here. For PDF or Draft, press Make pages.
        */
       insideSource?: ('images' | 'pdf' | 'draft') | null;
-      /**
-       * Each row is one page, in reading order. Press Make pages to lay them out.
-       */
       draft?: {
         pages?:
           | {
@@ -1111,7 +1110,7 @@ export interface MemberWalletCatchUp {
   createdAt: string;
 }
 /**
- * The Teaser page at /, shown only inside the Teaser window. Any staff can save drafts; only Super Admins can publish or change the designated fallback document.
+ * The Teaser copy for /. Visitors see the Teaser during its public window. An entry link or staff preview can also open it. Any staff member can save a draft; only a Super Admin can publish or change the fallback document.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "home-page".
@@ -1127,7 +1126,7 @@ export interface HomePage {
    */
   isFallback?: boolean | null;
   /**
-   * Fixed brand wordmark in header.
+   * Brand name read by screen readers in the invitation dialog. Notices use this name when no sender is set.
    */
   brandWordmark: string;
   /**
@@ -1533,7 +1532,7 @@ export interface Setlist {
     playlistUrl?: string | null;
   };
   /**
-   * Drag to set the order. Deleting an entry leaves the others in place.
+   * Drag entries to reorder them. Deleting one does not change the others’ relative order.
    */
   runningOrder?: {
     docs?: (string | SetlistPosition)[];
@@ -1612,6 +1611,28 @@ export interface SiteNotice {
   href?: string | null;
   active?: boolean | null;
   publishedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Replaces the site’s built-in text, one key per entry. Leave a language blank to keep its built-in text. Saved changes show the next time a page opens.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "interface-copy".
+ */
+export interface InterfaceCopy {
+  id: string;
+  /**
+   * The text’s key in messages/en.json, for example Common.save.
+   */
+  key: string;
+  builtInEn?: string | null;
+  en?: string | null;
+  /**
+   * Blank means the site shows the English.
+   */
+  builtInKo?: string | null;
+  ko?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1715,7 +1736,7 @@ export interface Event {
      */
     preludeLeft?: string | null;
     /**
-     * Right half of the opening headline.
+     * Shown on the opening teaser screen, before the warp.
      */
     preludeRight?: string | null;
     /**
@@ -2048,7 +2069,7 @@ export interface Order {
     returnDisposition?: ('pending-inspection' | 'restock' | 'do-not-restock') | null;
   };
   /**
-   * Set once, when PortOne confirms a full cancellation.
+   * Set once, when Toss confirms a full cancellation.
    */
   commerceRefund?: {
     refundedAt?: string | null;
@@ -2074,19 +2095,18 @@ export interface Transaction {
       }[]
     | null;
   paymentMethod?: ('portone' | 'toss') | null;
-  portone?: {
-    paymentID?: string | null;
-    prepareKey?: string | null;
-    snapshot?: { [k: string]: unknown } | unknown[] | string | number | boolean | null;
-    snapshotHash?: string | null;
-    paymentMode?: ('test' | 'live' | 'manual') | null;
-    storeID?: string | null;
-    channelKey?: string | null;
-  };
   toss?: {
     paymentID?: string | null;
     prepareKey?: string | null;
-    snapshot?: { [k: string]: unknown } | unknown[] | string | number | boolean | null;
+    snapshot?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
     snapshotHash?: string | null;
     paymentMode?: ('test' | 'live' | 'manual') | null;
     clientKey?: string | null;
@@ -2111,6 +2131,23 @@ export interface Transaction {
   cart?: (string | null) | Cart;
   amount?: number | null;
   currency?: 'KRW' | null;
+  portone?: {
+    paymentID?: string | null;
+    prepareKey?: string | null;
+    snapshot?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+    snapshotHash?: string | null;
+    paymentMode?: ('test' | 'live' | 'manual') | null;
+    storeID?: string | null;
+    channelKey?: string | null;
+  };
   checkoutMethod?: ('card' | 'bank-transfer') | null;
   /**
    * Verified payment risk quarantine. Never reset automatically.
@@ -2626,6 +2663,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'site-notices';
         value: string | SiteNotice;
+      } | null)
+    | ({
+        relationTo: 'interface-copy';
+        value: string | InterfaceCopy;
       } | null)
     | ({
         relationTo: 'events';
@@ -3269,6 +3310,19 @@ export interface SiteNoticesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "interface-copy_select".
+ */
+export interface InterfaceCopySelect<T extends boolean = true> {
+  key?: T;
+  builtInEn?: T;
+  en?: T;
+  builtInKo?: T;
+  ko?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "events_select".
  */
 export interface EventsSelect<T extends boolean = true> {
@@ -3719,17 +3773,6 @@ export interface TransactionsSelect<T extends boolean = true> {
         id?: T;
       };
   paymentMethod?: T;
-  portone?:
-    | T
-    | {
-        paymentID?: T;
-        prepareKey?: T;
-        snapshot?: T;
-        snapshotHash?: T;
-        paymentMode?: T;
-        storeID?: T;
-        channelKey?: T;
-      };
   toss?:
     | T
     | {
@@ -3762,6 +3805,17 @@ export interface TransactionsSelect<T extends boolean = true> {
   cart?: T;
   amount?: T;
   currency?: T;
+  portone?:
+    | T
+    | {
+        paymentID?: T;
+        prepareKey?: T;
+        snapshot?: T;
+        snapshotHash?: T;
+        paymentMode?: T;
+        storeID?: T;
+        channelKey?: T;
+      };
   checkoutMethod?: T;
   commerceReviewHold?: T;
   commerceResolutionConflict?: T;
@@ -4562,6 +4616,7 @@ export interface TaskCreateCollectionExport {
       | 'setlist-positions'
       | 'notifications'
       | 'site-notices'
+      | 'interface-copy'
       | 'events'
       | 'team-members'
       | 'nfc-cards'

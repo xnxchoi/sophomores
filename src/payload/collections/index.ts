@@ -4,6 +4,7 @@ import { Bookmarks } from "./bookmarks";
 import { Categories } from "./categories";
 import { Citations } from "./citations";
 import { Events } from "./events";
+import { InterfaceCopy } from "./interface-copy";
 import { ContentMedia } from "./media";
 import { Notifications } from "./notifications";
 import { Playlists } from "./playlists";
@@ -29,6 +30,7 @@ export const contentCollections: CollectionConfig[] = [
   SetlistPositions,
   Notifications,
   SiteNotices,
+  InterfaceCopy,
   Events,
   TeamMembers
 ];

@@ -1190,7 +1190,21 @@
       "mediaUnsplashPhotoID": "Unsplash 사진 ID",
       "mediaUnsplashPhotographer": "사진가",
       "mediaUnsplashPhotographerURL": "사진가 프로필",
-      "mediaUnsplashPageURL": "사진 페이지"
+      "mediaUnsplashPageURL": "사진 페이지",
+      "interfaceCopy": "인터페이스 문구",
+      "interfaceCopies": "인터페이스 문구",
+      "interfaceCopyDescription": "사이트에 기본으로 들어간 문구를 키별로 바꿉니다. 언어 칸을 비워 두면 기본 문구를 그대로 씁니다. 저장한 내용은 다음에 페이지를 열 때부터 반영됩니다.",
+      "interfaceCopyKey": "키",
+      "interfaceCopyKeyDescription": "messages/en.json에 있는 문구의 키입니다. 예: Common.save",
+      "interfaceCopyEnglish": "영어",
+      "interfaceCopyKorean": "한국어",
+      "interfaceCopyBuiltInEnglish": "기본 영어 문구",
+      "interfaceCopyBuiltInKorean": "기본 한국어 문구",
+      "interfaceCopyBuiltInKoreanDescription": "비어 있으면 사이트에 영어가 나옵니다.",
+      "interfaceCopyKeyUnknown": "사이트 문구에 없는 키입니다. messages/en.json에서 키를 복사해 넣으세요.",
+      "interfaceCopyKeyBuildTime": "관리자 화면 라벨은 사이트를 빌드할 때 정해지므로 여기서 바꿀 수 없습니다.",
+      "interfaceCopyInvalidMessage": "자리표시자가 깨져 있습니다. 여는 중괄호마다 닫는 중괄호가 있는지 확인하세요.",
+      "interfaceCopyPlaceholders": "기본 영어 문구와 같은 자리표시자를 쓰세요: {names}"
     }
   },
   "Customer": {

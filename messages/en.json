@@ -1190,7 +1190,21 @@
       "mediaUnsplashPhotoID": "Unsplash photo ID",
       "mediaUnsplashPhotographer": "Photographer",
       "mediaUnsplashPhotographerURL": "Photographer's profile",
-      "mediaUnsplashPageURL": "Photo page"
+      "mediaUnsplashPageURL": "Photo page",
+      "interfaceCopy": "Interface text",
+      "interfaceCopies": "Interface text",
+      "interfaceCopyDescription": "Replaces the site’s built-in text, one key per entry. Leave a language blank to keep its built-in text. Saved changes show the next time a page opens.",
+      "interfaceCopyKey": "Key",
+      "interfaceCopyKeyDescription": "The text’s key in messages/en.json, for example Common.save.",
+      "interfaceCopyEnglish": "English",
+      "interfaceCopyKorean": "Korean",
+      "interfaceCopyBuiltInEnglish": "Built-in English",
+      "interfaceCopyBuiltInKorean": "Built-in Korean",
+      "interfaceCopyBuiltInKoreanDescription": "Blank means the site shows the English.",
+      "interfaceCopyKeyUnknown": "This key isn’t in the site’s text. Copy it from messages/en.json.",
+      "interfaceCopyKeyBuildTime": "We set admin labels when we build the site, so they can’t be changed here.",
+      "interfaceCopyInvalidMessage": "This text has a broken placeholder. Check that every opening brace has a closing one.",
+      "interfaceCopyPlaceholders": "Use the same placeholders as the built-in English: {names}."
     }
   },
   "Customer": {

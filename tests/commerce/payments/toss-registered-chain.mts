@@ -280,6 +280,10 @@ try {
         assert.equal(cart.customer, customer.customerID)
         assert.equal(cart.status, 'active')
         assert.equal(cart.items?.length, 1)
+        const readCartStatus = (select: { status: true } | { purchasedAt: false }) => payload.findByID({
+          collection: 'carts', id: customer.cartID, req: cartReq, overrideAccess: false, depth: 0, select,
+        })
+        assert.equal((await readCartStatus({ status: true })).status, 'active')
         await withCommerceWrite(cartReq, () => payload.update({ collection: 'carts', id: customer.cartID,
           req: cartReq, data: { items: cart.items!.map(line => ({ ...line, quantity: 4 })) } }))
         const declined = await initiateThroughEndpoint(payload, customer.user, { cartID: customer.cartID,
@@ -310,6 +314,8 @@ try {
         assert.equal(response.status, 200)
         const result = await response.json()
         assert.equal((await readOrderDetail({ payload, user: customer.user }, result.orderID))?.kind, 'receipt')
+        assert.equal((await readCartStatus({ status: true })).status, 'purchased')
+        assert.equal((await readCartStatus({ purchasedAt: false })).status, undefined)
         const replay = await confirm.runAdmitted()
         assert.equal((await replay.json()).orderID, result.orderID)
         const settled = await payload.findByID({ collection: 'commerce-reservations', id: reservation.docs[0].id, depth: 0 })

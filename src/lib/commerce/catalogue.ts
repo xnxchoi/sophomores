@@ -153,6 +153,12 @@ export async function buildCommerceSnapshot({ req, cart, shippingAddress, allowN
     items: z.array(z.object({ product: relation, quantity: z.int().min(1), variant: relation.nullish(), ticketKind: z.unknown().optional() })).length(1) }).parse(cart);
   const item = parsed.items[0];
   if (!item || parsed.purchasedAt || req.user?.collection !== "users" || String(req.user.id) !== parsed.customer) throw new Error("Cart is not available");
+  // Ticket and guest lines are one unit; only the shared Guest sale may take two. Refused before the variant branch and
+  // before any catalogue read, so a quantity-2 ticket line gets the one-unit refusal, not 'Offer is not available'.
+  if (item.ticketKind != null && item.quantity > 1) {
+    const ticketQuantityError = cartQuantityError({ ...item, productID: item.product });
+    if (ticketQuantityError) throw new Error(ticketQuantityError);
+  }
   if (item.variant != null) {
     if (item.ticketKind != null) throw new Error("Offer is not available");
     if (!allowNativeEditions) rejectHeldNativeCheckout(req);

@@ -3,7 +3,7 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 
 
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { EcommerceProvider, useCart, useEcommerce } from "@payloadcms/plugin-ecommerce/client/react";
 import type { CollectionSlug } from "payload";
 import { MemberAccountFlow } from "@/components/Authentication/member-auth/account-study";
@@ -97,7 +97,8 @@ function CommerceSession({ children, verified, onSessionExpired, identityCheckDe
   </CommerceProvider>;
 }
 
-const commerceAPI = {
+// Typed from the provider's own prop, so the select keeps its literal `true` values (a plain object widens them to boolean).
+const commerceAPI: ComponentProps<typeof EcommerceProvider>["api"] = {
   cartsFetchQuery: { select: { customer: true, status: true, createdAt: true, purchasedAt: true } },
 };
 

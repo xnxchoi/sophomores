@@ -64,72 +64,6 @@ function releaseBeatLock() {
   release?.();
 }
 
-// A chapter's completion hold (holdForCompletion): one at a time; navigation ends it, as it ends a beat lock.
-let releaseCompletion: (() => void) | null = null;
-
-function releaseCompletionHold() {
-  const release = releaseCompletion;
-  releaseCompletion = null;
-  release?.();
-}
-
-/**
- * Holds the page still until a stepped chapter has caught up with the scroll (`release` when its animation settles),
- * so a wheel or touch can't carry the visitor out before it completes. Like a beat lock it only follows the
- * visitor's own gesture (keyboard and navigation jumps never hold) and uses the same stop: Lenis stops and the root
- * is clipped. `snapTo` moves the page, while held, to a resting place inside the chapter (invisible: the stage is
- * sticky), so a flick's remaining travel can't carry it out. It is a scroll hold, so a beat lock ending doesn't
- * restart Lenis underneath it. `onRelease` runs however the hold ends (its own release, a key, a press, navigation).
- * `onGesture` runs for a touch, or a wheel after `wheelGapMs` of quiet, that starts after `gestureGraceMs`: the
- * chapter can hurry its display along, but the hold only ends through its release.
- * Returns the release, or null when no hold was taken.
- */
-export function holdForCompletion({ snapTo, onRelease, onGesture, gestureGraceMs = 0, wheelGapMs = 0 }: {
-  snapTo?: number;
-  onRelease?: () => void;
-  onGesture?: () => void;
-  gestureGraceMs?: number;
-  wheelGapMs?: number;
-} = {}): (() => void) | null {
-  const lenis = beatLenis;
-  if (!lenis || isNavigating() || performance.now() - gestureAt > gestureWindowMs) return null;
-  releaseCompletionHold();
-  releaseBeatLock();
-  const hold = Symbol("completion-hold");
-  scrollHolds.add(hold);
-  lenis.stop();
-  if (snapTo !== undefined) lenis.scrollTo(snapTo, { immediate: true, force: true });
-  document.documentElement.style.setProperty("overflow", "clip");
-  const heldAt = performance.now();
-  // A wheel counts as a new gesture only after a quiet gap: a trackpad flick keeps sending its own momentum for a
-  // second or more, and that is the flick that made the hold, not a new one.
-  let lastWheelAt = heldAt;
-  const onWheel = () => {
-    const now = performance.now();
-    const quiet = now - lastWheelAt >= wheelGapMs;
-    lastWheelAt = now;
-    if (quiet && now - heldAt >= gestureGraceMs) onGesture?.();
-  };
-  const onTouch = () => {
-    if (performance.now() - heldAt >= gestureGraceMs) onGesture?.();
-  };
-  if (onGesture) {
-    window.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("touchstart", onTouch, { passive: true });
-  }
-  const release = () => {
-    if (releaseCompletion === release) releaseCompletion = null;
-    window.removeEventListener("wheel", onWheel);
-    window.removeEventListener("touchstart", onTouch);
-    if (!scrollHolds.delete(hold)) return;
-    if (!releaseBeat) document.documentElement.style.removeProperty("overflow");
-    if (scrollHolds.size === 0) lenis.start();
-    onRelease?.();
-  };
-  releaseCompletion = release;
-  return release;
-}
-
 /** Check if the user is currently navigating via keyboard or link/button jump. */
 export function isNavigating(): boolean {
   return performance.now() - navigatedAt < navigationTiming.keyboardNavigationMs;
@@ -139,13 +73,11 @@ export function isNavigating(): boolean {
 export function setNavigating(durationMs = navigationTiming.keyboardNavigationMs) {
   navigatedAt = performance.now() + (durationMs - navigationTiming.keyboardNavigationMs);
   releaseBeatLock();
-  releaseCompletionHold();
 }
 
 /** Public API to unlock beat locks (Blink's `unlock()`). */
 export function unlockBeat() {
   releaseBeatLock();
-  releaseCompletionHold();
 }
 
 /**
@@ -213,14 +145,12 @@ function BeatLockInput() {
       if (!(event.target instanceof Element) || !event.target.closest("a[href],button")) return;
       navigatedAt = performance.now();
       releaseBeatLock();
-      releaseCompletionHold();
     };
     // Keyboard navigation (Blink's keydown handler in app.vue): ArrowDown, PageDown, etc. jump and never lock.
     const onKeyDown = (event: KeyboardEvent) => {
       if (NAV_KEYS.has(event.key)) {
         navigatedAt = performance.now();
         releaseBeatLock();
-        releaseCompletionHold();
       }
     };
     document.addEventListener("click", onPress, true);
@@ -230,7 +160,6 @@ function BeatLockInput() {
       document.removeEventListener("click", onPress, true);
       window.removeEventListener("keydown", onKeyDown);
       releaseBeatLock();
-      releaseCompletionHold();
       if (beatLenis === lenis) beatLenis = null;
     };
   }, [lenis]);

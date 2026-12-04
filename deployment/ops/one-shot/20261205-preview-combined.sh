@@ -261,7 +261,8 @@ flock -w 60 8 || die "preview lock busy"
 flock -w 60 9 || die "TLS lock busy"
 [ ! -e /var/lib/sophomores-deploy/preview/state.json ] || die "a preview deploy is unresolved (state.json present after the lock)"
 say "key-grant-tick.timer: $(systemctl is-active key-grant-tick.timer 2>&1 || true)"
-if systemctl list-units --state=activating --plain --no-legend 'key-grant*' | grep -q .; then die "a key-grant unit is activating"; fi
+activating="$(systemctl list-units --state=activating --plain --no-legend 'key-grant*')"
+[ -z "$activating" ] || die "a key-grant unit is activating"
 
 # host conf and container copy, both the baseline
 { [ -f "$H" ] && [ ! -L "$H" ]; } || die "$H is not a regular file"
@@ -388,7 +389,7 @@ smoke() {
 cache_ok() {
   local resp status cc count
   resp="$(curl -s -D - -o /dev/null --max-time 10 https://preview.sophomores.co/_next/static/chunks/hardy-probe.js | tr -d '\r')"
-  status="$(printf '%s\n' "$resp" | head -n 1 | awk '{print $2}')"
+  status="$(head -n 1 <<<"$resp" | awk '{print $2}')"
   cc="$(printf '%s\n' "$resp" | grep -i '^cache-control:' | sed 's/^[^:]*: *//' || true)"
   count="$(printf '%s\n' "$resp" | grep -ci '^cache-control:' || true)"
   say "cache class: gated static status ${status:-none}, cache-control ${cc:-none} (count ${count:-0})"
@@ -400,8 +401,8 @@ cookie_ok() {
   local dump
   dump="$(nx nginx -T 2>/dev/null)"
   say "cookie class: js_set lines $(printf '%s\n' "$dump" | grep -c 'js_set \$sophomores_preview_cookie'), load_module lines $(printf '%s\n' "$dump" | grep -c '^load_module modules/ngx_http_js_module.so;')"
-  printf '%s\n' "$dump" | grep -q '^load_module modules/ngx_http_js_module.so;' &&
-  printf '%s\n' "$dump" | grep -q 'js_set \$sophomores_preview_cookie previewCookies.previewCookies;'
+  grep -q '^load_module modules/ngx_http_js_module.so;' <<<"$dump" &&
+  grep -q 'js_set \$sophomores_preview_cookie previewCookies.previewCookies;' <<<"$dump"
 }
 # CSP class: report-only on the checkout and shop paths, and no enforced CSP on the preview paths checked.
 csp_ok() {

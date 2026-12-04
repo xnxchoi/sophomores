@@ -11,6 +11,8 @@ export function NotFoundPage() {
   const t = useTranslations("System");
   return (
     <VoyageurProvider>
+      <div className="min-h-screen w-screen">
+      <div className="relative flex min-h-screen w-full flex-col justify-start">
       <h1 className="sr-only">{t("notFoundDescription")}</h1>
       <div className="title-wrapper fixed h-full w-full">
         <MissingLayout />
@@ -27,6 +29,8 @@ export function NotFoundPage() {
           once, across the top of the screen (live check, 25 Nov). One screen of page keeps it under the page until a
           scroll reveals it, as everywhere else. */}
       <div aria-hidden="true" className="h-dvh" />
+      </div>
+      </div>
     </VoyageurProvider>
   );
 }

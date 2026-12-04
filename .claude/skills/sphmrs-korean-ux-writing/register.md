@@ -59,10 +59,11 @@ The baseline is Toss's: every in-app sentence is in 해요체, "상황과 맥락
 - Title 이용약관; body in 합니다: 회사는 … 서비스를 제공합니다.
 - The product screens that link to it stay in 해요.
 
+## Staff and admin tools
+- Staff sentences use 합니다: they are distinctly more deferential and more formal than product speech (owner, 4 Dec: "the staff copy is distinctly more deferential and more formal. You're right on that.").
+- Field labels are nouns. Field help is a short note: 비워 두면 사진을 추가하지 않습니다.
+- The rest of this file still applies: no 사족, actor-led errors, the words people say.
+
 ## Not settled (agent defaults until the owner decides)
-- **Staff and admin (Payload):** field labels are nouns. Field help is a short note.
-  - Today staff sentences use 합니다 (비워 두면 사진을 추가하지 않습니다).
-  - By the Toss baseline they would be 해요 (비워 두면 사진을 추가하지 않아요).
-  - Default: keep 합니다 for staff help until the owner says otherwise. Flag new staff copy.
 - **Transactional emails:** default 해요 in the body like the app, with greeting and sign-off as set phrases. Toss gives no email rule.
 - **Inline loading status:** 불러오는 중… as a label and 불러오고 있어요 as a sentence. Toss gives no rule.

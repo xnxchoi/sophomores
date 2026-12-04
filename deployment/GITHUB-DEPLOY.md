@@ -53,7 +53,7 @@ Environments (Settings → Environments), each with its own secrets and variable
 
 ## Provenance on the privileged path (cosign keyless, 4 Dec 2026)
 
-Both build workflows attest each pushed digest with cosign keyless (GitHub OIDC). `sophomores-deploy-release` verifies the app and migrate digests on the VPS before any backup or migration: the attestation must be signed by this repository's build workflows and name the commit that the image's release label records. Details, and the test evidence, are in [VPS-OPS.md](VPS-OPS.md), "Deploy: migrate, then swap".
+Both build workflows attest each pushed digest with cosign keyless (GitHub OIDC). `sophomores-deploy-release` verifies the app and migrate digests on the VPS before any backup or migration: the attestation must be signed by this repository's build workflows through GitHub's OIDC issuer. Production accepts only a build of `main`; preview also accepts a branch build of this repository. The signed commit must be the image's release label, and the certificate's own commit claim must match it too. Details, and the test evidence, are in [VPS-OPS.md](VPS-OPS.md), "Deploy: migrate, then swap".
 
 ## What goes on the VPS (Maintenance, on Courtney's GO)
 

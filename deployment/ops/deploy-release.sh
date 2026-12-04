@@ -144,24 +144,36 @@ echo "release labels: app '$app_rev' migrate '$mig_rev'"
 COSIGN=/usr/local/bin/cosign
 PREDICATE_TYPE=https://sophomores.co/attestations/release/v1
 OIDC_ISSUER=https://token.actions.githubusercontent.com
-# Production accepts only main: the certificate's source repository and ref are pinned (never a refs/ suffix), and the
-# certificate's source commit must be the image's release label. The workflow path is pinned too: build-image is a
-# reusable workflow, so the path alone does not say who called it; the repository, ref and commit do.
+# Two checks, both with cosign, both against the certificate (the GitHub OIDC claims in it), never the image label alone:
+#   1. the signature: this repository, GitHub's issuer, and the identity regexp. Production: the build workflow on main only
+#      (the ref is pinned, and the regexp anchors refs/heads/main). Preview: any branch of this repository, so preview
+#      builds from a branch still deploy. Only then is the predicate's commit a signed claim; exactly one commit may be
+#      signed for this digest, and the release label must be that commit.
+#   2. the certificate: its source-commit claim must be that same commit (--certificate-github-workflow-sha).
+# The workflow path is in the regexp too: build-image is reusable, so the path alone does not say who called it.
+COSIGN_REPO_PIN=(--certificate-github-workflow-repository xnxchoi/sophomores)
 GH_REPO=xnxchoi/sophomores
 GH_REF=refs/heads/main
-APP_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/(build-image|deploy)\.yml@refs/heads/main$'
-MIGRATE_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/build-key-grant-image\.yml@refs/heads/main$'
-verify_attested() { # $1 image@sha256 digest, $2 certificate identity regexp, $3 expected commit
-  local ref="$1" ident="$2" commit="$3" out
+APP_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/(build-image|deploy)\.yml@refs/heads/'
+MIGRATE_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/build-key-grant-image\.yml@refs/heads/'
+if [ "$TARGET" = production ]; then
+  APP_IDENTITY="${APP_IDENTITY}main\$"
+  MIGRATE_IDENTITY="${MIGRATE_IDENTITY}main\$"
+  REF_PIN=(--certificate-github-workflow-ref "$GH_REF")
+else
+  APP_IDENTITY="${APP_IDENTITY}[^@]+\$"
+  MIGRATE_IDENTITY="${MIGRATE_IDENTITY}[^@]+\$"
+  REF_PIN=()
+fi
+verify_attested() { # $1 image@sha256 digest, $2 certificate identity regexp, $3 release label (the commit)
+  local ref="$1" ident="$2" label="$3" out commit
   [ -x "$COSIGN" ] || { echo "cosign is not installed at $COSIGN"; return 1; }
   out="$(timeout 180 "$COSIGN" verify-attestation --type "$PREDICATE_TYPE" --certificate-identity-regexp "$ident" \
-    --certificate-oidc-issuer "$OIDC_ISSUER" \
-    --certificate-github-workflow-repository "$GH_REPO" --certificate-github-workflow-ref "$GH_REF" \
-    --certificate-github-workflow-sha "$commit" "$ref" 2>/dev/null)" || return 1
-  printf '%s' "$out" | python3 -c '
+    --certificate-oidc-issuer "$OIDC_ISSUER" "${COSIGN_REPO_PIN[@]}" "${REF_PIN[@]}" "$ref" 2>/dev/null)" || return 1
+  commit="$(printf '%s' "$out" | python3 -c '
 import sys, json, base64
-ref_hex, commit = sys.argv[1], sys.argv[2]
-text, dec, ok = sys.stdin.read(), json.JSONDecoder(), False
+ref_hex = sys.argv[1]
+text, dec, commits = sys.stdin.read(), json.JSONDecoder(), set()
 i = 0
 while True:
     while i < len(text) and text[i].isspace(): i += 1
@@ -172,9 +184,14 @@ while True:
     except Exception:
         continue
     subjects = [x.get("digest", {}).get("sha256") for x in st.get("subject", [])]
-    if ref_hex in subjects and st.get("predicate", {}).get("commit") == commit:
-        ok = True
-sys.exit(0 if ok else 1)' "${ref##*@sha256:}" "$commit"
+    if ref_hex in subjects and st.get("predicate", {}).get("commit"):
+        commits.add(st["predicate"]["commit"])
+if len(commits) != 1: sys.exit(1)
+print(next(iter(commits)))' "${ref##*@sha256:}")" || return 1
+  [ "$commit" = "$label" ] || return 1
+  timeout 180 "$COSIGN" verify-attestation --type "$PREDICATE_TYPE" --certificate-identity-regexp "$ident" \
+    --certificate-oidc-issuer "$OIDC_ISSUER" "${COSIGN_REPO_PIN[@]}" "${REF_PIN[@]}" \
+    --certificate-github-workflow-sha "$commit" "$ref" >/dev/null 2>&1 || return 1
 }
 
 newest_backup() { find "$BACKUP_DIR" -maxdepth 1 -type f -name "$BACKUP_GLOB" -printf '%f\n' | sort | tail -1; }

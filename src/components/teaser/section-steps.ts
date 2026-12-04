@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMotionValueEvent, type MotionValue } from "motion/react";
 import { isNavigating } from "@/components/shell/site-scroll";
 import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
@@ -50,26 +50,24 @@ export function useSectionSteps(
 }
 
 /**
- * Blink's displayed-step hook X (tToSm3dq.js @6548).
- * Advances one step at a time on its own clock (at most once every `duration` ms).
- * More than one step behind (a flick), it turns straight to the scroll step instead of queueing each step on the clock.
- * Off-section: jumps immediately to match the scroll step (no queue, no lock).
- * Reaching the last step forward triggers `onLastStep` (Blink's 3s beat lock).
- * `direction` is the sign of the last change (1 forward, -1 back), for exits that follow it; `skipWait` ends what is
- * left of the clock's wait and advances now (a completion hold's new gesture).
+ * Blink's displayed-step hook X (tToSm3dq.js @6548), as written:
+ * - while the section is active, each scroll-step change starts `advance`: if no clock is running and the shown step
+ *   differs from the scroll step, move one step toward it, then wait `duration` ms and repeat. A flick steps through
+ *   every stage on the clock; it never jumps.
+ * - reaching the last step (not during keyboard or menu navigation) calls `onLastStep` (Blink's lock(3e3)).
+ * - off-section, the shown step snaps to the scroll step. As in Blink, a running clock is left to finish.
  */
 export function useDisplayedStep(
   scrollStep: number,
   sectionActive: boolean,
   { duration, steps }: { duration: number; steps: number },
   onLastStep?: () => void
-): { shown: number; direction: 1 | -1; skipWait: () => void } {
-  const [state, setState] = useState<{ shown: number; direction: 1 | -1 }>({ shown: scrollStep, direction: 1 });
+): number {
+  const [shown, setShown] = useState(scrollStep);
   const shownRef = useRef(scrollStep);
   const targetRef = useRef(scrollStep);
   const onLastStepRef = useRef(onLastStep);
   const timerRef = useRef<number | null>(null);
-  const advanceRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     targetRef.current = scrollStep;
@@ -77,59 +75,34 @@ export function useDisplayedStep(
   });
 
   useEffect(() => {
-    const clearTimer = () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    };
     const show = (next: number) => {
-      const direction = next >= shownRef.current ? 1 : -1;
       shownRef.current = next;
-      setState({ shown: next, direction });
+      setShown(next);
     };
 
     if (!sectionActive) {
-      clearTimer();
       if (shownRef.current !== scrollStep) show(scrollStep);
       return;
     }
 
     const advance = () => {
-      if (timerRef.current !== null) return;
-      if (shownRef.current === targetRef.current) return;
-
-      const behind = targetRef.current - shownRef.current;
-      const next = Math.abs(behind) > 1 ? targetRef.current : shownRef.current + Math.sign(behind);
+      if (timerRef.current !== null || shownRef.current === targetRef.current) return;
+      const next = shownRef.current + Math.sign(targetRef.current - shownRef.current);
       show(next);
-
-      if (!isNavigating() && next === steps - 1 && behind > 0) {
-        onLastStepRef.current?.();
-      }
-
+      if (!isNavigating() && next === steps - 1) onLastStepRef.current?.();
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
         advance();
       }, duration);
     };
-    advanceRef.current = () => {
-      clearTimer();
-      advance();
-    };
-
-    // Several steps behind: don't wait out the clock for each, turn straight to the scroll step.
-    if (Math.abs(scrollStep - shownRef.current) > 1) clearTimer();
     advance();
   }, [scrollStep, sectionActive, duration, steps]);
 
   useEffect(() => {
     return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
   }, []);
 
-  const skipWait = useCallback(() => advanceRef.current(), []);
-  return { shown: state.shown, direction: state.direction, skipWait };
+  return shown;
 }

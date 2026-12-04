@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import type { PostgresAdapter } from "@payloadcms/db-postgres";
 import type { SanitizedConfig } from "payload";
 import { z } from "zod";
-import { commerceDisclosure, type PolicyKey } from "../src/lib/commerce/disclosures";
+import { commerceDisclosure, type ApprovedPolicy, type PolicyKey } from "../src/lib/commerce/disclosures";
 import { loadTossConfig } from "../src/lib/commerce/toss/config";
 import { canSettleTestCard } from "../src/lib/commerce/payments/native-live";
 import { isStaffEmail } from "../src/lib/auth/staff-email";
@@ -56,13 +56,29 @@ const refundDeadline = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 const previewGuestRule = `게스트 티켓은 Part I 시작 ${REFUND_CUTOFF_DAYS}일 전까지 환불을 요청할 수 있습니다.`;
-export function previewRefundPolicy(effectiveDate: string, partIStartsAt: unknown) {
-  const cutoff = refundCutoff(partIStartsAt);
+function renderPreviewRefund(effectiveDate: string, cutoff: number | null): ApprovedPolicy {
   return { effectiveDate, sections: [{ heading: notice, paragraphs: [
     cutoff === null ? previewGuestRule : `${previewGuestRule} 이번 행사의 환불 마감은 ${refundDeadline.format(cutoff)}(한국 시간)입니다.`,
     "책 단품은 반품과 환불이 가능합니다. 맞춤 제작하는 멤버십 포함 에디션은 구매자 사정으로 환불할 수 없습니다.",
     "법령에 따른 구매자의 권리는 이 안내로 제한되지 않습니다.",
   ] }] };
+}
+
+export function previewRefundPolicy(effectiveDate: string, partIStartsAt: unknown) {
+  return renderPreviewRefund(effectiveDate, refundCutoff(partIStartsAt));
+}
+
+export function previewRefundReplacement(stored: ApprovedPolicy, legacy: ApprovedPolicy, partIStartsAt: unknown) {
+  const next = previewRefundPolicy(legacy.effectiveDate, partIStartsAt);
+  if (isDeepStrictEqual(stored, next)) return undefined;
+  if (isDeepStrictEqual(stored, legacy) || isDeepStrictEqual(stored, renderPreviewRefund(legacy.effectiveDate, null))) return next;
+  // Recover only the rendered cutoff, then require the entire stored policy to match the seed byte for byte.
+  const first = stored.sections[0]?.paragraphs[0];
+  const date = first?.match(/ (\d{4})년 (\d{1,2})월 (\d{1,2})일 (\d{2}):(\d{2})\(한국 시간\)입니다\.$/);
+  if (!date) return undefined;
+  const [, year, month, day, hour, minute] = date;
+  const cutoff = Date.parse(`${year}-${month!.padStart(2, "0")}-${day!.padStart(2, "0")}T${hour}:${minute}:00+09:00`);
+  return Number.isFinite(cutoff) && isDeepStrictEqual(stored, renderPreviewRefund(legacy.effectiveDate, cutoff)) ? next : undefined;
 }
 
 // node --import tsx scripts/seed-preview-commerce.ts --apply <existing-preview-super-admin-uuid>
@@ -110,7 +126,11 @@ async function main() {
       });
       const refund = previewRefundPolicy(effectiveDate, event?.partIStartsAt);
       const publication = { ...priorSeed, disclosure: { ...priorSeed.disclosure, policies: { ...policies, refund } } };
-      const canRefreshRefund = existing.success && isDeepStrictEqual(existing.data, priorSeed);
+      const canRefreshRefund = existing.success &&
+        isDeepStrictEqual({ ...existing.data, disclosure: { ...existing.data.disclosure, policies: {
+          ...existing.data.disclosure.policies, refund: policies.refund,
+        } } }, priorSeed) &&
+        previewRefundReplacement(existing.data.disclosure.policies.refund, policies.refund, event?.partIStartsAt) !== undefined;
       if (existing.success ? !isDeepStrictEqual(existing.data, publication) && !canRefreshRefund :
         [stored, draft].some((doc) => doc._status === "published" || doc.disclosure != null ||
           doc.shippingCountries?.length || doc.publicationApproved || doc.physicalProductApproved ||

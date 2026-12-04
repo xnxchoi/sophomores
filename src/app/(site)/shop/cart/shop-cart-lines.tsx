@@ -38,7 +38,7 @@ export function ShopCartLines({ products, signedIn, onSignIn, localPendingFor, r
   const t = useTranslations("Customer.components_commerce_cart");
   const offer = useTranslations("Customer.components_commerce_book_offer");
   const column = useCartColumn();
-  const { lines, waiting, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
+  const { lines, waiting, loadFailed, retryLoad, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
     checkoutReason, removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   // The stack shows what's in this cart (their cartQuantitiesByBookId): the member's cart once signed in, not only the browser's.
   const report = column?.report, conceal = column?.conceal;
@@ -89,6 +89,15 @@ export function ShopCartLines({ products, signedIn, onSignIn, localPendingFor, r
         disabled={false} removing={false} onRemove={() => void removeLocal(line.productID)} />)}
     </ul>
   </section>;
+  if (loadFailed) return <div className="pt-3.5 pl-3.5">
+    <p className="text-[11px] uppercase leading-[1.5] text-muted-foreground">{t("loadStalled")}</p>
+    <Button variant="bare" type="button" onClick={() => void retryLoad()}
+      className="group/focus mt-3 inline-flex min-h-8 items-center text-[11px] uppercase tracking-[0.04em] pointer-coarse:min-h-11">
+      <FocusShape className="outline-offset-4">{t("tryAgain")}</FocusShape>
+    </Button>
+    {local && <div className="-ml-3.5">{local}</div>}
+    <p role="status" className="mt-3 min-h-[18px] text-[11px] leading-[1.5] text-muted-foreground">{feedback}</p>
+  </div>;
   if (waiting) return <div ref={(node) => { root.current = node; }}>
     <p className="pt-3.5 pl-3.5 text-[11px] uppercase leading-[1.5] text-muted-foreground">{t("loading")}</p>
     {local}

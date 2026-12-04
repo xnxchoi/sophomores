@@ -1983,6 +1983,7 @@
       "contents": "장바구니 상품",
       "close": "닫기",
       "loading": "장바구니를 불러오고 있어요",
+      "loadStalled": "장바구니를 불러오지 못했어요.",
       "empty": "장바구니가 비어 있어요",
       "savedItem": "담은 상품 {number}",
       "quantity": "수량: {count}",

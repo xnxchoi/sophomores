@@ -1983,6 +1983,7 @@
       "contents": "Cart contents",
       "close": "Close",
       "loading": "Loading your cart",
+      "loadStalled": "We couldn't load your cart.",
       "empty": "Your cart is empty",
       "savedItem": "Saved item {number}",
       "quantity": "Quantity: {count}",

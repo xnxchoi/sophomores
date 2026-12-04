@@ -176,7 +176,7 @@ Inventory (live `sophomores-preview.conf`, every location that answers a client)
 | 80 `/` (`return 301 https://$host`; covers `preview.` and `shop.preview.`) | no `add_header`: inherited the site-wide CSP | fixed: preview set, no CSP |
 | 443 `~ ^/ar(?:/|$)` (AR trial) | no `add_header`: inherited the site-wide CSP and `Referrer-Policy: no-referrer-when-downgrade` | fixed: preview set, no CSP |
 | 443 `= /api/session`, `= /api/session/logout`, `~ ^/api/media`, `^~ /__sophomores_cms_small/`, `/api/`, `= /vault`, `/vault/`, `/` | declared the preview set without CSP | already OK |
-| 443 `= /api/session/verify` (internal `auth_request`) | inherits | not sent to clients: no change |
+| 443 `= /api/session/verify` (internal `auth_request`; an external request gets its 404) | inherited the site-wide CSP on that denial | fixed: preview set, no CSP (`sophomores-preview.conf:80`) |
 
 Verification (nginx 1.27, live file with stub shared includes, before and after): `nginx -t` passes on both. The ACME 404 and both port-80 redirects carried the site-wide CSP and `no-referrer-when-downgrade` before the fix, and carry the preview set with no CSP after. The `/ar` change is checked by `nginx -t` only; it needs the live upstream.
 

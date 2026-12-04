@@ -59,25 +59,26 @@ export function createTimeline({
 }
 
 /**
- * Each text's pose at every step of the conversation (keyframe DATA, Motion interpolates): below and hidden until its
- * turn, centred on its turn, then lifting, shrinking and fading as later texts arrive. The first three lifts keep the
- * earlier hand-tuned spacing; later ones carry on at the same pitch.
+ * A text's place at a step: blink.capital's .strategy__card--position{index}{step} transforms (its CSS, read live
+ * 5 Dec; owner, 5 Dec: port Blink exactly), as translate percentages of the card and a scale. `distance` is how many
+ * steps back the text is (0 = the newest). Desktop climbs up and left in a staircase; phones (max-width 767px) climb
+ * straight up the centre. Blink has three texts and stops moving them two steps back; ours has four, so a text three
+ * steps back carries on one more stair (join alteration, marked below). Texts not yet reached are not shown.
  */
-const textLift = { desktop: [-50, -130, -260, -400], mobile: [-50, -130, -330, -530] } as const;
-const textOpacity = [1, 0.55, 0.3, 0] as const;
-
-export function conversationPose(index: number, count: number, layout: "desktop" | "mobile") {
-  if (!Number.isInteger(index) || !Number.isInteger(count) || index < 0 || index >= count)
-    throw new RangeError("A text's index must fall inside the conversation.");
-  const steps = Array.from({ length: count }, (_, step) => step - index);
-  const lift = textLift[layout];
-  const at = <T,>(list: readonly T[], distance: number) => list[Math.min(distance, list.length - 1)];
-  return {
-    // One centred column on every layout: the thread climbs straight up. Blink's desktop texts drifted left a quarter
-    // card per step and arrived from the right; that staircase is dropped.
-    x: steps.map(() => "-50%"),
-    y: steps.map((d) => (d < 0 ? "35%" : `${at(lift, d) - Math.max(0, d - lift.length + 1) * 140}%`)),
-    scale: steps.map((d) => (d < 0 ? 0.3 : 0.85 ** d)),
-    opacity: steps.map((d) => (d < 0 ? 0 : at(textOpacity, d)))
-  };
+export function conversationPose(index: number, distance: number, layout: "desktop" | "mobile") {
+  if (!Number.isInteger(index) || !Number.isInteger(distance) || index < 0 || distance < 0)
+    throw new RangeError("A text's pose needs its index and a distance of zero or more steps back.");
+  const scale = 0.85 ** Math.min(distance, 3);
+  if (layout === "mobile") {
+    const y = [-50, index === 0 ? -100 : -220, -260, /* join alteration */ -420][Math.min(distance, 3)];
+    return { x: -50, y, scale };
+  }
+  const desktop: ReadonlyArray<readonly [number, number]> = [
+    index === 0 ? [-50, -50] : index === 1 ? [-20, -20] : [-20, -50],
+    index === 0 ? [-75, -105] : [-70, -265],
+    [-115, -330],
+    /* join alteration: Blink stops at two steps back */ [-155, -555]
+  ];
+  const [x, y] = desktop[Math.min(distance, 3)];
+  return { x, y, scale };
 }

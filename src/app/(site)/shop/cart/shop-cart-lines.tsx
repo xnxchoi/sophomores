@@ -27,12 +27,10 @@ import { RotateCw } from "lucide-react";
  * Their mono becomes our sans. The state is Auth's useCommerceCartState; Checkout is exactly CommerceCart's (signed out,
  * it asks for sign-in first). There is no quantity control: one per account, and the hook has no setter.
  */
-export function ShopCartLines({ products, signedIn, onSignIn, osklen = false, onQuantity, freeShippingThresholdKRW = null, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
+export function ShopCartLines({ products, signedIn, onSignIn, osklen = false, freeShippingThresholdKRW = null, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
   products: readonly CartProduct[]; signedIn: boolean; onSignIn?: () => void;
 /** The drawer's Osklen treatment (the bag drawer passes it); the editions column keeps stripe.press's. */
 osklen?: boolean;
-/** Quantity writes (the commerce lane's API, once it exists): without it no quantity control is drawn. */
-onQuantity?: (line: CartLine, quantity: number) => void;
 /** The free-shipping threshold (Payload, to connect later): without it no progress is drawn. */
 freeShippingThresholdKRW?: number | null;
   /** The browser's lines are being added to the account now (CartContents' transfer after sign-in). */
@@ -47,7 +45,7 @@ freeShippingThresholdKRW?: number | null;
   const t = useTranslations("Customer.components_commerce_cart");
   const offer = useTranslations("Customer.components_commerce_book_offer");
   const column = useCartColumn();
-  const { lines, waiting, loadFailed, retryLoad, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
+  const { lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
     checkoutReason, removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   // The stack shows what's in this cart (their cartQuantitiesByBookId): the member's cart once signed in, not only the browser's.
   const report = column?.report, conceal = column?.conceal;
@@ -138,7 +136,7 @@ freeShippingThresholdKRW?: number | null;
     className="starting:opacity-0 transition-opacity duration-300 ease-out">
     <ul>
       {lines.map((line, index) => <ShopCartRow key={line.id || index} line={line} number={index + 1}
-        onQuantity={onQuantity ? (quantity) => onQuantity(line, quantity) : undefined}
+        onQuantity={(quantity) => void changeQuantity(line, quantity)}
         disabled={busy || !line.id || purchased} removing={removingLineID !== null && removingLineID === line.id}
         onRemove={() => line.id && void remove(line.id)} />)}
     </ul>
@@ -172,6 +170,7 @@ freeShippingThresholdKRW?: number | null;
         </>
         : checkoutAvailable && checkoutHref && <Link href={checkoutHref} className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:min-h-11">{t("continueToCheckout")}</Link>}
     {totalKRW !== null && <p className="mt-3 text-[12px] leading-[1.5] text-muted-foreground">{t("estimateDetail")}</p>}
+    {quantityFailed && <p role="status" className="mt-3 text-[11px] leading-[1.5] text-muted-foreground">{t("quantityFailed")}</p>}
     {status}
   </section>;
 }

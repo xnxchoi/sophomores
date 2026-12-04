@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCart, useEcommerce } from "@payloadcms/plugin-ecommerce/client/react";
 import { useTranslations } from "next-intl";
-import { listGuestCart, removeGuestCartLine, removeSavedCartLine, subscribeGuestCart, type GuestCartLine } from "@/lib/commerce/browser-cart";
+import { listGuestCart, removeGuestCartLine, removeSavedCartLine, subscribeGuestCart, type GuestCartLine, updateGuestCartLineQuantity, updateSavedCartLineQuantity } from "@/lib/commerce/browser-cart";
 import type { CartProduct } from "@/lib/commerce/cart-products";
 import type { Cart } from "@/payload-types";
 import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
@@ -145,6 +145,27 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       available: product?.kind === "membership" && validQuantity && !variant && !purchased && (product.availableQuantity ?? 0) >= quantity,
       productHref: product?.productHref ?? null };
   };
+  // Quantity: an account line writes its absolute quantity and rereads the saved cart once acknowledged; a browser line
+  // writes to the browser cart. A refused write leaves the stored quantity as it was and says so (quantityFailed).
+  const [quantityFailed, setQuantityFailed] = useState(false);
+  async function changeQuantity(line: CartLine, quantity: number): Promise<boolean> {
+    if (changing.current || busy || !line.id) return false;
+    changing.current = true;
+    const savedLine = !guest && !!cartID && !!memberID && !localLines.some((local) => local.id === line.id);
+    let ok = false;
+    try {
+      if (savedLine && cartID && memberID) {
+        ok = await updateSavedCartLineQuantity(memberID, cartID, line.id, quantity);
+        if (ok) await refreshCart();
+      } else {
+        ok = await updateGuestCartLineQuantity(line.productID, quantity, undefined, { maximum: line.maxQuantity, memberID, stillCurrent: () => mounted.current });
+      }
+    } finally {
+      changing.current = false;
+      if (mounted.current) setQuantityFailed(!ok);
+    }
+    return ok;
+  }
   const lines: CartLine[] = items.map(toLine);
   const localLines: CartLine[] = localItems.map(toLine);
 
@@ -255,7 +276,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   }
 
   return {
-    lines, waiting, loadFailed, retryLoad, resolvingDetails: resolving, busy, feedback, purchased,
+    lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, resolvingDetails: resolving, busy, feedback, purchased,
     subtotalKRW: quoted ? subtotal : edition ? (edition.unitPriceKRW ?? 0) * edition.quantity : null,
     shippingKRW: quoted ? membership.shippingKRW : null, totalKRW: quoted ? total : null,
     checkoutAvailable: editionCheckout, editionStockReason, checkoutReason, checkoutHref: editionCheckout ? editionCheckoutHref : null,

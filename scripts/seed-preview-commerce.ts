@@ -1,0 +1,121 @@
+import { readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+import type { PostgresAdapter } from "@payloadcms/db-postgres";
+import type { SanitizedConfig } from "payload";
+import { z } from "zod";
+import { commerceDisclosure, type PolicyKey } from "../src/lib/commerce/disclosures";
+import { loadTossConfig } from "../src/lib/commerce/toss/config";
+import { canSettleTestCard } from "../src/lib/commerce/payments/native-live";
+import { isStaffEmail } from "../src/lib/auth/staff-email";
+import { inCommerceTransaction, lockCommerce } from "../src/lib/commerce/_shared/transaction";
+
+const previewOrigin = "https://preview.sophomores.co";
+const productIDs = ["1001", "1002", "1003", "1004", "1005"]
+  .map((suffix) => `c3a51e07-5d2b-4f6e-9a41-7e0b2d6f${suffix}`);
+const notice = "Preview test text, not final policy";
+const shipping = { shippingFeeKRW: 3000, dispatchSchedule: "Ships 18 Dec" };
+const policyHeadings = {
+  terms: "이용약관",
+  privacy: "개인정보 처리방침",
+  refund: "취소·환불 정책",
+} satisfies Record<PolicyKey, string>;
+
+function requirePreview() {
+  const database = new URL(process.env.DATABASE_URI ?? "");
+  const toss = loadTossConfig();
+  if (!["postgres:", "postgresql:"].includes(database.protocol) ||
+    database.hostname !== "sophomores-review-pg" || !["", "5432"].includes(database.port) ||
+    database.pathname !== "/sophomores_preview" || database.search || database.hash ||
+    process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_SERVER_URL !== previewOrigin ||
+    process.env.MEMBER_AUTH_ORIGIN !== previewOrigin || !toss || toss.origin !== previewOrigin ||
+    !canSettleTestCard(toss) || process.env.PAYLOAD_DROP_DATABASE !== undefined ||
+    process.env.PAYLOAD_MIGRATING !== undefined) throw new Error("Not the preview commerce target");
+}
+
+async function previewPolicies(effectiveDate: string) {
+  const markdown = await readFile(new URL("../docs/reference/commerce-policy-drafts.md", import.meta.url), "utf8");
+  const policy = (key: PolicyKey) => {
+    const heading = policyHeadings[key];
+    const marker = `\n### ${heading}\n`;
+    const parts = markdown.split(marker);
+    if (parts.length !== 2) throw new Error("Preview source heading changed");
+    const paragraphs = parts[1]!.split(/\n#{2,3} /, 1)[0]!.trim().split(/\n\s*\n/)
+      .map((paragraph) => paragraph.replaceAll("**", ""));
+    if (!paragraphs[0]) throw new Error("Preview source text missing");
+    return { effectiveDate, sections: [{ heading: notice, paragraphs }] };
+  };
+  return { terms: policy("terms"), privacy: policy("privacy"), refund: policy("refund") };
+}
+
+// node --import tsx scripts/seed-preview-commerce.ts --apply <existing-preview-super-admin-uuid>
+async function main() {
+  const [mode, staffID, ...rest] = process.argv.slice(2);
+  if (mode !== "--apply" || !z.uuid().safeParse(staffID).success || rest.length) throw new Error("Invalid invocation");
+  requirePreview();
+  const today = new Date().toISOString().slice(0, 10);
+  const [{ getPayload, createLocalReq }, { default: canonical }, { commercePublicationSchema }] = await Promise.all([
+    import("payload"), import("../src/payload.config"), import("../src/lib/commerce/catalogue"),
+  ]);
+  const config = await canonical;
+  const payload = await getPayload({ config: {
+    ...config, typescript: { ...config.typescript, autoGenerate: false },
+    admin: { ...config.admin, importMap: { ...config.admin.importMap, autoGenerate: false } },
+    logger: { options: { level: "silent" } } as SanitizedConfig["logger"],
+  }, disableDBConnect: true, disableOnInit: true });
+  const db = payload.db as unknown as PostgresAdapter;
+  try {
+    if (db.name !== "postgres" || !db.connect || db.push !== false || db.prodMigrations ||
+      db.readReplicaOptions?.length || Object.values(db.extensions).some(Boolean)) throw new Error("Unexpected database adapter");
+    db.disableCreateDatabase = true;
+    await db.connect();
+    // Operator-only CLI: resolve an existing official preview administrator; no user or role is created.
+    const staff = await payload.findByID({ collection: "admins", id: staffID!, depth: 0, overrideAccess: true });
+    if (staff.role !== "admin" || !isStaffEmail(staff.email)) throw new Error("Preview super admin required");
+    const user = { ...staff, collection: "admins" as const, _strategy: "staff-better-auth" as const };
+    const req = await createLocalReq({ user }, payload);
+    const local = { req, depth: 0, draft: false, overrideAccess: false } as const;
+    const changes = await inCommerceTransaction(req, async () => {
+      await lockCommerce(req, ["seed-preview-commerce", ...productIDs.map((id) => `product:${id}`)]);
+      const stored = await payload.findGlobal({ ...local, slug: "commerce-publication" });
+      const draft = await payload.findGlobal({ ...local, slug: "commerce-publication", draft: true });
+      const existing = commercePublicationSchema.safeParse(stored);
+      const effectiveDate = existing.success ? existing.data.disclosure.policies.terms.effectiveDate : today;
+      const publication = commercePublicationSchema.parse({
+        _status: "published", publicationApproved: true, physicalProductApproved: true,
+        fulfillmentReady: true, addressRetentionApproved: true, shippingCountries: ["KR"],
+        disclosure: { seller: commerceDisclosure.seller, policies: await previewPolicies(effectiveDate) },
+      });
+      if (existing.success ? !isDeepStrictEqual(existing.data, publication) :
+        [stored, draft].some((doc) => doc._status === "published" || doc.disclosure != null ||
+          doc.shippingCountries?.length || doc.publicationApproved || doc.physicalProductApproved ||
+          doc.fulfillmentReady || doc.addressRetentionApproved)) throw new Error("Existing publication was not made by this seed");
+      const products = await Promise.all(productIDs.map((id) => payload.findByID({ ...local, collection: "products", id })));
+      if (products.some((product) => product.commerceModel !== "native-edition-v2" ||
+        product._status !== "published" || product.publicationApproved !== true ||
+        (product.shippingFeeKRW != null && product.shippingFeeKRW !== shipping.shippingFeeKRW) ||
+        (product.dispatchSchedule?.trim() && product.dispatchSchedule !== shipping.dispatchSchedule))) {
+        throw new Error("Unexpected Edition I publication or shipping data");
+      }
+      let updated = 0;
+      for (const product of products) {
+        if (product.shippingFeeKRW === shipping.shippingFeeKRW && product.dispatchSchedule === shipping.dispatchSchedule) continue;
+        await payload.update({ ...local, collection: "products", id: product.id, data: { ...shipping, _status: "published" } });
+        updated++;
+      }
+      if (!existing.success) await payload.updateGlobal({ ...local, slug: "commerce-publication", data: publication });
+      return { publicationCreated: !existing.success, productsUpdated: updated, effectiveDate };
+    });
+    console.log(JSON.stringify({ target: "preview", ...changes, previewTestValues: {
+      approvals: ["publication", "physical product", "fulfillment", "address retention"],
+      shippingCountries: ["KR"], policies: notice, ...shipping,
+    } }));
+  } finally {
+    await payload.destroy();
+  }
+}
+
+main().catch(() => {
+  // Driver and Payload errors can contain connection data or unpublished disclosure fields.
+  console.error("Preview commerce seed stopped; check the preview target, staff account, and existing publication and shipping data.");
+  process.exitCode = 1;
+});

@@ -22,6 +22,14 @@ rtk proxy env TOSS_MIGRATION_REHEARSAL=synthetic-disposable python3 scripts/reso
 
 ## Pre-live checklist
 
+The preview-only commerce seed publishes marked test policy text from the draft
+with the seed date, enables the four publication approvals, sets KR shipping,
+and fills the five Edition I products with a KRW 3,000 fee and “Ships 18 Dec”
+dispatch. It uses the existing seller disclosure without changing seller facts.
+For real sales, the owner approves the final Terms, Privacy and Refund policies,
+actual shipping fee and dispatch, and the publication, product, fulfillment and
+retention approvals. The preview seed is not run against production.
+
 - Close the checkout approval race in `src/lib/commerce/payments/admission.ts`: the local reservation eligibility locks are released before the Toss approval POST. Prove the behavior if shared-event opt-in or the ticket target changes during that interval. The disposable rehearsal covers changes before preflight, not concurrent changes during approval.
 - Verify the actual Toss Quick Open merchant profile and MID, and obtain Toss's eligibility decision for the existing catalogue. Keep the owner-approved all-editions scope; FAQ examples such as advance payment and NFTs do not classify any edition or authorize hiding features.
 - Run the guarded migration rehearsal against the landed main revision. Check chronological ordering of the two Toss migrations without assuming they are adjacent, then exercise the key-fingerprint migration's down against a pinned attempt and verify that it refuses without changing the fingerprint or payment records. The current post-write check exercises only the older Toss migration.

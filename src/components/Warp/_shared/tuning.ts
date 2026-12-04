@@ -28,11 +28,14 @@ export const DEFAULT_WARP_TUNING = Object.freeze({
   edgeBlur: .5,
   bloomStrength: 1,
   bloomSpread: 1,
-  rayIntensity: 1.35,
-  rayDensity: .85,
+  // Analogue page instance (main.js:1020-1051): intensity 1.1, density 0.8 (owner, 5 Dec: port Analogue exactly).
+  rayIntensity: 1.1,
+  rayDensity: .8,
   rayWidth: 1,
-  hoverStrength: .24,
-  motionSpeed: 1,
+  hoverStrength: .2,
+  // Analogue: speed 0.4, and scrolling adds a decaying impulse x(1 + energy x scrollBoost) (WarpV2_1.js accelerate).
+  motionSpeed: .4,
+  scrollBoost: 3,
   blur: 0,
   showRing: true,
   showPoint: true,

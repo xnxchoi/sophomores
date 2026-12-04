@@ -21,9 +21,50 @@ import { PALETTE, paletteRGB } from "@/utils/palette";
 // The supplied visual loop runs on the existing R3F scheduler, not a second RAF.
 // Constants adapt it to the cooler, quieter Sophomores ring without changing its flow.
 const beamStyle = {
-  heartbeat: 0.025,
-  heartRate: 64
+  heartbeat: 0.04,
+  heartRate: 64,
+  // Analogue's beam waits hoverDelay 0.5 s and its pointer follows on the same 0.5 s time constant (WarpV2_1.js).
+  hoverDelay: 0.5
 };
+
+/**
+ * Analogue's scroll impulse (WarpV2_1.js accelerate/onWheel/onScroll): scrolling never moves the streaks, it only
+ * speeds their clock. Each wheel or scroll event adds min(|delta| / 180, 0.8) of energy, capped at 1.6, and the energy
+ * decays on exp(-t / 550 ms); a scroll event within 120 ms of a wheel is not counted twice.
+ */
+function useScrollImpulse() {
+  const impulse = useRef({ energy: 0, updatedAt: 0, lastWheel: 0, lastScrollY: 0 });
+  useEffect(() => {
+    const state = impulse.current;
+    state.lastScrollY = window.scrollY;
+    const accelerate = (delta: number) => {
+      if (!Number.isFinite(delta) || document.hidden) return;
+      const now = performance.now();
+      state.energy *= Math.exp(-(now - state.updatedAt) / 550);
+      state.energy = Math.min(1.6, state.energy + Math.min(Math.abs(delta) / 180, 0.8));
+      state.updatedAt = now;
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return;
+      state.lastWheel = performance.now();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+      accelerate(Math.hypot(event.deltaX, event.deltaY) * unit);
+    };
+    const onScroll = () => {
+      const y = window.scrollY;
+      const delta = y - state.lastScrollY;
+      state.lastScrollY = y;
+      if (performance.now() - state.lastWheel > 120) accelerate(delta);
+    };
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+  return impulse;
+}
 
 type Props = {
   progress: MotionValue<number>;
@@ -148,11 +189,11 @@ function Filaments({
   const elapsed = useRef(2.4);
   const renderedFrames = useRef(0);
   const hoverTarget = useBeamPointer();
+  const impulse = useScrollImpulse();
   const uniforms = useMemo(
     () => ({
       uViewport: { value: new Vector2(1, 1) },
       uTime: { value: 0 },
-      uTravel: { value: 0 },
       uRays: { value: 0 },
       uPoint: { value: 0 },
       uRadius: { value: 0.006 },
@@ -183,12 +224,13 @@ function Filaments({
     if (!material.current) return;
     if (++renderedFrames.current === 2) onReady();
     // Three's documented imperative uniform API; never React/application state.
-    elapsed.current += Math.min(delta, 0.05) * tuning.motionSpeed;
+    const { energy, updatedAt } = impulse.current;
+    const scrollAmount = energy * Math.exp(-(performance.now() - updatedAt) / 550);
+    elapsed.current += Math.min(delta, 0.1) * tuning.motionSpeed * (1 + scrollAmount * Math.max(0, tuning.scrollBoost));
     const frame = getWarpFrame(progress.get());
     const current = material.current.uniforms;
     current.uViewport.value.set(size.width, size.height);
     current.uTime.value = elapsed.current;
-    current.uTravel.value = frame.travel;
     current.uRays.value =
       MathUtils.lerp(1, 0.45, MathUtils.smoothstep(progress.get(), 0, 0.74)) *
       (1 - MathUtils.smoothstep(settlement.get(), 0, 1)) *
@@ -239,7 +281,7 @@ function Filaments({
     const target = hoverTarget.current;
     const hoverSeconds = Math.max(
       0,
-      (performance.now() - target.startedAt) / 1000 - 0.06
+      (performance.now() - target.startedAt) / 1000 - beamStyle.hoverDelay
     );
     const strength = target.active && hoverSeconds > 0 ? tuning.hoverStrength : 0;
     const step = Math.min(delta, 0.1);
@@ -254,8 +296,8 @@ function Filaments({
     if (current.uHover.value < 0.001) pointer.set(target.x, target.y);
     else
       pointer.set(
-        MathUtils.damp(pointer.x, target.x, 5, step),
-        MathUtils.damp(pointer.y, target.y, 5, step)
+        MathUtils.damp(pointer.x, target.x, 1 / beamStyle.hoverDelay, step),
+        MathUtils.damp(pointer.y, target.y, 1 / beamStyle.hoverDelay, step)
       );
     const phase = ((hoverSeconds * beamStyle.heartRate) / 60) % 1;
     const beat =
@@ -450,7 +492,8 @@ void main() {
       colorSettlement >= 1
         ? MathUtils.damp(motionSpeed.current, activeMotion, 3, step)
         : 0;
-    elapsed.current += step * motionSpeed.current * MathUtils.lerp(tuning.motionSpeed, 1, coronaBlend);
+    // The ring is ours, not Analogue's: it keeps its own speed (1) when the streaks take Analogue's 0.4.
+    elapsed.current += step * motionSpeed.current;
     const corona = coronaProgress?.get() ?? 0;
     const side =
       Math.min(size.width, size.height) *

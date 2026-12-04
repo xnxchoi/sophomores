@@ -31,7 +31,6 @@ import {
   useMotionValue,
   useMotionValueEvent,
   useMotionTemplate,
-  useSpring,
   useTransform
 } from "motion/react";
 import { Orbit } from "@/components/teaser/orbit";
@@ -152,14 +151,11 @@ function WarpControlsBridge({
   return <WarpControls {...props} progress={percent} />;
 }
 
-/** Analogue's scroll-follow spring for the headline split and shrink. */
-const headlineSpring = { damping: 60, stiffness: 500, mass: 1 } as const;
-
-/** Analogue's word appear: from faint and 90% size, a quick sharp ease-out. */
+/** Analogue's word appear (main.js getTextEffect): from faint and 90% size, 0.5 s on [0.44,0,0,1], 0.05 s apart, once. */
 const passageWordTransition = {
   duration: 0.5,
   ease: [0.44, 0, 0, 1],
-  delay: stagger(0.035)
+  delay: stagger(0.05)
 } as const;
 
 /** One passage line as words that appear one after another (Analogue). */
@@ -485,28 +481,22 @@ export const Warp = () => {
     );
   });
 
-  const headlineSplitSpring = useSpring(
-    useTransform(studyFrame, (value) => value.headlineSplit),
-    headlineSpring
+  // Analogue's side words, stage 1 (main.js "Text Move Left/Right"): x 0 -> -/+320 px (tablet 190) with scale 1 -> 0.5,
+  // linear on the scroll, no spring. Stage 2 (+/-310 on a 500/60 spring while its card shrinks) has no counterpart here:
+  // our warp carries on into the corona instead of shrinking into a card (join, docs/qa/teaser-base-values-20261205.md).
+  const headlineSplit = useTransform(studyFrame, (value) => value.headlineSplit);
+  const headlineScale = useTransform(studyFrame, (value) => value.headlineScale);
+  const headlineSpreadPx = useTransform(
+    () => headlineSplit.get() * (typeof window !== "undefined" && window.innerWidth < 1200 ? 190 : 320)
   );
-  const headlineScale = useSpring(
-    useTransform(studyFrame, (value) => value.headlineScale),
-    headlineSpring
-  );
-  const headlineSpreadVw = useTransform(
-    () => 15 * (1 - headlineScale.get()) * 2 + 7 * headlineSplitSpring.get()
-  );
-  const leftX = useTransform(headlineSpreadVw, (value) => `${-value}vw`);
-  const rightX = useTransform(headlineSpreadVw, (value) => `${value}vw`);
+  const leftX = useTransform(headlineSpreadPx, (value) => `${-value}px`);
+  const rightX = useTransform(headlineSpreadPx, (value) => `${value}px`);
 
   const passageOpacity = useTransform(() => {
     if (runwayProgress.get() < REVEAL_END) return 0;
     return studyFrame.get().passageOpacity * ready.get();
   });
 
-  // The passage rides the headline's spring, so on a fast wheel the two move as one instead of the raw-scroll passage
-  // drifting from the spring-smoothed headline (motion audit, 2 Dec). The spring runs on the number; the svh unit is
-  // added after.
   const passageLiftVh = useTransform(() => {
     const travel = draftRef.current.clips.passageTravel;
     const windowVh =
@@ -518,8 +508,8 @@ export const Warp = () => {
     );
     return 100 - (studyFrame.get().passageLift + past) * windowVh;
   });
-  const passageLiftSpring = useSpring(passageLiftVh, headlineSpring);
-  const passageLift = useMotionTemplate`${passageLiftSpring}svh`;
+  // Analogue's headline box rides the page in normal flow (Lenis only): the lift follows the scroll directly, no spring.
+  const passageLift = useMotionTemplate`${passageLiftVh}svh`;
 
   const [passageScope, animatePassage] = useAnimate<HTMLParagraphElement>();
   const passageShown = useRef({ 1: false, 2: false });
@@ -539,21 +529,9 @@ export const Warp = () => {
   };
   useMotionValueEvent(overallProgress, "change", (value) => {
     if (!passageScope.current) return;
-    const { passageLine1, passageLine2, passageTravel } =
+    const { passageLine1, passageLine2 } =
       draftRef.current.clips;
-    if (value < passageTravel.start / 100) {
-      for (const line of [1, 2] as const) {
-        if (!passageShown.current[line]) continue;
-        passageShown.current[line] = false;
-        stopWordRun(passageScope, line);
-        wordRuns.current[line] = animatePassage(
-          `[data-passage-word="${line}"]`,
-          { opacity: 0.001, scale: 0.9 },
-          { duration: 0 }
-        );
-      }
-      return;
-    }
+    // Analogue plays the words once (inView, once): scrolling back above them leaves them shown.
     for (const [line, clip] of [
       [1, passageLine1],
       [2, passageLine2]

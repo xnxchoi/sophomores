@@ -15,7 +15,6 @@ export const warpFragmentShader = `
 varying vec2 vUv;
 uniform vec2 uViewport;
 uniform float uTime;
-uniform float uTravel;
 uniform float uRays;
 uniform float uPoint;
 uniform float uRadius;
@@ -54,7 +53,7 @@ void main() {
   float pixel = 1.0 / min(uViewport.x, uViewport.y);
   float pointerDistance = length(uHoverPointer);
   float pointerAngle = pointerDistance > .000001 ? atan(uHoverPointer.y, uHoverPointer.x) : 0.0;
-  float focusWidth = mix(1.65, .13, smoothstep(.025, .55, pointerDistance));
+  float focusWidth = mix(1.65, .075, smoothstep(.025, .55, pointerDistance));
   float allAround = 1.0 - smoothstep(.015, .075, pointerDistance);
   float totalRays = 0.0;
   for (int k = 0; k < 5; k++) totalRays += floor((19.0 + float(k) * 17.0) * uDensity);
@@ -80,7 +79,7 @@ void main() {
       // Slow luminance drift redistributes activity without rotating a single ray.
       float drift = .5 + .5 * sin(3.0 * rayDirection - .24 * uTime + h * 2.0);
       float weight = (.16 + bundle * .30 + drift * .22) * (.4 + hash(seed + 8.0));
-      float travel = log(max(radius, .008)) * 1.8 - uTime * (1.5 + h * 1.3) - uTravel * 4.0 + h * 30.0;
+      float travel = log(max(radius, .008)) * 1.8 - uTime * (1.5 + h * 1.3) + h * 30.0;
       float pulse = pow(.5 + .5 * sin(travel), 7.0);
       float envelope = .28 + 1.6 * pulse;
       float fade = smoothstep(.004, .05, radius) * (.7 + .3 * exp(-radius * 1.3));
@@ -88,7 +87,7 @@ void main() {
       float angularDistance = atan(sin(rayDirection - pointerAngle), cos(rayDirection - pointerAngle));
       float focus = mix(exp(-pow(angularDistance / focusWidth, 2.0)), 1.0, allAround);
       float oppositeDistance = atan(sin(angularDistance + TAU * .5), cos(angularDistance + TAU * .5));
-      focus += exp(-pow(oppositeDistance / focusWidth, 2.0)) * .05 * (1.0 - focus);
+      focus += exp(-pow(oppositeDistance / focusWidth, 2.0)) * .09 * (1.0 - focus);
       float selected = focus * uHover * uHeartbeat;
       // A bounded lift also reaches dim rays, without the original additive surge.
       float hoverGain = 1.0 + min(selected * .8, .2);

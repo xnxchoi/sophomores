@@ -88,7 +88,7 @@ export const navigationTiming = {
   teleportMs: 150
 } as const;
 
-/** Reference section lengths in vh (Blink: 200vh hero, 300vh for the rest; Analogue: 400vh runway) plus Option 2 handoff tokens. */
+/** Reference section lengths in vh (Blink: 200vh hero, 300vh for the rest; Analogue's entry is 300vh with 200vh pinned, and our warp runway is our own storyboard) plus Option 2 handoff tokens. */
 export const sectionLengths = {
   problemOpeningVh: 100,
   problemCaptionAVh: 100,
@@ -97,7 +97,6 @@ export const sectionLengths = {
   orbToWarpVh: 200,
   heroVh: 200,
   textsVh: 300,
-  preWarpRunwayVh: 400
 } as const;
 
 /** Part 1 problem aurora look: static and subdued on load before the turn into Part 6. */

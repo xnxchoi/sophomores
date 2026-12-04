@@ -77,17 +77,19 @@ d() { timeout --kill-after=10 "${DOCKER_TIMEOUT:-120}" docker "$@"; }
 # Log redaction, applied to everything the migrate containers print before it reaches the log: the exact values of the
 # two migration-env variables (the DB URI and the payload secret), then URLs and long hex. Nothing is written raw.
 redact() {
-  awk -v envf="$MIGRATE_ENV" 'BEGIN { while ((getline l < envf) > 0) { i = index(l, "="); v = substr(l, i + 1); if (length(v) >= 8) sec[++n] = v } close(envf) }
+  awk -v envf="$REDACT_FILE" 'BEGIN { while ((getline l < envf) > 0) { if (length(l) >= 4) sec[++n] = l } close(envf) }
     { for (k = 1; k <= n; k++) while ((p = index($0, sec[k])) > 0) $0 = substr($0, 1, p - 1) "<secret>" substr($0, p + length(sec[k])); print }' \
     | sed -E 's#[A-Za-z][A-Za-z0-9+.-]*://[^[:space:]]*#<url>#g; s#[0-9a-fA-F]{32,}#<hex>#g'
 }
 MIGRATE_CTR=""
 DOCKER_CONFIG_DIR=""
 MIGRATE_ENV=""
+REDACT_FILE=""
 cleanup() {
   [ -z "$MIGRATE_CTR" ] || d rm -f "$MIGRATE_CTR" >/dev/null 2>&1 || true
   [ -z "$DOCKER_CONFIG_DIR" ] || rm -rf "$DOCKER_CONFIG_DIR"
   [ -z "$MIGRATE_ENV" ] || rm -f "$MIGRATE_ENV"
+  [ -z "$REDACT_FILE" ] || rm -f "$REDACT_FILE"
 }
 trap cleanup EXIT
 
@@ -97,8 +99,20 @@ step "preflight"
 # The migrate container gets only the two variables the payload config needs to load and connect. Nothing else from
 # the app env goes into it: a migration does not need the app's other secrets.
 MIGRATE_ENV="$(mktemp "$STATE_DIR/migrate-env.XXXXXX")"
-grep -E '^(DATABASE_URI|PAYLOAD_SECRET)=' "$ENV_FILE" > "$MIGRATE_ENV" || true
-[ "$(grep -cE '^(DATABASE_URI|PAYLOAD_SECRET)=' "$MIGRATE_ENV")" = 2 ] || die "the app env lacks DATABASE_URI or PAYLOAD_SECRET (once each)"
+if [ "$(grep -c '^DATABASE_URI=' "$ENV_FILE")" != 1 ] || [ "$(grep -c '^PAYLOAD_SECRET=' "$ENV_FILE")" != 1 ]; then
+  die "the app env must define DATABASE_URI and PAYLOAD_SECRET, each exactly once"
+fi
+grep -E '^(DATABASE_URI|PAYLOAD_SECRET)=' "$ENV_FILE" > "$MIGRATE_ENV"
+
+# The values the log must never show: the whole URI, the payload secret, and the DB user and password printed on their own.
+REDACT_FILE="$(mktemp "$STATE_DIR/redact.XXXXXX")"
+db_uri="$(sed -n 's/^DATABASE_URI=//p' "$MIGRATE_ENV")"
+pl_secret="$(sed -n 's/^PAYLOAD_SECRET=//p' "$MIGRATE_ENV")"
+userinfo="${db_uri#*://}"; userinfo="${userinfo%%@*}"
+db_user="${userinfo%%:*}"; db_pass=""
+[[ "$userinfo" == *:* ]] && db_pass="${userinfo#*:}"
+printf '%s\n' "$db_uri" "$pl_secret" "$db_user" "$db_pass" | awk 'length($0) >= 4' > "$REDACT_FILE"
+unset db_uri pl_secret userinfo db_user db_pass
 
 step "pull images"
 DOCKER_CONFIG_DIR="$(mktemp -d)"
@@ -136,7 +150,7 @@ payload() {
   local ctr rc=0
   ctr="sophomores-migrate-$TARGET-$(date -u +%Y%m%dT%H%M%SZ)-$$"
   MIGRATE_CTR="$ctr"
-  d run --name "$ctr" --network "$MIGRATE_NETWORK" --env-file "$MIGRATE_ENV" \
+  d run --name "$ctr" --log-driver none --network "$MIGRATE_NETWORK" --env-file "$MIGRATE_ENV" \
     -e PAYLOAD_CONFIG_PATH=./src/payload.config.ts -e NODE_OPTIONS="--no-deprecation --max-old-space-size=768" \
     --memory 1g "$MIGRATE_IMAGE" node --import tsx ./node_modules/payload/bin.js --disable-transpile "$@" 2>&1 | redact || rc=$?
   d rm -f "$ctr" >/dev/null 2>&1 || true
@@ -150,7 +164,7 @@ pending_check() {
   local ctr rc=0
   ctr="sophomores-pending-$TARGET-$(date -u +%Y%m%dT%H%M%SZ)-$$"
   MIGRATE_CTR="$ctr"
-  d run --name "$ctr" --network "$MIGRATE_NETWORK" --env-file "$MIGRATE_ENV" --memory 512m "$MIGRATE_IMAGE" \
+  d run --name "$ctr" --log-driver none --network "$MIGRATE_NETWORK" --env-file "$MIGRATE_ENV" --memory 512m "$MIGRATE_IMAGE" \
     node -e "const fs=require('fs');const {Client}=require('pg');const shipped=fs.readdirSync('src/payload/migrations').filter(f=>/^[0-9]{8}_[0-9]{6}.*\\.ts$/.test(f)).map(f=>f.replace(/\\.ts$/,''));(async()=>{const c=new Client({connectionString:process.env.DATABASE_URI});await c.connect();const r=await c.query('SELECT name FROM payload_migrations');await c.end();const applied=new Set(r.rows.map(x=>x.name));const missing=shipped.filter(n=>!applied.has(n));console.log('shipped '+shipped.length+' missing '+missing.length);process.exit(missing.length?1:0);})().catch(()=>{console.error('pending check could not read the database');process.exit(1);});" \
     2>&1 | redact || rc=$?
   d rm -f "$ctr" >/dev/null 2>&1 || true

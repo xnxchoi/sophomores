@@ -62,6 +62,7 @@ Owner-approved on 4 Dec ("Yes, all of it") after a review found too many idle ag
   - Payments and commerce (`src/lib/commerce`, payments, Toss): the Toss mechanism lane (Codex).
   - Auth, phone and member (`src/lib/{member-auth,phone-verification,auth}`, `src/app/api/{auth,member,phone-verification}`, `src/app/(auth)`, pre-launch signup) plus ticket-email wiring: the Auth Module Worker (Codex).
   - Shell and site UI: Shelly. Shop UI: Hamlet.
+    Coordinator reading of the 4 Dec roster (it is later than the 14 Nov owned-paths list, so it wins where they overlap): shop UI means the presentational shop components under `src/components/commerce` (storefront, product pages, editions shelf, the bag drawer) and the `/shop` routes. The checkout and payment step components, and everything under `src/lib`, stay with the mechanism lanes. The header and menu (`header-actions.tsx` and similar) are Shelly's; another lane may add a small trigger there only through the coordinator, with Shelly told.
   - Tests and CI: Maintenance (Codex). VPS and ops: Hardy.
 
   No other lane runs. An idle lane is closed, not left paused, and is woken with a fresh session when work for it exists.

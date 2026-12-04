@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { CreditCard, IdCard, Package, ShieldCheck, UserRound } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
-import { PhoneVerificationModal } from "@/components/Authentication/phone-verification/phone-verification-modal";
 import { announceMemberSessionChange } from "@/lib/member-auth/session-change";
 import { createMemberClient } from "@/lib/member-auth/client";
 import { leaveAfterSignOut } from "@/lib/member-auth/browser-copies";
@@ -25,7 +24,6 @@ export interface AccountSettingsLabels {
   phoneDescription: string;
   phoneVerified: string;
   phoneNotVerified: string;
-  verifyPhone: string;
   ordersLabel: string;
   ordersDescription: string;
   viewOrders: string;
@@ -45,7 +43,8 @@ export interface AccountSettingsLabels {
 export interface AccountSettingsData {
   name: string;
   email: string;
-  phoneNumber: string | null;
+  /** The last four digits only, masked on the server; the full number never reaches the client. */
+  phoneLast4: string | null;
   phoneNumberVerified: boolean;
   /** null when the membership check is unavailable: the row is left out rather than guessed. */
   member: boolean | null;
@@ -53,13 +52,7 @@ export interface AccountSettingsData {
   ticketTier: string | null;
 }
 
-/** Shows the last four digits only, so the full number is not shown on screen. */
-function maskedPhone(phone: string) {
-  return `•••• ${phone.replace(/\D/g, "").slice(-4)}`;
-}
-
 export function AccountSettings({ labels, data }: { labels: AccountSettingsLabels; data: AccountSettingsData }) {
-  const [phoneOpen, setPhoneOpen] = useState(false);
   const [busy, setBusy] = useState<"signOut" | "switch" | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -117,12 +110,8 @@ export function AccountSettings({ labels, data }: { labels: AccountSettingsLabel
       content: (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4 text-sm">
           <span className="min-w-0">
-            {data.phoneNumber && data.phoneNumberVerified ? <>{labels.phoneVerified} · {maskedPhone(data.phoneNumber)}</> : labels.phoneNotVerified}
+            {data.phoneLast4 && data.phoneNumberVerified ? <>{labels.phoneVerified} · •••• {data.phoneLast4}</> : labels.phoneNotVerified}
           </span>
-          {!data.phoneNumberVerified && (
-            <Button type="button" variant="secondary" size="sm" onClick={() => setPhoneOpen(true)}>{labels.verifyPhone}</Button>
-          )}
-          <PhoneVerificationModal open={phoneOpen} onOpenChange={setPhoneOpen} />
         </div>
       ),
     },
@@ -133,7 +122,7 @@ export function AccountSettings({ labels, data }: { labels: AccountSettingsLabel
       icon: Package,
       content: (
         <div className="border-t border-border-subtle pt-4 text-sm">
-          <Link href="/shop/orders" className="inline-flex min-h-11 items-center underline underline-offset-4">{labels.viewOrders}</Link>
+          <Link href="/me/orders" className="inline-flex min-h-11 items-center underline underline-offset-4">{labels.viewOrders}</Link>
         </div>
       ),
     },

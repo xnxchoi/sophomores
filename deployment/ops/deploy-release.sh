@@ -144,13 +144,20 @@ echo "release labels: app '$app_rev' migrate '$mig_rev'"
 COSIGN=/usr/local/bin/cosign
 PREDICATE_TYPE=https://sophomores.co/attestations/release/v1
 OIDC_ISSUER=https://token.actions.githubusercontent.com
-APP_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/(build-image|deploy)\.yml@refs/'
-MIGRATE_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/build-key-grant-image\.yml@refs/'
+# Production accepts only main: the certificate's source repository and ref are pinned (never a refs/ suffix), and the
+# certificate's source commit must be the image's release label. The workflow path is pinned too: build-image is a
+# reusable workflow, so the path alone does not say who called it; the repository, ref and commit do.
+GH_REPO=xnxchoi/sophomores
+GH_REF=refs/heads/main
+APP_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/(build-image|deploy)\.yml@refs/heads/main$'
+MIGRATE_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/build-key-grant-image\.yml@refs/heads/main$'
 verify_attested() { # $1 image@sha256 digest, $2 certificate identity regexp, $3 expected commit
   local ref="$1" ident="$2" commit="$3" out
   [ -x "$COSIGN" ] || { echo "cosign is not installed at $COSIGN"; return 1; }
   out="$(timeout 180 "$COSIGN" verify-attestation --type "$PREDICATE_TYPE" --certificate-identity-regexp "$ident" \
-    --certificate-oidc-issuer "$OIDC_ISSUER" "$ref" 2>/dev/null)" || return 1
+    --certificate-oidc-issuer "$OIDC_ISSUER" \
+    --certificate-github-workflow-repository "$GH_REPO" --certificate-github-workflow-ref "$GH_REF" \
+    --certificate-github-workflow-sha "$commit" "$ref" 2>/dev/null)" || return 1
   printf '%s' "$out" | python3 -c '
 import sys, json, base64
 ref_hex, commit = sys.argv[1], sys.argv[2]

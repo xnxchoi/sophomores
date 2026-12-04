@@ -31,6 +31,11 @@ umask 077
 TARGET="${1:-}"
 APP_IMAGE="${2:-}"
 MIGRATE_IMAGE="${3:-}"
+# The caller's ref (the ref of the deploy run that dispatched this release): a branch, never a tag, PR or other ref.
+# cosign pins its certificate ref claim to exactly this value. Production runs only from main.
+CALLER_REF="${4:-}"
+[[ "$CALLER_REF" =~ ^refs/heads/[A-Za-z0-9._/-]+$ ]] || { echo "deploy-release: FAIL: the 4th argument must be the caller branch, refs/heads/<branch>" >&2; exit 1; }
+[ "$TARGET" != production ] || [ "$CALLER_REF" = refs/heads/main ] || { echo "deploy-release: FAIL: production releases come from refs/heads/main only" >&2; exit 1; }
 case "$TARGET" in preview|production) ;; *) echo "deploy-release: FAIL: target must be preview or production" >&2; exit 1 ;; esac
 CONF="/etc/sophomores/$TARGET/deploy.conf"
 LOG_DIR="/var/log/sophomores-deploy/$TARGET"
@@ -153,17 +158,16 @@ OIDC_ISSUER=https://token.actions.githubusercontent.com
 # The workflow path is in the regexp too: build-image is reusable, so the path alone does not say who called it.
 COSIGN_REPO_PIN=(--certificate-github-workflow-repository xnxchoi/sophomores)
 GH_REPO=xnxchoi/sophomores
-GH_REF=refs/heads/main
 APP_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/(build-image|deploy)\.yml@refs/heads/'
 MIGRATE_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/build-key-grant-image\.yml@refs/heads/'
 if [ "$TARGET" = production ]; then
   APP_IDENTITY="${APP_IDENTITY}main\$"
   MIGRATE_IDENTITY="${MIGRATE_IDENTITY}main\$"
-  REF_PIN=(--certificate-github-workflow-ref "$GH_REF")
+  REF_PIN=(--certificate-github-workflow-ref "$CALLER_REF")
 else
   APP_IDENTITY="${APP_IDENTITY}[^@]+\$"
   MIGRATE_IDENTITY="${MIGRATE_IDENTITY}[^@]+\$"
-  REF_PIN=()
+  REF_PIN=(--certificate-github-workflow-ref "$CALLER_REF")
 fi
 verify_attested() { # $1 image@sha256 digest, $2 certificate identity regexp, $3 release label (the commit)
   # One verification, pinned to the label: cosign checks the certificate's own commit claim against the label, and its

@@ -52,7 +52,9 @@ const signedIn = z.object({ user: z.object({ id: z.union([z.string().min(1), z.n
  */
 export async function readSignedInMemberID(fetcher: typeof fetch = fetch): Promise<string | null | undefined> {
   try {
-    const response = await fetcher("/api/users/me?depth=0&select[id]=true", { credentials: "same-origin", cache: "no-store" });
+    const response = await fetcher("/api/users/me?depth=0&select[id]=true", {
+      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000),
+    });
     if (!response.ok) return undefined;
     const body = signedIn.safeParse(await response.json());
     if (!body.success) return undefined;

@@ -9,6 +9,7 @@ import { normalizeLoginEmail } from "../../../../lib/passwordless-login";
 import type { TrialSnapshot } from "../../../../lib/phone-verification/client-contracts";
 import type { MemberSocialProvider } from "../../../../lib/member-auth/contracts";
 import { clearMemberBrowserCopies } from "../../../../lib/member-auth/browser-copies";
+import { announceMemberSessionChange } from "../../../../lib/member-auth/session-change";
 
 export type MemberSnapshot = {
   status: MemberStatus | null;
@@ -233,6 +234,7 @@ export function createMemberSession(
     if (disposed && !onViewerChanged) return;
     const status = await client.status();
     if (!status.authenticated) throw new Error("Session was not confirmed");
+    announceMemberSessionChange();
     onViewerChanged?.();
     update({ status, codeRequested: false });
   }
@@ -456,6 +458,7 @@ export function createMemberSession(
         await client.signOut();
         const status = await client.status();
         if (status.authenticated) throw new Error("Sign-out was not confirmed");
+        announceMemberSessionChange();
         onViewerChanged?.();
         // Signed out: this browser keeps no copy of the account or its purchases.
         await clearMemberBrowserCopies();

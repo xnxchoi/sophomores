@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { readSignedInMemberID, watchPrivateView } from "@/lib/member-auth/private-view";
+import { watchMemberSessionChange } from "@/lib/member-auth/session-change";
 
 /**
  * Who is viewing the shop, for the browser-cart selections it shows outside the private cart page (the details' add row
@@ -16,15 +17,21 @@ import { readSignedInMemberID, watchPrivateView } from "@/lib/member-auth/privat
  */
 type Viewer = string | null | undefined;
 
-let viewer: Viewer = undefined;
+const unknown = { viewer: undefined as Viewer, revision: 0 };
+let snapshot = unknown;
 let epoch = 0;
 let stop: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
-function set(next: Viewer) {
-  if (next === viewer) return;
-  viewer = next;
+function set(viewer: Viewer, revision = snapshot.revision) {
+  if (viewer === snapshot.viewer && revision === snapshot.revision) return;
+  snapshot = { viewer, revision };
   for (const listener of listeners) listener();
+}
+
+function invalidate() {
+  epoch += 1;
+  set(undefined, snapshot.revision + 1);
 }
 
 /**
@@ -35,7 +42,7 @@ async function read(): Promise<{ viewer: string | null; generation: number } | u
   const mine = ++epoch;
   const next = await readSignedInMemberID();
   if (mine !== epoch) return undefined;
-  set(next);
+  set(next, next === snapshot.viewer ? snapshot.revision : snapshot.revision + 1);
   return next === undefined ? undefined : { viewer: next, generation: mine };
 }
 
@@ -46,8 +53,29 @@ function subscribe(listener: () => void) {
     // A lifecycle recheck (visible again, focus, restore) drops the viewer to unknown first, so nothing scoped to the
     // previous viewer stays shown or answers while the server is asked again (Review-B/Auth-editions HOLD on ef2e63eac).
     // An action's own check (verifyShopViewer) does not: it confirms the viewer it already shows.
-    const invalidate = () => { epoch += 1; set(undefined); };
-    stop = watchPrivateView({ conceal: invalidate, reveal: () => { invalidate(); void read(); }, recheckOnFocus: true });
+    const recheck = () => {
+      invalidate();
+      if (document.visibilityState === "visible") void read();
+    };
+    const stopView = watchPrivateView({ conceal: invalidate, reveal: recheck, recheckOnFocus: true });
+    const stopSession = watchMemberSessionChange(recheck);
+    // Better Auth's storage broadcast is same-origin. Check the server in a
+    // visible tab as a fallback for shared-cookie changes on the other host,
+    // OAuth redirects, and browsers with storage disabled.
+    let probing = false;
+    const interval = window.setInterval(async () => {
+      if (probing || typeof snapshot.viewer !== "string" || document.visibilityState !== "visible") return;
+      probing = true;
+      const started = epoch;
+      try {
+        const next = await readSignedInMemberID();
+        if (started === epoch && next !== snapshot.viewer) {
+          invalidate();
+          set(next);
+        }
+      } finally { probing = false; }
+    }, 15_000);
+    stop = () => { stopView(); stopSession(); window.clearInterval(interval); };
   }
   return () => {
     listeners.delete(listener);
@@ -55,22 +83,27 @@ function subscribe(listener: () => void) {
     stop?.();
     stop = null;
     epoch += 1;
-    viewer = undefined;
+    snapshot = { viewer: undefined, revision: snapshot.revision + 1 };
   };
 }
 
 /** The shop's current viewer (see above), shared by every caller. */
 export function useShopViewer(): Viewer {
-  return useSyncExternalStore(subscribe, () => viewer, () => undefined);
+  return useSyncExternalStore(subscribe, currentShopViewer, () => undefined);
 }
 
+export function useShopViewerSnapshot() {
+  return useSyncExternalStore(subscribe, currentShopViewerSnapshot, () => unknown);
+}
+
+export const currentShopViewerSnapshot = () => snapshot;
+
 export function recheckShopViewer() {
-  epoch += 1;
-  set(undefined);
+  invalidate();
   return read();
 }
 
-export const currentShopViewer = () => viewer;
+export const currentShopViewer = () => snapshot.viewer;
 
 /**
  * Verify the viewer afresh before a change. Undefined means it could not be confirmed: change nothing. Otherwise the
@@ -81,5 +114,5 @@ export async function verifyShopViewer(): Promise<{ viewer: string | null; isCur
   const checked = await read();
   if (!checked) return undefined;
   const { viewer: confirmed, generation } = checked;
-  return { viewer: confirmed, isCurrent: () => epoch === generation && viewer === confirmed };
+  return { viewer: confirmed, isCurrent: () => epoch === generation && snapshot.viewer === confirmed };
 }

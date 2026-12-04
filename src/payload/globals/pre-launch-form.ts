@@ -24,21 +24,19 @@ export const preLaunchMessageConsentVersion = "2026-11-30";
 export const PreLaunchForm: GlobalConfig = {
   slug: "pre-launch-form",
   label: label.preLaunchForm,
-  admin: { description: label.preLaunchFormDescription },
   access: { read: teamRead, update: staffWrite },
   fields: [
     {
       name: "questions",
       type: "array",
       label: label.preLaunchQuestions,
-      admin: { description: label.preLaunchQuestionsDescription },
       maxRows: 6,
       defaultValue: preLaunchDefaultQuestions.map(({ key, en }) => ({ key, label: en, required: false })),
       fields: [
         { name: "key", type: "text", required: true, label: label.preLaunchQuestionKey,
           admin: { description: label.preLaunchQuestionKeyDescription } },
         { name: "label", type: "text", required: true, localized: true, label: label.preLaunchQuestionLabel,
-          admin: { description: label.preLaunchQuestionLabelDescription, placeholder: preLaunchDefaultQuestions[0].en } },
+          admin: { placeholder: preLaunchDefaultQuestions[0].en } },
         { name: "placeholder", type: "text", localized: true, label: label.preLaunchQuestionPlaceholder },
         { name: "required", type: "checkbox", defaultValue: false, label: label.preLaunchQuestionRequired }
       ]

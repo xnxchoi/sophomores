@@ -98,7 +98,7 @@ export const InterfaceCopy: CollectionConfig = {
       type: "textarea",
       virtual: true,
       label: label.interfaceCopyBuiltInKorean,
-      admin: { readOnly: true, description: label.interfaceCopyBuiltInKoreanDescription },
+      admin: { readOnly: true },
       hooks: { afterRead: [builtIn("ko")] },
     },
     { name: "ko", type: "textarea", label: label.interfaceCopyKorean, validate: validateText },

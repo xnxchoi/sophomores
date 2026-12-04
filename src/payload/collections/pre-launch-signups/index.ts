@@ -15,8 +15,7 @@ export const PreLaunchSignups: CollectionConfig = {
   admin: {
     useAsTitle: "createdAt",
     defaultColumns: ["createdAt", "locale", "phoneVerifiedAt", "messageConsent", "consentVersion"],
-    group: label.websiteCopy,
-    description: label.preLaunchSignupsDescription
+    group: label.websiteCopy
   },
   access: {
     admin: ({ req }) => isCmsTeam(req.user),
@@ -36,7 +35,7 @@ export const PreLaunchSignups: CollectionConfig = {
       name: "answers",
       type: "array",
       label: label.preLaunchAnswers,
-      admin: { readOnly: true, description: label.preLaunchAnswersDescription },
+      admin: { readOnly: true },
       fields: [
         { name: "key", type: "text", required: true },
         { name: "question", type: "text", required: true },

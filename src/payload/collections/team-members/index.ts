@@ -66,7 +66,6 @@ export const TeamMembers: CollectionConfig = {
       relationTo: "media",
       access: { read: cmsStaffField },
       admin: {
-        description: labels.teamPortraitHelp,
         components: { afterInput: ["/payload/admin/team-members/use-account-value#UseAccountImage"] }
       }
     },
@@ -76,7 +75,6 @@ export const TeamMembers: CollectionConfig = {
       type: "checkbox",
       defaultValue: false,
       access: { read: cmsStaffField },
-      admin: { description: labels.teamUseAccountImageHelp }
     },
     { name: "role", label: labels.teamPublicRole, type: "text", required: true, access: { read: cmsStaffField } },
     { name: "bio", label: labels.teamBio, type: "textarea", access: { read: cmsStaffField } },
@@ -117,7 +115,7 @@ export const TeamMembers: CollectionConfig = {
       defaultValue: 0,
       index: true,
       access: { read: cmsStaffField },
-      admin: { position: "sidebar", description: labels.teamOrderHelp }
+      admin: { position: "sidebar" }
     }
   ]
 };

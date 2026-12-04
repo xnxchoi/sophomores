@@ -27,7 +27,6 @@ const revalidateHelp: GlobalAfterChangeHook = ({ doc, context }) => {
 export const HelpContent: GlobalConfig = {
   slug: "help-content",
   label: label.helpContent,
-  admin: { description: label.helpContentDescription },
   access: { read: () => true, update: staffWrite },
   hooks: { beforeOperation: [lockGlobalBeforeUpdate], afterChange: [revalidateHelp] },
   fields: [

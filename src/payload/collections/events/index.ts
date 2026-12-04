@@ -40,9 +40,9 @@ const afterDelete: CollectionAfterDeleteHook = ({ doc, context }) => {
  * defaults) and the placeholder, and the reader falls back to it when the field is emptied.
  */
 type Defaults = (locale: "en" | "ko") => string | undefined;
-function caption(name: string, fieldLabel: StaticLabel, description: StaticDescription, fallback?: Defaults, long = false): Field {
+function caption(name: string, fieldLabel: StaticLabel, description?: StaticDescription, fallback?: Defaults, long = false): Field {
   const placeholder = fallback?.("en");
-  const admin = { description, ...(placeholder ? { placeholder } : {}) };
+  const admin = { ...(description ? { description } : {}), ...(placeholder ? { placeholder } : {}) };
   const defaultValue = fallback ? ({ locale }: { locale?: string }) => fallback(locale === "ko" ? "ko" : "en") : undefined;
   const base = { name, label: fieldLabel, localized: true as const, admin, ...(defaultValue ? { defaultValue } : {}) };
   return long ? { ...base, type: "textarea", maxLength: 280 } : { ...base, type: "text", maxLength: 120 };
@@ -88,19 +88,18 @@ export const Events: CollectionConfig = {
       // One page per ticketing event, so a product's event finds exactly one page.
       unique: true,
       index: true,
-      admin: { position: "sidebar", description: label.eventTicketEventDescription }
+      admin: { position: "sidebar" }
     },
-    { name: "heroImage", label: label.eventHeroImage, type: "upload", relationTo: "media", admin: { position: "sidebar", description: label.eventHeroImageDescription } },
-    placeholderField("heroImagePlaceholder", label.placeholderImage, label.placeholderOverrideHelp, "sidebar"),
+    { name: "heroImage", label: label.eventHeroImage, type: "upload", relationTo: "media", admin: { position: "sidebar" } },
+    placeholderField("heroImagePlaceholder", label.placeholderImage, "sidebar"),
     {
       type: "tabs",
       tabs: [
         {
           name: "details",
           label: label.eventTabEventPage,
-          description: label.eventTabEventPageDescription,
           fields: [
-            { name: "title", label: label.eventTitle, type: "text", required: true, localized: true, maxLength: 80, admin: { description: label.eventTitleDescription } },
+            { name: "title", label: label.eventTitle, type: "text", required: true, localized: true, maxLength: 80 },
             {
               type: "row",
               fields: [
@@ -121,10 +120,10 @@ export const Events: CollectionConfig = {
                 { label: label.eventStatusCancelled, value: "cancelled" }
               ]
             },
-            caption("tagline", label.eventTagline, label.eventTaglineDescription),
-            caption("concept", label.eventConcept, label.eventConceptDescription),
-            caption("theme", label.eventTheme, label.eventThemeDescription),
-            { name: "brief", label: label.eventBrief, type: "textarea", localized: true, maxLength: 280, admin: { description: label.eventBriefDescription } },
+            caption("tagline", label.eventTagline),
+            caption("concept", label.eventConcept),
+            caption("theme", label.eventTheme),
+            { name: "brief", label: label.eventBrief, type: "textarea", localized: true, maxLength: 280 },
             {
               name: "venues",
               label: label.eventVenues,
@@ -141,7 +140,6 @@ export const Events: CollectionConfig = {
               name: "schedule",
               label: label.eventSchedule,
               type: "array",
-              admin: { description: label.eventScheduleDescription },
               fields: [
                 {
                   type: "row",
@@ -153,7 +151,7 @@ export const Events: CollectionConfig = {
                 { name: "note", label: label.eventScheduleNote, type: "text", localized: true }
               ]
             },
-            { name: "body", label: label.eventBody, type: "richText", localized: true, admin: { description: label.eventBodyDescription } }
+            { name: "body", label: label.eventBody, type: "richText", localized: true }
           ]
         },
         {
@@ -161,52 +159,49 @@ export const Events: CollectionConfig = {
           label: label.eventTabWarp,
           description: label.eventTabWarpDescription,
           fields: [
-            caption("preludeLeft", label.eventHomePreludeLeft, label.eventHomePreludeLeftDescription, warp("preludeLeft")),
-            caption("preludeRight", label.eventHomePreludeRight, label.eventHomePreludeRightDescription, warp("preludeRight")),
-            caption("passage1", label.eventHomePassage1, label.eventHomePassage1Description, warp("passage1"), true),
+            caption("preludeLeft", label.eventHomePreludeLeft, undefined, warp("preludeLeft")),
+            caption("preludeRight", label.eventHomePreludeRight, undefined, warp("preludeRight")),
+            caption("passage1", label.eventHomePassage1, undefined, warp("passage1"), true),
             {
               type: "row",
               fields: [
-                caption("notice1Sender", label.eventHomeNotice1Sender, label.eventHomeNoticeSenderDescription, warp("notice1Sender")),
-                caption("notice1Time", label.eventHomeNotice1Time, label.eventHomeNoticeTimeDescription)
+                caption("notice1Sender", label.eventHomeNotice1Sender, undefined, warp("notice1Sender")),
+                caption("notice1Time", label.eventHomeNotice1Time)
               ]
             },
-            caption("notice1Body", label.eventHomeNotice1Body, label.eventHomeNotice1BodyDescription, warp("notice1Body"), true),
+            caption("notice1Body", label.eventHomeNotice1Body, undefined, warp("notice1Body"), true),
             {
               type: "row",
               fields: [
-                caption("notice2Sender", label.eventHomeNotice2Sender, label.eventHomeNoticeSenderDescription, warp("notice2Sender")),
-                caption("notice2Time", label.eventHomeNotice2Time, label.eventHomeNoticeTimeDescription, warp("notice2Time"))
+                caption("notice2Sender", label.eventHomeNotice2Sender, undefined, warp("notice2Sender")),
+                caption("notice2Time", label.eventHomeNotice2Time, undefined, warp("notice2Time"))
               ]
             },
-            caption("notice2Body", label.eventHomeNotice2Body, label.eventHomeNotice2BodyDescription, warp("notice2Body"), true),
-            caption("centerHeadline", label.eventWarpCenterHeadline, label.eventWarpCenterHeadlineDescription, warp("centerHeadline"), true),
-            caption("skipLabel", label.eventWarpSkipLabel, label.eventWarpSkipLabelDescription, warp("skipLabel")),
+            caption("notice2Body", label.eventHomeNotice2Body, undefined, warp("notice2Body"), true),
+            caption("centerHeadline", label.eventWarpCenterHeadline, undefined, warp("centerHeadline"), true),
+            caption("skipLabel", label.eventWarpSkipLabel, undefined, warp("skipLabel")),
             {
               name: "chapterLabels",
               label: label.eventWarpChapterLabels,
               type: "group",
-              admin: { description: label.eventWarpChapterLabelsDescription },
-              fields: eventChapterSlots.map((entry) => caption(entry.id, entry.label, label.eventWarpChapterLabelDescription, chapter(entry.id)))
+              fields: eventChapterSlots.map((entry) => caption(entry.id, entry.label, undefined, chapter(entry.id)))
             }
           ]
         },
         {
           name: "shop",
           label: label.eventTabShop,
-          description: label.eventTabShopDescription,
           fields: [
-            caption("kicker", label.eventShopKicker, label.eventShopKickerDescription),
-            caption("blurb", label.eventShopBlurb, label.eventShopBlurbDescription, undefined, true)
+            caption("kicker", label.eventShopKicker),
+            caption("blurb", label.eventShopBlurb, undefined, undefined, true)
           ]
         },
         {
           name: "ticket",
           label: label.eventTabTicket,
-          description: label.eventTabTicketDescription,
           fields: [
             caption("name", label.eventTicketName, label.eventTicketNameDescription, (locale) => eventCaptionDefaults[locale].ticket.name),
-            caption("note", label.eventTicketNote, label.eventTicketNoteDescription, undefined, true)
+            caption("note", label.eventTicketNote, undefined, undefined, true)
           ]
         }
       ]

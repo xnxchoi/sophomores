@@ -51,7 +51,6 @@ export const hideStaleFeaturedSetlist: GlobalAfterReadHook = async ({ doc, req }
 export const SiteEditorial: GlobalConfig = {
   slug: "site-editorial",
   label: label.siteEditorial,
-  admin: { description: label.siteEditorialDescription },
   access: { read: () => true, update: staffWrite },
   hooks: { beforeOperation: [lockGlobalBeforeUpdate], afterRead: [hideStaleFeaturedSetlist], afterChange: [revalidateSite] },
   fields: [
@@ -94,15 +93,12 @@ export const SiteEditorial: GlobalConfig = {
       labels: { singular: label.shopShelfPiece, plural: label.shopShelfPieces },
       admin: { description: label.shopShelfPiecesDescription },
       fields: [
-        { name: "title", type: "text", required: true, localized: true, maxLength: 60, label: label.shopShelfPieceTitle,
-          admin: { description: label.shopShelfPieceTitleDescription } },
-        { name: "line", type: "text", localized: true, maxLength: 140, label: label.shopShelfPieceLine,
-          admin: { description: label.shopShelfPieceLineDescription } },
-        { name: "image", type: "upload", relationTo: "media", label: label.shopShelfPieceImage,
-          admin: { description: label.shopShelfPieceImageDescription } },
+        { name: "title", type: "text", required: true, localized: true, maxLength: 60, label: label.shopShelfPieceTitle },
+        { name: "line", type: "text", localized: true, maxLength: 140, label: label.shopShelfPieceLine },
+        { name: "image", type: "upload", relationTo: "media", label: label.shopShelfPieceImage },
         placeholderField("imagePlaceholder"),
         { name: "url", type: "text", label: label.shopShelfPieceURL, validate: httpsOrEmpty,
-          admin: { description: label.shopShelfPieceURLDescription, placeholder: "https://" } }
+          admin: { placeholder: "https://" } }
       ]
     }
   ]

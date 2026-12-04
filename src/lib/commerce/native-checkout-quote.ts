@@ -1,6 +1,6 @@
 import type { CollectionSlug, PayloadRequest } from "payload";
 import { z } from "zod";
-import { nativeCheckoutQuoteSchema, type NativeCheckoutQuote } from "./contracts";
+import { nativeCheckoutQuoteSchema, nativeEditionQuantity, type NativeCheckoutQuote } from "./contracts";
 import { editionRefundTerms, sameRefundTerms, type RefundTerms } from "./refund-policy";
 import { findNativeEditionProduct, nativeEditionProductSchema, quoteNativeEditionProduct, resolveNativeEditionTicket } from "./native-edition-purchase";
 import { relationshipID } from "./_shared/transaction";
@@ -35,7 +35,7 @@ const relation = z.union([z.string().min(1), z.number(), z.object({ id: z.union(
   .transform((value) => relationshipID(value));
 const checkoutCart = z.object({
   id: z.uuid(), customer: relation, status: z.literal("active"), currency: z.literal("KRW"), purchasedAt: z.null().optional(),
-  items: z.array(z.object({ product: relation, variant: relation, quantity: z.literal(1), ticketKind: z.null().optional() })).length(1),
+  items: z.array(z.object({ product: relation, variant: relation, quantity: nativeEditionQuantity, ticketKind: z.null().optional() })).length(1),
 });
 
 /** `viewerID`: the verified member the quote was read for; the page offers Pay only while that member is signed in. */
@@ -43,7 +43,7 @@ export type NativeCheckout = Readonly<{ quote: NativeCheckoutQuote; productName:
 
 /**
  * What /shop/checkout quotes: the signed-in member's own active cart (MEMBER read, overrideAccess false), holding exactly
- * one native edition SKU, one unit, quoted from the published record through the same derivation prepare uses
+ * one native edition SKU, quoted from the published record through the same derivation prepare uses
  * (quoteNativeEditionProduct). Fails closed (null) on no cart, more than one open cart, another owner, an inactive cart,
  * any other line, or an edition that can't be quoted for this buyer now. Reads no address. Display and precondition
  * only: prepare re-derives and compares under its locks.
@@ -60,7 +60,7 @@ export async function readNativeCheckout(req: PayloadRequest): Promise<NativeChe
   const [line] = cart.data.items;
   const product = nativeEditionProductSchema.safeParse(await findNativeEditionProduct(req, line.product));
   if (!product.success || product.data.id !== line.product) return null;
-  const quote = await quoteNativeEditionProduct(req, product.data, line.variant);
+  const quote = await quoteNativeEditionProduct(req, product.data, line.variant, line.quantity);
   if (!quote || quote.customerID !== viewerID || quote.edition.variantID !== line.variant) return null;
   // A bundle's launch event and ticket target must pass the same check prepare makes, or nothing is quoted.
   try { await resolveNativeEditionTicket(req, product.data, quote); } catch { return null; }

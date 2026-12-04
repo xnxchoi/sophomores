@@ -1,5 +1,6 @@
 import { APIError, type Endpoint, type PayloadRequest, type Where } from 'payload'
 import { z } from 'zod'
+import { nativeEditionQuantity } from '../contracts'
 import { assertCommerceBrowserRead } from '../access'
 import { hasUnresolvedPaidReview, loadOwnPaidReviewAttempts } from './review'
 import { isClosedByVerifiedCancellation } from './accounting'
@@ -18,7 +19,7 @@ const attemptSchema = z.object({ id: uuid, customer: relation, cart: relation, p
   status: z.enum(['pending', 'processing', 'succeeded', 'failed', 'cancelled', 'refunded']),
   order: relation.nullish(), commerceReviewHold: z.boolean().nullish(),
   commerceResolutionConflict: z.boolean().nullish(),
-  items: z.array(z.object({ product: relation, quantity: z.int().min(1).max(3) })).length(1),
+  items: z.array(z.object({ product: relation, quantity: nativeEditionQuantity })).length(1),
   // The order name frozen in the attempt's own snapshot, so recovery rows can name what was being bought.
   toss: z.unknown().optional(), portone: z.unknown().optional(),
 })

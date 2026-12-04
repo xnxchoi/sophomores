@@ -35,9 +35,9 @@ export async function findNativeEditionProduct(req: PayloadRequest, productID: s
  * prepare snapshot, so what Pay shows and what prepare charges come from the same terms, fee and revisions. Null when
  * the buyer or the edition can't be quoted now (readNativeEditionQuote), or the record moved on since it was read.
  */
-export async function quoteNativeEditionProduct(req: PayloadRequest, product: NativeEditionProduct, variantID: string) {
+export async function quoteNativeEditionProduct(req: PayloadRequest, product: NativeEditionProduct, variantID: string, quantity: number) {
   const productID = product.id;
-  const quote = await readNativeEditionQuote(req, { productID, variantID }, async () => ({
+  const quote = await readNativeEditionQuote(req, { productID, variantID, quantity }, async () => ({
     productID, variantID, revision: product.updatedAt,
     saleStartsAt: product.saleStartsAt, saleEndsAt: product.saleEndsAt,
     shippingCountry: "KR", shippingAmount: product.shippingFeeKRW,
@@ -66,12 +66,12 @@ export async function resolveNativeEditionTicket(req: PayloadRequest, product: N
 }
 
 export async function buildNativePurchaseSnapshot(req: PayloadRequest, input: {
-  cartID: string; productID: string; variantID: string; shippingAddress: ShippingAddress;
+  cartID: string; productID: string; variantID: string; quantity?: number; shippingAddress: ShippingAddress;
 }) {
   const { cartID, productID, variantID, shippingAddress } = input;
   const product = nativeEditionProductSchema.parse(await findNativeEditionProduct(req, productID));
   if (product.id !== productID) throw new Error("Native product identity mismatch");
-  const quote = await quoteNativeEditionProduct(req, product, variantID);
+  const quote = await quoteNativeEditionProduct(req, product, variantID, input.quantity ?? 1);
   if (!quote) throw new Error("Native edition is not available");
   const { eventID, memberTicketTarget } = await resolveNativeEditionTicket(req, product, quote);
   return nativePurchaseSnapshotSchema.parse({

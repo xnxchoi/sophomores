@@ -165,10 +165,11 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   const cartOwner = typeof cart?.customer === "object" ? cart?.customer?.id : cart?.customer;
   const ownActiveCart = !!cart && cart.status === "active" && memberID !== undefined && cartOwner != null && String(cartOwner) === memberID;
   const candidate = !!editionCheckoutHref && !!publishedSKU && savedVariant === publishedSKU && !guest && !waiting && !resolving && !busy && !purchased
-    && quantity === 1 && localItems.length === 0 && ownActiveCart;
+    && Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= editionProduct.maxQuantity
+    && localItems.length === 0 && ownActiveCart;
   const stock = editionProduct?.availableQuantity;
-  const editionStockReason = !candidate ? null : stock === 0 ? "editionSoldOut"
-    : typeof stock !== "number" || !Number.isSafeInteger(stock) || stock < 1 ? "editionAvailabilityUnknown" : null;
+  const editionStockReason = !candidate ? null : typeof stock !== "number" || !Number.isSafeInteger(stock)
+    ? "editionAvailabilityUnknown" : stock < quantity ? "editionSoldOut" : null;
   const editionCheckout = candidate && !editionStockReason;
   const checkoutReason: CheckoutReason = waiting ? "loading"
     : items.length === 0 ? "empty"

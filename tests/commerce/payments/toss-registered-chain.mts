@@ -263,18 +263,41 @@ try {
         assert.deepEqual(await readTransfer(), { outcome: 'local-terminal', status: 'cancelled' })
         assert.equal((await rowsFor(transfer.transactionID)).reservations[0].state, 'released')
         await publishFixtureCatalogue(payload)
-        const customer = await seedNativeCart(payload, await seedMember(payload), editions[0], null)
-        const checkout = await readNativeCheckout(await createLocalReq({ user: customer.user }, payload))
-        assert.ok(checkout, 'Synthetic published edition must be sale-eligible')
+        const customer = await seedNativeCart(payload, await seedMember(payload), editions[0], null, 4, 3)
+        const { withCommerceWrite } = await import('../../../src/lib/commerce/access')
         const proof = { mode: 'live' as const, origin: 'http://localhost:3000',
           clientKey: 'live_gck_FAKEONLY001', secretKey: 'live_gsk_FAKEONLY002', localTestCheckout: false }
+        const shippingAddress = { country: 'KR', recipientName: 'Fixture',
+          phone: '01012345678', postalCode: '12345', addressLine1: 'Fixture only' }
+        const cartReq = await createLocalReq({ user: customer.user }, payload)
+        const stale = await readNativeCheckout(cartReq)
+        assert.equal(stale?.quote.quantity, 3)
+        const cart = await payload.findByID({ collection: 'carts', id: customer.cartID, req: cartReq, overrideAccess: false, depth: 0 })
+        assert.equal(cart.items?.length, 1)
+        await withCommerceWrite(cartReq, () => payload.update({ collection: 'carts', id: customer.cartID,
+          req: cartReq, data: { items: cart.items!.map(line => ({ ...line, quantity: 4 })) } }))
+        const declined = await initiateThroughEndpoint(payload, customer.user, { cartID: customer.cartID,
+          nativeQuote: stale!.quote, shippingAddress }, undefined, true, proof)
+        assert.deepEqual(declined, { message: 'Native quote changed', outcome: 'native-quote-changed' })
+        assert.equal((await payload.count({ collection: 'transactions', where: { cart: { equals: customer.cartID } } })).totalDocs, 0)
+        assert.equal((await payload.count({ collection: 'commerce-reservations', where: { product: { equals: customer.productID } } })).totalDocs, 0)
+        assert.equal((await payload.findByID({ collection: 'products', id: customer.productID })).reservedQuantity, 0)
+        console.log('PASS: stale native quantity quote creates no payment request, attempt, or hold')
+        const checkout = await readNativeCheckout(await createLocalReq({ user: customer.user }, payload))
+        assert.ok(checkout, 'Synthetic published edition must be sale-eligible')
+        assert.equal(checkout.quote.quantity, 4)
+        assert.equal(checkout.quote.totalAmount, 4 * checkout.quote.unitAmount + checkout.quote.shippingAmount)
         const prepared = await initiateThroughEndpoint(payload, customer.user, { cartID: customer.cartID,
-          nativeQuote: checkout.quote, shippingAddress: { country: 'KR', recipientName: 'Fixture',
-            phone: '01012345678', postalCode: '12345', addressLine1: 'Fixture only' } }, undefined, true, proof) as
+          nativeQuote: checkout.quote, shippingAddress }, undefined, true, proof) as
           { transactionID: ReturnType<typeof randomUUID>; paymentRequest: { amount: { value: number } } }
         const reservation = await payload.find({ collection: 'commerce-reservations', where: { attemptID: { equals: prepared.transactionID } } })
         assert.equal(reservation.docs.length, 1)
         assert.equal(reservation.docs[0].state, 'reserved')
+        assert.equal(reservation.docs[0].quantity, 4)
+        assert.equal(prepared.paymentRequest.amount.value, checkout.quote.totalAmount)
+        const heldProduct = await payload.findByID({ collection: 'products', id: customer.productID })
+        assert.equal(heldProduct.reservedQuantity, 4)
+        const beforeStock = await payload.findByID({ collection: 'variants', id: customer.variantID })
         const confirm = await confirmation(payload, { ...customer, transactionID: prepared.transactionID },
           { providerConfig: proof, expectedAmount: prepared.paymentRequest.amount.value })
         const response = await confirm.runAdmitted()
@@ -285,10 +308,17 @@ try {
         assert.equal((await replay.json()).orderID, result.orderID)
         const settled = await payload.findByID({ collection: 'commerce-reservations', id: reservation.docs[0].id, depth: 0 })
         assert.equal(settled.state, 'settled')
+        assert.equal(settled.quantity, 4)
+        const paidOrder = await payload.findByID({ collection: 'orders', id: result.orderID })
+        assert.equal(paidOrder.items?.[0]?.quantity, 4)
+        assert.equal(paidOrder.amount, checkout.quote.totalAmount)
+        const afterStock = await payload.findByID({ collection: 'variants', id: customer.variantID })
+        assert.equal(afterStock.inventory, Number(beforeStock.inventory) - 4)
+        const releasedProduct = await payload.findByID({ collection: 'products', id: customer.productID })
+        assert.equal(releasedProduct.reservedQuantity, 0)
         const { reconcileProviderPayment } = await import('../../../src/lib/commerce/payments/endpoints')
         const { runReconciliation, settleIfProviderPaid } = await import('../../../src/lib/commerce/payments/admission')
         const { inPaymentEndpoint, inPaymentTransaction, updateCommerce } = await import('../../../src/lib/commerce/_shared/transaction')
-        const { withCommerceWrite } = await import('../../../src/lib/commerce/access')
         const { releaseReservation } = await import('../../../src/lib/commerce/reservations')
         const { normalizeTossPayment } = await import('../../../src/lib/commerce/toss/api')
         // Move both persisted clocks together, as if this funded order had been

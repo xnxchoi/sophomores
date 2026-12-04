@@ -86,7 +86,18 @@ export function readGuestCartCount(target?: CartStorage, memberID?: string): Gue
  * record is read or changed. When it returns false the helper writes nothing, notifies nobody and returns false, so an
  * action queued behind the lock for a viewer who has since left changes nothing. Without it, nothing changes.
  */
-export async function addGuestCartLine(productID: string, target?: CartStorage, options?: { quantity?: number; maximum?: number | null; memberID?: string; stillCurrent?: () => boolean }): Promise<boolean> {
+type GuestQuantityOptions = { maximum?: number | null; memberID?: string; stillCurrent?: () => boolean };
+
+export function addGuestCartLine(productID: string, target?: CartStorage, options?: GuestQuantityOptions & { quantity?: number }): Promise<boolean> {
+  return writeGuestQuantity(productID, target, options, false);
+}
+
+export function updateGuestCartLineQuantity(productID: string, quantity: number, target?: CartStorage, options?: GuestQuantityOptions): Promise<boolean> {
+  return writeGuestQuantity(productID, target, { ...options, quantity }, true);
+}
+
+async function writeGuestQuantity(productID: string, target: CartStorage | undefined,
+  options: (GuestQuantityOptions & { quantity?: number }) | undefined, existingOnly: boolean): Promise<boolean> {
   const id = productIDSchema.parse(productID);
   const quantity = quantitySchema.parse(options?.quantity ?? 1);
   if (options?.maximum != null && quantity > options.maximum) return false;
@@ -98,6 +109,7 @@ export async function addGuestCartLine(productID: string, target?: CartStorage, 
     if (record?.owner && record.owner !== options?.memberID) return;
     const lines = record?.lines ?? [];
     const existing = lines.find((line) => line.productID === id);
+    if (existingOnly && !existing) return;
     if (existing && (options?.quantity === undefined || existing.quantity === quantity)) return "unchanged";
     const intent = { productID: id, quantity, intent: crypto.randomUUID() };
     writeRecord(store, { ...record, generation: record?.generation ?? crypto.randomUUID(),
@@ -194,6 +206,26 @@ const removalReceipt = z.object({
   success: z.literal(true),
   cart: z.object({ id: relation, customer: relation, items: z.array(z.object({ id: id.transform(String) })) }),
 });
+
+const quantityReceipt = removalReceipt.extend({
+  cart: removalReceipt.shape.cart.extend({ items: z.array(z.object({ id: id.transform(String), quantity: quantitySchema })) }),
+});
+
+/** A stale reply or a reply for another cart/account is not an acknowledgement. */
+export async function updateSavedCartLineQuantity(memberID: string, cartID: string, itemID: string, quantity: number): Promise<boolean> {
+  if (!quantitySchema.safeParse(quantity).success) return false;
+  try {
+    const response = await fetch(`/api/carts/${encodeURIComponent(cartID)}/update-item`, {
+      method: "POST", credentials: "same-origin", cache: "no-store",
+      headers: { "Content-Type": "application/json", [CART_EXPECTED_MEMBER_HEADER]: memberID },
+      body: JSON.stringify({ itemID, quantity }),
+    });
+    if (!response.ok) return false;
+    const parsed = quantityReceipt.safeParse(await response.json());
+    return parsed.success && parsed.data.cart.id === cartID && parsed.data.cart.customer === memberID &&
+      parsed.data.cart.items.some((item) => item.id === itemID && item.quantity === quantity);
+  } catch { return false; }
+}
 
 /** The SDK discards this receipt; keep the installed Payload endpoint and verify its acknowledged row removal. */
 export async function removeSavedCartLine(memberID: string, cartID: string, itemID: string): Promise<boolean> {

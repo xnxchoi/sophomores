@@ -12,7 +12,7 @@ import { Link } from "@/components/core/Link/Link";
 import { useCart, useEcommerce, usePayments } from "@payloadcms/plugin-ecommerce/client/react";
 import Script from "next/script";
 import { z } from "zod";
-import { shippingAddressSchema, TICKET_EMAIL_CONSENT, type GuestCheckoutQuote, type NativeCheckoutQuote, type ShippingAddress } from "@/lib/commerce/contracts";
+import { nativeEditionQuantity, shippingAddressSchema, TICKET_EMAIL_CONSENT, type GuestCheckoutQuote, type NativeCheckoutQuote, type ShippingAddress } from "@/lib/commerce/contracts";
 import { providerPaymentId } from "@/lib/commerce/payments/payment-id";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { ActionButton, Button, CopyButton } from "@/components/core/Button";
@@ -38,7 +38,7 @@ const awaitingSchema = confirmedSchema.extend({ outcome: z.literal("awaiting-tra
 const retiredSchema = z.object({ outcome: z.literal("retired"), transactionID: z.uuid(), paymentID: providerPaymentId });
 const terminalSchema = z.object({ outcome: z.literal("local-terminal"), status: z.enum(["failed", "cancelled", "refunded"]) });
 const pendingSchema = z.object({ attempts: z.array(z.object({ transactionID: z.uuid(), paymentID: providerPaymentId,
-  cartID: identifier, productID: identifier, quantity: z.int().min(1).max(3), totalAmount: z.int().positive(), currency: z.literal("KRW"),
+  cartID: identifier, productID: identifier, quantity: nativeEditionQuantity, totalAmount: z.int().positive(), currency: z.literal("KRW"),
   status: z.string().max(40), reviewHold: z.boolean(), resolutionConflict: z.boolean().default(false),
   awaitingTransfer: z.boolean().optional(), orderID: z.uuid().optional(), legacyProvider: z.boolean().optional(),
   orderName: z.string().max(200).nullable().default(null),

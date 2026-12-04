@@ -58,9 +58,9 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, ex
     </div>}
   </div>;
   }
-  const snapshot = data.commerceSnapshot as { quantity?: unknown } | undefined;
+  const snapshot = data.commerceSnapshot as { quantity?: unknown; eventID?: unknown } | undefined;
   const quantity = snapshot?.quantity;
-  if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 3) return <p>{t("savedPurchaseUnitsAreUnavailableReloadBeforeContinuing")}</p>;
+  if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity < 1 || (snapshot?.eventID !== null && quantity > 3)) return <p>{t("savedPurchaseUnitsAreUnavailableReloadBeforeContinuing")}</p>;
   const fulfillment = data.fulfillment as { status?: string } | undefined;
   const status = fulfillment?.status ?? "pending";
   const choices = status === "pending" ? ["packed"] : status === "packed" ? ["shipped"] : status === "shipped" ? ["delivered", "return-requested"] : status === "delivered" ? ["return-requested"] : status === "return-requested" ? ["returned"] : [];
@@ -83,6 +83,7 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, ex
       <CheckboxInput className="staff:items-center staff:[&_label]:flex staff:[&_label]:min-h-[44px] staff:[&_label]:flex-1 staff:[&_label]:items-center" id={`${prefix}-refund-confirm`} name={`${prefix}-refund-confirm`} label={t("refundConfirm", { amount: data.amount })} checked={refundConfirmed} readOnly={disabled} onToggle={() => setRefundConfirmed((value) => !value)} />
       <Button className="staff:m-0 staff:min-h-[44px]" type="button" disabled={disabled || !refundConfirmed || !refundReason.trim()} onClick={() => void execute({ action: "refund", orderID: id, reason: refundReason.trim() })}>{t("refundButton", { amount: data.amount })}</Button>
     </>}
+    {snapshot?.eventID !== null && <>
     <h4 className="staff:m-0">{t("physicallyReturnedUnits")}</h4>
     <p className="staff:m-0">{t("selectPurchasedUnitsReceivedAndInspectedAcceptingA")}</p>
     {Array.from({ length: quantity }, (_, index) => index + 1).map((unit) => <CheckboxInput className="staff:items-center staff:[&_label]:flex staff:[&_label]:min-h-[44px] staff:[&_label]:flex-1 staff:[&_label]:items-center" key={unit} id={`${prefix}-unit-${unit}`} name={`${prefix}-unit-${unit}`} label={t("unitUnit", { unit })} checked={units.includes(unit)} readOnly={disabled} onToggle={() => { setUnits((current) => current.includes(unit) ? current.filter((item) => item !== unit) : [...current, unit]); setReviewed(false); setConfirm(false); }} />)}
@@ -93,5 +94,6 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, ex
     <ReactSelect className="staff:[&>div:first-of-type]:min-h-[44px]" inputId={`${prefix}-disposition`} disabled={disabled} isClearable={false} options={dispositionOptions} value={dispositionOptions.find((option) => option.value === disposition)} onChange={(option) => { if (option && !Array.isArray(option)) { setDisposition(String(option.value)); setConfirm(false); } }} />
     <CheckboxInput className="staff:items-center staff:[&_label]:flex staff:[&_label]:min-h-[44px] staff:[&_label]:flex-1 staff:[&_label]:items-center" id={`${prefix}-final`} name={`${prefix}-final`} label={t("iInspectedUnitsUnitsAndApproveIrreversibleDisposition", { units: units.join(", ") || t("noneSelected"), disposition })} checked={confirm} readOnly={disabled} onToggle={() => setConfirm((value) => !value)} />
     <Button className="staff:m-0 staff:min-h-[44px]" type="button" disabled={disabled || !units.length || !confirm} onClick={() => void execute({ action: "return-disposition", orderID: id, units, disposition })}>{t("confirmFinalDisposition")}</Button>
+    </>}
   </div>;
 }

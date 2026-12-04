@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { ticketEmailConsentSchema } from "./contracts";
+import { nativeEditionQuantity, ticketEmailConsentSchema } from "./contracts";
 import { sharedTicketTarget } from "./event-tickets";
 import { editionRuleFacts, matchesRecordedEditionRule } from "./edition-rules";
 
@@ -24,7 +24,7 @@ export const nativePurchaseSnapshotSchema = z.strictObject({
   variantTypeID: id, editionLabel: z.string().trim().min(1).max(200),
   ...editionRuleFacts,
   termsRevision: revision, disclosureRevision: revision, fulfillmentRevision: revision, benefitRevision: revision,
-  quantity: z.literal(1), currency: z.literal("KRW"), unitAmount: z.int().min(1),
+  quantity: nativeEditionQuantity, currency: z.literal("KRW"), unitAmount: z.int().min(1),
   shippingAmount: z.int().min(0), totalAmount: z.int().min(1),
   orderName: z.string().trim().min(1).max(200),
   shippingAddress: address,
@@ -32,8 +32,8 @@ export const nativePurchaseSnapshotSchema = z.strictObject({
   ticketEmailConsent: ticketEmailConsentSchema,
 }).refine((value) => (!value.ticketEmailConsent || !!value.memberTicketTarget) &&
   (!value.memberTicketTarget || value.editionEntitlements.freeLaunchTicket) && value.releaseID === value.productID &&
-  Number.isSafeInteger(value.unitAmount + value.shippingAmount) &&
-  value.totalAmount === value.unitAmount + value.shippingAmount && matchesRecordedEditionRule(value) &&
+  value.quantity <= value.maximumQuantity && Number.isSafeInteger(value.unitAmount * value.quantity + value.shippingAmount) &&
+  value.totalAmount === value.unitAmount * value.quantity + value.shippingAmount && matchesRecordedEditionRule(value) &&
   value.editionEntitlements.freeLaunchTicket === (value.eventID !== null));
 
 export type NativePurchaseSnapshot = Readonly<z.infer<typeof nativePurchaseSnapshotSchema>>;
@@ -69,12 +69,12 @@ export const nativeEditionReceiptSchema = z.strictObject({
     productID: id, releaseID: id, variantID: id, optionID: id, label: z.string().min(1),
   }),
   ...editionRuleFacts,
-  quantity: z.literal(1), currency: z.literal("KRW"), unitAmount: z.int().min(1),
+  quantity: nativeEditionQuantity, currency: z.literal("KRW"), unitAmount: z.int().min(1),
   shippingAmount: z.int().min(0), totalAmount: z.int().min(1),
   shippingAddress: address,
   fulfillmentStatus: z.enum(["pending", "packed", "shipped", "delivered", "return-requested", "returned"]).nullable(),
   termsRevision: revision, disclosureRevision: revision, fulfillmentRevision: revision, benefitRevision: revision,
-}).refine((value) => value.totalAmount === value.unitAmount + value.shippingAmount &&
+}).refine((value) => value.quantity <= value.maximumQuantity && value.totalAmount === value.unitAmount * value.quantity + value.shippingAmount &&
   matchesRecordedEditionRule(value) && value.editionEntitlements.freeLaunchTicket === (value.eventID !== null));
 export type NativeEditionReceipt = Readonly<z.infer<typeof nativeEditionReceiptSchema>>;
 

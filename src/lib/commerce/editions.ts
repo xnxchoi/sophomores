@@ -146,7 +146,7 @@ export function commerceEditionOfferFrom(catalogue: CommerceEditionCatalogue, pr
     catalogue.product.title.length > 200 || catalogue.editions.length !== 1) return null;
   const [edition] = catalogue.editions;
   if (!edition || edition.priceKRW === null) return null;
-  const rule = resolveEditionRule(edition.value, edition.priceKRW);
+  const rule = resolveEditionRule(edition.value, edition.priceKRW, catalogue.product.maximumPerPerson);
   if (!rule) return null;
   return {
     ...rule,

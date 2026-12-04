@@ -360,6 +360,7 @@ try {
         const { attemptAccountingSchema } = await import('../../../src/lib/commerce/payments/accounting')
         const ledger = async (transactionID: string) => attemptAccountingSchema.parse(
           (await rowsFor(transactionID)).reconciliation[0]?.state)
+        await delay(1100)
         // Force the cancellation to commit while another Paid notification's
         // provider read is open. The identical Toss capture must not reuse the old event.
         const paidAfterRefund = await notify(async () => {
@@ -387,6 +388,7 @@ try {
           assert.equal(resolved.active, undefined)
           assert.equal(resolved.generation, unknown.generation + 1)
           assert.equal(resolved.cancellationRecoveryUsed, 2)
+          await delay(1100)
           assert.equal((await (await notify(async () => cancelled)).json()).outcome, 'already-cancelled')
           return settledRead
         })
@@ -628,6 +630,7 @@ try {
         assert.equal(reads, 2)
         const advancedReplay = await webhook(partial, async () => assert.fail('Actual applied proof must replay without a GET'), partialNotice(4_500))
         assert.equal((await advancedReplay.json()).outcome, 'already-reviewed')
+        await delay(1100)
         reads = 0
         const routedOnly = await webhook(partial, async () => { reads++; return providerState(partial, 'PARTIAL_CANCELED', 4_500) }, partialNotice(4_000))
         assert.equal((await routedOnly.json()).outcome, 'already-reviewed')
@@ -639,6 +642,7 @@ try {
         const beforeFull = await ledger(partial.transactionID)
         assert.equal(beforeFull.partialRecoveryUsed, 4)
         assert.equal(beforeFull.cancellationRecoveryUsed, undefined)
+        await delay(1100)
         const full = await webhook(partial, async () => providerState(partial, 'CANCELED', partial.expectedAmount))
         assert.equal(full.status, 200)
         assert.equal((await full.json()).outcome, 'cancellation-verified')

@@ -50,6 +50,7 @@ export async function withSignedRiskEvidence<T>(req: PayloadRequest, event: { id
 
 const attemptKey = (id: string) => `reconciliation-attempt:${id}`
 const globalKey = 'reconciliation-provider-global'
+export const providerNotificationScope = 'reconciliation-provider-notifications'
 export const reconciliationEventScope = (transactionID: string, eventID: string) =>
   `reconciliation-event:${transactionID}:${createHash('sha256').update(eventID).digest('hex')}`
 type LedgerRow = { id: string; state: unknown }
@@ -91,18 +92,36 @@ async function atomic<T>(req: PayloadRequest, payload: PayloadRequest['payload']
     return work(local, now)
   })
 }
+
 const cleanGate = (gate: Gate, now: number): Gate => ({ dispatchedAt: gate.dispatchedAt.filter(at => at > now - 1000),
   reservations: gate.reservations.filter(slot => slot.expiresAt > now && slot.remaining > 0) })
 
-/** Routing spends one shared GET slot before transport, without crowding out existing reservations. */
-export async function admitProviderRoutingRead(req: PayloadRequest): Promise<boolean> {
-  return atomic(req, req.payload, [globalKey], async (local, now) => {
-    const row = await read(local, globalKey)
-    const gate = cleanGate(row ? gateSchema.parse(row.state) : { dispatchedAt: [], reservations: [] }, now)
-    if (gate.dispatchedAt.length + gate.reservations.reduce((sum, slot) => sum + slot.remaining, 0) >= policy.globalGetsPerSecond) return false
-    await save(local, globalKey, row, { ...gate, dispatchedAt: [...gate.dispatchedAt, now] })
-    return true
-  })
+/** At most one notification routing call per rolling second; keep the aggregate ceiling at five. */
+export async function admitProviderRoutingRead(req: PayloadRequest, source: 'notification' | 'internal' = 'internal'): Promise<boolean> {
+  const notificationRead = source === 'notification'
+  try {
+    if (notificationRead) {
+      // Spend notification admission even if the shared ledger is busy, so a
+      // burst of refused notices cannot keep contending for the checkout lock.
+      const admitted = await atomic(req, req.payload, [providerNotificationScope], async (local, now) => {
+        const row = await read(local, providerNotificationScope)
+        if (row && gateSchema.parse(row.state).dispatchedAt.some(at => at > now - 1000)) return false
+        await save(local, providerNotificationScope, row, { dispatchedAt: [now], reservations: [] })
+        return true
+      })
+      if (!admitted) return false
+    }
+    return await atomic(req, req.payload, [globalKey], async (local, now) => {
+      const row = await read(local, globalKey)
+      const gate = cleanGate(row ? gateSchema.parse(row.state) : { dispatchedAt: [], reservations: [] }, now)
+      if (gate.dispatchedAt.length + gate.reservations.reduce((sum, slot) => sum + slot.remaining, 0) >= policy.globalGetsPerSecond) return false
+      await save(local, globalKey, row, { ...gate, dispatchedAt: [...gate.dispatchedAt, now] })
+      return true
+    })
+  } catch (error) {
+    if (source === 'notification' && error instanceof KnownLedgerRejection && error.busy) return false
+    throw error
+  }
 }
 const freshAttempt = (identity: ReconciliationIdentity): AttemptAccounting => ({ identity, generation: 0, ordinaryUsed: 0,
   riskUsed: 0, nextCheckAt: 0, riskEvents: [], events: [], riskProofs: [] })

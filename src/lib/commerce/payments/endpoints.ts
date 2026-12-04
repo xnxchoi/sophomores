@@ -1,7 +1,7 @@
 import type { Endpoint, PayloadRequest } from 'payload'
 import { z } from 'zod'
 import { assertCommerceBrowserMutation } from '../access'
-import { hasLocalRequestAuthority } from '../../phone-verification/server/local-request'
+import { hasConfiguredRequestAuthority } from '../../phone-verification/server/local-request'
 import { providerPaymentId } from './payment-id'
 import { adapterConfig, attemptReadStop, canStartNativePayment, paymentRequest, paymentReturnOrigin, providerPayment, readOwnedPaymentTransaction, readPaymentTransaction, type AdapterDependencies } from './adapter'
 import { assertPaymentRiskReviewed, assertPurchaseWithoutPaidReview, failedEvidence, PaymentReviewRequired, retireFailedPayment } from './review'
@@ -18,6 +18,9 @@ import { currentRefundTerms, sameRefundTerms } from './refund-terms'
 import { acceptsProviderAttempt, canRecordTestCard, tossKeyMismatch } from './native-live'
 
 const verifiedWebhooks = new WeakMap<PayloadRequest, { id: string; type: string }>()
+const notificationRequests = new WeakSet<PayloadRequest>()
+let pendingNotifications = 0
+const maxPendingNotifications = 2
 /** A capability held for one verified native request dispatch, never req.context/body. */
 export const isVerifiedCommerceWebhook = (req: PayloadRequest): boolean => verifiedWebhooks.has(req)
 export const verifiedCommerceEvent = (req: PayloadRequest) => verifiedWebhooks.get(req)
@@ -53,6 +56,7 @@ async function boundedText(req: PayloadRequest, limit: number): Promise<string> 
 const response = (status: number, data: unknown) => Response.json(data, { status,
   headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } })
 const unavailable = () => response(409, { message: 'Payment could not be confirmed' })
+const notificationBusy = () => response(503, { outcome: 'rate-stop' })
 
 export function createAdapterEndpoints(deps: AdapterDependencies,
   authorizeMutation = assertCommerceBrowserMutation): Endpoint[] {
@@ -138,16 +142,23 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
     try {
       const config = adapterConfig(deps, req)
       const url = new URL(req.url ?? '')
-      const authority = config.origin.startsWith('http:') ? hasLocalRequestAuthority(req as Request, config.origin)
-        : url.origin === config.origin && (!req.headers.has('host') || req.headers.get('host') === new URL(config.origin).host)
+      const authority = hasConfiguredRequestAuthority(req as Request, config.origin)
       if (!authority || url.search || req.headers.has('rsc')) throw new Error('Request rejected')
-      // Notification fields can only acknowledge an exact committed replay; fresh evidence always comes from Toss GET.
-      const event = tossWebhookSchema.extend({ data: tossWebhookSchema.shape.data.extend({
-        status: z.string().max(40).optional(), lastTransactionKey: z.string().min(1).max(200).nullish(),
-      }) }).parse(JSON.parse(await boundedText(req, 16384)))
-      const paymentID = paymentIdSchema.parse(event.data.orderId)
-      const partialReplay = event.data.status === 'PARTIAL_CANCELED' ? event.data.lastTransactionKey ?? undefined : undefined
-      return await reconcileProviderPayment(req, paymentID, deps, partialReplay)
+      if (pendingNotifications >= maxPendingNotifications) return notificationBusy()
+      pendingNotifications++
+      notificationRequests.add(req)
+      try {
+        // Notification fields can acknowledge an exact committed replay; fresh evidence always comes from Toss GET.
+        const event = tossWebhookSchema.extend({ data: tossWebhookSchema.shape.data.extend({
+          status: z.string().max(40).optional(), lastTransactionKey: z.string().min(1).max(200).nullish(),
+        }) }).parse(JSON.parse(await boundedText(req, 16384)))
+        const paymentID = paymentIdSchema.parse(event.data.orderId)
+        const partialReplay = event.data.status === 'PARTIAL_CANCELED' ? event.data.lastTransactionKey ?? undefined : undefined
+        return await reconcileProviderPayment(req, paymentID, deps, partialReplay)
+      } finally {
+        notificationRequests.delete(req)
+        pendingNotifications--
+      }
     } catch (error) {
       // Unknown completion stays a 503 so Toss redelivers; every other failure is the generic 409.
       return error instanceof ReconciliationCompletionUnknown ? response(503, { message: 'Payment outcome is being confirmed' }) : unavailable()
@@ -191,8 +202,8 @@ export async function reconcileProviderPayment(req: PayloadRequest, paymentID: s
     req.user = { ...customer, collection: 'users' } as PayloadRequest['user']
     req.data = data
     req.text = async () => JSON.stringify(data)
-    if (!await admitProviderRoutingRead(req)) return response(503, { outcome: 'rate-stop' })
-    // The notification is not evidence. Every routing GET uses the durable shared ceiling.
+    if (!await admitProviderRoutingRead(req, notificationRequests.has(req) ? 'notification' : 'internal')) return notificationBusy()
+    // Transport admission is not evidence. Only the authenticated response below can start reconciliation.
     const routed = await (deps.getPayment ? deps.getPayment({ paymentId: paymentID }) : getTossPayment(config, paymentID))
     const observed = z.object({ status: z.string().max(40), lastTransactionKey: z.string().min(1).max(200).nullish(),
       amount: z.object({ cancelled: z.int().nonnegative() }).optional() }).safeParse(routed)

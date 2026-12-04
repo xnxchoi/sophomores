@@ -89,3 +89,52 @@ test('wrong origin and the retired webhook shape are refused before any Payload 
     assert.equal(payloadAccess, 0)
   }
 })
+
+test('webhook accepts only its canonical host or the exact opted-in proxy listener', async (t) => {
+  const origin = 'https://preview.example.com'
+  const listener = 'https://0.0.0.0:3000'
+  const endpoint = createAdapterEndpoints({ config: { ...config, origin },
+    getPayment: async () => assert.fail('Unknown attempt must not read Toss') }).find(item => item.path === '/webhooks')!
+  const request = async (target: string, headers: Record<string, string> = {}) => {
+    const req = Object.assign(new Request(target + '/api/payments/toss/webhooks', { method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ eventType: 'PAYMENT_STATUS_CHANGED', data: { orderId: paymentID } }) }),
+    { payload: { findByID: async () => null } }) as unknown as PayloadRequest
+    return (await endpoint.handler(req)).status
+  }
+  const variable = 'TRUSTED_PROXY_LISTENER_ORIGIN'
+  const oldValue = process.env[variable]
+  t.after(() => { if (oldValue === undefined) delete process.env[variable]; else process.env[variable] = oldValue })
+  delete process.env[variable]
+  assert.equal(await request(origin, { host: 'preview.example.com' }), 200)
+  assert.equal(await request(listener, { host: 'preview.example.com' }), 409)
+  process.env[variable] = listener
+  assert.equal(await request(listener, { host: 'preview.example.com', 'x-forwarded-host': 'preview.example.com' }), 200)
+  assert.equal(await request(listener, { host: 'shop.preview.example.com', 'x-forwarded-host': 'preview.example.com' }), 409)
+  assert.equal(await request(listener, { host: 'preview.example.com', 'x-forwarded-host': 'other.example.com' }), 409)
+  assert.equal(await request('https://127.0.0.1:3000', { host: 'preview.example.com' }), 409)
+})
+
+test('webhook admits only two concurrent notifications and releases their slots', { timeout: 5000 }, async () => {
+  const endpoint = createAdapterEndpoints({ config }).find(item => item.path === '/webhooks')!
+  let waiting = 0
+  let allWaiting!: () => void
+  let release!: () => void
+  const started = new Promise<void>(resolve => { allWaiting = resolve })
+  const hold = new Promise<void>(resolve => { release = resolve })
+  const request = () => endpoint.handler(Object.assign(new Request(config.origin + '/api/payments/toss/webhooks', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ eventType: 'PAYMENT_STATUS_CHANGED', data: { orderId: paymentID } }),
+  }), { payload: { findByID: async () => { if (++waiting === 2) allWaiting(); await hold; return null } } }) as unknown as PayloadRequest)
+  const first = request(), second = request()
+  try {
+    await started
+    const busy = await request()
+    assert.equal(busy.status, 503)
+    assert.deepEqual(await busy.json(), { outcome: 'rate-stop' })
+  } finally {
+    release()
+    await Promise.all([first, second])
+  }
+  assert.equal((await request()).status, 200)
+})

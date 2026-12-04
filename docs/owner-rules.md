@@ -134,6 +134,8 @@ Format: one rule per bullet, the date it was given (YYYY-MM-DD), a short owner q
 - Exception: don't copy The Hideaway's mobile/touch scroll setup, which is broken on phones; fix ours from stripe.press, Lenis and Motion docs (2026-11-30).
 - Arc Pro is in use, within the 2026-11-19 rule (2026-11-28, supersedes AGENTS.md's "not used without owner approval"). "Pro within the rule".
 - Arc is the skeleton, Sophomores is the look: keep Arc's anatomy, states and interaction, but restyle everything visible, including alignment and padding, so nothing ships looking stock (2026-11-28, reaffirmed 2026-11-29). "skeletons we borrow from ArcUI ... implement it to our own style".
+- Arc Pro is a first-class reference: where no clearer reference exists (Hideaway, stripe.press, Osklen, MetaLab), Arc Pro is the default point of reference, searched first; adapted, never copied blindly (2026-12-04). "make ArcUI Pro ... pro ... one of the first class libraries we refer to".
+- /account takes Arc's settings-page layout as it is (2026-12-04). "just look at the ArcUI layout and ... pour it over".
 - Never replace with Arc: Hideaway page designs, the shop 3D scene, the owner's footer or the logo (2026-11-28).
 - Stateful buttons use Arc's action button, styled our way (2026-11-30).
 - Colour is ordinary design work again; earlier explicit colour choices stand, such as no green in auth and the header pill grey (2026-12-02, supersedes the 2026-11-16 colour hold and AGENTS.md's "keep the current colours").

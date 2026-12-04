@@ -139,6 +139,15 @@ sudo docker start sophomores-review-<live>             # 3. start the app again;
 - **The order is always migrate first, then the app.** New code expects the new columns, and additive migrations are safe for the old app.
 - **Migrations must stay additive and compatible with the serving image.** When the swap rolls back, the previous app keeps serving on the migrated database; a destructive or renaming migration breaks it. Review every migration on that basis before it ships.
 - No deploy, swap or recovery can overlap the run: the one lock covers backup, migrate and swap.
+- **Manual release (operator, on the VPS):** the fourth argument is the caller's branch, the ref of the deploy run that built the images. For a release of a `main` build, use `refs/heads/main`. cosign pins the certificate's ref claim to it, so a digest built on another branch is refused.
+  ```
+  # public GHCR packages: no token. For a private package, pipe the read token on stdin (never as an argument):
+  sudo /usr/local/sbin/sophomores-deploy-release preview \
+    ghcr.io/xnxchoi/sophomores@sha256:<app digest> \
+    ghcr.io/xnxchoi/sophomores-key-grant@sha256:<migrate digest> \
+    refs/heads/main
+  ```
+  The release refuses production from any ref but `refs/heads/main`. The previous script is kept as `/usr/local/sbin/sophomores-deploy-release.bak-20261204-1210`.
 - **Provenance on the privileged path (cosign keyless, 4 Dec 2026):** both build workflows attest each pushed digest (`build-image.yml`, `build-key-grant-image.yml`) with a release predicate (commit, workflow ref, run). `deploy-release` checks the app and migrate digests before the backup in two cosign calls. One `verify-attestation` call per digest, with this repository, GitHub's OIDC issuer, the identity regexp, and the certificate's ref claim pinned to the caller: the deploy run's branch (`refs/heads/<branch>`, passed by `deploy.yml` as the fourth argument; production must be `refs/heads/main`). cosign matches the ref claim exactly, so a branch is pinned by value, not by pattern (a regex is refused, tested). The same call is pinned to the release label with `--certificate-github-workflow-sha`, and its own output must carry every statement for the digest with that commit; a statement without a commit, or with another one, is a refusal. The label is the trust anchor only through cosign's certificate check, never by itself. cosign v3.1.6 is installed at `/usr/local/bin/cosign` (sha256 `318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6`, checked against the release's checksum file). Tested on real builds from branch `hardening/provenance-cosign-20261204` (head `bb0a84ea4`): app image `sha256:9de45bfe…` and key-grant image `sha256:d0759c6b…` both verify for the commit; a pre-provenance key-grant image (`7ffd5861…`) is refused. Open after landing: rerun the same on a build of `main`, and the reusable app-build path through `deploy.yml` (its identity is accepted by the regexp, not yet exercised).
 - Re-running after a failure is safe: every step checks again, and `migrate` on a migrated database changes nothing.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sophomores-deploy-release <preview|production> <app image digest> <migrate image digest>   (optional GHCR read token on stdin)
+# sophomores-deploy-release <preview|production> <app image digest> <migrate image digest> <caller ref refs/heads/<branch>>   (optional GHCR read token on stdin)
 #
 # The one ordered deploy path for a target: back up its database, migrate it, then swap the app (deploy-swap.sh).
 # Installed on the VPS as /usr/local/sbin/sophomores-deploy-release (root 0755). deploy-swap.sh never migrates; this

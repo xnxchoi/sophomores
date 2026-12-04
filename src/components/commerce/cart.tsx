@@ -32,7 +32,7 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
   const t = useTranslations("Customer.components_commerce_cart");
   const offer = useTranslations("Customer.components_commerce_book_offer");
   const { lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
-    removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
+    removingLineID, refreshing, canRefresh, retryingQuantity, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   const localPending = memberID !== undefined && memberID === localPendingFor;
 
   return <section aria-label={t("contents")} aria-busy={busy} className={cn("grid min-w-0 gap-8",
@@ -51,7 +51,7 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
         <ul className="divide-y divide-border border-y border-border starting:opacity-0 transition-opacity duration-300 ease-out">
           {lines.map((line, index) => <CartRow key={line.id || index} line={line} number={index + 1}
             onQuantity={(quantity) => void changeQuantity(line, quantity)}
-            disabled={!line.id || purchased} busy={busy || quantityStale} removing={removingLineID !== null && removingLineID === line.id}
+            disabled={!line.id || purchased} busy={busy} removing={removingLineID !== null && removingLineID === line.id}
             onRemove={() => line.id && void remove(line.id)} />)}
         </ul>
       </>}
@@ -70,7 +70,7 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
         <p role="status" aria-atomic="true" className="sr-only">
           {totalKRW !== null ? t("estimatedTotalAnnouncement", { amount: totalKRW.toLocaleString("ko-KR") }) : ""}
         </p>
-        {canRefresh && <ActionButton variant="text" disabled={busy} status={refreshing ? "pending" : "idle"} label={t("refresh")} pendingLabel={t("refreshing")}
+        {canRefresh && <ActionButton variant="text" disabled={busy} status={refreshing ? "pending" : "idle"} label={t(retryingQuantity ? "tryAgain" : "refresh")} pendingLabel={t("refreshing")}
           idleIcon={<RotateCw aria-hidden="true" className="size-3.5" />} onClick={() => void refresh()}
           className="text-xs uppercase tracking-[0.04em] text-foreground" />}
       </div>

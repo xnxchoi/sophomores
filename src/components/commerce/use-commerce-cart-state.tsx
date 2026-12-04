@@ -27,6 +27,26 @@ export type CheckoutReason = "checkout-held" | "loading" | "empty" | "busy" | "p
 // Auth's browser cart parses storage on every read, so keep one snapshot per content for useSyncExternalStore.
 let guestSnapshot: { key: string; lines: readonly GuestCartLine[] } = { key: "[]", lines: [] };
 const noGuestLines: readonly GuestCartLine[] = [];
+type QuantityTarget = Readonly<{ memberID: string; cartID: string; itemID: string; quantity: number }>;
+type QuantityRecovery = Readonly<{ target: QuantityTarget; phase: "writing" | "retry" | "read" }>;
+const noQuantityRecoveries: readonly QuantityRecovery[] = [];
+let quantityRecoveries = noQuantityRecoveries;
+const quantityListeners = new Set<() => void>();
+const readQuantityRecoveries = () => quantityRecoveries;
+const serverQuantityRecoveries = () => noQuantityRecoveries;
+function subscribeQuantityRecoveries(listener: () => void) {
+  quantityListeners.add(listener);
+  return () => { quantityListeners.delete(listener); };
+}
+function sameQuantityLine(a: QuantityTarget, b: QuantityTarget) {
+  return a.memberID === b.memberID && a.cartID === b.cartID && a.itemID === b.itemID;
+}
+function trackQuantity(target: QuantityTarget, phase?: QuantityRecovery["phase"]) {
+  const remaining = quantityRecoveries.filter((entry) => !sameQuantityLine(entry.target, target));
+  const next = phase ? { target, phase } : undefined;
+  quantityRecoveries = next ? [...remaining, next] : remaining;
+  for (const listener of quantityListeners) listener();
+}
 function readGuestLines(memberID?: string) {
   const lines = listGuestCart(undefined, memberID);
   const key = JSON.stringify(lines);
@@ -74,17 +94,19 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   // A quantity write in flight: every row and checkout is busy until it settles (no input is silently dropped).
   const [quantityPending, setQuantityPending] = useState(false);
   const [quantityFailed, setQuantityFailed] = useState(false);
-  // A saved or uncertain write followed by a failed read leaves checkout blocked until refresh.
-  const [unconfirmed, setUnconfirmed] = useState<{
-    memberID: string; cartID: string; expected?: { itemID: string; quantity: number };
-  }>();
+  // A drawer may unmount before the request settles; keep the fence outside it.
+  const recoveries = useSyncExternalStore(subscribeQuantityRecoveries, readQuantityRecoveries, serverQuantityRecoveries);
   const [quantityRead, setQuantityRead] = useState<{
     source: typeof cart; memberID: string; items: NonNullable<Cart["items"]>;
   }>();
   const changing = useRef(false);
   const mounted = useRef(false);
   const cartID = cart?.id == null ? undefined : String(cart.id);
-  const quantityStale = !!unconfirmed && unconfirmed.memberID === memberID && unconfirmed.cartID === cartID;
+  const inThisCart = ({ target }: QuantityRecovery) => target.memberID === memberID && target.cartID === cartID;
+  const cartRecoveries = recoveries.filter(inThisCart);
+  const quantityWriting = cartRecoveries.some(({ phase }) => phase === "writing");
+  const quantityStale = cartRecoveries.some(({ phase }) => phase !== "writing");
+  const writeInProgress = () => readQuantityRecoveries().some((entry) => inThisCart(entry) && entry.phase === "writing");
   const current = useRef({ memberID, cartID });
   useLayoutEffect(() => { current.current = { memberID, cartID }; }, [memberID, cartID]);
   useEffect(() => {
@@ -121,7 +143,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   }, [resolveProducts, unknownKey, refreshVersion]);
   const resolving = !!unknownKey && !settled.has(unknownKey);
   const pending = action?.kind === "removing" || action?.kind === "refreshing";
-  const busy = pending || isLoading || quantityPending;
+  const busy = pending || isLoading || quantityPending || quantityWriting;
   const purchased = !!cart?.purchasedAt || cart?.status === "purchased";
   // Bounded wait: a signed-in cart that never arrives (the member or cart read stays empty) becomes a retry state after
   // 8 s, never endless loading (Hamlet, 4 Dec). Both states keep checkout closed (checkoutReason "loading" while waiting).
@@ -156,22 +178,16 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       available: product?.kind === "membership" && validQuantity && !variant && !purchased && (product.availableQuantity ?? 0) >= quantity,
       productHref: product?.productHref ?? null };
   };
-  // Quantity: an account line writes its absolute quantity and rereads the saved cart once acknowledged; a browser line
-  // writes to the browser cart. A refused write leaves the stored quantity as it was and says so (quantityFailed).
+  // Account writes set an absolute quantity; guest writes stay in the browser cart.
   async function changeQuantity(line: CartLine, quantity: number): Promise<boolean> {
-    if (changing.current || busy || purchased || quantityStale || !line.id || quantity === line.quantity) return false;
+    if (changing.current || busy || writeInProgress() || purchased || !line.id || quantity === line.quantity) return false;
     if (!guest && (!ownActiveCart || !cartID || !memberID || !stillHere() || !items.some((item) => item.id === line.id))) return false;
     changing.current = true;
     setQuantityPending(true);
     let outcome: "saved" | "refused" | "unknown" = "refused";
-    let unresolved: typeof unconfirmed;
     try {
       if (!guest && cartID && memberID) {
-        outcome = await updateSavedCartLineQuantity(memberID, cartID, line.id, quantity);
-        if (outcome !== "refused" && stillHere()) {
-          const expected = outcome === "unknown" ? { itemID: line.id, quantity } : undefined;
-          if (!await confirmQuantityCart(memberID, cartID, expected)) unresolved = { memberID, cartID, expected };
-        }
+        outcome = await saveQuantity({ memberID, cartID, itemID: line.id, quantity }, true);
       } else if (guest) {
         outcome = await updateGuestCartLineQuantity(line.productID, quantity, undefined, { maximum: line.maxQuantity, memberID, stillCurrent: () => mounted.current })
           ? "saved" : "refused";
@@ -182,13 +198,32 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       changing.current = false;
       if (mounted.current) {
         setQuantityPending(false);
-        if (guest || stillHere()) {
-          setQuantityFailed(outcome === "refused");
-          setUnconfirmed(unresolved);
-        }
+        if (guest || stillHere()) setQuantityFailed(outcome === "refused");
       }
     }
-    return outcome === "saved" && !unresolved;
+    return outcome === "saved";
+  }
+
+  async function saveQuantity(target: QuantityTarget, automaticReplay: boolean) {
+    const { memberID: owner, cartID: id, itemID, quantity } = target;
+    const previous = readQuantityRecoveries().find((entry) => sameQuantityLine(entry.target, target));
+    trackQuantity(target, "writing");
+    let outcome = await updateSavedCartLineQuantity(owner, id, itemID, quantity);
+    let resolvingUnknown = !automaticReplay || previous?.phase === "retry";
+    // Reapply exactly the same absolute value through the server's cart lock, at most once.
+    if (outcome === "unknown" && automaticReplay && stillHere()) {
+      resolvingUnknown = true;
+      outcome = await updateSavedCartLineQuantity(owner, id, itemID, quantity);
+    }
+    if (outcome === "unknown") {
+      trackQuantity(target, "retry");
+    } else if (outcome === "refused" && !resolvingUnknown) {
+      trackQuantity(previous?.target ?? target, previous?.phase);
+    } else {
+      // A replay may be refused after the first request saved, so show the actual persisted cart.
+      trackQuantity(target, stillHere() && await confirmQuantityCart(owner, id) ? undefined : "read");
+    }
+    return outcome;
   }
   const lines: CartLine[] = items.map(toLine);
   const localLines: CartLine[] = localItems.map(toLine);
@@ -246,11 +281,15 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
 
   async function remove(lineID: string) {
     if (guest) { await removeLocal(lineID); return; }
-    if (changing.current || busy || !cartID || !memberID || !stillHere() || !items.some((item) => item.id === lineID)) return;
+    if (changing.current || busy || writeInProgress() || !cartID || !memberID || !stillHere() || !items.some((item) => item.id === lineID)) return;
     changing.current = true;
     setAction({ kind: "removing", itemID: lineID });
+    const recovery = readQuantityRecoveries().find((entry) => inThisCart(entry) && entry.target.itemID === lineID);
+    if (recovery) trackQuantity(recovery.target, "writing");
+    let removed = false;
     try {
-      if (!await removeSavedCartLine(memberID, cartID, lineID)) {
+      removed = await removeSavedCartLine(memberID, cartID, lineID);
+      if (!removed) {
         if (stillHere()) setAction({ kind: "removal-unconfirmed", itemID: lineID });
         return;
       }
@@ -258,13 +297,26 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       refreshHeader?.("cart", memberID);
       if (!stillHere()) return;
       try {
-        await refreshCart();
-        if (stillHere()) setAction({ kind: "removed", itemID: lineID });
+        if (recovery) {
+          if (!await confirmQuantityCart(memberID, cartID)) {
+            if (stillHere()) setAction({ kind: "refresh-error" });
+            return;
+          }
+          trackQuantity(recovery.target);
+        } else {
+          await refreshCart();
+        }
+        if (stillHere()) {
+          setAction({ kind: "removed", itemID: lineID });
+        }
       } catch {
         if (stillHere()) setAction({ kind: "refresh-error" });
       }
     } catch { if (stillHere()) setAction({ kind: "remove-error", itemID: lineID }); }
     finally {
+      if (recovery && readQuantityRecoveries().some((entry) => entry.target === recovery.target && entry.phase === "writing")) {
+        trackQuantity(recovery.target, removed ? "read" : recovery.phase);
+      }
       changing.current = false;
       if (mounted.current && !stillHere()) setAction(null);
     }
@@ -277,15 +329,24 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   }
 
   async function refresh() {
-    if (changing.current || busy || !cartID || !memberID || !stillHere()) return;
+    if (changing.current || busy || writeInProgress() || !cartID || !memberID || !stillHere()) return;
     changing.current = true;
     setAction({ kind: "refreshing" });
-    // Refresh is an independent server reread, not an acknowledgement of a write.
     refreshHeader?.("cart", memberID);
     try {
-      if (quantityStale) {
-        if (!await confirmQuantityCart(memberID, cartID, unconfirmed?.expected)) {
-          if (stillHere()) setAction({ kind: "refresh-error" });
+      const recovery = readQuantityRecoveries().find(inThisCart);
+      if (recovery) {
+        const { target, phase } = recovery;
+        if (phase === "retry") {
+          const outcome = await saveQuantity(target, false);
+          // A late removal can leave a stale row on screen. An update cannot recreate that exact row.
+          if (outcome === "unknown" && stillHere()) await readQuantityRecovery(target, true);
+          if (stillHere()) setQuantityFailed(outcome === "refused");
+        } else {
+          await readQuantityRecovery(target);
+        }
+        if (readQuantityRecoveries().some((entry) => sameQuantityLine(entry.target, target))) {
+          if (stillHere()) setAction(phase === "retry" ? null : { kind: "refresh-error" });
           return;
         }
       } else {
@@ -298,8 +359,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       setSettled(new Set());
       setRefreshVersion(stockRead.current);
       if (stillHere()) {
-        setQuantityFailed(false);
-        setUnconfirmed(undefined);
+        if (!recovery) setQuantityFailed(false);
         setAction({ kind: "refreshed" });
       }
     }
@@ -310,11 +370,16 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     }
   }
 
-  async function confirmQuantityCart(owner: string, id: string, expected?: { itemID: string; quantity: number }) {
+  async function readQuantityRecovery(target: QuantityTarget, mustBeAbsent = false) {
+    trackQuantity(target, "writing");
+    const confirmed = await confirmQuantityCart(target.memberID, target.cartID, mustBeAbsent ? target.itemID : undefined);
+    trackQuantity(target, confirmed ? undefined : mustBeAbsent ? "retry" : "read");
+    return confirmed;
+  }
+
+  async function confirmQuantityCart(owner: string, id: string, absentItemID?: string) {
     const saved = await readSavedQuantityCart(owner, id);
-    if (!saved || !stillHere()) return false;
-    // A read of the old quantity may have raced a POST that is still committing.
-    if (expected && !saved.items.some(({ id: itemID, quantity }) => itemID === expected.itemID && quantity === expected.quantity)) return false;
+    if (!saved || !stillHere() || (absentItemID && saved.items.some((item) => item.id === absentItemID))) return false;
     setQuantityRead({ source: cart, memberID: owner, items: saved.items });
     return true;
   }
@@ -325,6 +390,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     shippingKRW: quoted ? membership.shippingKRW : null, totalKRW: quoted ? total : null,
     checkoutAvailable: editionCheckout, editionStockReason, checkoutReason, checkoutHref: editionCheckout ? editionCheckoutHref : null,
     removingLineID: action?.kind === "removing" ? action.itemID : null, refreshing: action?.kind === "refreshing",
-    canRefresh: !!cart, remove, refresh, localLines, removeLocal, memberID,
+    canRefresh: !!cart, retryingQuantity: cartRecoveries[0]?.phase === "retry",
+    remove, refresh, localLines, removeLocal, memberID,
   };
 }

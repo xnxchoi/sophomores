@@ -46,7 +46,7 @@ freeShippingThresholdKRW?: number | null;
   const offer = useTranslations("Customer.components_commerce_book_offer");
   const column = useCartColumn();
   const { lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
-    checkoutReason, removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
+    checkoutReason, removingLineID, refreshing, canRefresh, retryingQuantity, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   // The stack shows what's in this cart (their cartQuantitiesByBookId): the member's cart once signed in, not only the browser's.
   const report = column?.report, conceal = column?.conceal;
   const counts = lines.filter((line) => line.quantity > 0).map((line) => line.productID + ":" + line.quantity).join(",");
@@ -118,7 +118,7 @@ freeShippingThresholdKRW?: number | null;
   // Feedback and Refresh whenever the member's cart exists (canRefresh), the empty saved cart included (Review-B, 27 Nov).
   const status = <>
     <p role="status" className="mt-3 min-h-[18px] text-[11px] leading-[1.5] text-muted-foreground">{feedback}</p>
-    {canRefresh && <ActionButton variant="text" disabled={busy} status={refreshing ? "pending" : "idle"} label={t("refresh")} pendingLabel={t("refreshing")}
+    {canRefresh && <ActionButton variant="text" disabled={busy} status={refreshing ? "pending" : "idle"} label={t(retryingQuantity ? "tryAgain" : "refresh")} pendingLabel={t("refreshing")}
       idleIcon={<RotateCw aria-hidden="true" className="size-3" />} onClick={() => void refresh()}
       className="min-h-8 text-[11px] uppercase tracking-[0.04em] text-foreground pointer-coarse:min-h-11" />}
   </>;
@@ -140,7 +140,7 @@ freeShippingThresholdKRW?: number | null;
     <ul>
       {lines.map((line, index) => <ShopCartRow key={line.id || index} line={line} number={index + 1}
         onQuantity={(quantity) => void changeQuantity(line, quantity)}
-        disabled={!line.id || purchased} busy={busy || quantityStale} removing={removingLineID !== null && removingLineID === line.id}
+        disabled={!line.id || purchased} busy={busy} removing={removingLineID !== null && removingLineID === line.id}
         onRemove={() => line.id && void remove(line.id)} />)}
     </ul>
     {local}

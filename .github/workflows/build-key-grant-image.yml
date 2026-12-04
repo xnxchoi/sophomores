@@ -45,6 +45,7 @@ jobs:
           context: .
           file: deployment/Dockerfile.key-grant
           platforms: linux/amd64
+          build-args: RELEASE_ID=${{ github.sha }}
           tags: ${{ steps.ref.outputs.image }}:${{ github.sha }}
           push: true
           provenance: false
@@ -57,3 +58,19 @@ jobs:
         run: |
           echo "Key-job image for install-key-job.sh --image: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
           echo "$IMAGE"
+
+      # Receipt the deploy workflow checks before it migrates with this image: the digest, from this run's commit.
+      - name: Receipt for the migrate image
+        id: receipt
+        env:
+          IMAGE: ${{ steps.ref.outputs.image }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p receipt && printf '%s@%s\n' "$IMAGE" "$DIGEST" > receipt/image.txt
+          echo "digest=${DIGEST#sha256:}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-grant-receipt-${{ steps.receipt.outputs.digest }}
+          path: receipt/image.txt
+          retention-days: 90

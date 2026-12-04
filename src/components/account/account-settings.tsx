@@ -9,7 +9,7 @@ import { announceMemberSessionChange } from "@/lib/member-auth/session-change";
 import { createMemberClient } from "@/lib/member-auth/client";
 import { leaveAfterSignOut } from "@/lib/member-auth/browser-copies";
 import { memberSignInHref } from "@/lib/member-auth/paths";
-import { SettingsShell, type SettingsSection } from "./settings-shell";
+import { SettingsPage as SettingsShell, type SettingsSection } from "@/components/arc/blocks/settings-page/settings-page";
 
 /** Copy comes from the server page (getTranslations("AccountSettings")), so no client namespace is needed. */
 export interface AccountSettingsLabels {

@@ -47,7 +47,7 @@ test('HTTP: creates a separate HttpOnly local session and never trusts forwarded
     assert.equal((await behind.issue(viaProxy())).status, 403, 'without the opt-in the listener is not this origin');
     process.env.TRUSTED_PROXY_LISTENER_ORIGIN = 'https://0.0.0.0:3000';
     assert.equal((await behind.issue(viaProxy())).status, 201);
-    assert.equal((second.calls.at(-1)!.input as { ipKey: string }).ipKey, '203.0.113.9');
+    assert.equal((second.calls.at(-1)!.input as { ipKey: string }).ipKey, 'loopback', 'a listener URL does not authenticate the TCP peer');
   } finally {
     if (previous === undefined) delete process.env.TRUSTED_PROXY_LISTENER_ORIGIN; else process.env.TRUSTED_PROXY_LISTENER_ORIGIN = previous;
   }

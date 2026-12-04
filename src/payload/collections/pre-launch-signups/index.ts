@@ -55,6 +55,8 @@ export const PreLaunchSignups: CollectionConfig = {
       admin: { readOnly: true }, access: { update: () => false } },
     { name: "messageConfirmationHash", type: "text", unique: true, hidden: true,
       access: { read: () => false, update: () => false }, custom: { "plugin-import-export": { disabled: true } } },
+    { name: "messageConfirmationEmail", type: "text", hidden: true,
+      access: { read: () => false, update: () => false }, custom: { "plugin-import-export": { disabled: true } } },
     { name: "messageConfirmationExpiresAt", type: "date", hidden: true,
       access: { read: () => false, update: () => false }, custom: { "plugin-import-export": { disabled: true } } },
     { name: "source", type: "text", defaultValue: "pre-launch-modal", admin: { readOnly: true } }

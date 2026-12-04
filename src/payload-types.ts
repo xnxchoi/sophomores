@@ -1353,6 +1353,7 @@ export interface PreLaunchSignup {
   messageConsentVersion?: string | null;
   messageConfirmedAt?: string | null;
   messageConfirmationHash?: string | null;
+  messageConfirmationEmail?: string | null;
   messageConfirmationExpiresAt?: string | null;
   source?: string | null;
   updatedAt: string;
@@ -3088,6 +3089,7 @@ export interface PreLaunchSignupsSelect<T extends boolean = true> {
   messageConsentVersion?: T;
   messageConfirmedAt?: T;
   messageConfirmationHash?: T;
+  messageConfirmationEmail?: T;
   messageConfirmationExpiresAt?: T;
   source?: T;
   updatedAt?: T;

@@ -77,8 +77,8 @@ export function configuredRequestOrigin(request: Request, origin: string, env: E
 
 /**
  * The caller's address, trusted by the member email entry boundary (src/lib/member-auth/email-entry.ts):
- * X-Real-IP, and only when the request reached the configured trusted-proxy listener for this origin. Otherwise null,
- * so a forged header never buys a fresh rate-limit bucket.
+ * X-Real-IP only from the configured proxy TCP peer on the expected listener.
+ * For a direct request use the observed peer, never a caller-provided address.
  */
 export function trustedClientAddress(request: Request, origin: string, env: Env = process.env): string | null {
   const normalize = (value: string | null | undefined) => value && !value.includes("%") && isIP(value)

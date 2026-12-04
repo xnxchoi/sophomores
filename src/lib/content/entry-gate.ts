@@ -5,6 +5,10 @@
 
 export const enteredCookie = "sphmrs_entered";
 
+// Off (owner, 4 Dec, via the coordinator: he strongly dislikes the gate as built; it stays off until he says what is
+// wrong). The code stays; the layout and the theme boot script read this one switch.
+export const entryGateEnabled = false;
+
 // Pages a visitor reaches mid-task, often in a fresh or in-app browser: the purchase steps and payment returns (they
 // belong to the payment and auth mechanisms), sign-in, the post-sign-up welcome and the email-link landing that
 // confirms teaser messages. The gate never stands in front of them, on a full load or an in-site navigation; the next

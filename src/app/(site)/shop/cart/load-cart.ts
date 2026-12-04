@@ -8,7 +8,7 @@ import { loadCartProducts, type CartProduct } from "@/lib/commerce/cart-products
 import { loadPaymentMode } from "@/lib/commerce/toss/config";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
-import { signedInCommerceAccount } from "@/lib/commerce/access";
+import { authenticateCommerceMember, signedInCommerceAccount } from "@/lib/commerce/access";
 import type { CartProps } from "./cart-view";
 import { readNativeCheckoutHref } from "../checkout/readiness";
 import { resolveCartEditions } from "./resolve-cart-editions";
@@ -28,7 +28,11 @@ export async function loadCartProps(): Promise<CartProps> {
   let signedIn = false;
   try {
     const runtime = getPayloadMemberRuntime();
-    if (runtime) signedIn = await signedInCommerceAccount(new Request(runtime.config.origin, { headers: await headers() })) !== null;
+    if (runtime && !isReviewCopyRequest()) {
+      const requestHeaders = await headers();
+      const user = await authenticateCommerceMember(await getPayload({ config }), requestHeaders);
+      signedIn = user !== null && await signedInCommerceAccount(new Request(runtime.config.origin, { headers: requestHeaders }), runtime) === String(user.id);
+    }
   } catch { console.error("Cart account could not be loaded."); }
   const editionCheckoutHref = await readNativeCheckoutHref();
   return { products, signedIn, initialCapabilities: await loadPublicMemberCapabilities(),

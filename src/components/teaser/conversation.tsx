@@ -25,11 +25,10 @@ import {
   sectionLengths,
   conversationTiming,
   conversationTyping,
-  textsCompletion
 } from "@/lib/motion-tokens";
 import { lockBeat } from "@/components/shell/site-scroll";
 import { useMobile } from "./use-device-flags";
-import { useCompletionHold, useSectionSteps, useDisplayedStep } from "./section-steps";
+import { useSectionSteps, useDisplayedStep } from "./section-steps";
 import {
   subscribeVisibility,
   serverSnapshot,
@@ -184,33 +183,18 @@ export function Conversation({
   const texts = content.texts;
   const steps = Math.max(1, texts.length);
 
-  const { step: scrollStep, active, progressMotion, scrollYForStep } = useSectionSteps(ref, steps);
+  const { step: scrollStep, active } = useSectionSteps(ref, steps);
 
-  const { shown: displayedStep, skipWait } = useDisplayedStep(
+  const { shown: displayedStep } = useDisplayedStep(
     scrollStep,
     active,
     { duration: chapterStepTokens.texts, steps },
     () => lockBeat(beatLocks.texts.last)
   );
 
-  // The page holds at the first and last text until the display has caught up and the text has typed out
-  // (textsCompletion), as the orbit does.
   // The furthest text revealed while the stage is on screen: each text types once, on its first forward reveal.
   const [typedThrough, setTypedThrough] = useState(-1);
   if (activeViewport && displayedStep > typedThrough) setTypedThrough(displayedStep);
-
-  useCompletionHold({
-    progressMotion,
-    steps,
-    shown: displayedStep,
-    scrollYForStep,
-    stepMs: chapterStepTokens.texts,
-    // A text typing on this arrival (the furthest revealed) waits for its typing; one already typed, only the re-pose.
-    settleMs: displayedStep === typedThrough ? textsCompletion.settleMs : textsCompletion.moveMs,
-    gestureGraceMs: textsCompletion.gestureGraceMs,
-    wheelGapMs: textsCompletion.wheelGapMs,
-    skipWait
-  });
 
   const position = useMotionValue(displayedStep);
   useEffect(() => {

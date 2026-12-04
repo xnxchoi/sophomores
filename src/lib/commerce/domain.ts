@@ -101,7 +101,8 @@ export function createGuestOperationsEndpoint(dependencies: GuestOperationsDepen
       // A full refund commits its request record, then asks Toss, so it runs outside the shared transaction.
       if (operation.action === "refund") {
         if (!isCmsSuperAdmin(req.user)) return Response.json({ error: "Forbidden" }, { status: 403 });
-        return Response.json(await requestOrderRefund({ req, orderID: operation.orderID, reason: operation.reason }), { headers: { "Cache-Control": "no-store" } });
+        const refund = await requestOrderRefund({ req, orderID: operation.orderID, reason: operation.reason });
+        return Response.json(refund, { status: refund.outcome === "record-unconfirmed" ? 503 : 200, headers: { "Cache-Control": "no-store" } });
       }
       isClaimOperation = operation.action === "claim";
       const transact = isClaimOperation ? inClaimTransaction : inCommerceTransaction;

@@ -598,6 +598,7 @@
       "refundRequested": "Toss가 환불을 접수했습니다. Toss가 확인하면 주문 상태가 ‘환불됨’으로 바뀝니다.",
       "refundAlreadyCancelled": "Toss가 이 결제를 이미 취소했습니다. 확인 결과를 받으면 주문이 갱신됩니다.",
       "refundAlreadyRefunded": "이미 환불된 주문입니다.",
+      "refundRecordUnconfirmed": "",
       "refundUnknown": "Toss가 응답하지 않았습니다. 다시 시도하기 전에 Toss Payments 대시보드에서 결제를 확인해주십시오.",
       "refundRefused": "Toss가 환불을 거절했습니다 ({type}).",
       "refundClosed": "이 행사의 환불은 {cutoff}(한국 시간)에 마감되었습니다.",
@@ -1678,6 +1679,9 @@
       "navigation": "주문·결제 메뉴",
       "backToCart": "장바구니로 돌아가기",
       "accountAndOrder": "계정과 주문",
+      "signInTitle": "",
+      "signIn": "",
+      "emptyBagTitle": "",
       "loadFailedTitle": "구매 정보를 불러오지 못했어요.",
       "checkPaymentStatus": "결제 상태 확인하기",
       "backToShop": "상품 안내로 돌아가기"

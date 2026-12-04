@@ -598,6 +598,7 @@
       "refundRequested": "Toss accepted the refund. The order shows Refunded once Toss confirms it.",
       "refundAlreadyCancelled": "Toss has already cancelled this payment. The order updates when its confirmation arrives.",
       "refundAlreadyRefunded": "This order is already refunded.",
+      "refundRecordUnconfirmed": "We couldn't confirm the refund record. We didn't contact Toss on this attempt. Try again.",
       "refundUnknown": "Toss didn't answer. Check the payment in the Toss Payments dashboard before trying again.",
       "refundRefused": "Toss refused the refund ({type}).",
       "refundClosed": "Refunds for this event closed {cutoff} (Seoul time).",
@@ -1678,6 +1679,9 @@
       "navigation": "Checkout navigation",
       "backToCart": "Back to cart",
       "accountAndOrder": "Account and order",
+      "signInTitle": "Sign in to check out",
+      "signIn": "Sign in",
+      "emptyBagTitle": "Your bag is empty",
       "loadFailedTitle": "We couldn't load the purchase information.",
       "checkPaymentStatus": "Check payment status",
       "backToShop": "Back to shop"

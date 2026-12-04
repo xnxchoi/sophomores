@@ -8,7 +8,8 @@ import {
   safeAdminDestination
 } from "@/lib/auth/cms-login";
 import { accountDisplayName } from "@/lib/auth/staff-email";
-import { authenticateStaffSession } from "@/lib/auth/staff-strategy";
+import { authenticateStaffSession, staffBetterAuthStrategy } from "@/lib/auth/staff-strategy";
+import { authenticateCommerceMember } from "@/lib/commerce/access";
 import { staffCmsLoginPlugin } from "@/payload/admin/staff-login-plugin";
 
 const origin = "http://localhost:3000";
@@ -26,6 +27,35 @@ test("staff auth is registered ahead of the customer collection", () => {
     config.collections?.map((collection) => collection.slug),
     ["admins", "users", "orders"]
   );
+});
+
+test("staff can shop as their users identity without changing CMS authentication", async () => {
+  const headers = new Headers();
+  const shopper = { id: "customer-id", collection: "users" };
+  const payload = {
+    config: { routes: { api: "/api" } },
+    betterAuth: { api: { getSession: async () => ({ user: { email: "editor@sophomores.co", emailVerified: true } }) } },
+    find: async () => ({ docs: [{ id: "admin-id", role: "editor" }] }),
+    collections: { users: { config: { auth: { strategies: [{ name: "better-auth", authenticate: async (input: { headers: Headers }) => {
+      assert.equal(input.headers, headers);
+      return { user: shopper };
+    } }] } } } },
+  };
+  assert.equal(await authenticateCommerceMember(payload as never, headers), shopper);
+  const staffAuth = (method: string, path: string) => staffBetterAuthStrategy.authenticate({ headers, payload: payload as never,
+    req: { method, url: origin + path, payloadAPI: "REST" } as never });
+  for (const path of ["initiate", "confirm-order", "resume", "retire"]) {
+    assert.equal((await staffAuth("POST", `/api/payments/toss/${path}`)).user, null);
+  }
+  for (const path of ["pending", "result"]) {
+    assert.equal((await staffAuth("GET", `/api/payments/toss/${path}`)).user, null);
+  }
+  assert.equal((await staffAuth("GET", "/api/carts/count")).user?.id, "admin-id");
+  assert.equal((await staffAuth("POST", "/api/commerce/guest-operations")).user?.id, "admin-id");
+  assert.equal((await staffAuth("GET", "/api/orders")).user?.id, "admin-id");
+  assert.equal((await staffAuth("GET", "/api/commerce/orders/7f2c1f9e-1c55-4c43-9d4e-0d7c1d5b2a11/admissions")).user, null);
+  headers.set("x-sphmrs-member-orders", "1");
+  assert.equal((await staffAuth("GET", "/api/orders")).user, null);
 });
 
 test("email sign-in supplies a name when the form does not", () => {

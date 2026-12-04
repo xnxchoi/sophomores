@@ -107,10 +107,20 @@ export const staffBetterAuthStrategy: AuthStrategy = {
       const cartDocument = parts.length === 1 && cartID;
       const cartAction = parts.length === 2 && cartID &&
         ["add-item", "remove-item", "update-item", "clear"].includes(parts[1]!);
+      const toss = `${api}/payments/toss`;
+      const paymentRead = req.method === "GET" && [toss + "/pending", toss + "/result"].includes(path);
+      const paymentWrite = req.method === "POST" &&
+        [toss + "/initiate", toss + "/confirm-order", toss + "/resume", toss + "/retire"].includes(path);
+      // The member list opts out of staff authentication on the shared collection route.
+      // The header grants nothing: the users strategy and collection owner filter still apply.
+      const memberOrderList = req.method === "GET" && path === `${api}/orders` && headers.get("x-sphmrs-member-orders") === "1";
+      const orderAdmission = path.slice(`${api}/commerce/orders/`.length).split("/");
+      const memberAdmissions = req.method === "GET" && path.startsWith(`${api}/commerce/orders/`) &&
+        orderAdmission.length === 2 && z.uuid().safeParse(orderAdmission[0]).success && orderAdmission[1] === "admissions";
       const shopperRequest =
         (req.method === "GET" && (path === `${api}/users/me` || cartDocument)) ||
         (req.method === "PATCH" && cartDocument) ||
-        (req.method === "POST" && (path === `${api}/carts` || cartAction));
+        (req.method === "POST" && (path === `${api}/carts` || cartAction)) || paymentRead || paymentWrite || memberOrderList || memberAdmissions;
       if (shopperRequest && !isReviewCopyRequest(request)) {
         return { user: null };
       }

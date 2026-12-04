@@ -239,20 +239,6 @@ export const noticeMotion = {
 export const heroStepTiming = { duration: 0.5, ease: [0.25, 1, 0.5, 1] as const } as const;
 
 /**
- * The completion hold (teaser/section-steps.ts useCompletionHold): when the scroll reaches a chapter's end step before
- * the display has, the page holds there until the display has caught up and settled (`settleMs` after the last step
- * change). A new wheel or touch gesture after `gestureGraceMs` skips what is left of the step clock's wait (owner,
- * 2 Dec: "fix everything"); the settle itself always plays before the page moves on.
- * Orbit: the settle is the ring's own turn, which also covers the stage line's exit and entrance.
- */
-export const orbitCompletion = {
-  settleMs: orbitRotationTokens.duration * 1000,
-  gestureGraceMs: 200,
-  /** A wheel is a new gesture only after this much quiet (a trackpad flick's own momentum keeps streaming). */
-  wheelGapMs: 120
-} as const;
-
-/**
  * The texts' line typing (teaser/conversation.tsx): each character fades in on a stagger after `startDelay`, the whole
  * line taking at most `lineMax` (unchanged values, moved here from the component).
  */
@@ -261,20 +247,6 @@ export const conversationTyping = {
   perCharacterMax: 0.03,
   lineMax: 0.9,
   characterFade: 0.01
-} as const;
-
-/**
- * The texts' completion hold (see orbitCompletion): the settle is the card's re-pose plus the arriving line's typing,
- * so the last text has typed out before the page moves on (motion audit, 2 Dec: the section left at 2.2 s with text 3
- * of 4 still typing). A text already typed (texts never retype) waits only for the re-pose (`moveMs`).
- */
-export const textsCompletion = {
-  settleMs: Math.round(
-    Math.max(conversationTiming.move.duration, conversationTyping.startDelay + conversationTyping.lineMax) * 1000
-  ),
-  moveMs: Math.round(conversationTiming.move.duration * 1000),
-  gestureGraceMs: orbitCompletion.gestureGraceMs,
-  wheelGapMs: orbitCompletion.wheelGapMs
 } as const;
 
 /**

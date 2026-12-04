@@ -48,7 +48,8 @@ export function CommerceOrders({ customerID }: { customerID: string }) {
     setState({ kind: "loading", requestKey });
     void (async () => {
       try {
-        const response = await fetch("/api/orders?" + query, { credentials: "include", cache: "no-store", signal: abort.signal });
+        const response = await fetch("/api/orders?" + query, { credentials: "include", cache: "no-store", signal: abort.signal,
+          headers: { "x-sphmrs-member-orders": "1" } });
         if (!response.ok) {
           if (!abort.signal.aborted) setState({ kind: "error", requestKey, status: response.status });
           return;

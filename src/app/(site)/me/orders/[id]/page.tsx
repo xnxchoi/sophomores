@@ -9,7 +9,7 @@ import { getPayload } from "@/payload";
 import { readOrderDetail, receiptPrincipal } from "@/lib/commerce/receipt/http";
 import { expireOwnedTransfer } from "@/lib/commerce/bank-transfer";
 import { receiptWithoutDelivery } from "@/lib/commerce/receipt/order-receipt";
-import { eligibleCommerceCustomer } from "@/lib/commerce/access";
+import { authenticateCommerceMember, eligibleCommerceCustomer } from "@/lib/commerce/access";
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 import { Link } from "@/components/core/Link/Link";
 import { PageFrame } from "@/components/commerce/page-frame";
@@ -36,11 +36,9 @@ export default async function OrderDetailPage({
   if (isReviewCopyRequest()) notFound();
   const payload = await getPayload();
   const requestHeaders = await headers();
-  const { user } = await payload.auth({ headers: requestHeaders });
+  const user = await authenticateCommerceMember(payload, requestHeaders);
   if (!user) redirect(memberSignInHref("/me/orders"));
-  const transfer = user.collection === "users"
-    ? await expireOwnedTransfer(await createLocalReq({ req: { headers: requestHeaders }, user }, payload), result.data)
-    : null;
+  const transfer = await expireOwnedTransfer(await createLocalReq({ req: { headers: requestHeaders }, user }, payload), result.data);
   const detail = await readOrderDetail({ payload, user }, result.data, async () => {
     const runtime = getPayloadMemberRuntime();
     return runtime ? eligibleCommerceCustomer(new Request(runtime.config.origin, { headers: requestHeaders })) : null;

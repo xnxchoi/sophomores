@@ -35,11 +35,13 @@ const relation = z.union([z.string().min(1), z.number(), z.object({ id: z.union(
   .transform((value) => relationshipID(value));
 const checkoutCart = z.object({
   id: z.uuid(), customer: relation, status: z.literal("active"), currency: z.literal("KRW"), purchasedAt: z.null().optional(),
-  items: z.array(z.object({ product: relation, variant: relation, quantity: nativeEditionQuantity, ticketKind: z.null().optional() })).length(1),
+  items: z.array(z.object({ product: relation, variant: relation, quantity: nativeEditionQuantity, ticketKind: z.null().optional() })).max(1),
 });
 
 /** `viewerID`: the verified member the quote was read for; the page offers Pay only while that member is signed in. */
 export type NativeCheckout = Readonly<{ quote: NativeCheckoutQuote; productName: string; editionLabel: string; viewerID: string }>;
+
+type CheckoutRead = { kind: "ready"; checkout: NativeCheckout } | { kind: "empty" | "closed" | "unavailable" };
 
 /**
  * What /shop/checkout quotes: the signed-in member's own active cart (MEMBER read, overrideAccess false), holding exactly
@@ -48,24 +50,35 @@ export type NativeCheckout = Readonly<{ quote: NativeCheckoutQuote; productName:
  * any other line, or an edition that can't be quoted for this buyer now. Reads no address. Display and precondition
  * only: prepare re-derives and compares under its locks.
  */
-export async function readNativeCheckout(req: PayloadRequest): Promise<NativeCheckout | null> {
-  if (req.user?.collection !== "users") return null;
+export async function readNativeCheckoutStateForMember(req: PayloadRequest): Promise<CheckoutRead> {
+  if (req.user?.collection !== "users") return { kind: "unavailable" };
   // The viewer, captured as a value: a session object changed in place during the reads can't move the quote to another member.
   const viewerID = String(req.user.id);
   const open = await req.payload.find({ collection: "carts" as CollectionSlug, req, overrideAccess: false, depth: 0, limit: 2,
     pagination: false, where: { and: [{ customer: { equals: viewerID } }, { purchasedAt: { exists: false } }] } });
-  if (open.docs.length !== 1) return null;
+  if (req.user?.collection !== "users" || String(req.user.id) !== viewerID) return { kind: "unavailable" };
+  if (open.docs.length === 0) return { kind: "empty" };
+  if (open.docs.length !== 1) return { kind: "unavailable" };
   const cart = checkoutCart.safeParse(open.docs[0]);
-  if (!cart.success || cart.data.customer !== viewerID) return null;
+  if (!cart.success || cart.data.customer !== viewerID) return { kind: "unavailable" };
   const [line] = cart.data.items;
-  const product = nativeEditionProductSchema.safeParse(await findNativeEditionProduct(req, line.product));
-  if (!product.success || product.data.id !== line.product) return null;
+  if (!line) return { kind: "empty" };
+  const storedProduct = await findNativeEditionProduct(req, line.product);
+  if (req.user?.collection !== "users" || String(req.user.id) !== viewerID) return { kind: "unavailable" };
+  if (storedProduct === undefined) return { kind: "closed" };
+  const product = nativeEditionProductSchema.safeParse(storedProduct);
+  if (!product.success || product.data.id !== line.product) return { kind: "unavailable" };
+  const startsAt = Date.parse(product.data.saleStartsAt);
+  const endsAt = Date.parse(product.data.saleEndsAt);
+  if (!(startsAt < endsAt)) return { kind: "unavailable" };
+  const now = Date.now();
+  if (now < startsAt || now >= endsAt) return { kind: "closed" };
   const quote = await quoteNativeEditionProduct(req, product.data, line.variant, line.quantity);
-  if (!quote || quote.customerID !== viewerID || quote.edition.variantID !== line.variant) return null;
+  if (!quote || quote.customerID !== viewerID || quote.edition.variantID !== line.variant) return { kind: "unavailable" };
   // A bundle's launch event and ticket target must pass the same check prepare makes, or nothing is quoted.
-  try { await resolveNativeEditionTicket(req, product.data, quote); } catch { return null; }
+  try { await resolveNativeEditionTicket(req, product.data, quote); } catch { return { kind: "unavailable" }; }
   // The viewer is still the member these reads were for, after the last lookup.
-  if (req.user?.collection !== "users" || String(req.user.id) !== viewerID) return null;
+  if (req.user?.collection !== "users" || String(req.user.id) !== viewerID) return { kind: "unavailable" };
   const shown = nativeCheckoutQuote({
     cartID: cart.data.id, productID: quote.productID, variantID: quote.edition.variantID, quantity: quote.quantity,
     currency: quote.currency, unitAmount: quote.unitAmount, shippingAmount: quote.shippingAmount, totalAmount: quote.totalAmount,
@@ -74,5 +87,11 @@ export async function readNativeCheckout(req: PayloadRequest): Promise<NativeChe
     disclosureRevision: quote.publicationVersion, termsRevision: quote.termsRevision,
     fulfillmentRevision: quote.fulfillmentRevision, benefitRevision: quote.benefitRevision,
   }, editionRefundTerms(quote.editionEntitlements));
-  return shown && { quote: shown, productName: quote.productName, editionLabel: quote.edition.label, viewerID };
+  return shown ? { kind: "ready", checkout: { quote: shown, productName: quote.productName, editionLabel: quote.edition.label, viewerID } }
+    : { kind: "unavailable" };
+}
+
+export async function readNativeCheckout(req: PayloadRequest): Promise<NativeCheckout | null> {
+  const result = await readNativeCheckoutStateForMember(req);
+  return result.kind === "ready" ? result.checkout : null;
 }

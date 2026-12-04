@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CreditCard, Package, ShieldCheck, UserRound } from "lucide-react";
+import { CreditCard, IdCard, Package, ShieldCheck, UserRound } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { PhoneVerificationModal } from "@/components/Authentication/phone-verification/phone-verification-modal";
 import { announceMemberSessionChange } from "@/lib/member-auth/session-change";
@@ -35,6 +35,10 @@ export interface AccountSettingsLabels {
   switchAccount: string;
   signingOut: string;
   signOutFailed: string;
+  registrationLabel: string;
+  registrationDescription: string;
+  registrationTier: string;
+  notProvided: string;
 }
 
 /** Personal data the server page reads with currentUser and readHeaderMemberState. Rendered as-is; never cached client-side. */
@@ -45,6 +49,8 @@ export interface AccountSettingsData {
   phoneNumberVerified: boolean;
   /** null when the membership check is unavailable: the row is left out rather than guessed. */
   member: boolean | null;
+  /** The member's ticket tier from their record, or null when none is set. */
+  ticketTier: string | null;
 }
 
 /** Shows the last four digits only, so the full number is not shown on screen. */
@@ -84,6 +90,18 @@ export function AccountSettings({ labels, data }: { labels: AccountSettingsLabel
           <dd className="m-0 min-w-0 break-words">{data.name}</dd>
           <dt className="text-text-muted">{labels.email}</dt>
           <dd className="m-0 min-w-0 break-all">{data.email}</dd>
+        </dl>
+      ),
+    },
+    {
+      id: "registration",
+      label: labels.registrationLabel,
+      description: labels.registrationDescription,
+      icon: IdCard,
+      content: (
+        <dl className="m-0 grid grid-cols-[120px_minmax(0,1fr)] gap-x-6 gap-y-4 border-t border-border-subtle pt-4 text-sm max-md:grid-cols-1 max-md:gap-y-1">
+          <dt className="text-text-muted">{labels.registrationTier}</dt>
+          <dd className="m-0 min-w-0 break-words uppercase">{data.ticketTier ?? labels.notProvided}</dd>
           {data.member !== null && <>
             <dt className="text-text-muted">{labels.membership}</dt>
             <dd className="m-0">{data.member ? labels.member : labels.notMember}</dd>

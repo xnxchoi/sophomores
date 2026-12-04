@@ -19,7 +19,7 @@ export const metadata = {
   robots: { index: false, follow: false }
 };
 
-const labelKeys = ["title", "accountLabel", "accountDescription", "name", "email", "membership", "member", "notMember", "phoneLabel", "phoneDescription", "phoneVerified", "phoneNotVerified", "verifyPhone", "ordersLabel", "ordersDescription", "viewOrders", "securityLabel", "securityDescription", "signOut", "switchAccount", "signingOut", "signOutFailed"] as const;
+const labelKeys = ["title", "accountLabel", "accountDescription", "name", "email", "membership", "member", "notMember", "phoneLabel", "phoneDescription", "phoneVerified", "phoneNotVerified", "registrationLabel", "registrationDescription", "registrationTier", "notProvided", "verifyPhone", "ordersLabel","ordersDescription", "viewOrders", "securityLabel", "securityDescription", "signOut", "switchAccount", "signingOut", "signOutFailed"] as const;
 
 export default async function MemberAccountStudyPage({
   searchParams
@@ -50,6 +50,7 @@ export default async function MemberAccountStudyPage({
           email: user.email,
           phoneNumber: user.phoneNumber ?? null,
           phoneNumberVerified: !!user.phoneNumberVerified,
+          ticketTier: user.ticketTier ?? null,
           member: membership.state === "signed-in" ? membership.member : null,
         }}
       />

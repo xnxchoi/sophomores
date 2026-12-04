@@ -2616,6 +2616,10 @@
     "signOut": "",
     "switchAccount": "",
     "signingOut": "",
-    "signOutFailed": ""
+    "signOutFailed": "",
+    "registrationLabel": "",
+    "registrationDescription": "",
+    "registrationTier": "",
+    "notProvided": ""
   }
 }

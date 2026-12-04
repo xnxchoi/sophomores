@@ -2616,6 +2616,10 @@
     "signOut": "Sign out",
     "switchAccount": "Switch account",
     "signingOut": "Signing out",
-    "signOutFailed": "Could not sign out. Try again."
+    "signOutFailed": "Could not sign out. Try again.",
+    "registrationLabel": "Registration",
+    "registrationDescription": "The steps that finish setting up your account.",
+    "registrationTier": "Ticket tier",
+    "notProvided": "Not provided"
   }
 }

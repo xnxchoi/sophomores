@@ -280,7 +280,7 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
     const recovery = reversalRecovery || paidRecovery || expiry
     if (!recovery && now >= identity.startedAt + policy.lifetimeMs) return decision('lifetime-stop', { ...state, escalation: 'lifetime' })
     if ((kind === 'retire' || kind === 'resume') &&
-        (state.riskProofs.some(item => item.holdOnly) || await hasPaidReviewCase(local, identity))) {
+        (state.riskProofs.some(item => item.holdOnly) || await hasPaidReviewCase(local, identity) || await hasPendingPaidFence(local, identity))) {
       return decision('review-required', { ...state, escalation: 'review' })
     }
     if (!recovery && options.automatic && now >= identity.startedAt + policy.escalationMs && !risk) return decision('review-required', { ...state, escalation: 'unresolved' })
@@ -524,17 +524,25 @@ export async function endReconciliation(req: PayloadRequest, outcome: 'completed
 }
 
 /** Authenticated ingress is independent of GET admission; risk evidence is never pruned. */
-export async function recordReconciliationEvent(req: PayloadRequest, identity: ReconciliationIdentity, event: { id: string; type: string }, openPaidCase = false): Promise<void> {
+export async function recordReconciliationEvent(req: PayloadRequest, identity: ReconciliationIdentity, event: { id: string; type: string },
+  paidProtection?: 'review' | 'pending'): Promise<void> {
   const { verifiedCommerceEvent } = await import('./endpoints')
   const verified = verifiedCommerceEvent(req)
   if (verified?.id !== event.id || verified.type !== event.type ||
-      (openPaidCase && event.type !== 'Transaction.Paid')) throw new Error('Authenticated event required')
+      (paidProtection && event.type !== 'Transaction.Paid')) throw new Error('Authenticated event required')
   const write = () => atomic(req, req.payload, [attemptKey(identity.transactionID),
-    ...(openPaidCase ? [paidReviewCustomerLock(identity.customerID)] : [])], async (local, now) => {
+    ...(paidProtection ? [paidReviewCustomerLock(identity.customerID)] : [])], async (local, now) => {
     const row = await read(local, attemptKey(identity.transactionID))
     const state = row ? attemptAccountingSchema.parse(row.state) : freshAttempt(identity)
     exact(state, identity)
-    if (openPaidCase) await savePaidReviewCase(local, identity, event.id, 'signed-paid-pending', now)
+    if (paidProtection === 'review') await savePaidReviewCase(local, identity, event.id, 'signed-paid-pending', now)
+    if (paidProtection === 'pending') {
+      const scope = pendingPaidScope(identity.transactionID)
+      const previous = await read(local, scope)
+      if (previous) exactPendingPaidFence(previous, identity)
+      else await withCommerceWrite(local, () => local.payload.create({ collection: 'commerce-reconciliations', req: local,
+        overrideAccess: true, data: { scope, state: pendingPaidSchema.parse({ identity, eventID: event.id, recordedAt: now }) } }))
+    }
     const historical = state.events.find(item => item.id === event.id)
     if (historical) {
       if (historical.type !== event.type) throw new Error('Webhook identity mismatch')
@@ -557,7 +565,7 @@ export async function recordReconciliationEvent(req: PayloadRequest, identity: R
     await save(local, attemptKey(identity.transactionID), row, { ...state, events: [...state.events, { id: event.id, type: event.type }] })
   })
   // Only replay a known lock rejection; ambiguous ingress commits remain errors.
-  await (openPaidCase ? retryCompletionBusy(write) : write())
+  await (paidProtection ? retryCompletionBusy(write) : write())
 }
 
 export const settlementObservationSchema = z.strictObject({
@@ -614,6 +622,36 @@ export const paidReviewCaseSchema = z.strictObject({
   recordedAt: count,
 })
 export const paidReviewScope = (transactionID: string) => `reconciliation-paid-review:${transactionID}`
+const pendingPaidPrefix = 'reconciliation-paid-pending:'
+export const pendingPaidScope = (transactionID: string) => pendingPaidPrefix + transactionID
+export const pendingPaidSchema = paidReviewCaseSchema.omit({ reason: true })
+
+function exactPendingPaidFence(row: LedgerRow, identity: ResultIdentity): void {
+  assertResultIdentity(pendingPaidSchema.parse(row.state).identity, identity)
+}
+
+export async function hasPendingPaidFence(req: PayloadRequest, identity: ResultIdentity): Promise<boolean> {
+  const row = await read(req, pendingPaidScope(identity.transactionID))
+  if (!row) return false
+  exactPendingPaidFence(row, identity)
+  return true
+}
+
+export async function listPendingPaidFences(req: PayloadRequest, customerID: string): Promise<ResultIdentity[]> {
+  const result = await req.payload.find({ collection: 'commerce-reconciliations', req, overrideAccess: true, depth: 0,
+    limit: PAID_REVIEW_LIMIT + 1, where: { and: [
+      { scope: { contains: pendingPaidPrefix } }, { 'state.identity.customerID': { equals: customerID } },
+    ] } })
+  if (result.docs.length > PAID_REVIEW_LIMIT || (result.totalDocs ?? result.docs.length) !== result.docs.length) {
+    throw new Error('Pending Paid fence list exceeds the bound')
+  }
+  return result.docs.map(row => {
+    const { identity } = pendingPaidSchema.parse(row.state)
+    if (row.scope !== pendingPaidScope(identity.transactionID) || identity.customerID !== customerID ||
+        identity.paymentID !== identity.transactionID.replaceAll('-', '')) throw new Error('Pending Paid fence identity mismatch')
+    return identity
+  })
+}
 
 // The verified terminal disposition of an attempt. Each distinct verified full
 // cancellation appends one immutable record with the next sequence, written in

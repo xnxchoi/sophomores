@@ -9,7 +9,7 @@ import { projectLocalResult } from './result'
 import { reconciliationPolicy } from './policy'
 import { optionalRelationshipID } from '../purchase-snapshot'
 import { acceptsProviderAttempt, canSettleTestCard, tossKeyMismatch } from './native-live'
-import { accountedProviderGet, assertReconciliationFence, hasRetainedSettlementRisk, paidReviewCustomerLock, NotificationCapacityUnavailable } from './accounting'
+import { accountedProviderGet, assertReconciliationFence, hasPendingPaidFence, hasRetainedSettlementRisk, paidReviewCustomerLock, NotificationCapacityUnavailable } from './accounting'
 import { confirmTossPayment } from '../toss/api'
 import { tossPaymentKey } from '../toss/browser'
 import { z } from 'zod'
@@ -22,6 +22,10 @@ const reply = (outcome: string, status = 202, extra = {}) => Response.json({ out
   headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } })
 
 type ReconciliationInput = { transactionID: string; paymentID: string; cartID?: string }
+const identityFor = (row: Awaited<ReturnType<typeof readPaymentTransaction>>) => ({
+  transactionID: row.id, paymentID: row.toss.paymentID, customerID: row.toss.snapshot.customerID,
+  cartID: row.toss.snapshot.cartID, snapshotHash: row.toss.snapshotHash,
+})
 type ReconciliationOptions = {
   boundedRecheck?: boolean
   widgetApproval?: boolean
@@ -59,6 +63,7 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   const row = isVerifiedCommerceWebhook(req) ? await readPaymentTransaction(req, input.paymentID)
     : await readOwnedPaymentTransaction(req, input.paymentID, options.principal)
   const snapshot = row.toss.snapshot
+  const tuple = identityFor(row)
   if (row.id !== input.transactionID || input.cartID && input.cartID !== snapshot.cartID
     || req.user?.collection !== 'users' || String(req.user.id) !== snapshot.customerID) throw new Error('Attempt mismatch')
   if (!acceptsProviderAttempt(config, row)) {
@@ -71,15 +76,12 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   }
   if (!isVerifiedCommerceWebhook(req)) {
     if ((kind === 'resume' || kind === 'retire') && row.status !== 'succeeded' &&
-        await hasPaidReviewCase(req, { transactionID: row.id, paymentID: input.paymentID, customerID: snapshot.customerID,
-          cartID: snapshot.cartID, snapshotHash: row.toss.snapshotHash })) return reply('review-required', 409)
+        (await hasPaidReviewCase(req, tuple) || await hasPendingPaidFence(req, tuple))) return reply('review-required', 409)
     if (row.commerceReviewHold || row.commerceResolutionConflict) return reply('review-required', 409)
     if (row.status === 'succeeded') return kind === 'confirm' ? replaySettlement(req, row, false) : reply('local-read-required')
     if (['failed', 'cancelled', 'refunded'].includes(row.status)) return reply('local-terminal', 409)
   }
   const event = verifiedCommerceEvent(req)
-  const tuple = { transactionID: row.id, paymentID: input.paymentID, customerID: snapshot.customerID,
-    cartID: snapshot.cartID, snapshotHash: row.toss.snapshotHash }
   const paid = event?.type === 'Transaction.Paid'
   // A redelivered Paid that predates the verified full cancellation is stale and
   // cannot reopen the closed case. A Paid with a new event id is still reviewed.
@@ -90,7 +92,8 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   // case on the ordinary notification path before its capacity checks.
   const deferPaidCase = isProviderNotification(req) && options.exactPaid && row.status === 'pending' && !row.order
   if (paidIdentity && event) await recordReconciliationEvent(req, paidIdentity, event,
-    !deferPaidCase && (config.mode === 'live' || canSettleTestCard(config, process.env, req)) && row.status !== 'succeeded')
+    (config.mode === 'live' || canSettleTestCard(config, process.env, req)) && row.status !== 'succeeded'
+      ? deferPaidCase ? 'pending' : 'review' : undefined)
   const reservation = await (async () => {
     const reservations = await req.payload.find({ collection: 'commerce-reservations', req, overrideAccess: true, depth: 0,
       limit: 2, where: { attemptID: { equals: row.id } } })
@@ -258,7 +261,7 @@ async function confirmBrowserReturn(req: PayloadRequest, paymentID: string, deps
           await lockCommerce(req, [paidReviewCustomerLock(identity.customerID)])
           const current = await assertReservedCardCanSettle(req, row, config)
           if (current.status !== 'pending' || current.amount !== input.amount ||
-            await hasRetainedSettlementRisk(req, identity) || await hasPaidReviewCase(req, identity) ||
+            await hasRetainedSettlementRisk(req, identity) || await hasPaidReviewCase(req, identity) || await hasPendingPaidFence(req, identity) ||
             await hasOrderBacklink(req, row.id)) throw new Error('Approval preflight refused')
           await assertReconciliationFence(req)
         } catch { throw new ApprovalPreflightRefused() }

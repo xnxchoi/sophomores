@@ -4,14 +4,15 @@ import { test } from 'node:test'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import type { Endpoint, PayloadRequest } from 'payload'
-import { createAdapterEndpoints, isVerifiedCommerceWebhook } from '../../../src/lib/commerce/payments/endpoints'
+import { createAdapterEndpoints, isVerifiedCommerceWebhook, reconcileProviderPayment } from '../../../src/lib/commerce/payments/endpoints'
 import { commerceSnapshotHash } from '../../../src/lib/commerce/snapshot-hash'
 import { nativeTransactionFixture } from '../core/native-transaction-fixture'
 import { installEndpointLedger } from './endpoint-ledger-fixture'
 import { secureCommerceEndpoint } from '../../../src/lib/commerce/ecommerce'
-import { attemptAccountingSchema, gateSchema, paidReviewScope } from '../../../src/lib/commerce/payments/accounting'
+import { attemptAccountingSchema, gateSchema, paidReviewScope, pendingPaidScope } from '../../../src/lib/commerce/payments/accounting'
 import { createTossAdapter } from '../../../src/lib/commerce/payments/adapter'
 import { paymentTransactionOutcome } from '../../../src/lib/commerce/_shared/transaction'
+import { assertPurchaseWithoutPaidReview, PaymentReviewRequired } from '../../../src/lib/commerce/payments/review'
 
 const transactionID = '91b6495b-479b-4306-98f1-83b729807aea'
 const paymentID = transactionID.replaceAll('-', '')
@@ -150,7 +151,8 @@ for (const rollbackUnknown of [false, true]) {
       body: JSON.stringify({ eventType: 'PAYMENT_STATUS_CHANGED', data: { orderId: paymentID } }),
     }), { user: null, context: {}, payload: { db: native.adapter, logger: native.req.payload.logger,
       find: async ({ collection }: { collection: string }) => collection === 'commerce-reservations'
-        ? { docs: [reservation], totalDocs: 1 } : { docs: [], totalDocs: 0 },
+        ? { docs: [reservation], totalDocs: 1 } : collection === 'transactions'
+          ? { docs: [row], totalDocs: 1 } : { docs: [], totalDocs: 0 },
       findByID: async ({ collection }: { collection: string }) => collection === 'users'
         ? { id: snapshot.customerID, email: 'member@example.invalid' } : collection === 'carts' ? { id: snapshot.cartID } : row,
       config: { endpoints: [official] },
@@ -173,6 +175,27 @@ for (const rollbackUnknown of [false, true]) {
       assert.equal(last?.outcome, 'completed')
       assert.equal(active, undefined)
       assert.equal(reviewCase, undefined)
+      assert.ok([...ledger.values()].some(record => record.scope === pendingPaidScope(transactionID)))
+
+      const buyer = { id: snapshot.customerID, collection: 'users' }
+      const browser = () => Object.assign(new Request(config.origin + '/api/payments/toss/resume', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ transactionID, paymentID, cartID: snapshot.cartID }),
+      }), { payload: request.payload, user: buyer }) as unknown as PayloadRequest
+      const resume = createAdapterEndpoints({ config, getPayment: async () => assert.fail('Paid fence must stop Resume before lookup') },
+        async () => buyer.id).find(item => item.path === '/resume')!
+      assert.deepEqual(await (await resume.handler(browser())).json(), { outcome: 'review-required' })
+      now += 3000
+      let failureReads = 0
+      const failed = await reconcileProviderPayment(browser(), paymentID, { config, getPayment: async () => {
+        failureReads++
+        return { id: paymentID, status: 'FAILED', currency: 'KRW', customer: { id: buyer.id },
+          amount: { total: 100, paid: 0, cancelled: 0 }, disputes: [] }
+      } }, undefined, true)
+      assert.equal((await failed.json()).outcome, 'review-required')
+      assert.equal(failureReads, 1, 'retirement must stop after the routing read')
+      assert.equal(reservation.state, 'reserved')
+      await assert.rejects(assertPurchaseWithoutPaidReview(browser(), snapshot), PaymentReviewRequired)
     }
   })
 }

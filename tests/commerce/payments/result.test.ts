@@ -9,11 +9,11 @@ import { runReconciliation } from '../../../src/lib/commerce/payments/admission'
 import { createAdapterEndpoints } from '../../../src/lib/commerce/payments/endpoints'
 import { commercePlugin, secureCommerceEndpoint } from '../../../src/lib/commerce/ecommerce'
 import { AttemptPrincipalChanged, parseHistoricalPaymentTransaction } from '../../../src/lib/commerce/payments/adapter'
-import { hasUnresolvedPaidReview } from '../../../src/lib/commerce/payments/review'
+import { assertPurchaseWithoutPaidReview, hasUnresolvedPaidReview, PaymentReviewRequired } from '../../../src/lib/commerce/payments/review'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { nativeTransactionFixture } from '../core/native-transaction-fixture'
 import { installEndpointLedger } from './endpoint-ledger-fixture'
-import { providerNotificationScope, providerNotificationIngressScope } from '../../../src/lib/commerce/payments/accounting'
+import { pendingPaidScope, providerNotificationScope, providerNotificationIngressScope } from '../../../src/lib/commerce/payments/accounting'
 
 const transactionID = '91b6495b-479b-4306-98f1-83b729807aea'
 const cartID = '91b6495b-479b-4306-98f1-83b729807aeb'
@@ -59,6 +59,7 @@ function fixture() {
         const matches = all.filter(row => clauses.every(clause => clause.scope
           ? clause.scope.equals !== undefined ? row.scope === clause.scope.equals : row.scope.includes(clause.scope.contains)
           : clause['state.event.type'] ? row.state?.event?.type === clause['state.event.type'].equals
+            : clause['state.identity.customerID'] ? row.state?.identity?.customerID === clause['state.identity.customerID'].equals
             : clause.createdAt ? row.createdAt > clause.createdAt.greater_than : false))
         return { docs: structuredClone(matches), totalDocs: matches.length }
       }
@@ -272,6 +273,18 @@ test('only the exact canonical settlement satisfies an immutable Paid review cas
   assert.equal(await hasUnresolvedPaidReview(f.req, await readPaymentTransaction(f.req, paymentID)), true)
   assert.equal((await (await read(f)).json()).outcome, 'review-required')
   assert.equal(f.rows['commerce-reconciliations'].length, 1)
+  assert.equal(f.calls.includes('MUTATION'), false)
+})
+
+test('the pending Paid fence stops a replacement until exact local settlement', async () => {
+  const f = fixture()
+  f.rows['commerce-reconciliations'] = [{ id: 'pending-paid', scope: pendingPaidScope(transactionID), state: {
+    identity: { transactionID, paymentID, cartID, customerID, snapshotHash, startedAt: 1 },
+    eventID: 'exact-paid', recordedAt: 2,
+  } }]
+  await assertPurchaseWithoutPaidReview(f.req, snapshot)
+  f.order.paymentChannel = 'different-channel'
+  await assert.rejects(assertPurchaseWithoutPaidReview(f.req, snapshot), PaymentReviewRequired)
   assert.equal(f.calls.includes('MUTATION'), false)
 })
 

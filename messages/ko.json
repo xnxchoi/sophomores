@@ -1875,7 +1875,7 @@
       "loadStalled": "장바구니를 불러오지 못했어요.",
       "quantityLabel": "수량",
       "quantityFailed": "수량을 바꾸지 못했어요. 다시 시도해 주세요.",
-      "quantityStale": "저장된 수량을 확인하지 못했어요. 결제하기 전에 장바구니를 새로 고쳐 주세요.",
+      "quantityStale": "결제하기 전에 장바구니에 저장된 수량을 확인해 주세요.",
       "shippingRemaining": "{amount} KRW 더 담으면 무료 배송이에요.",
       "shippingReached": "무료 배송이 적용돼요.",
       "shippingProgressLabel": "무료 배송 진행률",

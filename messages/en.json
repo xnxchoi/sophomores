@@ -91,7 +91,7 @@
     "testExpired": "Expired",
     "helpTitle": "Messages won't open or send?",
     "helpManual": "Open this page on your phone. On unsupported devices, you would need to enter the recipient and message manually in Messages.",
-    "helpDevice": "Opening Messages doesn't send anything automatically. Review the recipient and message, then send it yourself.",
+    "helpDevice": "Review the recipient and message, then send it yourself.",
     "helpMms": "This method uses carrier MMS sent to an email address. Sending an email from Mail cannot verify your phone number.",
     "helpIphone": "On iPhone, check MMS availability in Settings → Apps → Messages. iMessage (blue bubbles) cannot verify your number this way. Green bubbles can mean SMS, MMS or RCS, so they don't guarantee MMS.",
     "helpLimitations": "A website can’t force MMS or turn off iMessage. Your carrier, plan or device may not support MMS to email recipients. If the message won’t send, ask your carrier whether your plan supports MMS to an email address.",
@@ -121,7 +121,7 @@
     "body": "Message body — copy exactly",
     "openMessages": "Try opening Messages",
     "manual": "On your phone, open Messages manually. Copy the recipient and body above, and send from the number you entered.",
-    "candidate": "This link is a compatibility candidate, not guaranteed to open or prefill correctly. Check the recipient and body, or copy them into Messages manually. Nothing sends automatically.",
+    "candidate": "If Messages doesn't fill in the recipient and message, copy them from above and paste them in.",
     "mmsWarning": "Email-address MMS may be unsupported by your carrier, phone, or messaging app. Carrier charges may apply. Physical device and carrier testing is still required.",
     "cancel": "Cancel and edit number",
     "restart": "Start a new trial",
@@ -135,8 +135,8 @@
       "expired": "Trial expired"
     },
     "state": {
-      "pending": "Waiting for a message. Copy the recipient and body exactly; delivery alone does not verify a phone.",
-      "review": "Not verified. A message was received but trusted carrier evidence has not been established. Do not treat this as proof of phone ownership.",
+      "pending": "Waiting for a message. Copy the recipient and body exactly.",
+      "review": "Not verified. A message arrived, but the carrier couldn't confirm the number.",
       "verified": "The local verification policy passed.",
       "consumed": "It cannot be reused.",
       "cancelled": "This trial was cancelled. Create a new challenge to try again.",
@@ -169,7 +169,7 @@
         "cancelUnavailable": "Couldn't cancel",
         "createUnavailable": "Couldn't prepare message"
       },
-      "boundary": "This local SKT pilot checks carrier message evidence. The phone check alone does not activate your account, establish identity or verify age. Finish registration to bind a valid check to your authenticated account.",
+      "boundary": "This local SKT pilot checks carrier message evidence. Finish registration to bind a valid check to your authenticated account.",
       "heading": {
         "pending": "Send your verification message",
         "review": "Message needs review",

@@ -174,8 +174,14 @@ running = ins.get("NetworkSettings", {}).get("Networks", {})
 if set(compose_nets) != set(running):
     bad("networks: compose %s running %s" % (sorted(compose_nets), sorted(running)))
 for name, ip in compose_nets.items():
-    if name in running and ip and running[name].get("IPAddress") != ip:
-        bad("static ingress IP on %s: compose %s running %s" % (name, ip, running[name].get("IPAddress")))
+    # every network must carry the configured pin (an entry without ipv4_address is refused), and the container
+    # must hold exactly that address on it
+    if not ip:
+        bad("no configured ipv4_address (pin) in compose for network " + name); continue
+    if name not in running:
+        continue
+    if running[name].get("IPAddress") != ip:
+        bad("static ingress IP on %s: compose pin %s running %s" % (name, ip, running[name].get("IPAddress")))
 sys.exit(0 if ok else 1)
 PY
 }

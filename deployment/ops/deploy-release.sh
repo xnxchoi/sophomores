@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# sophomores-deploy-release <preview|production> <app image digest> <migrate image digest>   (optional GHCR read token on stdin)
+#
+# The one ordered deploy path for a target: back up its database, migrate it, then swap the app (deploy-swap.sh).
+# Installed on the VPS as /usr/local/sbin/sophomores-deploy-release (root 0755). deploy-swap.sh is unchanged and never
+# migrates; this script runs it only after the migration has PASSed. deployment/VPS-OPS.md, "Deploy: migrate, then swap".
+#
+# Order, fail-closed. Any failure stops the run, and the swap does not start:
+#   1. refuse while a swap or recovery holds the target lock (the swap's own lock file), or a state file is unresolved;
+#   2. back up the target database with its systemd unit (BACKUP_UNIT), then prove a dump newer than the one before
+#      the run exists in BACKUP_DIR and verifies against its .sha256;
+#   3. pull the migrate image (exactly MIGRATE_IMAGE_REPO@sha256:<64 hex>), then run inside it, on MIGRATE_NETWORK with
+#      the target's app env, with no stdin: payload migrate:status, migrate, migrate:status. Each container is removed
+#      afterwards, also on timeout;
+#   4. release the lock and run deploy-swap.sh for the app image. Its readiness gate rolls back an app whose migrations
+#      are missing, so a migrate image older than the app is caught there.
+#
+# Migrations are additive (VPS-OPS.md): a database migrated ahead still serves the previous app. Re-running after a
+# failure is safe: each step checks again, and migrate on a migrated database changes nothing.
+#
+# Output to the caller is step names and PASS/FAIL only. Command output stays on the VPS in
+# /var/log/sophomores-deploy/<target>/<UTC>-release.log.
+set -Eeuo pipefail
+umask 077
+
+TARGET="${1:-}"
+APP_IMAGE="${2:-}"
+MIGRATE_IMAGE="${3:-}"
+case "$TARGET" in preview|production) ;; *) echo "deploy-release: FAIL: target must be preview or production" >&2; exit 1 ;; esac
+CONF="/etc/sophomores/$TARGET/deploy.conf"
+LOG_DIR="/var/log/sophomores-deploy/$TARGET"
+STATE_DIR="/var/lib/sophomores-deploy/$TARGET"
+STATE="$STATE_DIR/state.json"
+SWAP=/usr/local/sbin/sophomores-deploy-swap
+exec 3>&1
+say() { echo "deploy-release: $*" >&3; }
+die() { say "FAIL: $*"; exit 1; }
+
+# The registry token, if any, arrives on stdin. It is handed on to the swap the same way, never on argv or in a log.
+IFS= read -r -t 10 TOKEN || TOKEN=""
+
+[ "$(stat -c '%U %a' "$CONF" 2>/dev/null)" = "root 600" ] || die "config missing or unsafe (root 0600 required)"
+# shellcheck disable=SC1090
+. "$CONF"
+for key in APP_NAME APP_NETWORK APP_ALIAS ENV_FILE RUN_ARGS_FILE INGRESS_HEALTH_URL IMAGE_REPO \
+  MIGRATE_IMAGE_REPO MIGRATE_NETWORK BACKUP_UNIT BACKUP_DIR BACKUP_GLOB; do
+  [ -n "${!key:-}" ] || die "$key is not set in the config"
+done
+[ "$(stat -c '%U %a' "$ENV_FILE" 2>/dev/null)" = "root 600" ] || die "env file missing or not root 0600"
+[[ "$IMAGE_REPO" =~ ^ghcr\.io/[a-z0-9._-]+(/[a-z0-9._-]+)+$ ]] || die "IMAGE_REPO must be a ghcr.io repository path"
+[[ "$MIGRATE_IMAGE_REPO" =~ ^ghcr\.io/[a-z0-9._-]+(/[a-z0-9._-]+)+$ ]] || die "MIGRATE_IMAGE_REPO must be a ghcr.io repository path"
+
+# Exactly the configured repositories at a digest. The migrate image runs with the target's app env, so it gets the same
+# pinning as the app image. The sudoers entry passes any arguments, so this check is the only one.
+if ! [[ "$APP_IMAGE" =~ ^(.+)@sha256:[0-9a-f]{64}$ ]] || [ "${BASH_REMATCH[1]}" != "$IMAGE_REPO" ]; then
+  die "app image must be $IMAGE_REPO@sha256:<64 hex>"
+fi
+if ! [[ "$MIGRATE_IMAGE" =~ ^(.+)@sha256:[0-9a-f]{64}$ ]] || [ "${BASH_REMATCH[1]}" != "$MIGRATE_IMAGE_REPO" ]; then
+  die "migrate image must be $MIGRATE_IMAGE_REPO@sha256:<64 hex>"
+fi
+
+install -d -m 700 /var/log/sophomores-deploy "$LOG_DIR" /var/lib/sophomores-deploy "$STATE_DIR"
+# The same lock file as deploy-swap.sh: a swap or recovery and a migration never run at once, in either order.
+exec 9>"$STATE_DIR/lock"
+flock -n 9 || die "another deploy or recovery for $TARGET is running"
+
+LOG="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ)-release.log"
+exec >>"$LOG" 2>&1
+echo "target $TARGET app $APP_IMAGE migrate $MIGRATE_IMAGE"
+
+step() { echo "== $1"; say "$1"; }
+d() { timeout --kill-after=10 "${DOCKER_TIMEOUT:-120}" docker "$@"; }
+MIGRATE_CTR=""
+DOCKER_CONFIG_DIR=""
+cleanup() {
+  [ -z "$MIGRATE_CTR" ] || d rm -f "$MIGRATE_CTR" >/dev/null 2>&1 || true
+  [ -z "$DOCKER_CONFIG_DIR" ] || rm -rf "$DOCKER_CONFIG_DIR"
+}
+trap cleanup EXIT
+
+step "preflight"
+[ -e "$STATE" ] && die "an earlier deploy is unresolved ($STATE); run sophomores-deploy-recover $TARGET first"
+
+step "pull migrate image"
+DOCKER_CONFIG_DIR="$(mktemp -d)"
+export DOCKER_CONFIG="$DOCKER_CONFIG_DIR"
+# An explicit empty GHCR auth entry disables host credential-helper discovery, as in deploy-swap.sh.
+printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
+if [ -n "$TOKEN" ]; then
+  printf '%s' "$TOKEN" | d login ghcr.io -u token --password-stdin || die "registry login failed"
+fi
+DOCKER_TIMEOUT=600 d pull --quiet "$MIGRATE_IMAGE" || die "pull of the migrate image failed; nothing migrated"
+
+newest_backup() { find "$BACKUP_DIR" -maxdepth 1 -type f -name "$BACKUP_GLOB" -printf '%f\n' | sort | tail -1; }
+
+step "back up database"
+before="$(newest_backup)"
+systemctl start "$BACKUP_UNIT" || die "backup unit $BACKUP_UNIT failed; nothing migrated"
+result="$(systemctl show -p Result --value "$BACKUP_UNIT")"
+[ "$result" = success ] || die "backup unit result is '$result'; nothing migrated"
+after="$(newest_backup)"
+{ [ -n "$after" ] && [[ "$after" > "$before" ]]; } || die "the backup left no new dump in $BACKUP_DIR; nothing migrated"
+( cd "$BACKUP_DIR" && sha256sum -c --quiet -- "$after.sha256" ) || die "the new dump does not verify; nothing migrated"
+
+# One payload command in a fresh container: the migrate image's own node and payload CLI, the target's app env, the
+# database network, no stdin. Removed afterwards whatever happened, and bounded by DOCKER_TIMEOUT.
+payload() {
+  local ctr rc=0
+  ctr="sophomores-migrate-$TARGET-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+  MIGRATE_CTR="$ctr"
+  d run --name "$ctr" --network "$MIGRATE_NETWORK" --env-file "$ENV_FILE" \
+    -e PAYLOAD_CONFIG_PATH=./src/payload.config.ts -e NODE_OPTIONS="--no-deprecation --max-old-space-size=768" \
+    --memory 1g "$MIGRATE_IMAGE" node --import tsx ./node_modules/payload/bin.js --disable-transpile "$@" || rc=$?
+  d rm -f "$ctr" >/dev/null 2>&1 || true
+  MIGRATE_CTR=""
+  return "$rc"
+}
+
+step "migrate status"
+DOCKER_TIMEOUT=600 payload migrate:status || die "migrate:status failed; the app was not swapped"
+step "migrate"
+DOCKER_TIMEOUT=600 payload migrate || die "migrate failed; the app was not swapped (see the log)"
+step "migrate status after"
+DOCKER_TIMEOUT=600 payload migrate:status || die "migrate:status failed after migrate; the app was not swapped"
+
+# Release the lock so the swap can take it. The swap's own preflight then sees a clean target.
+exec 9>&-
+
+step "swap"
+if printf '%s\n' "$TOKEN" | "$SWAP" "$TARGET" "$APP_IMAGE" 1>&3 2>&3; then
+  say "PASS ($TARGET): migrated, then swapped to $APP_IMAGE"
+else
+  say "FAIL ($TARGET): migrated; the swap did not pass (it rolled back or stopped; see its log)"
+  exit 1
+fi

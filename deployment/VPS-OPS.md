@@ -121,32 +121,33 @@ sudo cat /var/backups/sophomores-preview/$F | sudo docker exec -i sophomores-rev
 sudo docker start sophomores-review-<live>             # 3. start the app again; check /api/health/ready
 ```
 
-- If the dump is older than the running image's newest migration, run the migration step below before step 3.
+- If the dump is older than the running image's newest migration, migrate the restored database before step 3: `payload migrate:status` and `payload migrate` in the key-grant image, on the DB network with the app env, as in "Deploy: migrate, then swap". Do not use `sophomores-deploy-release` for this: it also swaps the app.
 - To look at old data without replacing live, restore into another name, as the restore check does, and drop it afterwards.
 
 ## Deploy: migrate, then swap
 
-- `sophomores-deploy-swap` never migrates.
-- The app image (standalone `server.js`) cannot migrate.
-- Migrations run from the key-grant image, which carries `src/` (with `src/payload/migrations`) and `node_modules`.
+- `sophomores-deploy-swap` never migrates. Migrations run from the key-grant image, which carries `src/` (with `src/payload/migrations`) and `node_modules`. The app image (standalone `server.js`) cannot migrate.
+- **One ordered command does both:** `sophomores-deploy-release <target> <app digest> <migrate digest>` (`deployment/ops/deploy-release.sh`, installed as `/usr/local/sbin/sophomores-deploy-release`, root 0755). It stops at the first failure, and the swap never runs after a failed migration:
+  1. refuses while the target lock is held (a swap, a recovery or another release) or a state file is unresolved;
+  2. backs up the target database: it starts `BACKUP_UNIT`, requires `Result=success`, then requires a dump newer than the one before the run that verifies against its `.sha256`;
+  3. pulls the migrate image (exactly `MIGRATE_IMAGE_REPO@sha256:<64 hex>`) and runs `payload migrate:status`, `migrate`, then `migrate:status` in it, on `MIGRATE_NETWORK` with the target's app env and no stdin; each container is removed afterwards, also on timeout;
+  4. releases the lock and runs `sophomores-deploy-swap` for the app digest. Its readiness gate still rolls back an app whose migrations are missing.
 - **The order is always migrate first, then the app.** New code expects the new columns, and additive migrations are safe for the old app.
-- Never migrate while a deploy-swap is running.
+- Never migrate while a swap is running: both take the same lock.
+- **Residual gap:** the lock is released between step 3 and step 4. A second deploy started in that gap could run. Serialize deploys until this is closed (the workflow's `deploy-<target>` concurrency group, or one operator).
+- Re-running after a failure is safe: every step checks again, and `migrate` on a migrated database changes nothing.
 
-These are the steps used on 3–4 Dec, relayed by the coordinator. Run them as `deploy` on the VPS:
+Run it as `deploy` on the VPS. The registry token is optional (a public package needs none); for a private package, pipe a `read:packages` token on stdin:
 
-1. **Build the key-grant image from main.** Run `gh workflow run build-key-grant-image.yml --ref main` and take the digest from the run log (`sophomores-key-grant@sha256:…`).
-2. **Back up:** `sudo systemctl start preview-db-backup.service`, then check its PASS line in the journal.
-3. **Pull the image:** `IMG=ghcr.io/xnxchoi/sophomores-key-grant@sha256:<digest>; sudo docker pull -q $IMG`.
-4. **Check the status, then migrate:**
+```sh
+# 1. The key-grant image for this release (take the digest from the run summary).
+gh workflow run build-key-grant-image.yml --ref <branch or main>
+# 2. Back up, migrate, then swap, in that order.
+sudo sophomores-deploy-release preview <app image digest> <key-grant image digest>
+```
 
-   ```sh
-   sudo timeout 600 docker run --rm --network sophomores-review-db --env-file /etc/sophomores/preview/app.env \
-     -e PAYLOAD_CONFIG_PATH=./src/payload.config.ts -e NODE_OPTIONS="--no-deprecation --max-old-space-size=768" \
-     --memory 1g $IMG node --import tsx ./node_modules/payload/bin.js --disable-transpile migrate:status
-   ```
-
-   Then run the same command with `migrate` in place of `migrate:status`. The app env must pass boot validation (for example, the `TOSS_*` keys), or Payload refuses to load.
-5. **Swap**, only after the migration succeeds: `sudo sophomores-deploy-swap preview <app image digest>`.
+- The key-grant image should be built from the same commit as the app image. If it is older, the readiness gate rolls the app back, and the database stays where the migration left it: safe, because migrations are additive.
+- Before the first use, the release script, its sudoers line and the `MIGRATE_*`/`BACKUP_*` conf keys must be installed (GITHUB-DEPLOY.md, "What goes on the VPS"). Until then the call fails before anything runs.
 
 **Readiness is checked by the swap.**
 - Besides liveness (`/api/health`, which touches nothing), the swap requires the candidate's `/api/health/ready` to answer 200 before it moves the alias.

@@ -34,6 +34,8 @@ export default async function MemberAccountStudyPage({
   const cleaned = memberCleanCallbackQuery("/account", query, true);
   if (cleaned) redirect(cleaned);
   // Owner, 24 Nov: a signed-out visitor is redirected to the sign-in page, never shown the sign-in modal.
+  if (!(await currentUser())) redirect(memberSignInHref(query?.next, query?.error));
+  // currentUser is cached per request, so this read is the same session check, not a second lookup.
   const user = await currentUser();
   if (!user) redirect(memberSignInHref(query?.next, query?.error));
   // Membership comes from the existing header helper. Owner, 26 Nov: the signed-in account still shows when that check

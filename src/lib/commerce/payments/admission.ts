@@ -1,9 +1,9 @@
 import { APIError, type PayloadRequest } from 'payload'
 import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { inCommerceTransaction, lockCommerce, readCommerce, relationshipID, paymentTransactionOutcome } from '../_shared/transaction'
-import { adapterConfig, assertPrincipalUnchanged, assertReservedCardCanSettle, hasOrderBacklink, providerPayment, readOwnedPaymentTransaction, readPaymentTransaction, readSettlementProof, type AdapterDependencies } from './adapter'
+import { adapterConfig, assertPrincipalUnchanged, assertReservedCardCanSettle, hasOrderBacklink, providerPayment, readOwnedPaymentTransaction, readPaymentTransaction, readSettlementProof, takeRolledBackConfirmationCapacityStop, type AdapterDependencies } from './adapter'
 import { admitReconciliation, endReconciliation, hasReconciliationOwner, recordReconciliationEvent, readReconciliationStart, recordPaidReviewCase, hasPaidReviewCase, isPaidReplayBeforeCancellation, isClosedByVerifiedCancellation, type ReconciliationKind } from './accounting'
-import { isVerifiedCommerceWebhook, verifiedCommerceEvent } from './endpoints'
+import { isProviderNotification, isVerifiedCommerceWebhook, verifiedCommerceEvent } from './endpoints'
 import { assertPaymentRiskReviewed, flushDeferredPaymentRisk, PaymentReviewRequired } from './review'
 import { projectLocalResult } from './result'
 import { reconciliationPolicy } from './policy'
@@ -86,16 +86,25 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   if (paid && await isPaidReplayBeforeCancellation(req, tuple, event.id)) return reply('already-cancelled', 200)
   // Preserve the signed signal before any reservation check can fail or provider read can run.
   const paidIdentity = paid ? { ...tuple, startedAt: await readReconciliationStart(req, row.id) } : undefined
+  // Record exact Paid ingress immediately, but don't open an immutable review
+  // case on the ordinary notification path before its capacity checks.
+  const deferPaidCase = isProviderNotification(req) && options.exactPaid && row.status === 'pending' && !row.order
   if (paidIdentity && event) await recordReconciliationEvent(req, paidIdentity, event,
-    (config.mode === 'live' || canSettleTestCard(config, process.env, req)) && row.status !== 'succeeded')
-  const reservations = await req.payload.find({ collection: 'commerce-reservations', req, overrideAccess: true, depth: 0,
-    limit: 2, where: { attemptID: { equals: row.id } } })
-  if (reservations.docs.length !== 1) throw new Error('Reservation integrity')
-  const reservation = reservations.docs[0]
-  if (reservation.attemptID !== row.id || reservation.snapshotHash !== row.toss.snapshotHash
-    || relationshipID(reservation.customer) !== snapshot.customerID || relationshipID(reservation.product) !== snapshot.productID
-    || optionalRelationshipID(reservation.event) !== snapshot.eventID || reservation.releaseID !== snapshot.releaseID || reservation.quantity !== snapshot.quantity
-    || (!isVerifiedCommerceWebhook(req) && (reservation.state !== 'reserved' || reservation.order || row.order))) throw new Error('Reservation integrity')
+    !deferPaidCase && (config.mode === 'live' || canSettleTestCard(config, process.env, req)) && row.status !== 'succeeded')
+  const reservation = await (async () => {
+    const reservations = await req.payload.find({ collection: 'commerce-reservations', req, overrideAccess: true, depth: 0,
+      limit: 2, where: { attemptID: { equals: row.id } } })
+    if (reservations.docs.length !== 1) throw new Error('Reservation integrity')
+    const reserved = reservations.docs[0]
+    if (reserved.attemptID !== row.id || reserved.snapshotHash !== row.toss.snapshotHash
+      || relationshipID(reserved.customer) !== snapshot.customerID || relationshipID(reserved.product) !== snapshot.productID
+      || optionalRelationshipID(reserved.event) !== snapshot.eventID || reserved.releaseID !== snapshot.releaseID || reserved.quantity !== snapshot.quantity
+      || (!isVerifiedCommerceWebhook(req) && (reserved.state !== 'reserved' || reserved.order || row.order))) throw new Error('Reservation integrity')
+    return reserved
+  })().catch(async error => {
+    if (deferPaidCase && paidIdentity && event) await recordPaidReviewCase(req, paidIdentity, event.id, 'review-required')
+    throw error
+  })
   const identity = paidIdentity ?? { ...tuple, startedAt: await readReconciliationStart(req, row.id) }
   if (event && !paid && event.type !== 'Transaction.Failed' && event.type !== 'Transaction.ExpiredAbsent') {
     await recordReconciliationEvent(req, identity, event)
@@ -145,7 +154,10 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
         disposition = 'review'
         response = reply('late-paid-quarantined', 200)
       } else throw new Error('Late Paid review did not persist a hold')
-    } else response = await work()
+    } else {
+      response = await work()
+      if (takeRolledBackConfirmationCapacityStop(req) && !response.ok) throw new NotificationCapacityUnavailable()
+    }
   } catch (error) {
     if (kind === 'confirm' && error instanceof PaymentReviewRequired) {
       disposition = 'review'

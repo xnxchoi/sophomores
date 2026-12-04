@@ -17,7 +17,7 @@ import { configuredRequestOrigin } from '../../phone-verification/server/local-r
 import { serverChosenIDContext } from '../../../payload/server-chosen-ids'
 import { lockReservationContext, reservePurchase } from '../reservations'
 import { matchesFrozenEventTicket } from '../event-tickets'
-import { counter, lockCommerce, relationshipID, requirePaymentTransaction } from '../_shared/transaction'
+import { assertPaymentRollback, counter, lockCommerce, paymentTransactionOutcome, paymentTransactionToken, relationshipID, requirePaymentTransaction } from '../_shared/transaction'
 import { loadTossConfig, tossKeyFingerprint, type TossConfig } from '../toss/config'
 import { isReviewCopyRequest } from '../../auth/review-editor-policy'
 import { confirmTossPayment, getTossPayment, type ConfirmResult } from '../toss/api'
@@ -30,6 +30,16 @@ import { isRetiredInspectionAttempt } from './inspection-retirement'
 import { currentRefundTerms, noteRefundTermsChange, sameRefundTerms } from './refund-terms'
 import { RefundTermsChanged } from '../refund-policy'
 export { isVerifiedCommerceWebhook } from './endpoints'
+
+// The official handler translates adapter exceptions to a generic response.
+const confirmationCapacityStops = new WeakMap<PayloadRequest, string>()
+export function takeRolledBackConfirmationCapacityStop(req: PayloadRequest): boolean {
+  const token = confirmationCapacityStops.get(req)
+  confirmationCapacityStops.delete(req)
+  if (!token || paymentTransactionOutcome(req) !== 'rolled-back') return false
+  assertPaymentRollback(req, token)
+  return true
+}
 
 const uuid = z.uuid()
 const relation = z.union([z.string().min(1), z.number(), z.object({ id: z.union([z.string().min(1), z.number()]) })])
@@ -462,7 +472,12 @@ export function createTossAdapter(deps: AdapterDependencies = {}): PaymentAdapte
       if (!req.user || req.user.collection !== 'users' || String(req.user.id) !== snapshot.customerID || transactionID !== row.id || data.cartID !== snapshot.cartID
         || !acceptsProviderAttempt(config, row)
         || row.commerceReviewHold || row.commerceResolutionConflict || !['pending', 'succeeded'].includes(row.status)) throw new Error('Payment confirmation rejected')
-      if (await readSettlementProof(req, row.toss.paymentID, deps) !== 'provider-paid') {
+      const proof = await readSettlementProof(req, row.toss.paymentID, deps).catch(error => {
+        const token = paymentTransactionToken(req)
+        if (error instanceof NotificationCapacityUnavailable && token) confirmationCapacityStops.set(req, token)
+        throw error
+      })
+      if (proof !== 'provider-paid') {
         throw new Error('Payment not confirmed by the provider')
       }
       await assertReservedCardCanSettle(req, row, config, transactionsSlug)

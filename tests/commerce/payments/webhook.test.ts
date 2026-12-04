@@ -1,13 +1,17 @@
 import { tossKeyFingerprint } from '../../../src/lib/commerce/toss/config'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { PayloadRequest } from 'payload'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import type { Endpoint, PayloadRequest } from 'payload'
 import { createAdapterEndpoints, isVerifiedCommerceWebhook } from '../../../src/lib/commerce/payments/endpoints'
 import { commerceSnapshotHash } from '../../../src/lib/commerce/snapshot-hash'
 import { nativeTransactionFixture } from '../core/native-transaction-fixture'
 import { installEndpointLedger } from './endpoint-ledger-fixture'
 import { secureCommerceEndpoint } from '../../../src/lib/commerce/ecommerce'
-import { attemptAccountingSchema, gateSchema } from '../../../src/lib/commerce/payments/accounting'
+import { attemptAccountingSchema, gateSchema, paidReviewScope } from '../../../src/lib/commerce/payments/accounting'
+import { createTossAdapter } from '../../../src/lib/commerce/payments/adapter'
+import { paymentTransactionOutcome } from '../../../src/lib/commerce/_shared/transaction'
 
 const transactionID = '91b6495b-479b-4306-98f1-83b729807aea'
 const paymentID = transactionID.replaceAll('-', '')
@@ -108,6 +112,70 @@ test('Paid webhook preserves four slots for a concurrent browser confirm', { tim
   assert.equal(req.data === undefined, true)
   assert.equal(req.text === text, true)
 })
+
+for (const rollbackUnknown of [false, true]) {
+  test('official Paid confirmation handles a denied second debit with ' +
+    (rollbackUnknown ? 'unknown rollback' : 'acknowledged rollback'), { timeout: 6000 }, async () => {
+    const startedAt = Date.now()
+    let now = startedAt
+    let reads = 0
+    const snapshotHash = commerceSnapshotHash(snapshot)
+    const reservation = { attemptID: transactionID, snapshotHash, customer: snapshot.customerID, product: snapshot.productID,
+      event: snapshot.eventID, releaseID: snapshot.releaseID, quantity: 1, state: 'reserved' }
+    const row = { id: transactionID, status: 'pending', customer: snapshot.customerID, cart: snapshot.cartID,
+      amount: 100, currency: 'KRW', paymentMethod: 'toss', items: [{ product: snapshot.productID, quantity: 1 }],
+      toss: { paymentID, prepareKey: 'a'.repeat(64), snapshot, snapshotHash,
+        clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) } }
+    const native = await nativeTransactionFixture({
+      ...(rollbackUnknown ? { rollbackError: new Error('Synthetic missing rollback acknowledgement') } : {}),
+      queryRows: sql => sql.includes('reconciliation_started') ? [{ reconciliation_started: String(startedAt) }]
+        : sql.includes('reconciliation_locked') ? [{ reconciliation_locked: true }]
+          : sql.includes('reconciliation_now') ? [{ reconciliation_now: String(now) }] : [],
+    })
+    const deps = { config, getPayment: async ({ paymentId }: { paymentId: string }) => {
+      assert.equal(paymentId, paymentID)
+      if (++reads === 1) now += 1000 // Route read debits the previous window. Freeze the next one after the first proof.
+      return { id: paymentID, status: 'PAID', method: 'CARD', customer: { id: snapshot.customerID }, currency: 'KRW',
+        amount: { total: 100, paid: 100, cancelled: 0 }, disputes: [] }
+    } }
+    const entry = createRequire(import.meta.url).resolve('@payloadcms/plugin-ecommerce')
+    const { confirmOrderHandler } = await import(new URL('./endpoints/confirmOrder.js', pathToFileURL(entry)).href) as {
+      confirmOrderHandler: (args: Record<string, unknown>) => Endpoint['handler']
+    }
+    const handler = confirmOrderHandler({ paymentMethod: createTossAdapter(deps), currenciesConfig: { defaultCurrency: 'KRW' } })
+    const official = secureCommerceEndpoint({ path: '/payments/toss/confirm-order', method: 'post', handler },
+      async () => assert.fail('Verified webhook cannot use browser authorization'), deps)
+    const request = Object.assign(new Request(config.origin + '/api/payments/toss/webhooks', { method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ eventType: 'PAYMENT_STATUS_CHANGED', data: { orderId: paymentID } }),
+    }), { user: null, context: {}, payload: { db: native.adapter, logger: native.req.payload.logger,
+      find: async ({ collection }: { collection: string }) => collection === 'commerce-reservations'
+        ? { docs: [reservation], totalDocs: 1 } : { docs: [], totalDocs: 0 },
+      findByID: async ({ collection }: { collection: string }) => collection === 'users'
+        ? { id: snapshot.customerID, email: 'member@example.invalid' } : collection === 'carts' ? { id: snapshot.cartID } : row,
+      config: { endpoints: [official] },
+    } }) as unknown as PayloadRequest
+    const ledger = installEndpointLedger(request)
+    const endpoint = createAdapterEndpoints(deps).find(item => item.path === '/webhooks')!
+    const result = await endpoint.handler(request)
+    assert.equal(result.status, 503, await result.clone().text())
+    assert.equal(reads, 2, 'no transport on denied in-transaction proof debit')
+    const { active, last, ordinaryUsed } = attemptAccountingSchema.parse(
+      [...ledger.values()].find(record => record.scope === `reconciliation-attempt:${transactionID}`)?.state)
+    const reviewCase = [...ledger.values()].find(record => record.scope === paidReviewScope(transactionID))
+    assert.equal(paymentTransactionOutcome(request), rollbackUnknown ? 'unknown' : 'rolled-back')
+    assert.equal(ordinaryUsed, 1)
+    if (rollbackUnknown) {
+      assert.equal(active?.state, 'unknown')
+      assert.ok(reviewCase)
+    } else {
+      assert.deepEqual(await result.json(), { outcome: 'rate-stop' })
+      assert.equal(last?.outcome, 'completed')
+      assert.equal(active, undefined)
+      assert.equal(reviewCase, undefined)
+    }
+  })
+}
 
 test('an invalid notification never receives the webhook capability', async () => {
   const req = Object.assign(new Request('http://localhost:3000/api/payments/toss/webhooks', { method: 'POST',

@@ -107,7 +107,7 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
     await act(async () => { fireEvent.keyDown(input, { key: "Enter" }); });
     assert.equal(count(), "1", "the post-ack GET was older than the acknowledgement");
     assert.equal(view.queryByRole("link", { name: "Continue to checkout" }), null);
-    await act(async () => { fireEvent.click(view.getByRole("button", { name: "Refresh" })); });
+    await act(async () => { fireEvent.click(view.getByRole("button", { name: "Refresh cart" })); });
     assert.equal(count(), "4");
     assert.equal(dom.window.document.activeElement === input, true);
     const decrease = () => fireEvent.click(view.getByRole("button", { name: "Decrease Quantity" }));

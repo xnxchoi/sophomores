@@ -36,7 +36,7 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 ## Live config
 
 - nginx `live.json`: the headers candidate (bind mount added). Captured original: `live.json.orig` in the headers run folder.
-- Preview conf: installed as sha `e63c4bf5…`. The `main` copy has a stale `NEW_SHA` until the fix lands.
+- Preview conf: installed as sha `e63c4bf5…`, checked read-only at 13:31 KST. The `main` one-shot's `NEW_SHA` matches it (fix on main as `bde42a91d`).
 - Live app: `TRUSTED_PROXY_LISTENER_ORIGIN` is set; `TRUSTED_PROXY_PEER_ADDRESS` is not set.
 
 ## Locks and deploy state
@@ -49,7 +49,7 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 
 - Step 2c (auth/trust cutover): parked. Needs a writer-freeze procedure, which does not exist yet.
 - Leftover staging: `/var/lib/sophomores-ops/headers-20261204/` (root-only). Keep until the headers run is no longer needed for rollback.
-- Preview DB backup timers: last verified 4 Dec (*unverified* since).
+- Preview DB backup timers, checked read-only at 13:31 KST: `preview-db-review-backup.timer` and `preview-db-review-restore-check.timer` active. Last runs succeeded (exit 0) at 11:19 KST; newest dump and its `.sha256` present. Next: backup 5 Dec 04:26 KST, restore check 6 Dec 04:55 KST.
 
 ## Write log
 

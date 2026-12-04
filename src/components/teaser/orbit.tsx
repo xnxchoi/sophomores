@@ -20,11 +20,11 @@ import { cn } from "@/lib/utils";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
 import { useSectionSteps, useDisplayedStep } from "./section-steps";
 
-/** The stage line's enter and exit, flipped by the step direction (custom: 1 forward, -1 back). */
+/** The stage line's enter and exit: Blink's slide-fade, the same both ways. */
 const orbitLineVariants = {
-  enter: (direction: 1 | -1) => ({ opacity: 0, y: orbitTextTiming.enterY * direction }),
+  enter: { opacity: 0, y: orbitTextTiming.enterY },
   shown: { opacity: 1, y: 0 },
-  exit: (direction: 1 | -1) => ({ opacity: 0, y: orbitTextTiming.exitY * direction, transition: orbitTextTiming.exit })
+  exit: { opacity: 0, y: orbitTextTiming.exitY, transition: orbitTextTiming.exit }
 };
 
 /** One stage's marker and number, a third of the way round the ring from the one before. */
@@ -64,10 +64,10 @@ function OrbitPoint({
  * Section height is 300vh with a sticky 100dvh stage.
  * Equal slices across the 3 stages. Blink's extra return step is dropped (owner, 2 Dec: the numbering went back to 1 at
  * the end "instead of remaining on the last item"), so the ring stops on the last stage.
- * Step advances one at a time on the step clock (chapterStepTokens.orbit).
- * Ring rotates -120 deg per stage with Blink's cubic-bezier(.33,1,.68,1) ease, slower than Blink (owner: "It spins too
- * fast"; orbitRotationTokens).
- * Last step holds the page with Blink's 3s beat lock, unless the completion hold below already holds it there.
+ * Step advances one at a time on Blink's step clock (chapterStepTokens.orbit, 1.3 s).
+ * Ring rotates -120 deg per stage (three stages as a loop, 30 Nov storyline; Blink turns 90 deg) in Blink's 1.2 s on
+ * cubic-bezier(.33,1,.68,1) (orbitRotationTokens).
+ * Reaching the last step holds the page with Blink's 3s beat lock, which a wheel after 200 ms releases.
  */
 export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
   const ref = useRef<HTMLElement>(null);
@@ -85,7 +85,7 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
 
   const { step: scrollStep, active } = useSectionSteps(ref, steps);
 
-  const { shown: displayedStep, direction } = useDisplayedStep(
+  const displayedStep = useDisplayedStep(
     scrollStep,
     active,
     { duration: chapterStepTokens.orbit, steps },
@@ -127,13 +127,11 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
           ))}
         </motion.div>
         <div className="absolute top-[calc(50%+120px)] left-[7.5vw] grid w-[85vw] md:left-[calc(50%-180px)] md:w-[360px] short:max-md:top-[calc(50%+80px)]">
-          {/* The line follows the ring: forward it leaves up and the next rises from below; scrolling back, the reverse. */}
-          <AnimatePresence mode="wait" initial={false} custom={direction}>
+          <AnimatePresence mode="wait" initial={false}>
             {stages[displayedStep] && (
               <motion.p
                 key={displayedStep}
                 className="text-center font-sans text-teaser-body [text-wrap:balance] [word-break:keep-all] uppercase [grid-area:1/1] short:max-md:text-base short:max-md:leading-[1.1]"
-                custom={direction}
                 variants={orbitLineVariants}
                 initial="enter"
                 animate="shown"

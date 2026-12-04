@@ -203,6 +203,23 @@ const savedCartLine = z.object({ product: relation, quantity: quantitySchema });
 const savedCart = z.object({ doc: z.object({ id, customer: relation, items: z.array(savedCartLine) }) });
 const savedCartRead = z.object({ id: id.transform(String), customer: relation, purchasedAt: z.string().nullish(),
   items: z.array(savedCartLine.extend({ id: id.transform(String) })).nullish() });
+const activeQuantityCart = savedCartRead.extend({
+  status: z.literal("active"),
+  purchasedAt: z.null().optional(),
+  items: z.array(savedCartLine.extend({ id: id.transform(String), variant: relation.nullish() })),
+});
+
+/** Reload exactly the owned cart, with an independent deadline for headers and body. */
+export async function readSavedQuantityCart(memberID: string, cartID: string) {
+  try {
+    const response = await fetch(`/api/carts/${encodeURIComponent(cartID)}?depth=0&select[customer]=true&select[status]=true&select[items]=true&select[purchasedAt]=true`, {
+      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return undefined;
+    const cart = activeQuantityCart.safeParse(await response.json());
+    if (cart.success && cart.data.id === cartID && cart.data.customer === memberID) return cart.data;
+  } catch { return undefined; }
+}
 const refusalBody = z.object({ errors: z.array(z.object({ message: z.unknown().optional(), data: z.unknown().optional() })).optional() });
 
 const removalReceipt = z.object({
@@ -213,21 +230,25 @@ const removalReceipt = z.object({
 const quantityReceipt = removalReceipt.extend({
   cart: removalReceipt.shape.cart.extend({ items: z.array(z.object({ id: id.transform(String), quantity: quantitySchema })) }),
 });
+const quantityRefusal = z.strictObject({ success: z.literal(false), error: z.object({ code: z.literal("COMMERCE_REJECTED") }) });
 
 /** A stale reply or a reply for another cart/account is not an acknowledgement. */
-export async function updateSavedCartLineQuantity(memberID: string, cartID: string, itemID: string, quantity: number): Promise<boolean> {
-  if (!quantitySchema.safeParse(quantity).success) return false;
+export async function updateSavedCartLineQuantity(memberID: string, cartID: string, itemID: string, quantity: number): Promise<"saved" | "refused" | "unknown"> {
+  if (!quantitySchema.safeParse(quantity).success) return "refused";
   try {
     const response = await fetch(`/api/carts/${encodeURIComponent(cartID)}/update-item`, {
-      method: "POST", credentials: "same-origin", cache: "no-store",
+      method: "POST", credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json", [CART_EXPECTED_MEMBER_HEADER]: memberID },
       body: JSON.stringify({ itemID, quantity }),
     });
-    if (!response.ok) return false;
-    const parsed = quantityReceipt.safeParse(await response.json());
+    const body: unknown = await response.json();
+    if (!response.ok) {
+      return response.status === 409 && quantityRefusal.safeParse(body).success ? "refused" : "unknown";
+    }
+    const parsed = quantityReceipt.safeParse(body);
     return parsed.success && parsed.data.cart.id === cartID && parsed.data.cart.customer === memberID &&
-      parsed.data.cart.items.some((item) => item.id === itemID && item.quantity === quantity);
-  } catch { return false; }
+      parsed.data.cart.items.some((item) => item.id === itemID && item.quantity === quantity) ? "saved" : "unknown";
+  } catch { return "unknown"; }
 }
 
 /** The SDK discards this receipt; keep the installed Payload endpoint and verify its acknowledged row removal. */

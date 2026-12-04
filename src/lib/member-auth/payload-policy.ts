@@ -1,14 +1,21 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { cmsAdminCallbackPath } from "@/lib/auth/cms-login";
 import type { MemberSocialProvider } from "./contracts";
 import { assertReviewEditorRecipient, assertReviewEditorRequest, isConfiguredStaffEmail, isReviewEditorProfile, isReviewHostRequest } from "../auth/review-editor-policy";
 import type { PasskeyOptions } from "@better-auth/passkey";
 import { normalizeLoginEmail } from "../passwordless-login";
-import { APIError, addOAuthServerContext, createAuthMiddleware, getOAuthState, getAuthoritativeSessionFromCtx } from "better-auth/api";
+import { APIError, addOAuthServerContext, createAuthMiddleware, formCsrfMiddleware, getOAuthState, getAuthoritativeSessionFromCtx } from "better-auth/api";
 import { identifierCookieToken } from "./identifier";
 import { accountTrayPasskeyContext, acknowledgeAccountTrayPasskey, assertPasskeyUserVerification, memberAuthPath, passkeyAccountPaths, phoneIdentifierFlowHeaders } from "./server";
 import { MEMBER_ACCOUNT_PATH, MEMBER_ACCOUNT_CONTINUATION_PATH, memberSocialReturn } from "./paths";
+import { MEMBER_EMAIL_CODE_SEND_PATH, MEMBER_MAGIC_LINK_SEND_PATH } from "./email-entry";
 import { configuredRequestOrigin } from "../phone-verification/server/local-request";
+import { ensureStaffAuthUser } from "../auth/staff-bootstrap.server";
+import { isStaffAddress } from "../auth/staff";
+import { logAuthFailure } from "../auth/failure-log";
+import { isVaultEmailSend, markVaultEmailRefused } from "./email-code-delivery.server";
+import { hitWindow, windowTable } from "@/utils/server/fixed-window";
 
 const allowedPaths = new Set([
   "/member-email-entry/check", "/get-session", "/sign-out", "/sign-in/social", "/callback/google", "/callback/apple", "/callback/kakao", "/link-social", "/list-accounts",
@@ -104,11 +111,52 @@ export function createPayloadAuthBefore(origin: string,
       }
       if (path === "/link-social" && Date.now() - session.session.createdAt.getTime() > 900_000) throw forbidden();
     }
-    const memberCode = path === "/email-otp/send-verification-otp";
-    if (!review && (path === "/sign-in/magic-link" || memberCode)) {
-      const email = z.email().safeParse(context.body?.email);
-      // Match the installed verifier's normalization before any token is stored.
-      if (email.success && !(await context.context.internalAdapter.findUserByEmail(email.data.toLowerCase()))) return memberCode ? { success: true } : { status: true };
+    const memberCode = path === MEMBER_EMAIL_CODE_SEND_PATH;
+    if (path === MEMBER_MAGIC_LINK_SEND_PATH || memberCode) {
+      // Endpoint-local SDK middleware runs after before hooks. Apply the same check
+      // here before writing a user or consuming a recipient's cooldown.
+      await formCsrfMiddleware(context);
+      const raw = typeof context.body?.email === "string" ? context.body.email : "";
+      const email = memberCode ? normalizeLoginEmail(raw) : z.email().safeParse(raw).data;
+      if (email) {
+        const address = email.toLowerCase();
+        const vault = isVaultEmailSend();
+        if (memberCode) {
+          // Supplement the ingress and SDK bounds without retaining raw addresses.
+          const key = createHash("sha256").update(address).digest("hex");
+          const retry = hitWindow(windowTable("email-code-recipient"), key, {
+            now: Date.now(), windowMs: 30_000, max: 1, maxKeys: 1024,
+          });
+          if (retry !== null) throw new APIError("TOO_MANY_REQUESTS",
+            { code: "RATE_LIMITED", message: "Too many requests. Try again shortly." }, { "Retry-After": String(retry), "Cache-Control": "private, no-store" });
+        }
+        const staff = isStaffAddress(address, origin);
+        if (vault && !staff) {
+          markVaultEmailRefused("refused-not-staff");
+          return memberCode ? { success: true } : { status: true };
+        }
+        if (!review) {
+          const adapter = context.context.internalAdapter;
+          let bootstrapped = false;
+          if (staff && context.request?.method === "POST") {
+            try {
+              const result = await ensureStaffAuthUser({
+                findUserByEmail: (value) => adapter.findUserByEmail(value),
+                createUser: (user) => adapter.createUser(user, { method: "staff-bootstrap" } as never),
+              }, address, () => staff);
+              bootstrapped = result !== "not-staff";
+            } catch (error) {
+              if (vault) {
+                markVaultEmailRefused("bootstrap-failed");
+                return memberCode ? { success: true } : { status: true };
+              }
+              logAuthFailure("Staff sign-in bootstrap failed.", error);
+            }
+          }
+          if (!bootstrapped && !(await adapter.findUserByEmail(address))) return memberCode ? { success: true } : { status: true };
+        }
+        if (memberCode && raw !== address) return { context: { body: { ...context.body, email: address } } };
+      }
     }
     if (path === "/sign-in/email-otp" && typeof context.body?.otp === "string") {
       return { context: { body: { ...context.body, otp: context.body.otp.toUpperCase() } } };

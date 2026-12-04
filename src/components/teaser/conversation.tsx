@@ -185,7 +185,7 @@ export function Conversation({
 
   const { step: scrollStep, active } = useSectionSteps(ref, steps);
 
-  const { shown: displayedStep } = useDisplayedStep(
+  const displayedStep = useDisplayedStep(
     scrollStep,
     active,
     { duration: chapterStepTokens.texts, steps },

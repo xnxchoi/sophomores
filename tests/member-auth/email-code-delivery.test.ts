@@ -51,6 +51,9 @@ test("the installed OTP route only acknowledges a sign-in code accepted by the m
   assert.equal(unknown.status, 409);
   assert.equal((await unknown.json()).code, "EMAIL_CODE_NOT_SENT");
   assert.equal(failed.headers.get("Cache-Control"), "private, no-store");
+  const repeated = await send(" ACCEPTED@EXAMPLE.NET ", "192.0.2.99");
+  assert.equal(repeated.status, 429);
+  assert.ok(Number(repeated.headers.get("Retry-After")) > 0);
   assert.deepEqual(delivered.sort(), ["accepted@example.net", "failed@example.net"]);
 });
 
@@ -67,10 +70,11 @@ test("normalized clients have independent three-send limits; unverified traffic 
     plugins: createBetterAuthPlugins({ appURL: origin, mailer: async () => {} }).filter(({ id }) => id === "email-otp"),
     logger: { disabled: true },
   });
+  let recipient = 0;
   const request = (url: string, realIP: string, forwarded: string) => new Request(url + path, {
     method: "POST", headers: { origin, host: new URL(origin).host, "Content-Type": "application/json",
       "X-Real-IP": realIP, "X-Forwarded-For": forwarded },
-    body: JSON.stringify({ email: "unregistered@example.net", type: "sign-in" }),
+    body: JSON.stringify({ email: `unregistered-${++recipient}@example.net`, type: "sign-in" }),
   });
   const send = async (realIP: string, forwarded: string, verified = true) => {
     const normalized = await normalizeMemberEmailEntryRequest(

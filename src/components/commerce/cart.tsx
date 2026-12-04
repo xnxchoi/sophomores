@@ -10,6 +10,7 @@ import type { CartProduct } from "@/lib/commerce/cart-products";
 import { cn } from "@/lib/utils";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { XCircleIcon } from "@phosphor-icons/react";
+import { NumberField } from "@/components/arc/number-field/number-field";
 import { useCommerceCartState, type CartLine } from "./use-commerce-cart-state";
 
 /**
@@ -30,8 +31,8 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
   const offer = useTranslations("Customer.components_commerce_book_offer");
-  const { lines, waiting, loadFailed, retryLoad, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
-    removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
+  const { lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
+    removingLineID, refreshing, canRefresh, retryingQuantity, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   const localPending = memberID !== undefined && memberID === localPendingFor;
 
   return <section aria-label={t("contents")} aria-busy={busy} className={cn("grid min-w-0 gap-8",
@@ -49,7 +50,8 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
       </div> : <>
         <ul className="divide-y divide-border border-y border-border starting:opacity-0 transition-opacity duration-300 ease-out">
           {lines.map((line, index) => <CartRow key={line.id || index} line={line} number={index + 1}
-            disabled={busy || !line.id || purchased} removing={removingLineID !== null && removingLineID === line.id}
+            onQuantity={(quantity) => void changeQuantity(line, quantity)}
+            disabled={!line.id || purchased} busy={busy} removing={removingLineID !== null && removingLineID === line.id}
             onRemove={() => line.id && void remove(line.id)} />)}
         </ul>
       </>}
@@ -63,10 +65,12 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
       </section>}
       <div className="mt-3">
         <p role="status" className="min-h-6 text-sm leading-relaxed text-muted-foreground">{feedback}</p>
+        {quantityFailed && <p role="status" className="text-sm text-muted-foreground">{t("quantityFailed")}</p>}
+        {quantityStale && <p role="status" className="text-sm text-muted-foreground">{t("quantityStale")}</p>}
         <p role="status" aria-atomic="true" className="sr-only">
           {totalKRW !== null ? t("estimatedTotalAnnouncement", { amount: totalKRW.toLocaleString("ko-KR") }) : ""}
         </p>
-        {canRefresh && <ActionButton variant="text" disabled={busy} status={refreshing ? "pending" : "idle"} label={t("refresh")} pendingLabel={t("refreshing")}
+        {canRefresh && <ActionButton variant="text" disabled={busy} status={refreshing ? "pending" : "idle"} label={t(retryingQuantity ? "tryAgain" : "refresh")} pendingLabel={t("refreshing")}
           idleIcon={<RotateCw aria-hidden="true" className="size-3.5" />} onClick={() => void refresh()}
           className="text-xs uppercase tracking-[0.04em] text-foreground" />}
       </div>
@@ -110,8 +114,9 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
 }
 
 /** One cart line: its image, name, quantity and price, and its remove control. */
-function CartRow({ line, number, disabled, removing, onRemove }: {
+function CartRow({ line, number, disabled, removing, onRemove, onQuantity, busy }: {
   line: CartLine; number: number; disabled: boolean; removing: boolean; onRemove: () => void;
+  onQuantity?: (quantity: number) => void; busy?: boolean;
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
   const title = line.title ?? t("savedItem", { number });
@@ -122,10 +127,13 @@ function CartRow({ line, number, disabled, removing, onRemove }: {
       <img src={image.url} alt={image.alt} className="size-20 shrink-0 rounded-lg border border-border bg-muted object-contain sm:size-28" />}
     <div className="min-w-0 flex-1">
       <h2 className="text-xs uppercase leading-[1.6] tracking-[0.04em] [overflow-wrap:anywhere]">{title}</h2>
-      <p className="mt-2 text-xs text-muted-foreground">{Number.isSafeInteger(line.quantity) && line.quantity > 0 ? t("quantity", { count: line.quantity }) : t("quantityUnavailable")}</p>
+      {onQuantity && line.maxQuantity >= 1 ? <div className="mt-2">
+        <NumberField label={t("quantityLabel")} value={line.quantity} min={1} max={line.maxQuantity}
+          size="sm" disabled={disabled} pending={busy || removing} commitOnBlur onValueChange={onQuantity} />
+      </div> : <p className="mt-2 text-xs text-muted-foreground">{Number.isSafeInteger(line.quantity) && line.quantity > 0 ? t("quantity", { count: line.quantity }) : t("quantityUnavailable")}</p>}
       {line.unitPriceKRW !== null ? <p className="mt-1 text-xs tabular-nums">{t("unitPrice", { amount: line.unitPriceKRW.toLocaleString("ko-KR") })}</p>
         : <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t("itemDetailsUnavailable")}</p>}
-      <Button variant="bare" type="button" aria-label={t("removeNamed", { title })} disabled={disabled}
+      <Button variant="bare" type="button" aria-label={t("removeNamed", { title })} disabled={disabled || busy}
         onClick={onRemove} className={cn("group/focus -ml-3 mt-1 inline-flex size-11 items-center justify-center rounded-full transition-opacity hover:opacity-70 disabled:opacity-40", removing && "animate-pulse")}>
         <FocusShape className="flex rounded-full"><XCircleIcon aria-hidden="true" className="size-5" /></FocusShape></Button>
     </div>

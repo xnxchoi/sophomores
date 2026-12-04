@@ -20,16 +20,12 @@ export async function ensureStaffAuthUser(adapter: InternalAdapter, email: unkno
   if (!address || !staff(address)) return "not-staff";
   if (await adapter.findUserByEmail(address)) return "exists";
   try {
-    await adapter.createUser({ email: address, name: accountDisplayName(address), emailVerified: false });
+    const created = await adapter.createUser({ email: address, name: accountDisplayName(address), emailVerified: false });
+    if (!created) throw new Error("Staff sign-in user was not created.");
     return "created";
   } catch (error) {
     // Two sends at once: the other one created it.
     if (await adapter.findUserByEmail(address)) return "exists";
     throw error;
   }
-}
-
-/** The staff-address email in a sign-in send's JSON body, without consuming the request. */
-export async function sendEmail(request: Request): Promise<unknown> {
-  try { return ((await request.clone().json()) as { email?: unknown })?.email; } catch { return undefined; }
 }

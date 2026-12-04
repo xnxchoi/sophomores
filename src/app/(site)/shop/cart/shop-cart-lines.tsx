@@ -25,7 +25,7 @@ import { RotateCw } from "lucide-react";
  * - the checkout pill (radius 40 px, an inset 0.8 px ring, 13 px caps), then the caption;
  * - empty: one line and the way back to the shelf.
  * Their mono becomes our sans. The state is Auth's useCommerceCartState; Checkout is exactly CommerceCart's (signed out,
- * it asks for sign-in first). There is no quantity control: one per account, and the hook has no setter.
+ * it asks for sign-in first). Both views use the same quantity action and published limit.
  */
 export function ShopCartLines({ products, signedIn, onSignIn, osklen = false, freeShippingThresholdKRW = null, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
   products: readonly CartProduct[]; signedIn: boolean; onSignIn?: () => void;
@@ -45,8 +45,8 @@ freeShippingThresholdKRW?: number | null;
   const t = useTranslations("Customer.components_commerce_cart");
   const offer = useTranslations("Customer.components_commerce_book_offer");
   const column = useCartColumn();
-  const { lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, quantityRevision, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
-    checkoutReason, removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
+  const { lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
+    checkoutReason, removingLineID, refreshing, canRefresh, retryingQuantity, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   // The stack shows what's in this cart (their cartQuantitiesByBookId): the member's cart once signed in, not only the browser's.
   const report = column?.report, conceal = column?.conceal;
   const counts = lines.filter((line) => line.quantity > 0).map((line) => line.productID + ":" + line.quantity).join(",");
@@ -118,7 +118,7 @@ freeShippingThresholdKRW?: number | null;
   // Feedback and Refresh whenever the member's cart exists (canRefresh), the empty saved cart included (Review-B, 27 Nov).
   const status = <>
     <p role="status" className="mt-3 min-h-[18px] text-[11px] leading-[1.5] text-muted-foreground">{feedback}</p>
-    {canRefresh && <ActionButton variant="text" disabled={busy} status={refreshing ? "pending" : "idle"} label={t("refresh")} pendingLabel={t("refreshing")}
+    {canRefresh && <ActionButton variant="text" disabled={busy} status={refreshing ? "pending" : "idle"} label={t(retryingQuantity ? "tryAgain" : "refresh")} pendingLabel={t("refreshing")}
       idleIcon={<RotateCw aria-hidden="true" className="size-3" />} onClick={() => void refresh()}
       className="min-h-8 text-[11px] uppercase tracking-[0.04em] text-foreground pointer-coarse:min-h-11" />}
   </>;
@@ -138,9 +138,9 @@ freeShippingThresholdKRW?: number | null;
   return <section ref={(node) => { root.current = node; }} aria-label={t("contents")} aria-busy={busy}
     className="starting:opacity-0 transition-opacity duration-300 ease-out">
     <ul>
-      {lines.map((line, index) => <ShopCartRow key={`${line.id || index}:${quantityRevision}`} line={line} number={index + 1}
+      {lines.map((line, index) => <ShopCartRow key={line.id || index} line={line} number={index + 1}
         onQuantity={(quantity) => void changeQuantity(line, quantity)}
-        disabled={busy || !line.id || purchased} removing={removingLineID !== null && removingLineID === line.id}
+        disabled={!line.id || purchased} busy={busy} removing={removingLineID !== null && removingLineID === line.id}
         onRemove={() => line.id && void remove(line.id)} />)}
     </ul>
     {local}
@@ -180,8 +180,8 @@ freeShippingThresholdKRW?: number | null;
 }
 
 /** One cart line in the column: the account's lines and the ones only on this browser look the same. */
-function ShopCartRow({ line, number, disabled, removing, onRemove, onQuantity }: {
-  line: CartLine; number: number; disabled: boolean; removing: boolean; onRemove: () => void; onQuantity?: (quantity: number) => void;
+function ShopCartRow({ line, number, disabled, removing, onRemove, onQuantity, busy }: {
+  line: CartLine; number: number; disabled: boolean; removing: boolean; onRemove: () => void; onQuantity?: (quantity: number) => void; busy?: boolean;
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
   const page = useTranslations("Customer.app_site_shop_cart_page");
@@ -193,7 +193,7 @@ function ShopCartRow({ line, number, disabled, removing, onRemove, onQuantity }:
             {line.unitPriceKRW !== null && <span className="shrink-0 tabular-nums">{line.unitPriceKRW.toLocaleString("ko-KR")} KRW</span>}
           </div>
           <div className="mt-2 flex items-start justify-between text-[11px] uppercase leading-[1.5]">
-            <Button variant="bare" type="button" aria-label={t("removeNamed", { title })} disabled={disabled}
+            <Button variant="bare" type="button" aria-label={t("removeNamed", { title })} disabled={disabled || busy}
               onClick={onRemove}
               className="group/focus -m-3 inline-flex size-11 items-center justify-center disabled:opacity-40">
               <FocusShape className={cn("flex size-5 items-center justify-center rounded-full border-[0.8px] border-current pb-0.5 text-[19.5px] leading-none opacity-75 transition-opacity duration-200 group-hover/focus:opacity-100",
@@ -201,8 +201,8 @@ function ShopCartRow({ line, number, disabled, removing, onRemove, onQuantity }:
             </Button>
             {line.quantity > 1 && line.unitPriceKRW !== null && <span className="tabular-nums">({line.quantity}) {(line.quantity * line.unitPriceKRW).toLocaleString("ko-KR")} KRW</span>}
           </div>
-          {onQuantity && line.maxQuantity > 1 && <div className="mt-2">
-            <NumberField label={t("quantityLabel")} value={line.quantity} min={1} max={line.maxQuantity} size="sm" disabled={disabled || removing} onValueChange={onQuantity} />
+          {onQuantity && line.maxQuantity >= 1 && <div className="mt-2">
+            <NumberField label={t("quantityLabel")} value={line.quantity} min={1} max={line.maxQuantity} size="sm" disabled={disabled} pending={busy || removing} commitOnBlur onValueChange={onQuantity} />
           </div>}
           {line.unitPriceKRW === null && <p className="mt-1 text-[12px] leading-[1.5] text-muted-foreground">{t("itemDetailsUnavailable")}</p>}
           {line.kind === "edition" && line.productHref && <Link href={line.productHref}

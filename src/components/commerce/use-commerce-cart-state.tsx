@@ -38,8 +38,7 @@ function readGuestLines(memberID?: string) {
  * The cart's state for any view of it (Cordy, 26 Nov: split from cart.tsx with no change in behaviour; Hamlet's cart
  * redesign renders from it). Signed in, the lines are the member's cart from CommerceProvider; signed out, Auth's
  * browser cart (src/lib/commerce/browser-cart.ts). Each line is named and priced from `products` (loadCartProducts).
- * Checkout from the cart is the membership offer's, the one line the server cart accepts; an edition line points to its
- * product page. One per account, so there is no quantity control. This hook never submits payment.
+ * Quantity edits use the server's saved cart when signed in. This hook never submits payment.
  *
  * `products` holds what the page loaded up front (the membership offer). A line whose product isn't there is named on
  * demand through `resolveProducts` (Review-B, 26 Nov: resolve only the edition IDs actually in the cart), asked once per
@@ -49,7 +48,7 @@ function readGuestLines(memberID?: string) {
  * loadCartEditionProducts), so edition lines are named and priced from the published catalogue (owner launch gap, 28 Nov).
  *
  * An edition line shows its price and a subtotal, never a guessed total: its shipping is set at checkout. One saved
- * native edition, one unit, named and priced, with nothing kept only on this browser, links to `editionCheckoutHref`
+ * native edition, named and priced at its saved quantity, with nothing kept only on this browser, links to `editionCheckoutHref`
  * (Auth-editions, 28 Nov: /shop/checkout, the account cart is authoritative, no product query or browser totals; the
  * link is not payment permission, the checkout decides), and only when (Review-A HOLD on 5147095f): the candidate
  * passes that href (its route works), the saved cart is active and the signed-in member's own, and nothing is unknown
@@ -155,19 +154,19 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   // Quantity: an account line writes its absolute quantity and rereads the saved cart once acknowledged; a browser line
   // writes to the browser cart. A refused write leaves the stored quantity as it was and says so (quantityFailed).
   async function changeQuantity(line: CartLine, quantity: number): Promise<boolean> {
-    if (changing.current || busy || !line.id) return false;
+    if (changing.current || busy || purchased || !line.id) return false;
+    if (!guest && (!ownActiveCart || !cartID || !memberID || !stillHere() || !items.some((item) => item.id === line.id))) return false;
     changing.current = true;
     setQuantityPending(true);
-    const savedLine = !guest && !!cartID && !!memberID && !localLines.some((local) => local.id === line.id);
     let ok = false;
     let synced = true;
     try {
-      if (savedLine && cartID && memberID) {
+      if (!guest && cartID && memberID) {
         ok = await updateSavedCartLineQuantity(memberID, cartID, line.id, quantity);
         // The write is acknowledged before the cart is reread; a failed reread is reported, not thrown, so the stored
         // quantity can't be shown as current when it isn't.
-        if (ok) { try { await refreshCart(); } catch { synced = false; } }
-      } else {
+        if (ok && stillHere()) { try { await refreshCart(); } catch { synced = false; } }
+      } else if (guest) {
         ok = await updateGuestCartLineQuantity(line.productID, quantity, undefined, { maximum: line.maxQuantity, memberID, stillCurrent: () => mounted.current });
       }
     } catch {
@@ -176,9 +175,11 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       changing.current = false;
       if (mounted.current) {
         setQuantityPending(false);
-        setQuantityFailed(!ok);
-        setQuantityStale(ok && !synced);
-        setQuantityRevision((revision) => revision + 1);
+        if (guest || stillHere()) {
+          setQuantityFailed(!ok);
+          if (ok) setQuantityStale(!synced);
+          setQuantityRevision((revision) => revision + 1);
+        }
       }
     }
     return ok && synced;
@@ -283,7 +284,12 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       setNamed([]);
       setSettled(new Set());
       setRefreshVersion(stockRead.current);
-      if (stillHere()) setAction({ kind: "refreshed" });
+      if (stillHere()) {
+        setQuantityFailed(false);
+        setQuantityStale(false);
+        setQuantityRevision((revision) => revision + 1);
+        setAction({ kind: "refreshed" });
+      }
     }
     catch { if (stillHere()) setAction({ kind: "refresh-error" }); }
     finally {

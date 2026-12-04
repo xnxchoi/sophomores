@@ -25,7 +25,7 @@ import { RotateCw } from "lucide-react";
  * - the checkout pill (radius 40 px, an inset 0.8 px ring, 13 px caps), then the caption;
  * - empty: one line and the way back to the shelf.
  * Their mono becomes our sans. The state is Auth's useCommerceCartState; Checkout is exactly CommerceCart's (signed out,
- * it asks for sign-in first). There is no quantity control: one per account, and the hook has no setter.
+ * it asks for sign-in first). Both views use the same quantity action and published limit.
  */
 export function ShopCartLines({ products, signedIn, onSignIn, osklen = false, freeShippingThresholdKRW = null, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
   products: readonly CartProduct[]; signedIn: boolean; onSignIn?: () => void;

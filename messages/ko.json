@@ -1967,7 +1967,7 @@
       "close": "닫기",
       "loading": "장바구니를 불러오고 있어요",
       "loadStalled": "장바구니를 불러오지 못했어요.",
-      "quantity": "수량",
+      "quantityLabel": "수량",
       "shippingRemaining": "{amount} KRW 더 담으면 무료 배송이에요.",
       "shippingReached": "무료 배송이 적용돼요.",
       "shippingProgressLabel": "무료 배송 진행률",

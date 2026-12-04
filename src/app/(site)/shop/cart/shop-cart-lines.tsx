@@ -159,7 +159,7 @@ freeShippingThresholdKRW?: number | null;
       </dl>
       <p className="mt-3 pl-3.5 text-[12px] leading-[1.5] text-muted-foreground">{t("shippingAtCheckout")}</p>
     </> : checkoutReason === "not-quoted" && <p className="mt-3 border-t border-border pt-3 pl-3.5 text-[12px] leading-[1.5] text-muted-foreground">{t("priceUnavailable")}</p>}
-    {freeShippingThresholdKRW !== null && subtotalKRW !== null && <ShippingProgress subtotalKRW={subtotalKRW} thresholdKRW={freeShippingThresholdKRW} />}
+    {freeShippingThresholdKRW !== null && freeShippingThresholdKRW > 0 && subtotalKRW !== null && <ShippingProgress subtotalKRW={subtotalKRW} thresholdKRW={freeShippingThresholdKRW} />}
     {/* As CommerceCart: signed out with lines, the one action is signing in to save them; it never starts checkout
         (Auth-editions HOLD, 28 Nov). Checkout shows only when the cart state allows it. */}
     {!signedIn && onSignIn
@@ -199,7 +199,7 @@ function ShopCartRow({ line, number, disabled, removing, onRemove, onQuantity }:
             {line.quantity > 1 && line.unitPriceKRW !== null && <span className="tabular-nums">({line.quantity}) {(line.quantity * line.unitPriceKRW).toLocaleString("ko-KR")} KRW</span>}
           </div>
           {onQuantity && line.maxQuantity > 1 && <div className="mt-2">
-            <NumberField label={t("quantity")} value={line.quantity} min={1} max={line.maxQuantity} size="sm" disabled={disabled || removing} onValueChange={onQuantity} />
+            <NumberField label={t("quantityLabel")} value={line.quantity} min={1} max={line.maxQuantity} size="sm" disabled={disabled || removing} onValueChange={onQuantity} />
           </div>}
           {line.unitPriceKRW === null && <p className="mt-1 text-[12px] leading-[1.5] text-muted-foreground">{t("itemDetailsUnavailable")}</p>}
           {line.kind === "edition" && line.productHref && <Link href={line.productHref}

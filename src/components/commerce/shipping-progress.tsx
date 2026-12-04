@@ -9,6 +9,7 @@ import { Progress } from "@/components/arc/progress/progress";
  */
 export function ShippingProgress({ subtotalKRW, thresholdKRW }: { subtotalKRW: number; thresholdKRW: number }) {
   const t = useTranslations("Customer.components_commerce_cart");
+  if (!(thresholdKRW > 0)) return null;
   const remaining = Math.max(0, thresholdKRW - subtotalKRW);
   return <div className="mt-3 pl-3.5">
     <p className="text-[12px] leading-[1.5]">{remaining > 0 ? t("shippingRemaining", { amount: remaining.toLocaleString("ko-KR") }) : t("shippingReached")}</p>

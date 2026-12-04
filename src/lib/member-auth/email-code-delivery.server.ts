@@ -74,7 +74,7 @@ export async function withVaultEmailDelivery(handle: () => Promise<Response>): P
       return memberJson(200, { delivered: true });
     }
     if (response.status === 429) return response;
-    const failure = memberJson(502, { code: "VAULT_EMAIL_NOT_SENT", message: "No sign-in email was sent." });
+    const failure = memberJson(502, { code: "VAULT_EMAIL_UNCONFIRMED", message: "Sign-in email delivery could not be confirmed." });
     failure.headers.set("X-Correlation-Id", correlationId);
     return failure;
   });

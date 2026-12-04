@@ -91,7 +91,8 @@ export async function POST(request: Request) {
     const result = await protectedMagicLink(request, url);
     if (result) return result;
   }
-  // Only the Vault form requests the staff-only, generic delivery contract.
+  // Non-disclosure here is specific to Vault. The owner-approved member flow
+  // keeps its separate OTP delivery and account-discovery outcomes.
   // The marker grants no authority; the running policy still checks origin and staff eligibility.
   const vault = request.headers.get(vaultEmailHeader) === "1" &&
     (url.pathname === `/api/auth${MEMBER_EMAIL_CODE_SEND_PATH}` || url.pathname === `/api/auth${MEMBER_MAGIC_LINK_SEND_PATH}`);

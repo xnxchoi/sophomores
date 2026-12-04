@@ -2,9 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ensureStaffAuthUser } from "../../src/lib/auth/staff-bootstrap.server";
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { memoryAdapter } from "better-auth/adapters/memory";
+import { authHandlerFailed } from "@/lib/member-auth/http";
 import { withVaultEmailDelivery } from "@/lib/member-auth/email-code-delivery.server";
-import { createBetterAuthPlugins } from "@/lib/auth/options";
+import { format } from "node:util";
+import { BasePayload } from "payload";
+import { payloadAdapter } from "payload-auth/better-auth/adapter";
+import { guardAuthLocalOperations } from "@/payload/auth/guard-auth-local-operations";
+import { betterAuthOptions, createBetterAuthPlugins } from "@/lib/auth/options";
 import { normalizeMemberEmailEntryRequest } from "@/lib/member-auth/email-entry";
 import { createPayloadAuthBefore } from "@/lib/member-auth/payload-policy";
 
@@ -123,7 +129,7 @@ test("Vault sends on the first staff request and reports only acknowledged deliv
   for (const response of failures) {
     assert.equal(response.status, 502);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
-    assert.equal((await response.json()).code, "VAULT_EMAIL_NOT_SENT");
+    assert.equal((await response.json()).code, "VAULT_EMAIL_UNCONFIRMED");
   }
   assert.equal(accepted, 2);
   assert.equal(database.user.length, 2);
@@ -135,4 +141,54 @@ test("Vault sends on the first staff request and reports only acknowledged deliv
     assert.equal(label, "Vault sign-in email.");
     assert.deepEqual(Object.keys(result).sort(), ["correlationId", "outcome"]);
   }
+});
+
+test("Vault persistence failure cannot log an address or verification value", async t => {
+  const origin = "https://sophomores.co";
+  const email = "persistence-sentinel@sophomores.co";
+  const marker = "private-verification-sentinel";
+  const logs: string[] = [];
+  for (const level of ["debug", "info", "log", "warn", "error"] as const) {
+    t.mock.method(console, level, (...args: unknown[]) => { logs.push(format(...args)); });
+  }
+  const payload = new BasePayload();
+  payload.config = { custom: { hasBetterAuthPlugin: true } } as unknown as typeof payload.config;
+  payload.collections = { users: { config: { slug: "users", custom: { betterAuthModelKey: "user" }, fields: [], flattenedFields: [] } } } as unknown as typeof payload.collections;
+  t.mock.method(payload, "find", async () => ({
+    docs: [], totalDocs: 0, totalPages: 0, limit: 1, pagingCounter: 1, hasNextPage: false, hasPrevPage: false,
+  }));
+  const create = t.mock.method(payload, "create", async () => { throw new Error(email, { cause: marker }); });
+  guardAuthLocalOperations(payload);
+  const auth = betterAuth({
+    ...betterAuthOptions, baseURL: origin, trustedOrigins: [origin], secret: crypto.randomUUID(),
+    database: payloadAdapter({ payloadClient: payload, adapterConfig: { idType: "text" } }),
+    user: { ...betterAuthOptions.user, modelName: "users" },
+    databaseHooks: {}, rateLimit: { enabled: false },
+    hooks: { before: createPayloadAuthBefore(origin) },
+    plugins: createBetterAuthPlugins({ appURL: origin, mailer: async () => assert.fail("No mail on persistence failure") })
+      .filter(({ id }) => id === "email-otp"),
+  });
+  const request = new Request(origin + "/api/auth/email-otp/send-verification-otp", {
+    method: "POST", headers: { origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, type: "sign-in" }),
+  });
+  const response = await withVaultEmailDelivery(() => auth.handler(request));
+  assert.equal(create.mock.callCount(), 1);
+  assert.equal(response.status, 502);
+  assert.match(await response.text(), /could not be confirmed/i);
+  assert.match(logs.join("\n"), /bootstrap-failed/);
+  assert.ok(logs.every(log => !log.includes(email) && !log.includes(marker)));
+
+  // The SDK's router can also fail independently of the Payload adapter.
+  const failedAuth = betterAuth({
+    baseURL: origin, secret: crypto.randomUUID(), logger: betterAuthOptions.logger,
+    onAPIError: betterAuthOptions.onAPIError, telemetry: { enabled: false },
+    rateLimit: { enabled: false },
+    hooks: { before: createAuthMiddleware(async () => { throw new Error(email, { cause: marker }); }) },
+  });
+  const failed = await failedAuth.handler(new Request(origin + "/api/auth/get-session"))
+    .catch(error => authHandlerFailed(false, error));
+  assert.equal(failed.status, 503);
+  assert.match(logs.join("\n"), /Auth handler error/);
+  assert.ok(logs.every(log => !log.includes(email) && !log.includes(marker)));
 });

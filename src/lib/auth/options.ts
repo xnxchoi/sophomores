@@ -166,6 +166,12 @@ export const betterAuthOptions = {
       [MEMBER_EMAIL_ENTRY_PATH]: false }
   },
   telemetry: { enabled: false },
+  // SDK log messages and arguments can contain addresses, callbacks, and database values.
+  logger: { level: "warn", log: (level) => {
+    logAuthFailure("Better Auth diagnostic.", undefined, level === "error" ? console.error : console.warn);
+  } },
+  // Let untyped errors reach our route's sanitized catch, not Better Call's raw console fallback.
+  onAPIError: { throw: true },
   user: {
     changeEmail: { enabled: false },
     deleteUser: { enabled: false },

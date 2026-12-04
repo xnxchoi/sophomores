@@ -20,6 +20,7 @@ import { nfcDeleteContract, nfcHandoffChecks, nfcHandoffSchema } from "@/payload
 import { commerceTransactionChecks } from "@/payload/collections/commerce-transactions-schema";
 import { contentCollections } from "@/payload/collections";
 import { betterAuthOptions, betterAuthPluginOptions } from "@/lib/auth/options";
+import { guardAuthLocalOperations } from "@/payload/auth/guard-auth-local-operations";
 import { staffCmsLoginPlugin } from "@/payload/admin/staff-login-plugin";
 import { payloadEnvironmentSchema } from "@/payload/configuration";
 import { reportTossConfiguration } from "@/lib/commerce/toss/config";
@@ -67,6 +68,7 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
   return buildConfig({
     telemetry: false,
     onInit: (payload) => {
+      guardAuthLocalOperations(payload);
       const pool = payload.db.pool;
       authPool = pool;
       const reportError = () => { console.error("Payload storage is unavailable."); };

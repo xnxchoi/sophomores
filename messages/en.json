@@ -653,7 +653,7 @@
     },
     "staffLoginForm": {
       "useYourSophomoresCoEmailAddress": "Use your @sophomores.co email address.",
-      "couldNotSendTheSignInEmailTryAgain": "Could not send the sign-in email. Try again.",
+      "couldNotSendTheSignInEmailTryAgain": "Could not confirm delivery. If the email does not arrive, try again.",
       "enterThe6CharacterCode": "Enter the 6-character code.",
       "thatCodeWasNotAcceptedTryAgainOr": "That code was not accepted. Try again or request a new code.",
       "magicLinkSentOpenItInThisBrowser": "Magic link sent. Open it in this browser.",

@@ -169,6 +169,7 @@ Format: one rule per bullet, the date it was given (YYYY-MM-DD), a short owner q
 - Never set a fixed or target duration for an animation or page change, in specs, docs or reviews; keep durations reasonable and tune each one individually (2026-11-15).
 - Reference sites model motion character, sequencing and feel, not numbers; measured timings are evidence, not targets (2026-11-15).
 - Teaser scroll mechanics come from the reference sites' source code: blink.capital for the orb, analogueagency.com for the pre-warp; port the scroll library, its options and how scroll drives each beat, keeping our storyboard and visuals (2026-12-01). "just take from the source code of the websites".
+- Teaser scroll motion is built in two steps (2026-12-05). First, each reference part is ported exactly as its site does it, mechanics and values: the blink.capital parts as Blink does them (the scroll picks the step, the step plays on its own clock, a short lock that a wheel releases), the analogueagency.com parts as Analogue does them. Then, where the parts are joined, they are altered as needed, against those recorded base values. "First, for the blank part, just port it over as it is, exactly as it is from blank. Analog, do the same. Now, when you put them together, things will have to be altered. But at least now we know what the base values were." ("blank" is Blink, dictated.)
 
 ## Deployment & ops
 

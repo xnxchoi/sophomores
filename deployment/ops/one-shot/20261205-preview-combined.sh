@@ -123,9 +123,10 @@ json.dump(d, open(dst, "w"), indent=2)
 PY
 }
 
-# Live compose service against the running container, before any write: every compose mount (type, source, target)
-# must be a mount of the running nginx, the conf mount must be the host conf path, and the compose networks (by their
-# real names) must equal the container's networks. Only compose -> container is checked; extra runtime mounts are not.
+# Live compose service against the running container, before any write. Refuses on any mismatch of: the compose mounts
+# (type, source, target, read-only) against the running nginx's mounts (both ways, tmpfs ignored, so an extra runtime
+# bind or volume refuses); the conf mount being the host conf path; the networks by real name; the static ingress IP
+# of each network against the container's address on it; the compose service's network list against the container's.
 live_matches_running() {
   dc "$LIVE_JSON" config --format json > "$RUN/live.normalized.json" 2>"$RUN/live.normalized.err" || return 1
   docker inspect nginx > "$RUN/inspect.json" || return 1
@@ -134,58 +135,94 @@ import json, os, sys
 cfg = json.load(open(sys.argv[1])); ins = json.load(open(sys.argv[2]))[0]
 host_conf, cont_conf = sys.argv[3], sys.argv[4]
 svc = cfg["services"]["nginx"]
-running = set()
-for m in ins.get("Mounts", []):
-    src = os.path.realpath(m["Source"]) if m.get("Type") == "bind" else m.get("Name")
-    running.add((m["Destination"], m.get("Type"), src))
 ok = True
-conf_ok = False
+def bad(msg):
+    global ok
+    print("MISMATCH " + msg); ok = False
+# mounts, both directions
+want = {}
 for v in svc.get("volumes", []):
     typ = v.get("type", "volume")
     src = os.path.realpath(v["source"]) if typ == "bind" else v.get("source")
-    key = (v["target"], typ, src)
-    if key not in running:
-        print("MISMATCH mount: " + v["target"]); ok = False
-    if v["target"] == cont_conf and typ == "bind" and os.path.realpath(v["source"]) == os.path.realpath(host_conf):
-        conf_ok = True
-if not conf_ok:
-    print("MISMATCH: the compose conf mount is not the host conf"); ok = False
+    want[v["target"]] = (typ, src, bool(v.get("read_only", False)))
+have = {}
+for m in ins.get("Mounts", []):
+    typ = m.get("Type")
+    if typ == "tmpfs":
+        continue
+    src = os.path.realpath(m["Source"]) if typ == "bind" else m.get("Name")
+    have[m["Destination"]] = (typ, src, not m.get("RW", True))
+for tgt in sorted(set(want) | set(have)):
+    if tgt not in have:
+        bad("compose mount missing at runtime: " + tgt)
+    elif tgt not in want:
+        bad("extra runtime mount not in compose: " + tgt)
+    elif want[tgt] != have[tgt]:
+        bad("mount differs at " + tgt + ": compose %s runtime %s" % (want[tgt], have[tgt]))
+conf = want.get(cont_conf)
+if not conf or conf[0] != "bind" or conf[1] != os.path.realpath(host_conf):
+    bad("the compose conf mount is not the host conf bind")
+# networks: real names, static IPs, membership
 top = cfg.get("networks", {})
 nets = svc.get("networks", {})
-keys = list(nets.keys()) if isinstance(nets, dict) else list(nets)
-compose_nets = {top.get(k, {}).get("name", k) for k in keys}
-running_nets = set(ins.get("NetworkSettings", {}).get("Networks", {}).keys())
-if compose_nets != running_nets:
-    print("MISMATCH networks: compose %s running %s" % (sorted(compose_nets), sorted(running_nets))); ok = False
+items = nets.items() if isinstance(nets, dict) else [(k, {}) for k in nets]
+compose_nets = {}
+for key, cfgnet in items:
+    name = top.get(key, {}).get("name", key)
+    compose_nets[name] = (cfgnet or {}).get("ipv4_address")
+running = ins.get("NetworkSettings", {}).get("Networks", {})
+if set(compose_nets) != set(running):
+    bad("networks: compose %s running %s" % (sorted(compose_nets), sorted(running)))
+for name, ip in compose_nets.items():
+    if name in running and ip and running[name].get("IPAddress") != ip:
+        bad("static ingress IP on %s: compose %s running %s" % (name, ip, running[name].get("IPAddress")))
 sys.exit(0 if ok else 1)
 PY
 }
 
-# Every proxy_pass location in the running config sends the filtered Cookie header. Full-line comments are dropped first.
+# Every proxy_pass location of the preview conf (only that file's section of nginx -T, not every vhost) sends exactly the
+# filtered Cookie variable, and an explicit empty Cookie only on the /ar location. Full-line comments are dropped first.
 proxy_cookie_ok() {
   local dump
-  dump="$(nx nginx -T 2>/dev/null | sed 's/^[[:space:]]*#.*$//')" || return 1
+  dump="$(nx nginx -T 2>/dev/null)" || return 1
   printf '%s\n' "$dump" | python3 -c '
 import re, sys
+target = sys.argv[1]
 text = sys.stdin.read()
+parts = re.split(r"^# configuration file (.+):$", text, flags=re.M)
+section = None
+for i in range(1, len(parts), 2):
+    if parts[i] == target:
+        section = parts[i + 1]
+if section is None:
+    print("no nginx -T section for " + target); sys.exit(1)
+section = re.sub(r"^\s*#.*$", "", section, flags=re.M)
 n = 0; bad = []
-for m in re.finditer(r"\blocation\b[^{;]*\{", text):
+for m in re.finditer(r"\blocation\b[^{;]*\{", section):
     depth = 1; i = m.end()
-    while i < len(text) and depth:
-        if text[i] == "{": depth += 1
-        elif text[i] == "}": depth -= 1
+    while i < len(section) and depth:
+        if section[i] == "{": depth += 1
+        elif section[i] == "}": depth -= 1
         i += 1
-    body = text[m.end():i - 1]
+    body = section[m.end():i - 1]
     if "proxy_pass" not in body:
         continue
     n += 1
-    if not re.search(r"^\s*proxy_set_header\s+Cookie\s", body, re.M):
-        bad.append(m.group(0).strip()[:100])
-print("proxy locations %d, without a Cookie header %d" % (n, len(bad)))
+    head = m.group(0).strip()
+    values = re.findall(r"^\s*proxy_set_header\s+Cookie\s+(.+?);\s*$", body, re.M)
+    if len(values) != 1:
+        bad.append("%d Cookie headers: %s" % (len(values), head[:90])); continue
+    v = values[0].strip()
+    if re.search(r"\s/ar(?:[\s(|$]|$)", " " + head + " ") or head.startswith("location ~ ^/ar"):
+        if v != chr(34) * 2:
+            bad.append("/ar Cookie is not an explicit empty: %s" % head[:90])
+    elif v != "$sophomores_preview_cookie":
+        bad.append("Cookie is not the filtered variable (%s): %s" % (v[:40], head[:90]))
+print("proxy locations %d, bad %d" % (n, len(bad)))
 for b in bad:
-    print("  MISSING: " + b)
+    print("  BAD: " + b)
 sys.exit(1 if (bad or n == 0) else 0)
-'
+' "$C"
 }
 
 # --- preconditions: nothing is written until all pass ----------------------------------------------------------
@@ -209,6 +246,7 @@ exec 6>/var/lib/sophomores-deploy/preview/lock 8>/run/lock/sophomores-preview.lo
 flock -w 60 6 || die "preview deploy lock busy"
 flock -w 60 8 || die "preview lock busy"
 flock -w 60 9 || die "TLS lock busy"
+[ ! -e /var/lib/sophomores-deploy/preview/state.json ] || die "a preview deploy is unresolved (state.json present after the lock)"
 say "key-grant-tick.timer: $(systemctl is-active key-grant-tick.timer 2>&1 || true)"
 if systemctl list-units --state=activating --plain --no-legend 'key-grant*' | grep -q .; then die "a key-grant unit is activating"; fi
 
@@ -370,8 +408,9 @@ csp_ok || die "CSP class smoke fails"
 # Post-install cookie probe: one synthetic request per preview host and class, each carrying a fake production session
 # cookie with a unique marker. The ingress must drop it before the app. The app does not log cookies and no echo route
 # exists, so this is absence of the marker in the running app's logs since the probe started. A weak check, not proof.
+# Fails (never reports zero) when a request gets no HTTP status, the expected count is short, or docker logs fails.
 cookie_probe_ok() {
-  local mark t0 app total=0 hits url
+  local mark t0 app total=0 answered=0 status hits url
   mark="hardy-probe-$(head -c8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   app="$(docker ps --format '{{.Names}}' | grep -E '^sophomores-review-[0-9a-f]{8}$' || true)"
   [ "$(printf '%s\n' "$app" | grep -c .)" = 1 ] || { say "cookie probe: expected exactly one running app container, found ${app:-none}"; return 1; }
@@ -380,10 +419,13 @@ cookie_probe_ok() {
              https://preview.sophomores.co/api/health https://preview.sophomores.co/shop \
              https://shop.preview.sophomores.co/ https://shop.preview.sophomores.co/shop; do
     total=$((total + 1))
-    curl -s -o /dev/null --max-time 10 -H "Cookie: __Secure-better-auth-sophomores-co.session_token=$mark" "$url" || true
+    status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Cookie: __Secure-better-auth-sophomores-co.session_token=$mark" "$url" || true)"
+    case "$status" in [1-5][0-9][0-9]) answered=$((answered + 1)) ;; *) say "cookie probe: no HTTP status for $url (got '${status:-empty}')" ;; esac
   done
-  hits="$(timeout 30 docker logs --since "$t0" "$app" 2>&1 | grep -c "$mark" || true)"
-  say "cookie probe: $total requests to $app since $t0; marker seen in app logs: ${hits:-0}"
+  [ "$answered" = "$total" ] || { say "cookie probe: $answered of $total requests answered; the probe fails"; return 1; }
+  timeout 30 docker logs --since "$t0" "$app" > "$RUN/probe.log" 2>&1 || { say "cookie probe: docker logs failed for $app; the probe fails"; return 1; }
+  hits="$(grep -c "$mark" "$RUN/probe.log" || true)"
+  say "cookie probe: $answered of $total requests answered by $app since $t0; marker seen in app logs: ${hits:-0}"
   [ "${hits:-0}" = 0 ]
 }
 cookie_probe_ok || die "post-install cookie probe failed: the marker reached the app logs, or the app container is not unique"

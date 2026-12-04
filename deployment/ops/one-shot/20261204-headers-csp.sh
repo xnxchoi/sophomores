@@ -33,22 +33,28 @@ say() { echo "headers-csp: $*" | tee -a "$RECEIPT" 2>/dev/null || echo "headers-
 die() { say "FAIL: $*"; exit 1; }
 sha() { sha256sum < "$1" | cut -d' ' -f1; }
 compose() { docker compose --project-directory "$PDIR" -p "$PROJECT" -f "$1" "${@:2}"; }
+# Every nginx recreate and prevalidation runs with the pin override: the service's image is the captured image ID, so a
+# moved tag can never be started. The override is $RUN/pin.json, written at capture; live.json itself is not changed.
+pinned() { docker compose --project-directory "$PDIR" -p "$PROJECT" -f "$1" -f "$RUN/pin.json" "${@:2}"; }
 
 restore() {
   local rc=$?
   trap - ERR EXIT
   if [ "$ARMED" = 1 ]; then
-    say "restoring the captured compose file and recreating nginx from it (exit $rc)"
-    if install -m 644 "$RUN/live.json.orig" "$LIVE" \
-       && compose "$LIVE" up -d --no-deps nginx >>"$RECEIPT" 2>&1 \
+    say "restoring the captured compose file and recreating nginx from image id $IMG_ID (exit $rc)"
+    if ! install -m 644 "$RUN/live.json.orig" "$LIVE"; then
+      say "FAILED: could not write the captured live.json back; restore $RUN/live.json.orig to $LIVE by hand (cat, not mv)"
+    elif [ "$(sha "$LIVE")" != "$PRE_SHA" ]; then
+      say "FAILED: restored live.json sha $(sha "$LIVE") is not the recorded pre-change sha $PRE_SHA; NOT recreating nginx. Compare $RUN/live.json.orig with $LIVE and fix by hand, then recreate nginx pinned to $IMG_ID"
+    elif pinned "$LIVE" up -d --no-deps --pull never nginx >>"$RECEIPT" 2>&1 \
        && sleep 3 \
        && [ "$(docker inspect nginx --format '{{.Image}}')" = "$IMG_ID" ] \
        && [ "$(docker exec nginx sha256sum /etc/nginx/headers.conf | cut -d' ' -f1)" = "$BASE_SHA" ] \
        && docker exec nginx nginx -t >/dev/null 2>&1 \
        && status_ok; then
-      say "RESTORED: captured compose file, image $IMG_ID, baseline headers.conf in the container, nginx -t ok, statuses ok"
+      say "RESTORED: captured compose file (sha $PRE_SHA), image $IMG_ID, baseline headers.conf in the container, nginx -t ok, statuses ok"
     else
-      say "FAILED: RESTORE DID NOT COMPLETE OR COULD NOT BE VERIFIED. Restore $RUN/live.json.orig to $LIVE (cat, not mv), then recreate nginx from it by hand and check the headers"
+      say "FAILED: RESTORE DID NOT COMPLETE OR COULD NOT BE VERIFIED. Restore $RUN/live.json.orig to $LIVE (cat, not mv), then recreate nginx pinned to $IMG_ID and check the headers"
     fi
   fi
   exit "$rc"
@@ -117,7 +123,10 @@ if systemctl list-units --all --no-legend 'key-grant*' | grep -q ' activating ';
 [ -f "$LIVE" ] && [ ! -L "$LIVE" ] || die "$LIVE is not a regular file"
 cp -p "$LIVE" "$RUN/live.json.orig"
 [ "$(sha "$RUN/live.json.orig")" = "$(sha "$LIVE")" ] || die "the capture differs from the active compose file"
+PRE_SHA="$(sha "$LIVE")"
 IMG_ID="$(docker inspect nginx --format '{{.Image}}')" || die "cannot read the nginx image"
+[[ "$IMG_ID" =~ ^sha256:[0-9a-f]{64}$ ]] || die "nginx's image is not an image id ($IMG_ID); nothing written"
+printf '{"services":{"nginx":{"image":"%s"}}}\n' "$IMG_ID" > "$RUN/pin.json"
 docker inspect nginx > "$RUN/inspect.before.json"
 [ "$(docker exec nginx sha256sum /etc/nginx/headers.conf | cut -d' ' -f1)" = "$BASE_SHA" ] || die "the running headers.conf is not the baseline; nothing written"
 say "captured compose $(sha "$LIVE"), image $IMG_ID"
@@ -142,8 +151,8 @@ for net in (pre["services"]["nginx"].get("networks") or {}).values():
         net.pop("ipv4_address", None)
 json.dump(pre, open(preval, "w"), indent=2)
 PY
-compose "$RUN/prevalidate.json" config -q >/dev/null 2>&1 || die "the candidate compose does not render"
-compose "$RUN/prevalidate.json" run --rm --no-deps -T nginx nginx -t >"$RUN/prevalidate.txt" 2>&1 \
+pinned "$RUN/prevalidate.json" config -q >/dev/null 2>&1 || die "the candidate compose does not render"
+pinned "$RUN/prevalidate.json" run --rm --no-deps --pull never -T nginx nginx -t >"$RUN/prevalidate.txt" 2>&1 \
   || die "nginx -t with the candidate mount fails (see $RUN/prevalidate.txt); nothing changed"
 say "prevalidated: the candidate renders, and nginx -t passes with the candidate mount (pinned address dropped in the one-off copy only)"
 
@@ -151,8 +160,9 @@ say "prevalidated: the candidate renders, and nginx -t passes with the candidate
 ARMED=1
 trap restore ERR EXIT
 install -m 644 "$RUN/live.candidate.json" "$LIVE"
-compose "$LIVE" up -d --no-deps nginx >>"$RECEIPT" 2>&1 || die "recreate failed"
+pinned "$LIVE" up -d --no-deps --pull never nginx >>"$RECEIPT" 2>&1 || die "recreate failed"
 sleep 3
+[ "$(docker inspect nginx --format '{{.Image}}')" = "$IMG_ID" ] || die "the recreated container is not image $IMG_ID"
 [ "$(docker exec nginx sha256sum /etc/nginx/headers.conf | cut -d' ' -f1)" = "$NEW_SHA" ] || die "the container does not carry the new headers.conf"
 docker exec nginx nginx -t >/dev/null 2>&1 || die "nginx -t fails in the recreated container"
 status_ok || die "status smoke fails after the recreate"

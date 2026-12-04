@@ -160,6 +160,30 @@ These are the steps used on 3–4 Dec, relayed by the coordinator. Run them as `
 - **Installed 4 Dec 2026 (09:27 KST)** from main `251a7e23a` (sha256 `2cee40a4…`), after preview was running `251a7e23a`. The previous copy is kept as `/var/lib/sophomores-deploy/sophomores-deploy-swap.prev-20261204`; `sophomores-deploy-recover` still points to the installed script.
   - No-op check, with no swap run: the swap's own `healthy()` and `ready()` probe commands, run against the live container with its release, both exit 0. The ingress URL names the same release.
 
+## Preview response headers (audit, 4 Dec 2026)
+
+Checked against the **live effective config** (`nginx -T` on the VPS, read-only). The preview subset is committed as evidence: `docs/qa/preview-headers/nginx-effective-preview-20261204.txt`. The full dump also holds the public and Hideaway sites, so it stays on the owner's side.
+
+- nginx rule: an `add_header` in a location replaces every server-level `add_header` for that location. A location with no `add_header` inherits all of them.
+- The shared server set (`/etc/nginx/headers.conf`, included by every server through `ssl.conf`) carries `Content-Security-Policy: default-src * 'unsafe-inline' 'unsafe-eval' data: blob:`, a site-wide starter policy. It must not reach preview responses.
+- **CSP owner: the app.** Next sets CSP per route: `src/proxy.ts` (auth pages), `src/lib/preview-auth/auth.ts`, `src/lib/nfc/page-request.ts`, `src/lib/nfc/tap-entry.ts`. nginx sets no CSP on any client-facing preview location. nginx cannot issue per-request nonces, so route policies come from the app. An app-wide CSP for the other pages is open, an owner policy choice.
+
+Inventory (live `sophomores-preview.conf`, every location that answers a client):
+
+| Location | Before | Result |
+| --- | --- | --- |
+| 80 `^~ /.well-known/acme-challenge/` | no `add_header`: inherited the site-wide CSP (a 404 showed it live) | fixed: preview set, no CSP |
+| 80 `/` (`return 301 https://$host`; covers `preview.` and `shop.preview.`) | no `add_header`: inherited the site-wide CSP | fixed: preview set, no CSP |
+| 443 `~ ^/ar(?:/|$)` (AR trial) | no `add_header`: inherited the site-wide CSP and `Referrer-Policy: no-referrer-when-downgrade` | fixed: preview set, no CSP |
+| 443 `= /api/session`, `= /api/session/logout`, `~ ^/api/media`, `^~ /__sophomores_cms_small/`, `/api/`, `= /vault`, `/vault/`, `/` | declared the preview set without CSP | already OK |
+| 443 `= /api/session/verify` (internal `auth_request`; an external request gets its 404) | inherited the site-wide CSP on that denial | fixed: preview set, no CSP (`sophomores-preview.conf:80`) |
+
+Verification (nginx 1.27, live file with stub shared includes, before and after): `nginx -t` passes on both. The ACME 404 and both port-80 redirects carried the site-wide CSP and `no-referrer-when-downgrade` before the fix, and carry the preview set with no CSP after. The `/ar` change is checked by `nginx -t` only; it needs the live upstream.
+
+- **Repo and live file:** the repo copy `deployment/ops/sophomores-preview.conf` is now the live REVIEW CANDIDATE v3 (committed read-only from the container after a secret scan), plus these fixes. Until these fixes are on the VPS, the live file differs from the repo. Install by hand with the nginx locks (realip runbook), after the review.
+- **Shared headers.conf (proposal, not applied):** it serves other sites on the host, which the owner has retired to a 503 holder. A strict static-page policy is the proposed value: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'`. It changes a VPS-shared file: apply it only after review, with Courtney's go.
+- **Open, not here:** an app-wide CSP for the preview's other pages (owner baseline; routed to a mechanism lane, Report-Only first).
+
 ## Client address and nginx's app-side address
 
 **Applied 4 Dec 2026, 10:28–10:29 KST**, after two reviewers passed round 4 (ctx_6e07f08117c9, ctx_40657bdd529b) and the owner said "One last round, then apply". The scripts that ran are kept as-is in `deployment/ops/one-shot/`. Their reasoning, evidence and tests are in the hardening packet `realip-pin-20261204`.

@@ -2597,5 +2597,32 @@
       "heading": "Your ticket is ready",
       "body": "We’ve attached your ticket as a PDF. Show its QR code at the door."
     }
+  },
+  "AccountSettings": {
+    "title": "Account",
+    "accountLabel": "Account",
+    "accountDescription": "Your name, email and membership.",
+    "name": "Name",
+    "email": "Email",
+    "membership": "Membership",
+    "member": "Member",
+    "notMember": "Not a member yet",
+    "phoneLabel": "Phone",
+    "phoneDescription": "Used to confirm your identity. It is not used to sign in.",
+    "phoneVerified": "Verified",
+    "phoneNotVerified": "Not verified",
+    "ordersLabel": "Orders",
+    "ordersDescription": "Your purchases and tickets.",
+    "viewOrders": "View orders",
+    "securityLabel": "Sign-in",
+    "securityDescription": "Sign out here, or switch to another account.",
+    "signOut": "Sign out",
+    "switchAccount": "Switch account",
+    "signingOut": "Signing out",
+    "signOutFailed": "Could not sign out. Try again.",
+    "registrationLabel": "Registration",
+    "registrationDescription": "The steps that finish setting up your account.",
+    "registrationTier": "Ticket tier",
+    "notProvided": "Not provided"
   }
 }

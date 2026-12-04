@@ -5,7 +5,7 @@ import { withCommerceWrite } from '../access'
 import { refundableOrderStatuses } from '../order-refund'
 import { refundCutoff, refundPolicy } from '../refund-policy'
 export { REFUND_CUTOFF_DAYS, refundCutoff } from '../refund-policy'
-import { createCommerce, findCommerce, inCommerceTransaction, lockCommerce, readCommerce, relationshipID } from '../_shared/transaction'
+import { createCommerce, findCommerce, inPaymentTransaction, lockCommerce, paymentTransactionOutcome, readCommerce, relationshipID } from '../_shared/transaction'
 import { adapterConfig, readPaymentTransaction, type AdapterDependencies } from './adapter'
 import type { TossConfig } from '../toss/config'
 import { cancelTossPayment, getTossPayment } from '../toss/api'
@@ -28,6 +28,7 @@ export const refundRequestSchema = z.strictObject({
 
 export type RefundOutcome =
   | { outcome: 'requested' | 'already-cancelled' | 'refunded' | 'unknown' }
+  | { outcome: 'record-unconfirmed' }
   | { outcome: 'closed'; cutoffAt: string | null }
   | { outcome: 'refused'; providerType: string }
   | { outcome: 'refused'; reason: RefusalReason }
@@ -63,7 +64,7 @@ function tossCancel(config: TossConfig): ProviderCancel {
 
 /** The ledger row, written once per payment inside its own committed transaction; a repeat request reuses it. */
 async function recordRefundRequest(req: PayloadRequest, orderID: string, reason: string, config: TossConfig, clock: () => number): Promise<Recorded> {
-  return inCommerceTransaction(req, () => withCommerceWrite(req, async (): Promise<Recorded> => {
+  return inPaymentTransaction(req, () => withCommerceWrite(req, async (): Promise<Recorded> => {
     await lockCommerce(req, [`order-benefits:${orderID}`])
     const order = await readCommerce(req, 'orders', orderID)
     if (order.commerceVersion !== 'commerce-v1') throw new APIError('Historical orders cannot be refunded here', 409, undefined, true)
@@ -125,7 +126,12 @@ export async function requestOrderRefund({ req, orderID, reason, deps = {} }: {
   if (await req.transactionID) throw new Error('A refund request cannot run inside a caller transaction')
   const config = adapterConfig(deps, req)
   const clock = deps.now ?? Date.now
-  const recorded = await recordRefundRequest(req, orderID, reason, config, clock)
+  const recorded = await recordRefundRequest(req, orderID, reason, config, clock).catch((error: unknown) => {
+    if (paymentTransactionOutcome(req) !== 'unknown') throw error
+    req.payload.logger.warn({ msg: 'Refund request record unconfirmed; provider dispatch skipped' })
+    return 'record-unconfirmed' as const
+  })
+  if (recorded === 'record-unconfirmed') return { outcome: recorded }
   if (!recorded) return { outcome: 'refunded' }
   if ('closed' in recorded) return { outcome: 'closed', cutoffAt: recorded.closed }
   if ('refused' in recorded) return { outcome: 'refused', reason: recorded.refused }

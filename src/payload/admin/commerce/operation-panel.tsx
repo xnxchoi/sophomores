@@ -78,6 +78,13 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
         body: JSON.stringify(command), signal: AbortSignal.timeout(15_000)
       });
       if (!response.ok) {
+        if (response.status === 503 && command.action === "refund") {
+          const result = z.strictObject({ outcome: z.literal("record-unconfirmed") }).safeParse(await response.json());
+          if (result.success) {
+            if (live.current) setFeedback(t("refundRecordUnconfirmed"));
+            return;
+          }
+        }
         if (response.status === 409 && command.action === "check-in") {
           const refusal = z.object({ code: z.literal("UNLOCK_EVENTS_CHECK_IN") }).safeParse(await response.json());
           if (refusal.success) {

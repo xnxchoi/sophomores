@@ -442,10 +442,13 @@ async function applyCartQuantity(req: PayloadRequest, endpoint: Endpoint, cartID
     } finally { quantityWrites.delete(req); }
   });
   // Payload's commit can return after a lost acknowledgement. Only confirm if the
-  // database now shows this intent or a later fence making its delayed copies harmless.
+  // database now shows this intent. A later write can hide it but does not prove
+  // our write was refused, so it must not trigger the client's conflict rebase.
   const committed = decision ?? await readCartQuantityIntent(req, cartID, owner, itemID);
-  if (!decision && committed.revision <= intent.baseRevision) throw new Error("Cart intent was not acknowledged");
-  const outcome = decision?.outcome ?? (committed.last?.operationID === intent.operationID ? "applied" : "conflict");
+  if (!decision && (committed.revision <= intent.baseRevision ||
+      committed.last?.operationID !== intent.operationID || committed.last?.baseRevision !== intent.baseRevision ||
+      committed.last?.quantity !== intent.quantity)) throw new Error("Cart intent was not acknowledged");
+  const outcome = decision?.outcome ?? "applied";
   return Response.json({ cartID, owner, itemID, ...intent, outcome, revision: committed.revision,
     currentQuantity: committed.currentQuantity },
   { status: outcome === "conflict" ? 409 : 200, headers: { "Cache-Control": "private, no-store" } });

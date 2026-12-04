@@ -28,7 +28,7 @@ export type CheckoutReason = "checkout-held" | "loading" | "empty" | "busy" | "p
 // Auth's browser cart parses storage on every read, so keep one snapshot per content for useSyncExternalStore.
 let guestSnapshot: { key: string; lines: readonly GuestCartLine[] } = { key: "[]", lines: [] };
 const noGuestLines: readonly GuestCartLine[] = [];
-type QuantityTarget = Readonly<{ memberID: string; cartID: string; itemID: string; intent: QuantityIntent }>;
+type QuantityTarget = Readonly<{ memberID: string; cartID: string; itemID: string; observedQuantity: number; intent: QuantityIntent }>;
 type QuantityRecovery = Readonly<{ target: QuantityTarget; phase: "writing" | "retry" | "read" | "removed"; revision?: number }>;
 const noQuantityRecoveries: readonly QuantityRecovery[] = [];
 let quantityRecoveries = noQuantityRecoveries;
@@ -192,7 +192,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     try {
       if (!guest && cartID && memberID) {
         const observed = quantityStateSchema.safeParse(items.find((item) => item.id === line.id)?.quantityIntent);
-        outcome = await saveQuantity({ memberID, cartID, itemID: line.id,
+        outcome = await saveQuantity({ memberID, cartID, itemID: line.id, observedQuantity: line.quantity,
           intent: { quantity, operationID: crypto.randomUUID(), baseRevision: observed.success ? observed.data.revision : 0 } }, true);
       } else if (guest) {
         outcome = await updateGuestCartLineQuantity(line.productID, quantity, undefined, { maximum: line.maxQuantity, memberID, stillCurrent: () => mounted.current })
@@ -222,9 +222,10 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     } else if (fresh && outcome.kind === "conflict") {
       const saved = await confirmQuantityCart(owner, id, target, outcome.revision);
       const line = saved?.items.find((item) => item.id === itemID);
-      // Rebase only a fresh edit, once, on exactly the state refused by the server.
+      // Rebase only a fresh edit, once, when its displayed starting quantity still applies.
       // A lost-response retry must never reassert an older edit against a newer one.
       if (line?.quantityIntent?.revision === outcome.revision && line.quantity === outcome.currentQuantity &&
+          line.quantity === target.observedQuantity &&
           line.quantity !== target.intent.quantity && !previous && stillHere() && isLatestQuantity(target)) {
         target = { ...target, intent: { ...target.intent, operationID: crypto.randomUUID(), baseRevision: outcome.revision } };
         trackQuantity(target, "writing");

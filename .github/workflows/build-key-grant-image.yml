@@ -39,7 +39,7 @@ jobs:
 
       # Drift check, before any build: every COPY source of the key-grant Dockerfile must be in the snapshot profile
       # (scripts/deployment/package.ts) and allowed by its dockerignore. Otherwise Docker fails the build late, or the image
-      # misses a file, so the job fails here instead.
+      # misses a file, so the job fails here instead. Early message only: Docker still fails on any missing source.
       - name: Key-grant COPY sources are in the snapshot profile
         run: |
           python3 - <<'PY'
@@ -50,8 +50,14 @@ jobs:
           profile = set(arr("keyGrantDirectories") + arr("keyGrantFiles"))
           copies = []
           for line in open("deployment/Dockerfile.key-grant"):
-              m = re.match(r"^COPY\s+(.*)$", line.rstrip("\n"))
-              if m: copies += m.group(1).split()[:-1]
+              m = re.match(r"^COPY\s+(.*)$", line.rstrip("\n"), re.I)
+              if not m: continue
+              args = m.group(1).split()
+              if any(a.lower().startswith("--from") for a in args): continue  # copies from another stage, not the context
+              copies += args[:-1]
+          if not copies:
+              print("DRIFT no COPY sources parsed from deployment/Dockerfile.key-grant; the check cannot pass on zero")
+              sys.exit(1)
           allow = {l[1:] for l in open("deployment/Dockerfile.key-grant.dockerignore").read().splitlines() if l.startswith("!")}
           bad = []
           for c in copies:

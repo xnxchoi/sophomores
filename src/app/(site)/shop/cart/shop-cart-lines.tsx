@@ -25,7 +25,7 @@ import { RotateCw } from "lucide-react";
  * - the checkout pill (radius 40 px, an inset 0.8 px ring, 13 px caps), then the caption;
  * - empty: one line and the way back to the shelf.
  * Their mono becomes our sans. The state is Auth's useCommerceCartState; Checkout is exactly CommerceCart's (signed out,
- * it asks for sign-in first). There is no quantity control: one per account, and the hook has no setter.
+ * it asks for sign-in first). One-per-account lines show the quantity control disabled.
  */
 export function ShopCartLines({ products, signedIn, onSignIn, osklen = false, freeShippingThresholdKRW = null, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
   products: readonly CartProduct[]; signedIn: boolean; onSignIn?: () => void;
@@ -201,8 +201,9 @@ function ShopCartRow({ line, number, disabled, removing, onRemove, onQuantity }:
             </Button>
             {line.quantity > 1 && line.unitPriceKRW !== null && <span className="tabular-nums">({line.quantity}) {(line.quantity * line.unitPriceKRW).toLocaleString("ko-KR")} KRW</span>}
           </div>
-          {onQuantity && line.maxQuantity > 1 && <div className="mt-2">
-            <NumberField label={t("quantityLabel")} value={line.quantity} min={1} max={line.maxQuantity} size="sm" disabled={disabled || removing} onValueChange={onQuantity} />
+          {onQuantity && <div className="mt-2">
+            {/* Shown even when one unit is the limit: the control is disabled, so the shopper sees the rule instead of a missing control. */}
+            <NumberField label={t("quantityLabel")} value={line.quantity} min={1} max={Math.max(1, line.maxQuantity)} size="sm" disabled={disabled || removing || line.maxQuantity <= 1} onValueChange={onQuantity} />
           </div>}
           {line.unitPriceKRW === null && <p className="mt-1 text-[12px] leading-[1.5] text-muted-foreground">{t("itemDetailsUnavailable")}</p>}
           {line.kind === "edition" && line.productHref && <Link href={line.productHref}

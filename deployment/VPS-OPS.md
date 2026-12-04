@@ -160,6 +160,21 @@ These are the steps used on 3–4 Dec, relayed by the coordinator. Run them as `
 - **Installed 4 Dec 2026 (09:27 KST)** from main `251a7e23a` (sha256 `2cee40a4…`), after preview was running `251a7e23a`. The previous copy is kept as `/var/lib/sophomores-deploy/sophomores-deploy-swap.prev-20261204`; `sophomores-deploy-recover` still points to the installed script.
   - No-op check, with no swap run: the swap's own `healthy()` and `ready()` probe commands, run against the live container with its release, both exit 0. The ingress URL names the same release.
 
+## Preview response headers (audit, 4 Dec 2026)
+
+Checked against the **live effective config** (`nginx -T` on the VPS, read-only), not the repo copy.
+
+- nginx rule: an `add_header` in a location replaces every server-level `add_header` for that location. A location with no `add_header` inherits all of them.
+- The shared server set (`/etc/nginx/headers.conf`, included by every site through `ssl.conf`) carries `Content-Security-Policy: default-src * 'unsafe-inline' 'unsafe-eval' data: blob:`. It is a site-wide starter policy for other sites on this host. It must not reach preview responses.
+- **CSP owner: the app.** Next sets CSP per route: `src/proxy.ts` (auth pages), `src/lib/preview-auth/auth.ts`, `src/lib/nfc/page-request.ts` and `src/lib/nfc/tap-entry.ts`. nginx sets no CSP on any client-facing preview location. nginx cannot issue per-request nonces, so a route-specific policy has to come from the app. Still open, and an owner-level policy choice: a CSP for the app's other pages. Today most preview pages have none.
+- Per-location result (live file):
+  - Locations that declare the 10-header set without CSP: `= /api/session`, `= /api/session/logout`, `~ ^/api/media`, `^~ /__sophomores_cms_small/`, `/api/`, `= /vault`, `/vault/`, `/`. OK.
+  - `~ ^/ar(?:/|$)` (AR trial, client-facing) declares no `add_header`, so it inherits the shared CSP and the weaker `Referrer-Policy: no-referrer-when-downgrade`. **Fix needed:** give it the same 10-header set.
+  - `= /api/session/verify` (internal `auth_request`) is never sent to a client. No change.
+  - Port 80 `^~ /.well-known/acme-challenge/`: challenge files only, no app content. No change.
+  - Port 80 `/` (301): inherits the shared CSP. Repo copy fixed (`deployment/ops/sophomores-preview.conf`, the `location /` redirect now declares the set); the live file still needs the same change.
+- **Drift:** the live preview file (`/etc/nginx/sites-enabled/sophomores-preview.conf`, "REVIEW CANDIDATE v3") is not in git on any ref. It differs from `deployment/ops/sophomores-preview.conf` by about 440 lines (the `shop.preview` host, the locations above, body limits). The repo copy is therefore not what runs. The `/ar` fix and the 301 fix go into the live candidate with its owner, and the live file should be committed before the next nginx change.
+
 ## Client address and nginx's app-side address
 
 **Applied 4 Dec 2026, 10:28–10:29 KST**, after two reviewers passed round 4 (ctx_6e07f08117c9, ctx_40657bdd529b) and the owner said "One last round, then apply". The scripts that ran are kept as-is in `deployment/ops/one-shot/`. Their reasoning, evidence and tests are in the hardening packet `realip-pin-20261204`.

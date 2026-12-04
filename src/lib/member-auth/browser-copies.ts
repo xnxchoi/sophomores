@@ -1,5 +1,6 @@
 import { clearGuestCartAfterSignOut, LEGACY_GUEST_CART_STORAGE_KEY } from "@/lib/commerce/browser-cart";
 import { TICKET_SELECTION_DRAFT_KEY } from "@/lib/tickets/selection-draft";
+import { announceMemberSessionChange } from "./session-change";
 // Keep removing the retired checkout's browser copy on sign-out.
 export const retiredCheckoutIntentKey = "sphmrs.portone-checkout.v1";
 
@@ -54,6 +55,7 @@ export async function leaveAfterSignOut(navigate: (url: string) => void = (url) 
 export async function signOutAndLeave(signOut: () => Promise<unknown>, navigate?: (url: string) => void, stores?: Stores, onConfirmed?: () => void): Promise<boolean> {
   const result = (await signOut()) as { data?: { success?: unknown } | null; error?: unknown } | null | undefined;
   if (!result || result.error || result.data?.success !== true) return false;
+  announceMemberSessionChange();
   onConfirmed?.();
   await leaveAfterSignOut(navigate, stores);
   return true;

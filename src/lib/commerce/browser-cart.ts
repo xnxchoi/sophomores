@@ -18,6 +18,7 @@ const stored = z.object({
 type CartRecord = z.infer<typeof stored>;
 let pageCart: CartRecord | null | undefined;
 const listeners = new Set<() => void>();
+const savedListeners = new Set<(memberID: string) => void>();
 
 function storage(explicit?: CartStorage): CartStorage | undefined {
   if (explicit) return explicit;
@@ -198,8 +199,10 @@ export type WriteThroughResult =
 const id = z.union([z.string().min(1), z.number()]);
 const relation = z.union([id, z.object({ id })]).transform((value) => String(typeof value === "object" ? value.id : value));
 const memberOpenCart = z.object({ user: z.object({ id, cart: z.object({ docs: z.array(relation) }) }).nullable() });
-const savedCart = z.object({ doc: z.object({ id, customer: relation,
-  items: z.array(z.object({ product: relation, quantity: quantitySchema })) }) });
+const savedCartLine = z.object({ product: relation, quantity: quantitySchema });
+const savedCart = z.object({ doc: z.object({ id, customer: relation, items: z.array(savedCartLine) }) });
+const savedCartRead = z.object({ id: id.transform(String), customer: relation, purchasedAt: z.string().nullish(),
+  items: z.array(savedCartLine.extend({ id: id.transform(String) })).nullish() });
 const refusalBody = z.object({ errors: z.array(z.object({ message: z.unknown().optional(), data: z.unknown().optional() })).optional() });
 
 const removalReceipt = z.object({
@@ -228,27 +231,126 @@ export async function updateSavedCartLineQuantity(memberID: string, cartID: stri
 }
 
 /** The SDK discards this receipt; keep the installed Payload endpoint and verify its acknowledged row removal. */
-export async function removeSavedCartLine(memberID: string, cartID: string, itemID: string): Promise<boolean> {
+export async function removeSavedCartLine(memberID: string, cartID: string, itemID: string,
+  stillCurrent: () => boolean = () => true): Promise<boolean> {
+  if (!stillCurrent()) return false;
   const response = await fetch(`/api/carts/${encodeURIComponent(cartID)}/remove-item`, {
-    method: "POST", credentials: "same-origin", cache: "no-store",
+    method: "POST", credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000),
     headers: { "Content-Type": "application/json", [CART_EXPECTED_MEMBER_HEADER]: memberID },
     body: JSON.stringify({ itemID }),
   });
   if (!response.ok) return false;
   const parsed = removalReceipt.safeParse(await response.json().catch(() => null));
-  return parsed.success && parsed.data.cart.id === cartID && parsed.data.cart.customer === memberID &&
+  const removed = parsed.success && parsed.data.cart.id === cartID && parsed.data.cart.customer === memberID &&
     !parsed.data.cart.items.some((item) => item.id === itemID);
+  if (removed) notifySavedCart(memberID);
+  return removed;
 }
 
 async function findOpenCart(fetcher: typeof fetch, memberID: string): Promise<string | null | false | undefined> {
   try {
-    const response = await fetcher("/api/users/me?depth=0&select[id]=true&select[cart]=true", { credentials: "include", cache: "no-store" });
+    const response = await fetcher("/api/users/me?depth=0&select[id]=true&select[cart]=true", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000) });
     if (!response.ok) return undefined;
     const body = memberOpenCart.safeParse(await response.json());
     if (!body.success) return undefined;
     if (!body.data.user || String(body.data.user.id) !== memberID) return false;
     return body.data.user.cart.docs[0] ?? null;
   } catch { return undefined; }
+}
+
+function notifySavedCart(memberID: string) {
+  for (const listener of savedListeners) listener(memberID);
+}
+
+export function subscribeSavedCart(listener: (memberID: string) => void) {
+  savedListeners.add(listener);
+  return () => { savedListeners.delete(listener); };
+}
+
+type SavedCartClientOptions = { fetcher?: typeof fetch; stillCurrent?: () => boolean };
+export type SavedCartSnapshot = Readonly<{
+  cartID: string | null;
+  lines: readonly Readonly<{ itemID: string; productID: string; quantity: number }>[];
+}>;
+
+/** A verified empty join is empty; a stale viewer, failed read or mismatched cart is unknown. */
+export async function readSavedCart(memberID: string, {
+  fetcher = fetch, stillCurrent = () => true,
+}: SavedCartClientOptions = {}): Promise<SavedCartSnapshot | undefined> {
+  if (!memberIDSchema.safeParse(memberID).success || !stillCurrent()) return undefined;
+  const cartID = await findOpenCart(fetcher, memberID);
+  if (!stillCurrent() || cartID === undefined || cartID === false) return undefined;
+  if (cartID === null) return { cartID, lines: [] };
+  try {
+    const response = await fetcher(`/api/carts/${encodeURIComponent(cartID)}?depth=0&select[customer]=true&select[items]=true&select[purchasedAt]=true`, {
+      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return undefined;
+    const cart = savedCartRead.safeParse(await response.json());
+    if (!stillCurrent() || !cart.success || cart.data.id !== cartID || cart.data.customer !== memberID || cart.data.purchasedAt) return undefined;
+    return { cartID, lines: (cart.data.items ?? []).map(({ id: itemID, product: productID, quantity }) => ({ itemID, productID, quantity })) };
+  } catch { return undefined; }
+}
+
+type PendingIntent = { response: Promise<Response | null> } | "account-changed" | "stale" | undefined;
+
+/** An absolute minimum, not an increment: the existing server hook merges under the cart lock. */
+async function writeCartQuantityIntent(memberID: string, line: GuestCartLine, cartID: string | null, fetcher: typeof fetch,
+  dispatch: (send: () => Promise<Response>) => PendingIntent | Promise<PendingIntent>): Promise<WriteThroughResult> {
+  const { productID, quantity } = line;
+  const retry = { outcome: "retry", productID, changed: false } as const;
+  const wrongMember = { outcome: "account-changed", productID, changed: false } as const;
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const target = cartID;
+      const sent = await dispatch(() => fetcher(target ? `/api/carts/${encodeURIComponent(target)}` : "/api/carts", {
+        method: target ? "PATCH" : "POST", credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000),
+        headers: { "Content-Type": "application/json", [CART_EXPECTED_MEMBER_HEADER]: memberID,
+          ...(target ? { [CART_MERGE_BROWSER_HEADER]: "1" } : {}) },
+        body: JSON.stringify({ items: [{ product: productID, quantity }], ...(target ? {} : { currency: "KRW" }) }),
+      }));
+      if (sent === "account-changed") return wrongMember;
+      if (sent === "stale") return { outcome: "nothing" };
+      if (!sent) return retry;
+      const response = await sent.response;
+      if (!response) return retry;
+      const json: unknown = await response.json().catch(() => null);
+      if (response.ok) {
+        const saved = savedCart.safeParse(json);
+        if (!saved.success || saved.data.doc.customer !== memberID ||
+          (target !== null && String(saved.data.doc.id) !== target) ||
+          !saved.data.doc.items.some((item) => item.product === productID && item.quantity >= quantity)) return retry;
+        notifySavedCart(memberID);
+        return { outcome: "written", cartID: String(saved.data.doc.id) };
+      }
+      if (response.status >= 500 || [401, 403, 429].includes(response.status)) return retry;
+      const parsed = refusalBody.safeParse(json);
+      const reason = parsed.success ? parsed.data.errors?.map((error) => cartRefusalOf(response.status, error)).find(Boolean) : undefined;
+      if (reason === "account-changed") return wrongMember;
+      if (reason !== "open-cart-exists" || target !== null || attempt !== 0) {
+        return { outcome: "refused", reason: reason ?? "rejected", productID, changed: false };
+      }
+      const found = await findOpenCart(fetcher, memberID);
+      if (!found) return found === false ? wrongMember : retry;
+      cartID = found;
+    }
+  } catch { return retry; }
+  return retry;
+}
+
+/** Save a signed-in add immediately without staging it in the guest record. */
+export async function addSavedCartLine(memberID: string, productID: string, {
+  fetcher = fetch, stillCurrent = () => true,
+}: SavedCartClientOptions = {}): Promise<WriteThroughResult> {
+  if (!memberIDSchema.safeParse(memberID).success || !stillCurrent()) {
+    return { outcome: "account-changed", productID, changed: false };
+  }
+  if (!productIDSchema.safeParse(productID).success) return { outcome: "refused", reason: "rejected", productID, changed: false };
+  const cartID = await findOpenCart(fetcher, memberID);
+  if (!stillCurrent() || cartID === false) return { outcome: "account-changed", productID, changed: false };
+  if (cartID === undefined) return { outcome: "retry", productID, changed: false };
+  return writeCartQuantityIntent(memberID, { productID, quantity: 1 }, cartID, fetcher,
+    (send) => stillCurrent() ? { response: send() } : "account-changed");
 }
 
 /**
@@ -286,63 +388,33 @@ export async function writeThroughGuestCart(options: WriteThroughOptions): Promi
   let changed = false;
   let refusal: Extract<WriteThroughResult, { outcome: "refused" }> | undefined;
   for (const line of lines) {
-    const send = (target: string | null) => fetcher(target ? `/api/carts/${encodeURIComponent(target)}` : "/api/carts", {
-      method: target ? "PATCH" : "POST", credentials: "include", cache: "no-store",
-      headers: { "Content-Type": "application/json", [CART_EXPECTED_MEMBER_HEADER]: options.memberID,
-        ...(target ? { [CART_MERGE_BROWSER_HEADER]: "1" } : {}) },
-      body: JSON.stringify({ items: [{ product: line.productID, quantity: line.quantity }], ...(target ? {} : { currency: "KRW" }) }),
+    const result = await writeCartQuantityIntent(memberID, line, cartID, fetcher, (send) => withCartLock(store, () => {
+      const current = readRecord(store);
+      if (current?.owner && current.owner !== memberID) return "account-changed";
+      if (current?.owner !== memberID || current.generation !== generation ||
+        !current.lines.some((item) => item.productID === line.productID && item.intent === line.intent)) return "stale";
+      // Attach the rejection handler while still in the lock. The lock does not await the network.
+      return { response: send().catch(() => null) };
+    }));
+    if (result.outcome === "nothing") continue;
+    if (result.outcome === "refused") {
+      if (result.reason === "payment-in-progress" || result.reason === "cart-locked") return { ...result, changed };
+      refusal ??= result;
+      continue;
+    }
+    if (result.outcome !== "written") return { ...result, changed };
+    cartID = result.cartID;
+    changed = true;
+    const applied = await withCartLock(store, () => {
+      const remaining = readRecord(store);
+      if (remaining?.owner !== memberID || remaining.generation !== generation) return "stale";
+      const next = remaining.lines.filter((item) => item.productID !== line.productID || item.intent !== line.intent);
+      if (next.length === remaining.lines.length) return "stale";
+      writeRecord(store, next.length ? { ...remaining, lines: next } : null);
+      return "changed";
     });
-    try {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const target = cartID;
-        const dispatch = await withCartLock(store, () => {
-          const current = readRecord(store);
-          if (current?.owner && current.owner !== memberID) return "account-changed";
-          if (current?.owner !== memberID || current.generation !== generation ||
-            !current.lines.some((item) => item.productID === line.productID && item.intent === line.intent)) return "stale";
-          return { response: send(target).catch(() => null) };
-        });
-        if (dispatch === "account-changed") return { outcome: dispatch, productID: line.productID, changed };
-        if (dispatch === "stale") break;
-        const response = dispatch && await dispatch.response;
-        if (!response) return { outcome: "retry", productID: line.productID, changed };
-        const json: unknown = await response.json().catch(() => null);
-        if (response.ok) {
-          const saved = savedCart.safeParse(json);
-          if (!saved.success || saved.data.doc.customer !== options.memberID ||
-            (cartID !== null && String(saved.data.doc.id) !== cartID) ||
-            !saved.data.doc.items.some((item) => item.product === line.productID && item.quantity >= line.quantity)) {
-            return { outcome: "retry", productID: line.productID, changed };
-          }
-          cartID = String(saved.data.doc.id);
-          changed = true;
-          const applied = await withCartLock(store, () => {
-            const remaining = readRecord(store);
-            if (remaining?.owner !== memberID || remaining.generation !== generation) return "stale";
-            const lines = remaining.lines.filter((item) => item.productID !== line.productID || item.intent !== line.intent);
-            if (lines.length === remaining.lines.length) return "stale";
-            writeRecord(store, lines.length ? { ...remaining, lines } : null);
-            return "changed";
-          });
-          if (!applied) return { outcome: "retry", productID: line.productID, changed };
-          if (applied === "changed") notifyCart();
-          break;
-        }
-        if (response.status >= 500 || [401, 403, 429].includes(response.status)) return { outcome: "retry", productID: line.productID, changed };
-        const parsed = refusalBody.safeParse(json);
-        const reason = parsed.success ? parsed.data.errors?.map((error) => cartRefusalOf(response.status, error)).find(Boolean) : undefined;
-        if (reason === "account-changed") return { outcome: "account-changed", productID: line.productID, changed };
-        if (reason === "open-cart-exists" && cartID === null && attempt === 0) {
-          const found = await findOpenCart(fetcher, options.memberID);
-          if (!found) return { outcome: found === false ? "account-changed" : "retry", productID: line.productID, changed };
-          cartID = found;
-          continue;
-        }
-        if (reason === "payment-in-progress" || reason === "cart-locked") return { outcome: "refused", reason, productID: line.productID, changed };
-        refusal ??= { outcome: "refused", reason: reason ?? "rejected", productID: line.productID, changed };
-        break;
-      }
-    } catch { return { outcome: "retry", productID: line.productID, changed }; }
+    if (!applied) return { outcome: "retry", productID: line.productID, changed };
+    if (applied === "changed") notifyCart();
   }
   if (refusal) return { ...refusal, changed };
   return cartID && changed ? { outcome: "written", cartID } : { outcome: "nothing" };

@@ -445,8 +445,7 @@ export const RP_Menu = () => {
           },
           {
             delay: navo ? 0.5 : 0,
-            duration: navo ? 1.2 : menuCloseMotion.duration,
-            ease: navo ? undefined : menuCloseMotion.ease,
+            duration: 1.2,
             at: 0
           }
         ],

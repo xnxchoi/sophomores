@@ -313,8 +313,11 @@ export const invitationDialogMotion = {
  * open, starting at speed, so it reads as the open in reverse. Values are tuned frame by frame, not copied from the open.
  */
 export const menuCloseMotion = {
-  duration: 0.8,
-  ease: motionTokens.easing.smooth,
+  // The Hideaway's close, exactly (owner, 4 Dec: the open and close must be faithful to The Hideaway; ours was too
+  // fast): 1.2 s on power3.inOut, as its Menu (TWEEN_EASE power3.inOut on close) and its Transition (baseConfig,
+  // 1.2 s) run it. The 2 Dec shorter ease-out (0.8 s, smooth) is gone.
+  duration: 1.2,
+  ease: [0.77, 0, 0.175, 1] as const,
   // The card's DOM layer (GSAP ease name) and its WebGL field (Motion ease) fade together.
   previewFade: { duration: 0.22, ease: "power2.out", motionEase: [0.25, 0.46, 0.45, 0.94] as const }
 } as const;

@@ -113,8 +113,8 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
     await act(async () => {});
     assert.equal(count(), "3", "a remounted cart can still load the old committed value");
     assert.equal(view.queryByRole("link", { name: "Continue to checkout" }), null);
-    assert.equal(view.getByRole<HTMLButtonElement>("button", { name: "Decrease Quantity" }).disabled, false);
-    assert.equal(view.getByRole<HTMLButtonElement>("button", { name: "Remove Book only" }).disabled, false);
+    assert.equal((view.getByRole("button", { name: "Decrease Quantity" }) as HTMLButtonElement).disabled, false);
+    assert.equal((view.getByRole("button", { name: "Remove Book only" }) as HTMLButtonElement).disabled, false);
     const retry = () => fireEvent.click(view.getByRole("button", { name: "Try again" }));
     writeResults.push("timeout");
     await act(async () => { retry(); });

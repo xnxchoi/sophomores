@@ -72,13 +72,13 @@ export const beatLocks = {
 
 /** Step advance durations (ms) for chapters driven by Blink's Hook X (useDisplayedStep). */
 export const chapterStepTokens = {
-  orbit: 2100, // Blink SectionHow: 1300ms per step; slowed with the ring (owner, 2 Dec: "It spins too fast")
+  orbit: 1300, // SectionHow: 1300ms per step (owner, 5 Dec: "Blink exactly", over 2 Dec's slower 2100)
   texts: 1200  // SectionStrategy: 1200ms per step
 } as const;
 
 /** Orbit ring rotation motion tokens (from Blink's SectionHow CSS). */
 export const orbitRotationTokens = {
-  duration: 2, // Blink: 1.2 s; owner, 2 Dec: "It spins too fast". Keep below chapterStepTokens.orbit.
+  duration: 1.2, // Blink SectionHow CSS: transform 1.2s (owner, 5 Dec: "Blink exactly", over 2 Dec's 2 s)
   ease: [0.33, 1, 0.68, 1] as const
 } as const;
 
@@ -166,21 +166,15 @@ export const blurWordTiming = {
 } as const;
 
 /**
- * The orbit's stage line (one grid cell, AnimatePresence "wait"). The old line leaves as the ring starts to turn (no
- * delay) and the new one lands while the ring settles. Both move on the ring's own ease-out, so line and ring read as
- * one motion. The exit's opacity runs linearly over the whole exit, so the old line is still fading when the "wait"
- * hands over and no empty beat opens between the two lines (an ease-out fade was invisible well before the slot freed).
+ * The orbit's stage line: Blink SectionHow's `slide-fade` transition, mode "out-in" (AnimatePresence "wait"). The old
+ * line leaves up 60 px over 0.6 s after 0.2 s, then the new one rises 40 px over 1.2 s, both on cubic-bezier(.5,0,0,1)
+ * (blink.capital CSS, read live 5 Dec; owner, 5 Dec: "Blink exactly").
  */
 export const orbitTextTiming = {
   enterY: 40,
   exitY: -60,
-  enter: { duration: 1.2, ease: orbitRotationTokens.ease },
-  exit: {
-    duration: 0.45,
-    delay: 0,
-    ease: orbitRotationTokens.ease,
-    opacity: { duration: 0.45, ease: motionTokens.easing.linear }
-  }
+  enter: { duration: 1.2, ease: [0.5, 0, 0, 1] as const },
+  exit: { duration: 0.6, delay: 0.2, ease: [0.5, 0, 0, 1] as const }
 } as const;
 
 /**

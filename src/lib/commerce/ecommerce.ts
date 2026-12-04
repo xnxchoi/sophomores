@@ -21,7 +21,7 @@ import { MEMBERSHIP_ACCOUNT_LIMIT, MEMBERSHIP_RELEASE } from "./contracts";
 import { preserveNativeCheckoutHold } from "./_shared/native-checkout-hold";
 import { resolveNativeCartLine } from "./native-cart-line";
 import { readCommerceJSON } from "./_shared/request-body";
-import { inPaymentEndpoint, lockCommerce, readCommerce, relationshipID } from "./_shared/transaction";
+import { inCommerceTransaction, inPaymentEndpoint, lockCommerce, readCommerce, relationshipID } from "./_shared/transaction";
 import { queueOrderMail } from "./mail/queue";
 import { releaseDueBeforeAvailability, transferEditFields, isTransferDecision, isRestoredTransferSettlement } from "./bank-transfer";
 import { isFundedPayment, isSettledTestCardPayment } from "./payment-funding";
@@ -40,6 +40,7 @@ import { tossPaymentKey } from "./toss/browser";
 import { sweepExpiredTransfers } from "./bank-transfer";
 
 const deny = () => false;
+const cartQuantityInput = z.strictObject({ itemID: z.string().min(1).max(128), quantity: z.int().positive() });
 // Keep the standalone catalogues and product switch unchanged. The installed
 // plugin uses the same optional variant relationship on each native item.
 function withNativeSKU(fields: Field[]): Field[] {
@@ -404,7 +405,8 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
       if (!endpoint.path.endsWith("/resume")) {
         const raw = await readCommerceJSON(req);
         const parsed = endpoint.path.endsWith("/initiate") ? initiateInput.parse(raw)
-          : endpoint.path.endsWith("/confirm-order") ? confirmInput.parse(raw) : z.record(z.string(), z.unknown()).parse(raw);
+          : endpoint.path.endsWith("/confirm-order") ? confirmInput.parse(raw)
+          : endpoint.path === "/:id/update-item" ? cartQuantityInput.parse(raw) : z.record(z.string(), z.unknown()).parse(raw);
         req.data = parsed;
         req.text = async () => JSON.stringify(parsed);
         if (endpoint.path.endsWith("/confirm-order")) {
@@ -435,6 +437,20 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
       if (authorizeMutation === assertCommerceCartMutation) {
         await releaseDueBeforeAvailability(req.payload, req);
         assertPrincipalUnchanged(req, principal);
+        if (endpoint.path === "/:id/update-item") {
+          const cartID = z.uuid().parse(req.routeParams?.id);
+          if (req.headers.get(CART_EXPECTED_MEMBER_HEADER) !== principal) throw new APIError("Cart member changed", 409);
+          return inCommerceTransaction(req, async () => {
+            // Payload reads the line before building its full-array update. Take the existing
+            // cart lock before that read so the quantity write cannot replay stale sibling rows.
+            await lockCommerce(req, [`cart:${cartID}`]);
+            assertPrincipalUnchanged(req, principal);
+            const response = await endpoint.handler(req);
+            assertPrincipalUnchanged(req, principal);
+            response.headers.set("Cache-Control", "private, no-store");
+            return response;
+          });
+        }
       }
       return endpoint.handler(req);
     };

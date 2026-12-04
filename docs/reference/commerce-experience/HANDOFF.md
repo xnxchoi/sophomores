@@ -148,7 +148,7 @@ the "1–3 s" framing taken out of 04c's synthesis (kept only as measured eviden
 **Plan order (from `README.md`):** level 3 UX is in draft; level 4 is settled in 04c; level 5 is the
 design requirements, then the page specifications.
 
-**Delivery** stays under `docs/reference/commerce-launch-plan.md` and the To-Do registry. The cart and page build was paused, not finished.
+**Delivery:** The [current Sophomores plan](../../qa/auth-payment-nfc/consolidation.md) replaces the retired launch plan and To-Do registry. The cart and page build was paused, not finished.
 
 **Canvas** (published, private): https://claude.ai/artifact/8m5r912PLWXrq75kENj36C. Its source files are copied to `docs/reference/commerce-experience/canvas/`.
 

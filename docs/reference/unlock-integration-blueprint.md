@@ -4,8 +4,8 @@
 
 The [consolidated requirements packet](ticket-account-planning-20261110.md)
 supplies the settled D1–D5 policy, P1–P7 sequence and G1–G5 gates. Its matching
-[commerce-plan amendment](commerce-launch-plan.md)
-remains the governing delivery contract. This document proposes integration
+[commerce-plan amendment](../archive/planning-20261117/commerce-launch-plan.original.md)
+was the governing delivery contract for that checkpoint. This document proposes integration
 choices; it neither amends those artifacts nor replaces their remaining commerce
 work with a token experiment. Deployment remains the final delivery milestone.
 
@@ -213,7 +213,7 @@ confuse sale supply, per-address limit and our own event capacity. [U1–U3]
 
 ### Purchase/claim overlap and result recovery coordination
 
-The maintained [T001 eleven-scenario matrix](../To-Do%20List.md#purchaseclaim-overlap--owner-item-12b-investigation-recorded-2026-11-11)
+The maintained [T001 eleven-scenario matrix](../archive/planning-20261117/to-do-list.original.md#purchaseclaim-overlap--owner-item-12b-investigation-recorded-2026-11-11)
 and T003's typed claim/result contract are inputs to this blueprint, not another
 allocation authority. Cross-check all eleven cases before P2/P4/P5 acceptance:
 prior self purchase versus gift; registration/membership without a seat; prior gift

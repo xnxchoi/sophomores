@@ -5,10 +5,10 @@ Part of [the product sales page plan](README.md).
 
 ## Sources, in order of authority
 
-1. Owner decisions recorded in the [To-Do registry, T002](../../To-Do%20List.md#t002--unlock-protocol)
+1. Owner decisions recorded in the [To-Do registry, T002](../../archive/planning-20261117/to-do-list.original.md#t002--unlock-protocol)
    (reframe, answers, typed tokens and launch directives, all 2026-11-13). Where these
    conflict with older documents, they win.
-2. [Commerce launch plan](../commerce-launch-plan.md): physical offer, allowance,
+2. [Commerce launch plan](../../archive/planning-20261117/commerce-launch-plan.original.md): physical offer, allowance,
    shipping and payment boundaries (owner-approved implementation contract).
 3. [Account, membership, event and NFC activation plan](../ticket-account-planning-20261110.md):
    D1–D5 and the physical-activation proposal.

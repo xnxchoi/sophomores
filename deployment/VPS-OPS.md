@@ -134,6 +134,7 @@ sudo docker start sophomores-review-<live>             # 3. start the app again;
   4. runs `payload migrate:status`, `migrate`, then `migrate:status` in the migrate image (exactly `MIGRATE_IMAGE_REPO@sha256:<64 hex>`) on `MIGRATE_NETWORK` with the target's app env and no stdin; each container is removed afterwards, also on timeout;
   5. runs `sophomores-deploy-swap <target> <app digest> --lock-held` with the lock still held. The swap does not take the lock again; it refuses if nothing holds it. Its readiness gate still rolls back an app whose migrations are missing.
 - **The order is always migrate first, then the app.** New code expects the new columns, and additive migrations are safe for the old app.
+- **Migrations must stay additive and compatible with the serving image.** When the swap rolls back, the previous app keeps serving on the migrated database; a destructive or renaming migration breaks it. Review every migration on that basis before it ships.
 - No deploy, swap or recovery can overlap the run: the one lock covers backup, migrate and swap.
 - Re-running after a failure is safe: every step checks again, and `migrate` on a migrated database changes nothing.
 

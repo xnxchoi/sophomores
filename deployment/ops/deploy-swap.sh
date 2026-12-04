@@ -68,7 +68,11 @@ elif [ -n "${3:-}" ]; then
   die "unknown argument: $3"
 fi
 if [ "$LOCK_HELD" = 1 ]; then
-  flock -n "$STATE_DIR/lock" true && die "--lock-held: nothing holds $TARGET's lock; refusing"
+  # Ownership, not a probe: fd 9 must be this target's lock file, inherited from the release, and must hold the lock.
+  # A lock attempt on a fresh descriptor proves nothing about who holds it, so none is made here.
+  [ -e /proc/self/fd/9 ] && [ "$(readlink /proc/self/fd/9 2>/dev/null)" = "$STATE_DIR/lock" ] \
+    || die "--lock-held: fd 9 is not $TARGET's lock; refusing"
+  flock -n 9 || die "--lock-held: fd 9 does not hold $TARGET's lock; refusing"
 else
   # One swap or recovery per target at a time.
   exec 9>"$STATE_DIR/lock"

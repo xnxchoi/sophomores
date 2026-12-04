@@ -143,6 +143,34 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
 
+      # Provenance of the migrate image, preview only: it must be a key-grant image that a successful build-key-grant-image
+      # run on this exact commit produced (its receipt names the digest). Production's migrate digest is checked through
+      # the preview receipt pair in the verify job, which this run cannot reproduce for another commit.
+      - name: Migrate image was built from this commit
+        if: inputs.target == 'preview'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MIGRATE: ${{ steps.image.outputs.migrate }}
+        run: |
+          set -euo pipefail
+          digest="${MIGRATE##*@sha256:}"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=key-grant-receipt-$digest&per_page=20" \
+            --jq '.artifacts[] | select(.expired == false) | [.id, .workflow_run.id] | @tsv' > kg.tsv
+          ok=""
+          while IFS=$'\t' read -r artifact run; do
+            [ -n "$artifact" ] || continue
+            run_path="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.path')"
+            run_conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion')"
+            run_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.head_sha')"
+            [ "$run_path" = ".github/workflows/build-key-grant-image.yml" ] && [ "$run_conclusion" = success ] \
+              && [ "$run_sha" = "$GITHUB_SHA" ] || continue
+            mkdir -p "kg-$artifact"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "kg-$artifact.zip"
+            unzip -q -o "kg-$artifact.zip" -d "kg-$artifact"
+            [ "$(cat "kg-$artifact/image.txt")" = "$MIGRATE" ] && { ok=yes; break; }
+          done < kg.tsv
+          [ -n "$ok" ] || { echo "No key-grant build of this commit has this migrate digest." >&2; exit 1; }
+
       # The VPS runs its installed release for this target: back up, migrate from the key-grant digest, then swap. One
       # ordered step; a failed migration never swaps. The registry token goes over stdin, never argv. Output is step
       # names and PASS/FAIL only; logs stay on the VPS.

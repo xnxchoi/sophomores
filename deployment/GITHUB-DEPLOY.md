@@ -57,7 +57,9 @@ Environments (Settings → Environments), each with its own secrets and variable
    `authorized_keys` and key B's in `deploy-production`'s. In sudoers, pin each user to its own target only:
    `deploy-preview ALL=(root) NOPASSWD: /usr/local/sbin/sophomores-deploy-release preview *` and
    `deploy-production ALL=(root) NOPASSWD: /usr/local/sbin/sophomores-deploy-release production *`. The deploy users call
-   the release step only; the swap is run by it, as root.
+   the release step only; the swap is run by it, as root. Remove any former direct grant for
+   `/usr/local/sbin/sophomores-deploy-swap` from the deploy users' sudoers entries (`sudo -l -U deploy-preview` and
+   `sudo -l -U deploy-production` must show only the release line), so the release is the only path.
 2. Install `deployment/ops/deploy-swap.sh` as `/usr/local/sbin/sophomores-deploy-swap` and
    `deployment/ops/deploy-release.sh` as `/usr/local/sbin/sophomores-deploy-release` (both root, 0755). Install both
    before the sudoers line above takes effect.
@@ -69,7 +71,9 @@ Environments (Settings → Environments), each with its own secrets and variable
    `IMAGE_REPO@sha256:<64 hex>`), plus the release step's keys: `MIGRATE_IMAGE_REPO` (`ghcr.io/xnxchoi/sophomores-key-grant`;
    only `MIGRATE_IMAGE_REPO@sha256:<64 hex>` is accepted), `MIGRATE_NETWORK` (the DB network: `sophomores-review-db` for
    preview), `BACKUP_UNIT` (`preview-db-backup.service`), `BACKUP_DIR` (`/var/backups/sophomores-preview`) and
-   `BACKUP_GLOB` (`sophomores_preview-*.dump`). A missing key refuses the release before anything runs; and
+   `BACKUP_GLOB` (`sophomores_preview-*.dump`). These are the preview values. Every one of these keys is required per
+   target, with no default: production's values come from its own sealed spec and never reuse the preview ones. A
+   missing key refuses the release before anything runs; and
    `INGRESS_HEALTH_URL` (that target's `https://<host>/api/health` through nginx; `INGRESS_CURL_OPTS` may add for example
    `--resolve <host>:443:127.0.0.1` to keep the check on this host).
 4. Link `/usr/local/sbin/sophomores-deploy-recover` to the same file (`ln -s sophomores-deploy-swap ...`). It is for an

@@ -1,6 +1,7 @@
 "use client";
 import { useIsMobile } from "@/providers/MiddleMan";
 import { useRPStore } from "@/providers/RP_Pro";
+import { useVoyageur } from "@/stores/Routing/RP_Voyageur";
 import { useTheme } from "@/providers/Theme";
 import type { Theme } from "@/providers/Theme/types";
 
@@ -51,7 +52,8 @@ export function MissingLayout() {
     mobileValue.get() ? "0 0 2252.05 4778.61" : "0 0 2806 1797.63"
   );
 
-  // Cauterization: Voyageur setIs404 and setPage are not imported.
+  const setIs404 = useVoyageur(useShallow((store) => store.setIs404));
+  const setPage = useVoyageur(useShallow((store) => store.setPage));
   const setPageIsTransitioning = useRPStore(
     useShallow((l) => l.setPageIsTransitioning)
   );
@@ -61,18 +63,21 @@ export function MissingLayout() {
   const hasRun = useRef(false);
   useEffect(() => {
     if (hasRun.current) return;
+    setIs404(true);
+    setPage({ pageType: "404", slug: ["404"] });
     hasRun.current = true;
     return () => {
       setPageIsTransitioning(true);
+      setIs404(false);
       hasRun.current = false;
       document.dispatchEvent(new CustomEvent("transFour"));
     };
-  }, [setPageIsTransitioning]);
+  }, [setIs404, setPage, setPageIsTransitioning]);
 
   return (
     <m.svg
       id={"svgel"}
-      xmlns={"http://www.w3.org/02000/svg"}
+      xmlns={"http://www.w3.org/2000/svg"}
       fill="oklch(from var(--foreground) l c h/.86)"
       viewBox={viewBox}
       height="100%"

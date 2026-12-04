@@ -3,6 +3,7 @@ import fragmentShader from "./shader/fragment.glsl";
 import vertexShader from "./shader/vertex.glsl";
 import { TWEEN_EASE } from "@/constants/animations";
 import { useRPStore } from "@/providers/RP_Pro";
+import { useVoyageur } from "@/stores/Routing/RP_Voyageur";
 
 import { motionCallback } from "@/utilities/motionHelpers";
 import { Canvas } from "@react-three/fiber";
@@ -27,8 +28,7 @@ import { useShallow } from "zustand/shallow";
 import { PALETTE } from "@/utils/palette";
 const Manvas = m.create(Canvas);
 export function Missing() {
-  // Cauterization: Voyageur is not imported. This scene only renders on the 404 page.
-  const is404 = true;
+  const is404 = useVoyageur(useShallow((l) => l.is404));
   const has = useRef(false);
   const setHeaderTransition = useRPStore((r) => r.setHeaderTransition);
   const curt = useRef<HTMLDivElement>(null!);

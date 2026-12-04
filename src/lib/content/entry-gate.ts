@@ -7,8 +7,8 @@ export const enteredCookie = "sphmrs_entered";
 
 // Pages a visitor reaches mid-task, often in a fresh or in-app browser: the purchase steps and payment returns (they
 // belong to the payment and auth mechanisms), sign-in, the post-sign-up welcome and the email-link landing that
-// confirms teaser messages. The gate never stands in front of them; it waits for the next full page load elsewhere
-// (it is decided when the page loads, not on in-site navigation).
+// confirms teaser messages. The gate never stands in front of them, on a full load or an in-site navigation; the next
+// ordinary page shows it until the visitor enters.
 export const entryGateSkippedPrefixes: readonly string[] = [
   "/tickets/payment",
   "/shop/payment",

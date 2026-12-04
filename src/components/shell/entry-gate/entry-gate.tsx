@@ -30,28 +30,34 @@ import { writeSharedCookie } from "@/utils/browser/shared-cookie";
  */
 export function EntryGate({ show, children }: { show: boolean; children: ReactNode }) {
   const pathname = usePathname();
-  const [open, setOpen] = useState(() => show && !entryGateSkips(pathname));
+  const [entered, setEntered] = useState(!show);
+  // The route bypass applies on every render (Review-A, 4 Dec): a skipped route is never gated, even when the shared
+  // layout stays mounted across a navigation, and the next ordinary page shows the gate until the visitor enters.
+  const open = !entered && !entryGateSkips(pathname);
   useScrollLock(open);
-  // Once the gate is gone and the page is no longer inert, focus goes to the page itself (its main landmark, else its
-  // first heading), not to the document body.
-  const wasOpen = useRef(open);
+  // Once the visitor has entered and the page is no longer inert, focus goes to the page itself (its main landmark,
+  // else its first heading), not to the document body.
+  const enteredAtStart = useRef(entered);
   useEffect(() => {
-    if (open || !wasOpen.current) return;
-    wasOpen.current = false;
+    if (!entered || enteredAtStart.current) return;
+    enteredAtStart.current = true;
     const target = document.querySelector<HTMLElement>("main") ?? document.querySelector<HTMLElement>("h1");
     if (!target) return;
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus({ preventScroll: true });
-  }, [open]);
+  }, [entered]);
   return (
     <>
       <div className="contents" inert={open}>
         {children}
       </div>
-      {open ? <Gate onEntered={() => setOpen(false)} /> : null}
+      {open ? <Gate onEntered={() => setEntered(true)} /> : null}
     </>
   );
 }
+
+// The longest Enter waits for a language change on its way back before it enters anyway.
+const languageWaitMs = 2500;
 
 function Gate({ onEntered }: { onEntered: () => void }) {
   const t = useTranslations("Customer.entryGate");
@@ -125,33 +131,58 @@ function Gate({ onEntered }: { onEntered: () => void }) {
     startTransition(() => router.refresh());
   };
 
-  const enter = async () => {
-    // Not while a language change is still on its way back.
-    if (leaving || languagePending) return;
+  // Enter waits for a language change already on its way back, but never for long (Review-A, 4 Dec): after
+  // `languageWaitMs` it enters anyway and the refresh lands under the page.
+  const [queued, setQueued] = useState(false);
+  const leave = async () => {
     writeSharedCookie(enteredCookie, "1");
     setLeaving(theme);
     // Two beats: the choices step back, then the surface lifts away from the bottom up and shows the page. Between
-    // them the page's own hold returns, unseen (the Teaser goes back to dark).
-    if (controls.current) {
-      await animate(controls.current, { opacity: 0, y: 10, filter: "blur(4px)" }, { duration: 0.28, ease: [0.7, 0, 0.84, 0] });
+    // them the page's own hold returns, unseen (the Teaser goes back to dark). Whatever happens to the animations, the
+    // gate always releases the page.
+    try {
+      if (controls.current) {
+        await animate(controls.current, { opacity: 0, y: 10, filter: "blur(4px)" }, { duration: 0.28, ease: [0.7, 0, 0.84, 0] });
+      }
+      setGateTheme(null);
+      await new Promise((resolve) => setTimeout(resolve, 220));
+      if (root.current) {
+        await animate(
+          root.current,
+          { clipPath: ["inset(0% 0% 0% 0%)", "inset(0% 0% 100% 0%)"] },
+          { duration: 0.95, ease: [0.76, 0, 0.24, 1] }
+        );
+      }
+    } finally {
+      onEntered();
     }
-    setGateTheme(null);
-    await new Promise((resolve) => setTimeout(resolve, 220));
-    if (root.current) {
-      await animate(
-        root.current,
-        { clipPath: ["inset(0% 0% 0% 0%)", "inset(0% 0% 100% 0%)"] },
-        { duration: 0.95, ease: [0.76, 0, 0.24, 1] }
-      );
-    }
-    onEntered();
   };
+  const enter = () => {
+    if (leaving || queued) return;
+    if (languagePending) setQueued(true);
+    else void leave();
+  };
+  useEffect(() => {
+    if (!queued) return;
+    if (!languagePending) {
+      setQueued(false);
+      void leave();
+      return;
+    }
+    const timer = setTimeout(() => {
+      setQueued(false);
+      void leave();
+    }, languageWaitMs);
+    return () => clearTimeout(timer);
+    // leave() reads only refs and the current theme; re-running on its identity would restart the timer each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, languagePending]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Enter confirms from anywhere on the gate; Space and the arrow keys make the choices.
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    void enter();
+    enter();
   };
 
   return (
@@ -182,7 +213,7 @@ function Gate({ onEntered }: { onEntered: () => void }) {
         inert={leaving !== null}
         onSubmit={(event) => {
           event.preventDefault();
-          void enter();
+          enter();
         }}
         className={cn(
           "flex shrink-0 flex-col items-stretch gap-3 px-6 pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))] transition-opacity duration-700 ease-out sm:flex-row sm:items-center sm:justify-center sm:gap-4",
@@ -220,7 +251,7 @@ function Gate({ onEntered }: { onEntered: () => void }) {
           variant="primary"
           size="sm"
           className="sm:min-w-28 aria-disabled:opacity-60"
-          aria-disabled={languagePending}
+          aria-disabled={languagePending || queued}
           disabled={leaving !== null}
         >
           {t("enter")}

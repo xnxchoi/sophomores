@@ -116,11 +116,10 @@ function AdmissionCard({ admission }: { admission: z.infer<typeof admissionSchem
     {claim && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth }} className="overflow-hidden">
       <div className="mt-3 min-w-0 space-y-3 border-t border-border p-1 pt-5"><label htmlFor={nameID + "-claim"} className="block text-sm font-medium">{t('privateGuestClaimLink')}</label>
       <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-      <Input id={nameID + "-claim"} value={claim.url} readOnly aria-describedby={nameID + "-claim-copy"} onFocus={(event) => event.target.select()} autoComplete="off"
+      <Input id={nameID + "-claim"} value={claim.url} readOnly onFocus={(event) => event.target.select()} autoComplete="off"
         className="min-h-12 rounded-xl border border-border bg-background px-4 text-base text-foreground shadow-none selection:bg-foreground selection:text-background focus-visible:border-foreground md:text-base dark:bg-background" />
       <CopyButton key={claim.revision} value={claim.url} label={t('copyPrivateLink')} disabled={busy} className="min-h-12!" />
       </div>
-      <p id={nameID + "-claim-copy"} className="text-xs leading-5 text-muted-foreground">{t('selectAndCopyThePrivateLinkAbove')}</p>
       <p className="text-xs leading-5 text-muted-foreground">{t('privateLinkExpiry', { date: new Date(claim.expiresAt).toLocaleString("en-GB", { timeZone: "Asia/Seoul" }) })}</p>
     </div></motion.div>}
     </>}

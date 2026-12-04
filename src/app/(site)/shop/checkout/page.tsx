@@ -87,7 +87,6 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
           retryLabel={retry("retry")} pendingLabel={retry("retrying")} />
       </section> : <section aria-labelledby="checkout-unavailable-heading" className="border-t border-border pt-6">
         <h2 id="checkout-unavailable-heading" className="text-2xl">{offerCopy("purchasingIsNotOpen")}</h2>
-        <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted-foreground">{offerCopy("productDeliveryAndPurchaseInformationWillAppearHereWhen")}</p>
       </section>}
 
     {/* One quiet row at the foot (spec §7); terms, privacy and refunds stay in the business footer. */}

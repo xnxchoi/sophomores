@@ -27,7 +27,6 @@ export function SignUpCard({
   return (
     <AuthPanel
       title={t("createAnAccount")}
-      description={t("theAccountIsCreatedWhenThisFormIsSubmitted")}
       footer={t("alreadyHaveAnAccountSignIn")}
     >
       <form
@@ -81,10 +80,7 @@ export function ForgotPasswordCard({
   const [email, setEmail] = useState("");
 
   return (
-    <AuthPanel
-      title={t("resetPassword")}
-      description={t("aResetLinkIsSentToThisEmail")}
-    >
+    <AuthPanel title={t("resetPassword")}>
       <form
         className="flex flex-col gap-5 text-[12px]"
         onSubmit={(event) => {

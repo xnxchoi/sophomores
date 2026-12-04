@@ -22,7 +22,6 @@ import {
   VerificationTrayTitle
 } from "../phone-verification/verification-tray";
 import {
-  Description,
   Heading,
   Panel,
   PrimaryButton,
@@ -149,11 +148,7 @@ export function MemberAccountDialog({
         headingId={headingId}
         descriptionId={`${id}-description`}
         locale="en"
-        description={
-          step === "chooser"
-            ? t("chooseLogInOrSignUpToContinue")
-            : t("completeYourAccountStepOrCancelToGoBack")
-        }
+        description={step === "chooser" ? undefined : t("completeYourAccountStepOrCancelToGoBack")}
         closeLabel={t("closeAccountOptions")}
         header={step === "chooser" ? (
           <div data-member-account-intro="" className="flex w-full flex-col items-center gap-2">
@@ -162,9 +157,6 @@ export function MemberAccountDialog({
                 {t("welcome")}
               </Heading>
             </VerificationTrayTitle>
-            <Description className="m-0! w-full max-w-none text-center text-[14px] leading-5">
-              {t("logInOrCreateAnAccount")}
-            </Description>
           </div>
         ) : undefined}
       >
@@ -275,7 +267,6 @@ export function MemberAccountPage({
             <Heading id={headingId} tabIndex={-1} className="mt-0 mb-2 text-[24px] leading-[30px] font-medium tracking-[-0.025em]">
               {t("welcome")}
             </Heading>
-            <Description className="mb-6 text-[14px] leading-5">{t("logInOrCreateAnAccount")}</Description>
             <PrimaryButton ref={login} type="button" className="mt-0! h-12 min-h-12 justify-center px-5 py-0 text-center text-[15px] leading-5 font-medium" onClick={() => choose("login")}>
               {t("logIn")}
             </PrimaryButton>

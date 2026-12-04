@@ -37,7 +37,6 @@ import {
   Panel,
   PrimaryButton,
   TextButton,
-  VerificationBoundary,
   VerificationDetails,
   VerificationMark,
   PrimaryLink
@@ -83,7 +82,6 @@ function TrialDialog({
       headingId={headingId}
       descriptionId={descriptionId}
       locale={locale}
-      description={t("boundary")}
       closeLabel={t("close")}
     >
       {open && <TrialVerificationFlow headingId={headingId} />}
@@ -410,9 +408,6 @@ export function TrialVerificationView({
           <Note>{t("privacy")}</Note>
           {challenge && <Note>{t("mmsWarning")}</Note>}
         </VerificationDetails>
-      )}
-      {!registration && (
-        <VerificationBoundary>{t("boundary")}</VerificationBoundary>
       )}
     </Panel>
   );

@@ -315,9 +315,6 @@ export function MemberAccountView(props: MemberAccountViewProps) {
                 props.phoneStep
               ) : (
                 <>
-                  <p className="text-sm leading-6 text-muted-foreground">
-                    {t("verifyYourPhoneToFinishLabel")}
-                  </p>
                   <AccountPrimaryButton
                     type="button"
                     disabled={locked}

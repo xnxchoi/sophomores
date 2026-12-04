@@ -1,0 +1,61 @@
+# VPS state (current only)
+
+Snapshot taken 4 Dec 2026, 13:29 KST, read-only, by Hardy (VPS and ops lane). It is the state, not history. Change history
+is in the write log below and in [VPS-OPS.md](VPS-OPS.md). A line marked *unverified* has not been checked since its install.
+
+## Scripts (root, 0755, `/usr/local/sbin`)
+
+| Script | Installed sha256 (12) | From |
+|---|---|---|
+| `sophomores-deploy-release` | `4f563082c3f3` | main, deployment/ops/deploy-release.sh |
+| `sophomores-deploy-swap` | `68a3445c60ab` | main d54e3cbeb |
+
+Previous copies, kept by name: `sophomores-deploy-release.bak-20261204-1210`, `sophomores-deploy-swap.bak-20261204-1317`.
+
+## Containers
+
+| Name | State at snapshot | Notes |
+|---|---|---|
+| `sophomores-review-d4ff8d7d` | up 22 min | live preview app, from the swap at 04:06 UTC |
+| `sophomores-review-d4ff8d7d-previous` | exited (143) | the rollback target kept by the swap |
+| `nginx` | up 2 h | compose project `theestate`; `headers.conf` bind-mounted, sha `bb137d80…` |
+| `sophomores-review-pg` | up 10 h | preview database |
+| `sophomores-preview-ar` | up 10 h | AR trial |
+| `sphmrs-preview-phone-receiver` | up 10 h | phone receiver |
+
+nginx image `sha256:88227e2b…`. The production app container does not exist yet.
+
+## Networks
+
+- `sophomores-review-ingress`: only nginx, 172.29.13.2 (pinned; range .128/25 reserved).
+- `sophomores-preview`: nginx 172.19.0.4; live app alias `sophomores-review-d4ff8d7d`.
+- `sophomores-review-db`: live app, pg, phone receiver.
+- `sophomores-review-egress`: live app, phone receiver.
+- nginx is also on `hideaway` (172.18.0.3).
+
+## Live config
+
+- nginx `live.json`: the headers candidate (bind mount added). Captured original: `live.json.orig` in the headers run folder.
+- Preview conf: installed as sha `e63c4bf5…`. The `main` copy has a stale `NEW_SHA` until the fix lands.
+- Live app: `TRUSTED_PROXY_LISTENER_ORIGIN` is set; `TRUSTED_PROXY_PEER_ADDRESS` is not set.
+
+## Locks and deploy state
+
+- Preview lock: free. Production lock file: absent (production not live).
+- `state.json` for preview: absent. It remains only if a swap is killed mid-run.
+- Key-grant tick timer: active.
+
+## Open
+
+- Step 2c (auth/trust cutover): parked. Needs a writer-freeze procedure, which does not exist yet.
+- Leftover staging: `/var/lib/sophomores-ops/headers-20261204/` (root-only). Keep until the headers run is no longer needed for rollback.
+- Preview DB backup timers: last verified 4 Dec (*unverified* since).
+
+## Write log
+
+One line per VPS write, newest first.
+
+- 4 Dec 2026 13:17 KST: `sophomores-deploy-swap` installed from main d54e3cbeb, under the preview lock; previous kept as `.bak-20261204-1317`.
+- 4 Dec 2026 12:09 KST: `sophomores-deploy-release` installed from main (4f563082), under the preview lock; previous kept as `.bak-20261204-1210`.
+- 4 Dec 2026 11:56 KST: shared `headers.conf` installed as a bind mount; nginx recreated pinned to image `sha256:88227e2b…`. Receipt: `/var/lib/sophomores-ops/headers-20261204/run-20261204T025622Z/`.
+- 4 Dec 2026 10:28 KST: real-IP trust removed; nginx pinned to `sophomores-review-ingress` (172.29.13.2). Receipts: `/var/lib/sophomores-ops/realip-20261204/20261204T012812Z/`, `/var/lib/sophomores-ops/pin-20261204/20261204T012920Z/`.

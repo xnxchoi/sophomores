@@ -270,9 +270,8 @@ function Gate({ onEntered }: { onEntered: () => void }) {
           className="sm:min-w-28 aria-disabled:opacity-60"
           aria-disabled={languagePending || queued}
           disabled={leaving !== null}
-        >
-          {t("enter")}
-        </ActionButton>
+          label={t("enter")}
+        />
       </form>
     </div>
   );

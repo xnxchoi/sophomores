@@ -167,6 +167,7 @@ sudo sophomores-deploy-release preview <app image digest> <key-grant image diges
 - Besides liveness (`/api/health`, which touches nothing), the swap requires the candidate's `/api/health/ready` to answer 200 before it moves the alias.
 - 200 means `SELECT 1` works and every migration the image ships is applied. Extra applied migrations are fine: migrations are additive, so a database migrated ahead still serves an older image.
 - A 503 means not ready, and the swap rolls back to the previous container.
+- **Rollback target readiness (before the switch):** the swap checks that the previous container still answers `/api/health/ready` for its own release, so a failed switch restores a container that can take traffic. If the previous release predates that route (404), the check falls back to liveness and the swap log says so. If the previous container is not ready, nothing is switched and the swap restores the old state.
 - The response is only `{ok, release}`. The reason goes to the app's log only: the event is `readiness_failed`, and its reason is `database_unreachable` or `migrations_missing` with the missing names.
 - When it rolls back, the swap writes the candidate's last 80 log lines into the root-only swap log (`/var/log/sophomores-deploy/<target>/`).
 - `src/proxy.ts` lets exactly a GET or HEAD of `/api/health` and of `/api/health/ready` (no query) through the preview gate, so the swap can reach the candidate.

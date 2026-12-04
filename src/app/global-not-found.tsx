@@ -16,7 +16,7 @@ import { Providers } from "@/providers";
 import { Suspense } from "react";
 import { ClientLayout } from "./(site)/client-layout";
 import { Footer } from "@/components/shell/Footer/footer";
-import { message, NarcissianNectare, Pretendard } from "../../fonts";
+import { message, NarcissianNectare } from "../../fonts";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("System");
@@ -49,8 +49,7 @@ export default async function GlobalNotFound() {
       className={cn(
         "dark",
         message.variable,
-        NarcissianNectare.variable,
-        Pretendard.variable
+        NarcissianNectare.variable
       )}
     >
       <body data-themed="color, background-color">

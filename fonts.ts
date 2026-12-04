@@ -28,16 +28,8 @@ export const Suit = localFont({
   variable: "--font-suit",
   preload: false
 });
-// Korean behind Helvetica in the sans, heading and mono roles (owner, 23 Nov). Not preloaded: the browser fetches it when a page shows Hangul.
-export const Pretendard = localFont({
-  src: [
-    {
-      path: "./public/fonts/PretendardGOVVariable.woff2"
-    }
-  ],
-  variable: "--font-pretendard",
-  preload: false
-});
+// Korean behind Helvetica (owner, 23 Nov) is Pretendard GOV Variable's official dynamic subset, declared in
+// src/styles/pretendard-gov-subset.css: unicode-range chunks, so a page fetches only the Hangul it shows.
 export const NarcissianNectare = localFont({
   src: [
     {

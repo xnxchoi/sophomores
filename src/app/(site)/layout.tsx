@@ -32,7 +32,7 @@ import { EntryGate } from "@/components/shell/entry-gate/entry-gate";
 import { enteredCookie } from "@/lib/content/entry-gate";
 import { readHeaderMemberState } from "@/lib/member-auth/header-state.server";
 import { readHeaderMemberCartLines } from "@/lib/commerce/header-cart-count.server";
-import { message, NarcissianNectare, Pretendard } from "../../../fonts";
+import { message, NarcissianNectare } from "../../../fonts";
 
 /**
  * The title and description are the business's (site-editorial global, seeded with the text this layout
@@ -123,8 +123,7 @@ export default async function RootLayout({
         // The shop shelf's scroll catch holds the page with this attribute while it glides (shop/use-shelf-catch.tsx).
         "data-shelf-scroll-lock:overflow-hidden data-shelf-scroll-lock:[scrollbar-gutter:stable]",
         message.variable,
-        NarcissianNectare.variable,
-        Pretendard.variable
+        NarcissianNectare.variable
       )}
     >
       <head>

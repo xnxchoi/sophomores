@@ -13,6 +13,7 @@ COPY tsconfig.json fonts.ts cssVariables.ts ./
 COPY deployment/Dockerfile ./deployment/Dockerfile
 COPY src ./src
 COPY messages ./messages
+COPY public/fonts/Pretendard/Pretendard-Regular.otf public/fonts/Pretendard/Pretendard-Bold.otf public/fonts/Pretendard/LICENSE-Pretendard.txt ./public/fonts/Pretendard/
 COPY scripts/key-grant-tick.ts ./scripts/key-grant-tick.ts
 COPY scripts/payment-recheck-tick.ts ./scripts/payment-recheck-tick.ts
 COPY scripts/key-grant-alert.ts ./scripts/key-grant-alert.ts

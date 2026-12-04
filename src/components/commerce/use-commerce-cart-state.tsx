@@ -72,6 +72,9 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   // A signed-in member's cart arrives after the provider reads the member; until then (or while the cart it named loads) it's loading, not empty.
   const savedCarts = (user as { cart?: { docs?: unknown[] } } | null | undefined)?.cart?.docs?.length ?? 0;
   const [action, setAction] = useState<CartAction>(null);
+  // A quantity write in flight: every row and checkout is busy until it settles (no input is silently dropped).
+  const [quantityPending, setQuantityPending] = useState(false);
+  const [quantityFailed, setQuantityFailed] = useState(false);
   const changing = useRef(false);
   const mounted = useRef(false);
   const cartID = cart?.id == null ? undefined : String(cart.id);
@@ -110,7 +113,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   }, [resolveProducts, unknownKey, refreshVersion]);
   const resolving = !!unknownKey && !settled.has(unknownKey);
   const pending = action?.kind === "removing" || action?.kind === "refreshing";
-  const busy = pending || isLoading;
+  const busy = pending || isLoading || quantityPending;
   const purchased = !!cart?.purchasedAt || cart?.status === "purchased";
   // Bounded wait: a signed-in cart that never arrives (the member or cart read stays empty) becomes a retry state after
   // 8 s, never endless loading (Hamlet, 4 Dec). Both states keep checkout closed (checkoutReason "loading" while waiting).
@@ -147,24 +150,29 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   };
   // Quantity: an account line writes its absolute quantity and rereads the saved cart once acknowledged; a browser line
   // writes to the browser cart. A refused write leaves the stored quantity as it was and says so (quantityFailed).
-  const [quantityFailed, setQuantityFailed] = useState(false);
   async function changeQuantity(line: CartLine, quantity: number): Promise<boolean> {
     if (changing.current || busy || !line.id) return false;
     changing.current = true;
+    setQuantityPending(true);
     const savedLine = !guest && !!cartID && !!memberID && !localLines.some((local) => local.id === line.id);
     let ok = false;
+    let synced = true;
     try {
       if (savedLine && cartID && memberID) {
         ok = await updateSavedCartLineQuantity(memberID, cartID, line.id, quantity);
-        if (ok) await refreshCart();
+        // The write is acknowledged before the cart is reread; a failed reread is reported, not thrown, so the stored
+        // quantity can't be shown as current when it isn't.
+        if (ok) { try { await refreshCart(); } catch { synced = false; } }
       } else {
         ok = await updateGuestCartLineQuantity(line.productID, quantity, undefined, { maximum: line.maxQuantity, memberID, stillCurrent: () => mounted.current });
       }
+    } catch {
+      ok = false;
     } finally {
       changing.current = false;
-      if (mounted.current) setQuantityFailed(!ok);
+      if (mounted.current) { setQuantityPending(false); setQuantityFailed(!ok || !synced); }
     }
-    return ok;
+    return ok && synced;
   }
   const lines: CartLine[] = items.map(toLine);
   const localLines: CartLine[] = localItems.map(toLine);

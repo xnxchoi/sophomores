@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# sophomores-preview-db-backup backup         nightly dump of the preview database (run by its systemd timer)
-# sophomores-preview-db-backup restore-check  restore the newest dump into a scratch database, compare, drop it
+# sophomores-preview-db-backup backup [DB]         nightly dump of a database (run by its systemd timer)
+# sophomores-preview-db-backup restore-check [DB]  restore the newest dump into a scratch database, compare, drop it
 #
-# Installed on the VPS as /usr/local/sbin/sophomores-preview-db-backup (root 0700). Units:
-# preview-db-backup.{service,timer} (nightly) and preview-db-restore-check.{service,timer} (weekly).
+# DB is sophomores_preview (the default, as before) or sophomores_review. Installed on the VPS as
+# /usr/local/sbin/sophomores-preview-db-backup (root 0700). Units: preview-db-backup.{service,timer} (nightly) and
+# preview-db-restore-check.{service,timer} (weekly) for sophomores_preview; preview-db-review-backup.{service,timer} and
+# preview-db-review-restore-check.{service,timer} for sophomores_review. Both databases share one folder, one lock, the
+# same off-host outbox; retention and the newest-kept rule apply per database name.
 #
 # The preview database `sophomores_preview` lives in the container `sophomores-review-pg` (PostgreSQL 16). The dump is
 # taken inside that container (its own pg_dump, the same major version as the server) in custom format and streamed to
@@ -26,12 +29,14 @@ umask 077
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 MODE="${1:-}"
-case "$MODE" in backup|restore-check) ;; *) echo "usage: sophomores-preview-db-backup backup|restore-check" >&2; exit 2 ;; esac
+case "$MODE" in backup|restore-check) ;; *) echo "usage: sophomores-preview-db-backup backup|restore-check [sophomores_preview|sophomores_review]" >&2; exit 2 ;; esac
+# The database is the second argument. The preview database when none is given, as the existing units expect.
+DB="${2:-sophomores_preview}"
+case "$DB" in sophomores_preview|sophomores_review) ;; *) echo "unknown database: $DB" >&2; exit 2 ;; esac
 [ "$(id -u)" = 0 ] || { echo "root required" >&2; exit 2; }
 
 PG_CONTAINER=sophomores-review-pg
-DB=sophomores_preview
-SCRATCH=sophomores_preview_restore_check
+SCRATCH="${DB}_restore_check"
 DIR=/var/backups/sophomores-preview
 KEEP_DAYS=14
 KEEP_MIN=14

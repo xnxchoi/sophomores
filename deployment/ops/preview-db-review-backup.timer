@@ -1,0 +1,12 @@
+# /etc/systemd/system/preview-db-review-backup.timer: every night at 04:25 KST, after the preview dump (04:15 +/- 5 min).
+# Persistent: a night missed while the host was down runs at the next boot.
+[Unit]
+Description=Nightly dump of the review database
+
+[Timer]
+OnCalendar=*-*-* 04:25:00 Asia/Seoul
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

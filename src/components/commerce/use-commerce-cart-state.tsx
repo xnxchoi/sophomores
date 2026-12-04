@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCart, useEcommerce } from "@payloadcms/plugin-ecommerce/client/react";
 import { useTranslations } from "next-intl";
-import { listGuestCart, removeGuestCartLine, removeSavedCartLine, subscribeGuestCart, type GuestCartLine, updateGuestCartLineQuantity, updateSavedCartLineQuantity } from "@/lib/commerce/browser-cart";
+import { listGuestCart, readSavedQuantityCart, removeGuestCartLine, removeSavedCartLine, subscribeGuestCart, type GuestCartLine, updateGuestCartLineQuantity, updateSavedCartLineQuantity } from "@/lib/commerce/browser-cart";
 import type { CartProduct } from "@/lib/commerce/cart-products";
 import type { Cart } from "@/payload-types";
 import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
@@ -75,10 +75,16 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   const [quantityPending, setQuantityPending] = useState(false);
   const [quantityFailed, setQuantityFailed] = useState(false);
   // A saved or uncertain write followed by a failed read leaves checkout blocked until refresh.
-  const [quantityStale, setQuantityStale] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState<{
+    memberID: string; cartID: string; expected?: { itemID: string; quantity: number };
+  }>();
+  const [quantityRead, setQuantityRead] = useState<{
+    source: typeof cart; memberID: string; items: NonNullable<Cart["items"]>;
+  }>();
   const changing = useRef(false);
   const mounted = useRef(false);
   const cartID = cart?.id == null ? undefined : String(cart.id);
+  const quantityStale = !!unconfirmed && unconfirmed.memberID === memberID && unconfirmed.cartID === cartID;
   const current = useRef({ memberID, cartID });
   useLayoutEffect(() => { current.current = { memberID, cartID }; }, [memberID, cartID]);
   useEffect(() => {
@@ -86,7 +92,8 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     return () => { mounted.current = false; };
   }, []);
   const browserItems: NonNullable<Cart["items"]> = guestLines.map((line) => ({ id: line.productID, product: line.productID, quantity: line.quantity }));
-  const items: NonNullable<Cart["items"]> = guest ? browserItems : cart?.items ?? [];
+  const items: NonNullable<Cart["items"]> = guest ? browserItems
+    : quantityRead && quantityRead.source === cart && quantityRead.memberID === memberID ? quantityRead.items : cart?.items ?? [];
   // Signed in, what the browser's cart still holds is what its transfer kept back or the account's cart refused
   // (Review-B HOLD, 27 Nov): shown apart from the account's lines and removable here, never added to them by this view.
   const localItems: NonNullable<Cart["items"]> = guest ? [] : browserItems;
@@ -157,12 +164,13 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     changing.current = true;
     setQuantityPending(true);
     let outcome: "saved" | "refused" | "unknown" = "refused";
-    let stale = false;
+    let unresolved: typeof unconfirmed;
     try {
       if (!guest && cartID && memberID) {
         outcome = await updateSavedCartLineQuantity(memberID, cartID, line.id, quantity);
         if (outcome !== "refused" && stillHere()) {
-          try { await refreshCart(); } catch { stale = true; }
+          const expected = outcome === "unknown" ? { itemID: line.id, quantity } : undefined;
+          if (!await confirmQuantityCart(memberID, cartID, expected)) unresolved = { memberID, cartID, expected };
         }
       } else if (guest) {
         outcome = await updateGuestCartLineQuantity(line.productID, quantity, undefined, { maximum: line.maxQuantity, memberID, stillCurrent: () => mounted.current })
@@ -176,11 +184,11 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
         setQuantityPending(false);
         if (guest || stillHere()) {
           setQuantityFailed(outcome === "refused");
-          setQuantityStale(stale);
+          setUnconfirmed(unresolved);
         }
       }
     }
-    return outcome === "saved" && !stale;
+    return outcome === "saved" && !unresolved;
   }
   const lines: CartLine[] = items.map(toLine);
   const localLines: CartLine[] = localItems.map(toLine);
@@ -275,7 +283,14 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     // Refresh is an independent server reread, not an acknowledgement of a write.
     refreshHeader?.("cart", memberID);
     try {
-      await refreshCart();
+      if (quantityStale) {
+        if (!await confirmQuantityCart(memberID, cartID, unconfirmed?.expected)) {
+          if (stillHere()) setAction({ kind: "refresh-error" });
+          return;
+        }
+      } else {
+        await refreshCart();
+      }
       // Manual refresh rechecks stock even for a line already named or a previous failed lookup.
       stockRead.current += 1;
       asked.current = new Set();
@@ -284,7 +299,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       setRefreshVersion(stockRead.current);
       if (stillHere()) {
         setQuantityFailed(false);
-        setQuantityStale(false);
+        setUnconfirmed(undefined);
         setAction({ kind: "refreshed" });
       }
     }
@@ -293,6 +308,15 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       changing.current = false;
       if (mounted.current && !stillHere()) setAction(null);
     }
+  }
+
+  async function confirmQuantityCart(owner: string, id: string, expected?: { itemID: string; quantity: number }) {
+    const saved = await readSavedQuantityCart(owner, id);
+    if (!saved || !stillHere()) return false;
+    // A read of the old quantity may have raced a POST that is still committing.
+    if (expected && !saved.items.some(({ id: itemID, quantity }) => itemID === expected.itemID && quantity === expected.quantity)) return false;
+    setQuantityRead({ source: cart, memberID: owner, items: saved.items });
+    return true;
   }
 
   return {

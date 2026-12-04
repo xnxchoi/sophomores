@@ -203,6 +203,23 @@ const savedCartLine = z.object({ product: relation, quantity: quantitySchema });
 const savedCart = z.object({ doc: z.object({ id, customer: relation, items: z.array(savedCartLine) }) });
 const savedCartRead = z.object({ id: id.transform(String), customer: relation, purchasedAt: z.string().nullish(),
   items: z.array(savedCartLine.extend({ id: id.transform(String) })).nullish() });
+const activeQuantityCart = savedCartRead.extend({
+  status: z.literal("active"),
+  purchasedAt: z.null().optional(),
+  items: z.array(savedCartLine.extend({ id: id.transform(String), variant: relation.nullish() })),
+});
+
+/** Reload exactly the owned cart, with an independent deadline for headers and body. */
+export async function readSavedQuantityCart(memberID: string, cartID: string) {
+  try {
+    const response = await fetch(`/api/carts/${encodeURIComponent(cartID)}?depth=0&select[customer]=true&select[status]=true&select[items]=true&select[purchasedAt]=true`, {
+      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return undefined;
+    const cart = activeQuantityCart.safeParse(await response.json());
+    if (cart.success && cart.data.id === cartID && cart.data.customer === memberID) return cart.data;
+  } catch { return undefined; }
+}
 const refusalBody = z.object({ errors: z.array(z.object({ message: z.unknown().optional(), data: z.unknown().optional() })).optional() });
 
 const removalReceipt = z.object({

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { JSDOM } from "jsdom";
 import { CART_EXPECTED_MEMBER_HEADER } from "@/lib/commerce/cart-refusal";
 
-test("the full cart changes the saved edition quantity and keeps the last confirmed value on refusal", async (t) => {
+test("the full cart keeps checkout blocked until an uncertain quantity write is confirmed", async (t) => {
   const dom = new JSDOM("<!doctype html><body></body>", { url: "https://shop.preview.sophomores.co", pretendToBeVisual: true });
   t.after(() => dom.window.close());
   for (const key of ["window", "self", "document", "localStorage", "HTMLElement", "Element", "Node", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame", "getComputedStyle", "IS_REACT_ACT_ENVIRONMENT"] as const) {
@@ -18,6 +18,8 @@ test("the full cart changes the saved edition quantity and keeps the last confir
   let maxQuantity = 4;
   let refuse = false;
   let loseReceipt = false;
+  let delayCommit = false;
+  let delayedQuantity: number | undefined;
   let failRead = false;
   let reads = 0;
   const writes: number[] = [];
@@ -29,6 +31,10 @@ test("the full cart changes the saved edition quantity and keeps the last confir
     if (path === "/api/commerce/no-address-book") return Response.json({ docs: [] });
     if (path === "/api/carts/cart") {
       reads++;
+      if (String(input).includes("select[status]=true")) {
+        assert.equal(init?.cache, "no-store");
+        assert.ok(init?.signal);
+      }
       return failRead ? new Response(null, { status: 503 }) : Response.json(cart());
     }
     assert.equal(path, "/api/carts/cart/update-item");
@@ -39,6 +45,10 @@ test("the full cart changes the saved edition quantity and keeps the last confir
     assert.equal(body.itemID, "line");
     writes.push(body.quantity);
     if (refuse) return Response.json({ success: false, error: { code: "COMMERCE_REJECTED" } }, { status: 409 });
+    if (delayCommit) {
+      delayedQuantity = body.quantity;
+      throw new DOMException("Write response timed out", "TimeoutError");
+    }
     quantity = body.quantity;
     if (loseReceipt) return new Response("malformed acknowledgement");
     return Response.json({ success: true, cart: cart() });
@@ -90,11 +100,25 @@ test("the full cart changes the saved edition quantity and keeps the last confir
     failRead = false;
     await act(async () => { fireEvent.click(view.getByRole("button", { name: /refresh/i })); });
     assert.equal(count(), "2");
+    delayCommit = true;
+    await act(async () => { decrease(); });
+    assert.equal(delayedQuantity, 1);
+    assert.equal(count(), "2", "the first read can still see the old committed value");
+    assert.equal(view.queryByRole("link", { name: "Continue to checkout" }), null);
+    await act(async () => { fireEvent.click(view.getByRole("button", { name: /refresh/i })); });
+    assert.equal(view.queryByRole("link", { name: "Continue to checkout" }), null, "an old value must not clear uncertainty");
+    quantity = delayedQuantity!;
+    delayCommit = false;
+    await act(async () => { fireEvent.click(view.getByRole("button", { name: /refresh/i })); });
+    assert.equal(count(), "1");
+    assert.ok(view.getByRole("link", { name: "Continue to checkout" }));
+    loseReceipt = false;
+    await act(async () => { fireEvent.click(view.getByRole("button", { name: "Increase Quantity" })); });
     maxQuantity = 1;
     view.rerender(tree());
     assert.equal(count(), "2");
     await act(async () => { decrease(); });
     assert.equal(count(), "1");
-    assert.deepEqual(writes, [4, 3, 3, 2, 1]);
+    assert.deepEqual(writes, [4, 3, 3, 2, 1, 2, 1]);
   } finally { view.unmount(); }
 });

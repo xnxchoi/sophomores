@@ -15,7 +15,7 @@ import { commerceProductSchema, commercePublicationSchema, loadCommerceCatalogue
 import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, NO_ADDRESS_BOOK_PATH, productMaximumPerPersonSchema, shippingAddressSchema, ticketEmailConsentSchema } from "./contracts";
 import { CART_EXPECTED_MEMBER_HEADER, CART_MERGE_BROWSER_HEADER, cartRefusalData, cartRefusalMessage, type CartRefusal } from "./cart-refusal";
 import { cartQuantityError, SHARED_GUEST_CART_KIND } from "./cart-quantity";
-import { cartQuantityInput, quantityIntentSchema, type QuantityIntent } from "./cart-quantity-intent";
+import { cartQuantityInput, quantityStateSchema, type QuantityIntent } from "./cart-quantity-intent";
 import { sharedTicketMode } from "./event-tickets";
 import { purchaseSnapshotSchema, reservationAllowance } from "./purchase-snapshot";
 import { MEMBERSHIP_ACCOUNT_LIMIT, MEMBERSHIP_RELEASE } from "./contracts";
@@ -183,12 +183,15 @@ export const createSecureCart = (authorizeMutation: (req: PayloadRequest) => Pro
   }
   if (!Number.isSafeInteger(subtotal)) refuse("offer-unavailable");
   const write = quantityWrites.get(req);
-  const previousLines = new Map<string, { product: unknown; quantityIntent?: unknown }>();
+  const previousLines = new Map<string, { product: unknown; quantity: number; quantityIntent?: unknown }>();
   for (const line of current?.items ?? []) if (typeof line.id === "string") previousLines.set(line.id, line);
   const fencedItems = canonicalItems.map((item) => {
     const previous = item.id ? previousLines.get(item.id) : undefined;
     if (!previous || relationshipID(previous.product) !== relationshipID(item.product)) return { ...item, id: randomUUID() };
-    const quantityIntent = write && write.cartID === current.id && write.itemID === item.id ? write.intent : previous.quantityIntent;
+    const state = previous.quantityIntent == null ? undefined : quantityStateSchema.parse(previous.quantityIntent);
+    const intent = write && write.cartID === current.id && write.itemID === item.id ? write.intent : undefined;
+    const quantityIntent = intent || item.quantity !== previous.quantity
+      ? quantityStateSchema.parse({ revision: (state?.revision ?? 0) + 1, last: intent ?? state?.last }) : state;
     return { ...item, quantityIntent: quantityIntent ?? null };
   });
   return { ...data, ...(operation === "create" ? { id: randomUUID() } : {}), customer: String(owner), currency: "KRW", items: fencedItems, subtotal };
@@ -413,36 +416,39 @@ async function readCartQuantityIntent(req: PayloadRequest, cartID: string, owner
   if (!cart || !item || cart.purchasedAt || cart.customer == null || relationshipID(cart.customer) !== owner) {
     throw new APIError("Cart or item unavailable", 404);
   }
-  return item.quantityIntent == null ? undefined : quantityIntentSchema.parse(item.quantityIntent);
+  const state = item.quantityIntent == null ? undefined : quantityStateSchema.parse(item.quantityIntent);
+  return { revision: state?.revision ?? 0, last: state?.last, currentQuantity: item.quantity };
 }
 
 async function applyCartQuantity(req: PayloadRequest, endpoint: Endpoint, cartID: string, owner: string) {
   const { itemID, ...intent } = cartQuantityInput.parse(req.data);
-  const outcome = await inCommerceTransaction(req, async () => {
+  const decision = await inCommerceTransaction(req, async () => {
     await lockCommerce(req, [`cart:${cartID}`]);
     assertPrincipalUnchanged(req, owner);
     const previous = await readCartQuantityIntent(req, cartID, owner, itemID);
-    if (previous?.operationID === intent.operationID &&
-      (previous.sequence !== intent.sequence || previous.quantity !== intent.quantity)) throw new APIError("Cart intent changed", 409);
-    const outcome = previous?.operationID === intent.operationID ? "replayed"
-      : previous && previous.sequence >= intent.sequence ? "superseded" : "applied";
-    if (outcome !== "applied") return outcome;
+    if (previous.last?.operationID === intent.operationID) {
+      if (previous.last.baseRevision !== intent.baseRevision || previous.last.quantity !== intent.quantity) {
+        throw new APIError("Cart intent changed", 409);
+      }
+      return { outcome: "replayed" as const, ...previous };
+    }
+    if (previous.revision !== intent.baseRevision) return { outcome: "conflict" as const, ...previous };
     quantityWrites.set(req, { cartID, itemID, intent });
     try {
       const response = await endpoint.handler(req);
       if (!response.ok) throw new APIError("Cart quantity could not be saved", response.status);
       assertPrincipalUnchanged(req, owner);
-      return outcome;
+      return undefined;
     } finally { quantityWrites.delete(req); }
   });
   // Payload's commit can return after a lost acknowledgement. Only confirm if the
   // database now shows this intent or a later fence making its delayed copies harmless.
-  const committed = outcome === "applied" ? await readCartQuantityIntent(req, cartID, owner, itemID) : undefined;
-  const superseded = outcome === "superseded" || (!!committed && committed.sequence >= intent.sequence && committed.operationID !== intent.operationID);
-  if (outcome === "applied" && !superseded && (committed?.operationID !== intent.operationID ||
-      committed.sequence !== intent.sequence || committed.quantity !== intent.quantity)) throw new Error("Cart intent was not acknowledged");
-  return Response.json({ success: true, cartID, owner, itemID, ...intent, outcome: superseded ? "superseded" : outcome },
-    { headers: { "Cache-Control": "private, no-store" } });
+  const committed = decision ?? await readCartQuantityIntent(req, cartID, owner, itemID);
+  if (!decision && committed.revision <= intent.baseRevision) throw new Error("Cart intent was not acknowledged");
+  const outcome = decision?.outcome ?? (committed.last?.operationID === intent.operationID ? "applied" : "conflict");
+  return Response.json({ cartID, owner, itemID, ...intent, outcome, revision: committed.revision,
+    currentQuantity: committed.currentQuantity },
+  { status: outcome === "conflict" ? 409 : 200, headers: { "Cache-Control": "private, no-store" } });
 }
 
 /** The browser mutation wrapper; the authorizer is a seam for tests, never a caller override. */

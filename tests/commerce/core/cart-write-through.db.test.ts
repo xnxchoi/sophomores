@@ -57,24 +57,32 @@ test("member cart write-through and saved-cart reload on real PostgreSQL", {
     const cart = await payload.findByID({ collection: "carts", id: book.cartID, depth: 0 });
     const itemID = cart.items?.[0]?.id;
     assert.ok(itemID);
-    const send = async (intent: { operationID: string; sequence: number; quantity: number }) => {
+    const send = async (intent: { operationID: string; baseRevision: number; quantity: number }, status = 200) => {
       const request = new Request(`http://localhost:3000/api/carts/${book.cartID}/update-item`, {
         method: "POST", headers: { "content-type": "application/json", [CART_EXPECTED_MEMBER_HEADER]: String(buyer.id) },
         body: JSON.stringify({ itemID, ...intent }),
       });
       const req = Object.assign(request, { payload, user: buyer, routeParams: { id: book.cartID }, context: {} }) as unknown as PayloadRequest;
       const result = await endpoint.handler(req);
-      assert.equal(result.status, 200, await result.clone().text());
-      return (await result.json()).outcome;
+      assert.equal(result.status, status, await result.clone().text());
+      const { outcome, revision, currentQuantity } = await result.json();
+      return { outcome, revision, currentQuantity };
     };
-    const older = { operationID: randomUUID(), sequence: 1, quantity: 2 };
-    const newer = { operationID: randomUUID(), sequence: 2, quantity: 3 };
-    assert.equal(await send(newer), "applied");
-    assert.equal(await send(older), "superseded");
-    assert.equal(await send(newer), "replayed");
+    const older = { operationID: randomUUID(), baseRevision: 0, quantity: 2 };
+    const newer = { operationID: randomUUID(), baseRevision: 0, quantity: 3 };
+    assert.deepEqual(await send(newer), { outcome: "applied", revision: 1, currentQuantity: 3 });
+    assert.deepEqual(await send(older, 409), { outcome: "conflict", revision: 1, currentQuantity: 3 });
+    assert.deepEqual(await send(newer), { outcome: "replayed", revision: 1, currentQuantity: 3 });
+    const req = await createLocalReq({ user: buyer, req: { headers: new Headers({
+      [CART_EXPECTED_MEMBER_HEADER]: String(buyer.id), [CART_MERGE_BROWSER_HEADER]: "1",
+    }) } }, payload);
+    await payload.update({ collection: "carts", id: book.cartID, req, overrideAccess: false, depth: 0,
+      data: { items: [{ product: book.productID, quantity: 4 }] } });
+    assert.deepEqual(await send({ ...older, baseRevision: 1 }, 409), { outcome: "conflict", revision: 2, currentQuantity: 4 });
+    assert.deepEqual(await send(newer), { outcome: "replayed", revision: 2, currentQuantity: 4 });
     const saved = await payload.findByID({ collection: "carts", id: book.cartID, depth: 0 });
-    assert.equal(saved.items?.[0]?.quantity, 3);
-    assert.deepEqual(saved.items?.[0]?.quantityIntent, newer);
+    assert.equal(saved.items?.[0]?.quantity, 4);
+    assert.deepEqual(saved.items?.[0]?.quantityIntent, { revision: 2, last: newer });
   });
 
   await t.test("a saved standalone cart cannot create a fresh attempt or reservation", async () => {

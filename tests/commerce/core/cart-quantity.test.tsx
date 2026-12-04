@@ -20,19 +20,23 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
   const writeResults: ("refuse" | "timeout" | "delay" | "lose-receipt")[] = [];
   let delayed: QuantityIntent | undefined;
   let savedIntent: QuantityIntent | undefined;
+  let revision = 0;
+  let staleRead: unknown;
   let itemsRemoved = false;
   let reads = 0;
   const writes: number[] = [];
   const intents: QuantityIntent[] = [];
   function apply(intent: QuantityIntent) {
     if (savedIntent?.operationID === intent.operationID) return "replayed";
-    if (savedIntent && savedIntent.sequence >= intent.sequence) return "superseded";
+    if (revision !== intent.baseRevision) return "conflict";
     quantity = intent.quantity;
     savedIntent = intent;
+    revision++;
     return "applied";
   }
   const cart = () => ({ id: "cart", customer: "buyer", status: "active",
-    items: itemsRemoved ? [] : [{ id: "line", product: "book", variant: "sku", quantity, quantityIntent: savedIntent }] });
+    items: itemsRemoved ? [] : [{ id: "line", product: "book", variant: "sku", quantity,
+      quantityIntent: revision ? { revision, last: savedIntent } : null }] });
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), dom.window.location.origin).pathname;
     if (path === "/api/users/me") return Response.json({ user: { id: "buyer", cart: { docs: ["cart"] } } });
@@ -42,6 +46,11 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
       if (String(input).includes("select[status]=true")) {
         assert.equal(init?.cache, "no-store");
         assert.ok(init?.signal);
+        if (staleRead) {
+          const stale = staleRead;
+          staleRead = undefined;
+          return Response.json(stale);
+        }
       }
       return Response.json(cart());
     }
@@ -66,7 +75,8 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
     }
     const outcome = apply(intent);
     if (result === "lose-receipt") return new Response("malformed acknowledgement");
-    return Response.json({ success: true, cartID: "cart", owner: "buyer", itemID, ...intent, outcome });
+    return Response.json({ cartID: "cart", owner: "buyer", itemID, ...intent, outcome, revision, currentQuantity: quantity },
+      { status: outcome === "conflict" ? 409 : 200 });
   });
   const [{ act, fireEvent, render }, { CommerceCart }, { CommerceProvider }, { EnglishMessages }] = await Promise.all([
     import("@testing-library/react/pure"), import("@/components/commerce/cart"),
@@ -93,7 +103,11 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
     assert.deepEqual(writes, []);
     assert.equal(count(), "1");
     fireEvent.change(input, { target: { value: "4" } });
+    staleRead = cart();
     await act(async () => { fireEvent.keyDown(input, { key: "Enter" }); });
+    assert.equal(count(), "1", "the post-ack GET was older than the acknowledgement");
+    assert.equal(view.queryByRole("link", { name: "Continue to checkout" }), null);
+    await act(async () => { fireEvent.click(view.getByRole("button", { name: "Refresh" })); });
     assert.equal(count(), "4");
     assert.equal(dom.window.document.activeElement === input, true);
     const decrease = () => fireEvent.click(view.getByRole("button", { name: "Decrease Quantity" }));
@@ -107,7 +121,7 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
     await act(async () => { decrease(); });
     assert.equal(count(), "3");
     assert.deepEqual(writes.slice(-2), [3, 3]);
-    assert.deepEqual(intents.at(-1), intents.at(-2), "replay keeps operation identity and sequence");
+    assert.deepEqual(intents.at(-1), intents.at(-2), "replay keeps operation identity and base revision");
     writeResults.push("timeout", "refuse");
     await act(async () => { decrease(); });
     assert.deepEqual(writes.slice(-2), [2, 2]);

@@ -169,6 +169,8 @@ Format: one rule per bullet, the date it was given (YYYY-MM-DD), a short owner q
 - Never set a fixed or target duration for an animation or page change, in specs, docs or reviews; keep durations reasonable and tune each one individually (2026-11-15).
 - Reference sites model motion character, sequencing and feel, not numbers; measured timings are evidence, not targets (2026-11-15).
 - Teaser scroll mechanics come from the reference sites' source code: blink.capital for the orb, analogueagency.com for the pre-warp; port the scroll library, its options and how scroll drives each beat, keeping our storyboard and visuals (2026-12-01). "just take from the source code of the websites".
+- Default for animations told by scrolling: the scroll picks the phase, and each phase plays on its own clock instead of being scrubbed by the scroll; any hold at a phase is short and lets go as soon as the visitor keeps scrolling, never a hard window that won't let go (2026-12-05, after the orbit moved to blink.capital's step hook). "it may actually be pretty nice to have this be the default way of handling animations without being bound to, you know, scrolls".
+- Agent application of the 2026-12-05 default: it covers sequenced, story-like motion (teaser chapters, the warp, the flame's ignition). Motion that reports the scroll itself stays scroll-linked: parallax, the header's show/hide, scroll-position indicators and fades tied to an element reaching the header.
 
 ## Deployment & ops
 

@@ -189,21 +189,29 @@ ready() {
   return 1
 }
 
-# Rollback target, checked before the switch: the previous container must still be ready for its own release, so a
-# failed switch restores a container that can take traffic, not only one that is alive. A previous release that predates
-# the readiness route (404) falls back to liveness, and the fallback is logged. Prints ready | liveness-only | none | not-ready.
+# One probe of a container's route, through the hard-kill wrapper d() (kill after grace). Prints "STATUS ok|- rel|-":
+# the HTTP status, whether the body says ok, and whether its release is the expected one. One attempt, no retries.
+probe_route() { # $1 container, $2 route, $3 expected release
+  local out
+  out="$(DOCKER_TIMEOUT=15 d exec -e EXPECT="$3" "$1" node -e \
+    "fetch('http://127.0.0.1:3000$2').then(async r=>{const b=await r.json().catch(()=>null);console.log(r.status+' '+(b&&b.ok===true?'ok':'-')+' '+(b&&b.release===process.env.EXPECT?'rel':'-'));process.exit(0)},()=>{console.log('unreachable - -');process.exit(0)})" 2>/dev/null)" || out="unreachable - -"
+  printf '%s\n' "$out"
+}
+
+# Rollback target, checked before the candidate's final readiness check: the previous container must still be ready for
+# its own release. A previous release without the readiness route (404) falls back to one liveness probe, inside a 30 s
+# deadline; the fallback is logged by the caller. Prints ready | liveness-only | none | not-ready.
 previous_readiness() {
-  local id="$1" release="$2" code
+  local id="$1" release="$2" deadline=$((SECONDS + 30)) status ok rel
   [ -n "$id" ] || { echo none; return 0; }
-  code="$(timeout 15 docker exec -e EXPECT="$release" "$id" node -e \
-    "fetch('http://127.0.0.1:3000$READY_PATH').then(async r=>{const b=await r.json().catch(()=>null);console.log(r.status===200&&b&&b.ok===true&&b.release===process.env.EXPECT?'ready':'status'+r.status);process.exit(0)},()=>{console.log('unreachable');process.exit(0)})" 2>/dev/null)" || code=unreachable
-  case "$code" in
-    ready) echo ready ;;
-    status404)
-      if healthy "$id" "$release"; then echo liveness-only
-      else echo not-ready; fi ;;
-    *) echo not-ready ;;
-  esac
+  read -r status ok rel <<<"$(probe_route "$id" "$READY_PATH" "$release")"
+  if [ "$status" = 200 ] && [ "$ok" = ok ] && [ "$rel" = rel ]; then echo ready; return 0; fi
+  if [ "$status" = 404 ] && [ "$SECONDS" -lt "$deadline" ]; then
+    read -r status ok rel <<<"$(probe_route "$id" "$HEALTH_PATH" "$release")"
+    if [ "$status" -ge 200 ] 2>/dev/null && [ "$status" -lt 300 ] && [ "$rel" = rel ]; then echo liveness-only; else echo not-ready; fi
+    return 0
+  fi
+  echo not-ready
 }
 
 # Only after a PASS on a bootstrap run: the conf stops allowing a deploy without a live container.
@@ -367,8 +375,6 @@ d start "$CAND_ID"
 
 step "check candidate"
 healthy "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not 2xx with the new release)"; restore; }
-ready "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not ready: database unreachable or migrations differ; see the log)"; restore; }
-
 step "check rollback target"
 rollback="$(previous_readiness "$OLD_ID" "$OLD_RELEASE")"
 case "$rollback" in
@@ -376,6 +382,8 @@ case "$rollback" in
   liveness-only) say "rollback target: liveness-only (release $OLD_RELEASE has no $READY_PATH, 404); fallback logged" ;;
   not-ready) say "WARNING: rollback target is not ready for $OLD_RELEASE (see its log); switching anyway, the candidate already passed its own checks" ;;
 esac
+
+ready "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not ready: database unreachable or migrations differ; see the log)"; restore; }
 
 step "switch"
 d network disconnect "$APP_NETWORK" "$CAND_ID"

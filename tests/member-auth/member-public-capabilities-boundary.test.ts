@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { registerHooks } from "node:module";
 import type { ReactElement } from "react";
-import type { MemberCapabilities } from "@/lib/member-auth/contracts";
 import { configuredMemberCapabilities, type PayloadMemberConfig } from "@/lib/member-auth/payload-config";
 
 const config: PayloadMemberConfig = Object.freeze({
@@ -59,6 +58,11 @@ before(async () => {
         if (specifier.endsWith("public-capabilities.server")) return { url: moduleUrl(`export const loadPublicMemberCapabilities=()=>${state}.loadFlags();`), shortCircuit: true };
         if (specifier.endsWith("ticket-account-entry")) return { url: moduleUrl("export function TicketAccountEntry(){return null;}"), shortCircuit: true };
         if (specifier.endsWith("ticket-selection")) return { url: moduleUrl("export function TicketSelection(){return null;}"), shortCircuit: true };
+        // The settings view: its request reads (headers, membership) and the client shell are stubbed like the other page inputs.
+        if (parent.endsWith("/account/page.tsx") && specifier === "next-intl/server") return { url: moduleUrl("export async function getTranslations(){return key=>key;}"), shortCircuit: true };
+        if (parent.endsWith("/account/page.tsx") && specifier === "next/headers") return { url: moduleUrl("export async function headers(){return new Headers();}"), shortCircuit: true };
+        if (parent.endsWith("/account/page.tsx") && specifier.endsWith("header-state.server")) return { url: moduleUrl(`export async function readHeaderMemberState(){${state}.events.push("membership"); return {state:"signed-in",member:true};}`), shortCircuit: true };
+        if (parent.endsWith("/account/page.tsx") && specifier.endsWith("account/account-settings")) return { url: moduleUrl("export function AccountSettings(){return null;}"), shortCircuit: true };
       }
       if (parent.endsWith("/shop/payment/page.tsx")) {
         if (specifier === "next/server") return { url: moduleUrl(`export async function connection(){${state}.events.push("connection"); await ${state}.connect();}`), shortCircuit: true };
@@ -164,11 +168,12 @@ test("account awaits the request boundary before projecting props", async () => 
   assert.deepEqual(harness.events, ["connection"]);
   release();
   const entry = await rendering;
-  assert.deepEqual(harness.events, ["connection", "flags"]);
-  assert.ok(typeof entry.type === "function" && entry.type.name === "TicketAccountEntry");
-  const props = entry.props as { initialCapabilities: Readonly<MemberCapabilities>; initialFlow?: "login" };
-  assert.ok(props.initialCapabilities === harness.flags);
-  assert.equal(props.initialFlow, "login");
+  // The membership read comes only after the request boundary has resolved.
+  assert.deepEqual(harness.events, ["connection", "membership"]);
+  const settings = (entry.props as { children: ReactElement }).children;
+  assert.ok(typeof settings.type === "function" && settings.type.name === "AccountSettings");
+  const props = settings.props as { data: { member: boolean | null } };
+  assert.equal(props.data.member, true);
   assert.doesNotMatch(JSON.stringify(props), /secret|databaseUrl|verificationSecret|synthetic/);
 });
 

@@ -322,7 +322,7 @@ This section is agent-authored process, adopted through the coordinator on 23 No
 |---|---|---|
 | UI page or component (`src/app/(site)/**`, `src/components/**`, `src/hideaway/**`) | `emil-design-eng`, `design-taste-frontend`, `ecc:make-interfaces-feel-better`, `ecc:frontend-design-direction` | `impeccable`, `apple-design`, `mobile-native`, `break-ui`; `arc` + Arc MCP for primitives and forms |
 | Interface copy (English) | `ux-writing` | `brand-copy-refinement` |
-| `messages/en.json` / `messages/ko.json` | `sphmrs-catalogue-copy-pass`, `ux-writing` | never `ecc:i18n-sync` |
+| `messages/en.json` / `messages/ko.json` | `sphmrs-catalogue-copy-pass`, `ux-writing`; Korean copy also `sphmrs-korean-ux-writing` | never `ecc:i18n-sync` |
 | Motion or animation | `improve-animations`, `animation-vocabulary`, `ecc:motion-foundations` | `animation-performance`, `choreograph`, `gestures`, `find-animation-opportunities`, `review-animations`, `ecc:motion-patterns`, `ecc:motion-advanced`; drop any reduced-motion branch they suggest |
 | Tailwind tokens, theme, fonts | `ecc:design-system` | `ecc:frontend-patterns` |
 | Payload collections, fields, hooks, access | `payload` | `ecc:backend-patterns` |

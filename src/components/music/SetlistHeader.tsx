@@ -93,9 +93,11 @@ export function SetlistHeader({ setlist, contributedCount, archiveOnly = false }
               <wbr />
               <span>{setlist.title}</span>
             </h1>
-            <p className="text-xs md:text-sm text-gris-500 leading-relaxed">
-              {archiveOnly ? t("archiveReadOnly") : setlist.description}
-            </p>
+            {!archiveOnly && setlist.description ? (
+              <p className="text-xs md:text-sm text-gris-500 leading-relaxed">
+                {setlist.description}
+              </p>
+            ) : null}
           </div>
 
           {/* Metric badges */}

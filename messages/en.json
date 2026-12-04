@@ -44,12 +44,7 @@
     "general": "General",
     "account": "Account",
     "security": "Security",
-    "generalBlurb": "Language and interface display preferences for Sophomores.",
-    "accountBlurb": "Attendee identifier, verified phone, and ticket registration details.",
-    "languageEyebrow": "Language / 언어",
-    "languageBlurb": "Choose your preferred language for event schedules, updates, and navigation.",
-    "themeEyebrow": "Theme & Atmosphere",
-    "themeBlurb": "Sophomores uses an immersive cinematic dark canvas with reactive WebGL backdrops."
+    "languageEyebrow": "Language / 언어"
   },
   "Teaser": {
     "brand": "sophomores",
@@ -142,8 +137,8 @@
     "state": {
       "pending": "Waiting for a message. Copy the recipient and body exactly; delivery alone does not verify a phone.",
       "review": "Not verified. A message was received but trusted carrier evidence has not been established. Do not treat this as proof of phone ownership.",
-      "verified": "The local verification policy passed. This grants no account or registration and is not identity or age verification.",
-      "consumed": "This trial has already been used. It cannot be reused for registration.",
+      "verified": "The local verification policy passed.",
+      "consumed": "It cannot be reused.",
       "cancelled": "This trial was cancelled. Create a new challenge to try again.",
       "expired": "This trial expired. Create a new challenge; old messages will not verify it."
     },
@@ -370,7 +365,7 @@
     "enterAValidKorean010MobileNumber": "Enter a valid Korean 010 mobile number.",
     "contactEmail": "Contact email",
     "enterAnEmailAddressYouCanAccess": "Enter an email address you can access.",
-    "detailsAreUnverifiedThisRequestWontChangeYourAccountStaffMustVerifyOwnershipRestorationIsntGuaranteed": "Nothing changes until staff confirm the account is yours, and restoring access isn’t guaranteed.",
+    "detailsAreUnverifiedThisRequestWontChangeYourAccountStaffMustVerifyOwnershipRestorationIsntGuaranteed": "Staff must confirm the account is yours. Restoring access isn’t guaranteed.",
     "tooManyRequests": "Too many requests.",
     "tryAgainIn": "Try again in",
     "youCanTryAgain": "You can try again.",
@@ -378,7 +373,7 @@
     "requestStaffReview": "Send recovery request",
     "backToLogIn": "Back to sign in",
     "pendingStaffReview": "Waiting for staff review.",
-    "yourAccountIsUnchangedOwnershipHasNotBeenVerified": "Your account is unchanged. Ownership has not been verified.",
+    "yourAccountIsUnchangedOwnershipHasNotBeenVerified": "Ownership has not been verified.",
     "verificationExpiredTryAgain": "Your phone verification expired. Select “Start again” to verify your number again.",
     "finishing": "Finishing…",
     "finishRegistration": "Finish registration",
@@ -405,13 +400,13 @@
       "unauthenticated": "Sign in to continue phone verification.",
       "invalid-phone-proof": "Verify your phone again to continue.",
       "phone-conflict": "This phone number can’t be linked to this account. Use a different number.",
-      "unavailable": "We couldn’t complete that action. Try again; no sign-in or account activation was assumed."
+      "unavailable": "We couldn’t complete that action. Try again."
     },
     "notices": {
       "magic-link-sent": "Check your inbox for a sign-in link. Open it to continue.",
-      "phone-selected": "Phone selected. Your passkey or email still authenticates you.",
-      "binding-confirmed": "Email and phone binding confirmed for this local account.",
-      "passkey-added": "Passkey added to this local account.",
+      "phone-selected": "Phone selected.",
+      "binding-confirmed": "Email and phone number linked.",
+      "passkey-added": "Passkey added.",
       "signed-out": "Signed out."
     },
     "retryAfterSeconds": "Try again in {seconds}s."
@@ -452,7 +447,6 @@
     "close": "Close",
     "back": "Back",
     "questionStep": "{current}/{total}",
-    "emailLead": "Enter your email address.",
     "emailLabel": "Email",
     "emailInvalid": "Enter a valid email address.",
     "privacyConsent": "I agree to the collection and use of my personal information. (Required)",
@@ -544,7 +538,7 @@
       "checkInNamedGuest": "Check in named guest",
       "redeemOnePartIDrink": "Redeem one Part I drink",
       "redeemSharedTransfer": "Redeem shared transfer",
-      "theServerVerifiesPartITimingBenefitLimits": "The server verifies Part I timing, benefit limits and current eligibility. One click redeems one benefit; drinks are never batched.",
+      "theServerVerifiesPartITimingBenefitLimits": "The server verifies Part I timing, benefit limits and current eligibility. One click redeems one benefit.",
       "allFourPartIDrinksHaveBeenAcknowledged": "All four Part I drinks have been acknowledged for this admission.",
       "revokedReason": "This admission is revoked.",
       "benefitReviewReason": "Benefits are on hold for review.",
@@ -646,9 +640,9 @@
       "aCurrentRevisionAndInternalReviewNoteAre": "A current revision and internal review note are required.",
       "thisRequestChangedOrExpiredReloadBeforeReviewing": "This request changed or expired. Reload before reviewing again.",
       "reviewCouldNotBeSaved": "Review could not be saved.",
-      "reviewMetadataSavedNoMessageWasSentAnd": "Review metadata saved. No message was sent and no account was changed. Reload to view the updated audit log.",
+      "reviewMetadataSavedNoMessageWasSentAnd": "Review metadata saved. Reload to view the updated audit log.",
       "intakeOnlyStaffReview": "Intake-only staff review",
-      "unverifiedClaimsOnlyMarkingNeedsProofRecordsMetadata": "Unverified claims only. Marking “needs proof” records metadata; it does not contact the claimant. No recovery or email-change action is available.",
+      "unverifiedClaimsOnlyMarkingNeedsProofRecordsMetadata": "Unverified claims only. Marking “needs proof” records review metadata only.",
       "reviewStatus": "Review status",
       "internalReviewNoteMaximum2000Characters": "Internal review note (maximum 2000 characters)",
       "savingReview": "Saving review…",
@@ -681,9 +675,9 @@
     },
     "schema": {
       "staffAdministration": "Staff & Administration",
-      "uNVERIFIEDLostEmailClaimsIntakeAndReviewMetadata": "UNVERIFIED lost-email claims. Intake and review metadata only; no ownership proof, account association or recovery grant.",
+      "uNVERIFIEDLostEmailClaimsIntakeAndReviewMetadata": "UNVERIFIED lost-email claims. Intake and review metadata only.",
       "unverifiedClaimantProvidedPhoneNeverUseAsEnrollment": "Unverified claimant-provided phone. Never use as enrollment proof.",
-      "unverifiedContactAddressNotAnAccountEmailChange": "Unverified contact address, not an account email change.",
+      "unverifiedContactAddressNotAnAccountEmailChange": "Unverified contact address.",
       "internalStaffAccountsAuthorizedToEditWebsiteCopy": "Internal staff accounts authorized to edit website copy, review translations, and manage ticketing.",
       "superAdmin": "Super Admin",
       "editorialCopywriter": "Editorial & Copywriter",
@@ -1125,7 +1119,7 @@
       "eventTicketNote": "Ticket note",
       "eventTicketNoteDescription": "One line under the ticket in the account, for example what to bring. Empty: nothing shows.",
       "eventTabWarp": "Teaser: warp + notices",
-      "eventTabWarpDescription": "The temporary Teaser page's wording for this event, when it is the featured event (Site editorial → Featured event). Empty fields keep the Teaser's own text.",
+      "eventTabWarpDescription": "The temporary Teaser page's wording for this event, when it is the featured event (Site details → Featured event). Empty fields keep the Teaser's own text.",
       "eventWarpCenterHeadline": "Centre headline",
       "eventWarpCenterHeadlineDescription": "Big headline after the ring.",
       "eventWarpSkipLabel": "Skip link",
@@ -1174,16 +1168,16 @@
       "unsplashRefreshHours": "Refresh every (hours)",
       "unsplashRefreshHoursHelp": "The collection is read again, and new photos added, at most this often.",
       "unsplashSyncedAt": "Last read",
-      "placeholderImage": "Image placeholder",
-      "placeholderStageArt": "Stage art placeholder",
-      "placeholderPhotos": "Photo placeholder",
-      "placeholderOverrideHelp": "While the image is empty, show a photo from the Unsplash feed. Site setting follows Unsplash feed › Placeholders.",
-      "productPhotosPlaceholderHelp": "While the product has no photos of its own, its /shop card shows a photo from the Unsplash feed. Site setting follows Unsplash feed › Placeholders.",
+      "placeholderImage": "Unsplash photo when there’s no image",
+      "placeholderStageArt": "Unsplash photo when there’s no stage art",
+      "placeholderPhotos": "Unsplash photo when there are no photos",
+      "placeholderOverrideHelp": "“Site setting” follows Unsplash feed › Fill empty images.",
+      "productPhotosPlaceholderHelp": "When a product has no photos, its /shop card shows an Unsplash photo. “Site setting” follows Unsplash feed › Fill empty images.",
       "placeholderSite": "Site setting",
       "placeholderOn": "Show",
       "placeholderOff": "Don't show",
-      "unsplashPlaceholders": "Placeholders",
-      "unsplashPlaceholdersHelp": "Which empty images show a photo from this collection. Each event, product and shelf piece can override this.",
+      "unsplashPlaceholders": "Fill empty images",
+      "unsplashPlaceholdersHelp": "Choose which empty images get a photo from this collection. Each event, product and shelf piece can change this.",
       "unsplashPlaceholderEventHeroImage": "Event images",
       "unsplashPlaceholderProductStageArt": "Product stage art",
       "unsplashPlaceholderProductPhotos": "Product photos on /shop",
@@ -1206,7 +1200,7 @@
       "interfaceCopyBuiltInKoreanDescription": "Blank means the site shows the English.",
       "interfaceCopyKeyUnknown": "This key isn’t in the site’s text. Copy it from messages/en.json.",
       "interfaceCopyKeyBuildTime": "We set admin labels when we build the site, so they can’t be changed here.",
-      "interfaceCopyKeyDirectRead": "Emails, phone verification and the developer panels don’t read these entries yet, so this key can’t be changed here.",
+      "interfaceCopyKeyDirectRead": "This text can’t be changed here yet. Emails, phone verification and the developer panels still use the built-in text.",
       "interfaceCopyInvalidMessage": "This text has a broken placeholder. Check that every opening brace has a closing one.",
       "interfaceCopyPlaceholders": "Use the same placeholders as the built-in English: {names}."
     }
@@ -1283,7 +1277,7 @@
       "yellowHighlighter": "Yellow highlighter",
       "magnifierOn": "Turn on magnifier",
       "magnifierOff": "Turn off magnifier",
-      "copySpreadLink": "Copy link to this spread",
+      "copySpreadLink": "Copy link to these pages",
       "spreadLinkCopied": "Link copied",
       "eventLink": "View details",
       "pagesToCome": "Pages to come",
@@ -1335,10 +1329,10 @@
     },
     "components_commerce_invitation_claim": {
       "yourGuestPackageIsClaimed": "You’ve claimed your gift. Welcome to Sophomores.",
-      "yourAccountHasFourPartIDrinksAndPart": "Your account has four Part I drinks and Part I → Part II transport for this event. Admission and guest-package redemption are separate.",
+      "yourAccountHasFourPartIDrinksAndPart": "Your account has four drinks at Part I and a ride to Part II for this event. You use them separately from your ticket.",
       "openingYourInvitation": "Opening your invitation…",
       "thisInvitationLinkIsMissingOrInvalidAskThe": "This invitation link is missing or invalid. Ask the buyer for a private claim link.",
-      "registrationIsOptionalForAdmissionToClaimYourOwn": "Registration is optional for admission. To claim your own guest package, complete your verified account here, then confirm below.",
+      "registrationIsOptionalForAdmissionToClaimYourOwn": "You don’t need an account to get in. To get the guest package too, sign in and verify your phone here, then select “Claim my guest package.”",
       "existingAccountSignIn": "Already registered? Sign in here with an email code.",
       "noAccountSignUpReturn": "We couldn’t find an account for this email. To register, open “Open account options,” choose “Registration,” and select an available social account. To claim your guest package, reopen the buyer’s original invitation link after signing up.",
       "socialSignUpReturn": "To create an account, open account options and choose an available social account to register. This leaves your invitation page. After setup, reopen the buyer’s original invitation link to claim your guest package.",
@@ -1396,7 +1390,7 @@
       "walletPassPending": "Your ticket is still being issued.",
       "walletPassFailed": "We couldn't get that Wallet pass. Try again.",
       "purchaseIncludesOneAdmissionAddTheGuest": "This purchase includes one admission. Add the guest’s name here. Registration is optional and is not required to attend.",
-      "aGuestWhoCompletesTheirOwnVerifiedRegistrationAnd": "A guest who completes their own verified registration and claims their invitation receives four Part I drinks and Part I → Part II transport. Each account can claim one guest package per event.",
+      "aGuestWhoCompletesTheirOwnVerifiedRegistrationAnd": "Guests who sign up and accept the invitation also get four drinks at Part I and a ride to Part II. One per account for each event.",
       "loadingYourAdmissions": "Loading your admissions…",
       "theseAdmissionsCouldNotBeLoadedCheckThatYou": "We couldn’t load these admissions. Check that you’re signed in with the purchasing account, then try again.",
       "retryAdmissions": "Retry admissions",
@@ -1489,7 +1483,7 @@
       "savedPaymentInformationIsUnreadableContactSupportBeforeMaking": "Saved payment information is unreadable. Contact support before making another payment.",
       "existingPaymentsCouldNotBeCheckedTryAgainBefore": "Existing payments could not be checked. Try again before starting payment.",
       "noUnresolvedPaymentAttemptWasFoundForThisAccount": "No unresolved payment attempt was found for this account.",
-      "aPaymentAttemptIsSavedNothingWillReopenAutomatically": "A payment attempt is saved. Nothing will reopen automatically.",
+      "aPaymentAttemptIsSavedNothingWillReopenAutomatically": "A payment attempt is saved.",
       "paymentsCannotBeCheckedNowAttemptKept": "Payments can’t be checked right now. Your saved attempt is kept.",
       "checkingExistingPayments": "Checking existing payments…"
     },
@@ -1586,7 +1580,7 @@
     "components_tickets_ticket_selection": {
       "back": "Back",
       "tickets": "Tickets",
-      "testPricesNotAnOffer": "Test prices · not an offer",
+      "testPricesNotAnOffer": "Test prices",
       "sandboxCheckout": "Sandbox checkout",
       "checkoutRecovery": "Checkout recovery",
       "selectionPreview": "Selection preview",
@@ -1601,7 +1595,7 @@
       "removeOneTicket": "Remove one ticket",
       "ticketQuantity": "Ticket quantity",
       "addOneTicket": "Add one ticket",
-      "previewRange16NotAConfirmedBookingLimit": "Preview range 1–6 · not a confirmed booking limit.",
+      "previewRange16NotAConfirmedBookingLimit": "Preview range 1–6.",
       "yourSelection": "Your selection",
       "chooseQuantity": "Choose quantity",
       "testTotal": "Test total",
@@ -1639,51 +1633,39 @@
       "backToAccount": "Back to account",
       "status": "Status: ",
       "settings": "Settings",
-      "selectACategoryToViewOrUpdateYourAttendee": "Select a category to view or update your attendee information and security.",
       "attendee": "Attendee",
       "activeSessionCount": "{count} active {count, plural, =1 {session} other {sessions}}",
-      "introduction": "Account details, interface language and sign-in settings.",
       "signedInAccount": "Signed-in account",
       "yourAccount": "Your account",
       "emailUnavailable": "Email address unavailable.",
-      "destinations": {
-        "general": "Choose the interface language for this browser.",
-        "account": "View the details associated with your account.",
-        "security": "View sign-in methods and device sessions."
-      }
+      "destinations": {}
     },
     "app_site_me_settings_account_page_client": {
       "account": "Account",
-      "attendeeIdentifierVerifiedPhoneAndTicketRegistrationDetails": "Attendee identifier, verified phone, and ticket registration details.",
       "handle": "Handle",
       "attendeeHandle": "Attendee Handle",
-      "identifierAssociatedWithYourRegistrationAndEventCommunications": "Identifier associated with your registration and event communications.",
       "handleRenamingWillBeAvailableCloserToTheEvent": "Your handle can’t be changed here.",
       "signInEmail": "Sign-in email",
       "verified": "Verified",
       "primary": "Primary",
       "email": "Email",
-      "signInEmailIsBoundToYourRegistration": "Sign-in email is bound to your registration.",
-      "verifiedPhone": "Verified Phone",
+      "verifiedPhone": "Phone number",
       "mmsVerified": "MMS Verified",
       "pendingVerification": "Pending Verification",
       "phoneNumber": "Phone Number",
       "usedForEventSMSMMSAnnouncementsAndSecureVerification": "Used for event SMS/MMS announcements and secure verification.",
       "notLinked": "Not linked",
-      "phoneVerifiedViaMMSChallenge": "Phone verified via MMS challenge.",
+      "phoneVerifiedViaMMSChallenge": "Phone verified by MMS.",
       "canBeLinkedViaTheRegistrationFlow": "Can be linked via the registration flow.",
-      "ticketRegistration": "Ticket & Registration",
+      "ticketRegistration": "Ticket registration",
       "registrationTier": "Registration Tier",
       "status": "Status: ",
       "staff": "Staff",
       "signOut": "Sign Out",
       "signingOut": "Signing out…",
-      "signOutOfThisSessionOnThisDevice": "Sign out of this session on this device.",
-      "readOnlyIntroduction": "These details are read-only here. For questions, open Help.",
       "accountDetails": "Account details",
       "displayName": "Name",
-      "notProvided": "Not provided",
-      "registrationRecordDescription": "Saved registration details do not confirm current membership or payment. Open Orders for purchase details."
+      "notProvided": "Not provided"
     },
     "app_site_me_settings_addresses_page": {
       "title": "Addresses",
@@ -1700,19 +1682,15 @@
     "app_site_me_settings_general_page_client": {
       "languageSetToEnglish": "Language set to English.",
       "general": "General",
-      "languageAndInterfaceDisplayPreferencesForSophomores": "Language and interface display preferences for Sophomores.",
       "language": "Language",
-      "chooseYourPreferredLanguageForEventSchedulesUpdatesAnd": "Choose your preferred language for event schedules, updates, and navigation.",
       "english": "English",
       "defaultInterfaceAndCommunication": "Default interface and communication",
-      "themeAtmosphere": "Theme & Atmosphere",
-      "sophomoresUsesAnImmersiveCinematicDarkCanvasWithReactive": "Sophomores uses an immersive cinematic dark canvas with reactive WebGL backdrops.",
+      "themeAtmosphere": "Theme",
       "cinematicDark": "Cinematic Dark",
       "deepNeutralPaletteOptimizedForHighDynamicRangeDisplays": "Dark, neutral colors.",
       "fixed": "Fixed",
       "languageSetKorean": "Language set to Korean.",
       "koreanEventInformation": "Korean event information and notifications",
-      "browserLanguageDescription": "Choose the interface language for this browser. This does not change your account details or email preferences.",
       "languageFallback": "Interface text without a Korean translation appears in English.",
       "korean": "한국어",
       "languageSaving": "Applying language change...",
@@ -1723,14 +1701,12 @@
     "app_site_me_settings_security_page_client": {
       "failedToRegisterPasskey": "Failed to register passkey.",
       "passkeyAddedSuccessfully": "Passkey added successfully.",
-      "errorRegisteringPasskey": "Error registering passkey.",
+      "errorRegisteringPasskey": "We couldn’t register the passkey. Try again.",
       "failedToRemovePasskey": "Failed to remove passkey.",
       "otherDeviceSessionsHaveBeenRevoked": "Other device sessions have been revoked.",
       "failedToRevokeSessions": "Failed to revoke sessions.",
       "security": "Security",
-      "passkeysMultiSessionManagementAndAttendeeCredentialControls": "Passkeys, multi-session management, and attendee credential controls.",
       "passkeys": "Passkeys",
-      "hardwareBackedAuthenticationUsingTouchIDFaceIDOr": "Use a passkey to sign in.",
       "key": "key",
       "keys": "keys",
       "passkey": "Passkey",
@@ -1738,42 +1714,35 @@
       "checkingPasskeys": "Checking passkeys…",
       "noPasskeysRegisteredYetAddOneForBiometric1": "No passkeys registered yet. Add one for biometric 1-tap sign-in.",
       "registerNewPasskey": "Register New Passkey",
-      "promptYourDeviceToGenerateANewCryptographicPasskey": "Prompt your device to generate a new cryptographic passkey.",
       "addPasskey": "Add Passkey",
       "addingPasskey": "Adding passkey…",
       "activeSessions": "Active Sessions",
-      "devicesCurrentlySignedInWithYourSophomoresRegistration": "Devices currently signed in with your Sophomores registration.",
       "currentDevice": "Unidentified device",
       "active": "Active",
       "signOutElsewhere": "Sign Out Elsewhere",
-      "immediatelyRevokeAuthenticationTokensForAllOtherSessions": "Immediately revoke authentication tokens for all other sessions.",
       "signOutOtherDevices": "Sign Out Other Devices",
       "signingOutOtherDevices": "Signing out…",
       "authenticationMethods": "Authentication Methods",
-      "linkedIdentityProvidersAndCredentialMechanismsForYourAccount": "Linked identity providers and credential mechanisms for your account.",
-      "emailOTPMagicLink": "Email OTP & Magic Link",
+      "emailOTPMagicLink": "Email code and sign-in link",
       "googleAccount": "Google Account",
-      "singleSignOnViaGoogleIdentity": "Single sign-on via Google Identity",
+      "singleSignOnViaGoogleIdentity": "Sign in with your Google account",
       "linked": "Linked",
       "available": "Available",
       "removePasskey": "Remove passkey {name}",
       "addedDate": "Added {date}",
       "verificationCodesViaEmail": "Passwordless verification codes via {email}",
       "activeSessionCount": "{count} active",
-      "recordsIntroduction": "Review the records shown here, manage passkeys or sign out other sessions.",
       "displayedRecordCount": "{count, plural, one {# record shown} other {# records shown}}",
       "recordDateNotProvided": "Date not provided",
       "removePasskeyAction": "Remove",
-      "noPasskeyRecordsShown": "No passkey records to display. This does not confirm whether any are registered.",
+      "noPasskeyRecordsShown": "No passkey records to display.",
       "sessionRecords": "Session records",
-      "sessionRecordsDescription": "These records were loaded for this view and may not reflect later sign-outs.",
+      "sessionRecordsDescription": "These records were loaded when this view opened.",
       "recordedIpAddress": "Recorded IP address",
       "recordNotProvided": "Not provided",
       "recordCreated": "Record created",
       "noSessionRecordsShown": "No session records to display.",
-      "requestOtherSessionSignOut": "Request sign-out for other sessions. The records above may not update.",
       "signInAccountRecords": "Sign-in account records",
-      "signInAccountRecordsDescription": "These details do not confirm which sign-in methods are currently available.",
       "recordedEmail": "Account email",
       "linkedGoogleRecordShown": "Linked record shown",
       "noLinkedGoogleRecordShown": "No linked record shown"
@@ -1791,7 +1760,7 @@
       "navigation": "Payment navigation",
       "help": "Visit Help",
       "yourPayment": "Your payment",
-      "aReturnFromThePaymentWindowIsNotA": "A return from the payment window is not a payment confirmation. Check the saved attempt below.",
+      "aReturnFromThePaymentWindowIsNotA": "Check the saved attempt below to see whether you paid.",
       "backToShop": "Back to shop"
     },
     "app_site_shop_invitations_page": {
@@ -1824,11 +1793,8 @@
     },
     "settingsSections": {
       "generalLabel": "General",
-      "generalBlurb": "Interface and display preferences.",
       "accountLabel": "Account",
-      "accountBlurb": "Attendee identifier, verified phone, and ticket details.",
-      "securityLabel": "Security",
-      "securityBlurb": "Passkeys, active sessions, and credential protections."
+      "securityLabel": "Security"
     },
     "inAppBrowserHelp": {
       "title": "Open in your browser",
@@ -1938,9 +1904,7 @@
     },
     "team": {
       "title": "Team",
-      "introduction": "The people behind Sophomores.",
       "credits": "Credits",
-      "profileHint": "Select a name to read their profile.",
       "viewProfile": "View profile",
       "emptyTitle": "Team profiles are not available here yet.",
       "help": "Visit Help",
@@ -1956,7 +1920,6 @@
     },
     "app_site_shop_cart_page": {
       "title": "Cart",
-      "introduction": "Review your selection, then return to the shop to complete your purchase.",
       "signInTitle": "Sign in",
       "backToCart": "Back to cart",
       "buyOnItsPage": "Buy on its page"
@@ -2016,42 +1979,33 @@
     },
     "app_site_me_page": {
       "title": "Your account",
-      "introduction": "Account details, language settings and sign-in options, all in one place.",
       "settings": "Account settings",
       "account": {
-        "title": "Account details",
-        "description": "View your account information and sign-out control."
+        "title": "Account details"
       },
       "language": {
-        "title": "Language",
-        "description": "Open your language settings."
+        "title": "Language"
       },
       "security": {
-        "title": "Sign-in and devices",
-        "description": "Open your passkeys, connected accounts and device sessions."
+        "title": "Sign-in and devices"
       },
       "shopping": "Shopping",
       "cart": {
-        "title": "Your cart",
-        "description": "Review your saved selection before continuing in the shop."
+        "title": "Your cart"
       },
       "shop": {
-        "title": "The shop",
-        "description": "View the current release and purchase information."
+        "title": "The shop"
       },
       "help": {
         "title": "Need something else?",
-        "description": "Find shipping, returns and contact information in Help.",
         "link": "Visit Help"
       },
       "orders": {
-        "title": "Your orders",
-        "description": "View your order history and saved order details."
+        "title": "Your orders"
       }
     },
     "app_site_me_orders_page": {
-      "title": "Your orders",
-      "introduction": "View the order records linked to your signed-in account."
+      "title": "Your orders"
     },
     "app_site_me_orders_id_page": {
       "title": "Order"
@@ -2150,7 +2104,6 @@
       "noPages": "No order pages"
     },
     "cartDrawer": {
-      "description": "Review the items in your cart.",
       "close": "Close cart",
       "fullPage": "Open cart page"
     },
@@ -2169,7 +2122,6 @@
       "walletRecorded": "Recorded",
       "walletNotRecorded": "None yet",
       "walletUnavailable": "Unavailable",
-      "passkeyOptional": "A passkey is optional. You can add one on this device in security settings.",
       "passkeySettings": "Open passkey settings",
       "returnAfterSignIn": "After signing in, return here to see your membership."
     },
@@ -2242,7 +2194,7 @@
     "returnHome": "Return to home",
     "notFoundDescription": "This page could not be found.",
     "enableJavaScript": "Please enable JavaScript to view this experience.",
-    "webglUnavailable": "The light study needs WebGL. Text and the next section remain available.",
+    "webglUnavailable": "The light study can't run in this browser. Text and the next section remain available.",
     "skipToStory": "Skip to the story",
     "chapterNav": "Chapters",
     "chapterMenu": "Menu",
@@ -2274,12 +2226,10 @@
       "done": "Done",
       "next": "Next",
       "sidePanel": {
-        "label": "Side Panel",
-        "description": "Quick access to navigation and your music player."
+        "label": "Side Panel"
       },
       "controlBar": {
-        "label": "Control Bar",
-        "description": "Search, switch themes, and manage your session."
+        "label": "Control Bar"
       },
       "edgeNotch": {
         "label": "Edge Notch",
@@ -2323,11 +2273,9 @@
       "retryPreview": "Retry preview of {track}",
       "previewLoading": "Loading preview…",
       "previewError": "Preview couldn’t play. Try again.",
-      "setlistPreviewIntro": "{count, plural, =1 {# track} other {# tracks}}. Play a preview where available.",
       "nominationsUnavailable": "We couldn’t load your nominations.",
       "publicArchive": "Public archive",
       "collaborativeSetlist": "Collaborative setlist",
-      "archiveReadOnly": "Listen to the setlist. Nominations aren’t available in the archive.",
       "copyLinkFailed": "Couldn’t copy the link",
       "copyLinkManually": "Copy this link manually",
       "setlistUnavailable": "We couldn’t load the setlist.",
@@ -2340,17 +2288,15 @@
       "setlistLoaded": "Setlist loaded.",
       "slots": {
         "signedOutTitle": "Attendee nominations",
-        "signedOutBody": "Ticket holders and members can shape the room by nominating up to two tracks from Apple Music. Sign in to your account to claim your slots.",
+        "signedOutBody": "Ticket holders and members can nominate up to two tracks from Apple Music. Sign in to your account to claim your slots.",
         "signInToNominate": "Sign in to nominate",
         "activationRequired": "Activation required",
         "verificationRequired": "You need a ticket for this event",
-        "activationBody": "Your event ticket is bound, but your account must be activated to nominate tracks. Please verify your email or phone to unlock your nomination slots.",
-        "verificationBody": "Setlist nominations are reserved for verified attendees and members. Once your ticket purchase is completed, your two nomination slots will unlock automatically.",
+        "activationBody": "Your event ticket is registered, but your account must be activated to nominate tracks. Please verify your email or phone to unlock your nomination slots.",
+        "verificationBody": "Ticket holders and members can nominate tracks. Your two nomination slots unlock automatically once your ticket purchase is complete.",
         "activateAccount": "Activate account",
         "getTicket": "Get ticket",
         "title": "Your nomination slots",
-        "lockedBody": "Nominations are locked. Here are the tracks you added to the room setlist.",
-        "openBody": "You have 2 nomination slots. Search and audition tracks before submitting.",
         "locked": "Locked",
         "openEntry": "Entry 0{position} (open)",
         "nominateTrack": "Nominate a track",
@@ -2618,7 +2564,7 @@
     }
   },
   "PageMetadata": {
-    "account": "ACCOUNT | SOPHOMORES.",
+    "account": "Account — Sophomores",
     "authentication": "AUTH | SOPHOMORES.",
     "reading": "Reading",
     "refund": "Cancellation and refunds",
@@ -2628,7 +2574,7 @@
     "payment": "Payment — Sophomores",
     "preferences": "Preferences",
     "settings": "Settings — Sophomores",
-    "settingsDescription": "Manage your Sophomores attendee account, credentials, and preferences.",
+    "settingsDescription": "Manage your attendee account, credentials, and preferences.",
     "guestInvitation": "Guest invitation — Sophomores",
     "guestAdmissions": "Guest admissions — Sophomores",
     "securitySettings": "Security · Settings — Sophomores",

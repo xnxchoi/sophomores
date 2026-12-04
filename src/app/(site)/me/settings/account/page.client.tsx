@@ -35,7 +35,7 @@ export default function AccountSectionClient({ user }: AccountSectionClientProps
 
   return (
     <div className="dark flex w-full flex-col gap-8 text-foreground">
-      <SubRouteHeader title={t("account")} blurb={t("readOnlyIntroduction")} />
+      <SubRouteHeader title={t("account")} />
 
       <section aria-labelledby="account-details-heading" className="rounded-2xl border border-border bg-card px-5 py-6 sm:px-8 sm:py-8">
         <h2 id="account-details-heading" className="font-heading text-xl tracking-tight">{t("accountDetails")}</h2>
@@ -60,7 +60,6 @@ export default function AccountSectionClient({ user }: AccountSectionClientProps
 
       <section aria-labelledby="account-registration-heading" className="rounded-2xl border border-border bg-card p-5 sm:p-8">
         <h2 id="account-registration-heading" className="font-heading text-xl tracking-tight">{t("ticketRegistration")}</h2>
-        <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">{t("registrationRecordDescription")}</p>
         <dl className="mt-6 grid gap-6 sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-sm text-muted-foreground">{t("registrationTier")}</dt>
@@ -82,10 +81,7 @@ export default function AccountSectionClient({ user }: AccountSectionClientProps
       </section>
 
       <section aria-labelledby="account-signout-heading" className="flex flex-col gap-5 border-t border-border pt-8 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 id="account-signout-heading" className="font-heading text-xl tracking-tight">{t("signOut")}</h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t("signOutOfThisSessionOnThisDevice")}</p>
-        </div>
+        <h2 id="account-signout-heading" className="font-heading text-xl tracking-tight">{t("signOut")}</h2>
         <ActionButton variant="secondary" onClick={handleSignOut} status={signingOut ? "pending" : "idle"}
           label={t("signOut")} pendingLabel={t("signingOut")} idleIcon={<LogOut aria-hidden="true" size={14} />}
           className="w-full sm:w-auto sm:min-w-40" />

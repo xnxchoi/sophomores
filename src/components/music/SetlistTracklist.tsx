@@ -65,9 +65,6 @@ export function SetlistTracklist({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-0.5">
             <h2 className="text-base text-foreground">Full setlist</h2>
-            <p className="text-xs text-gris-500">
-              {t("setlistPreviewIntro", { count: tracks.length })}
-            </p>
           </div>
 
           {/* Quick filter input. The global input rule (sphmrs.scss) is in the base layer, so these utilities set every property it touches. */}

@@ -87,8 +87,7 @@ export function WelcomeCard({ view }: { view: MemberWelcomeView }) {
         {view.state === "unverified" && <Link href="/me/settings/account" prefetch={false}
           className="group/focus inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="group-focus-visible/focus:outline-current">{t("account")}</FocusShape></Link>}
         {view.state === "verified" && <>
-          {view.passkeyAvailable && <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-            <p className="max-w-xs text-sm leading-6 text-muted-foreground">{t("passkeyOptional")}</p>
+          {view.passkeyAvailable && <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
             <Link href="/me/settings/security" prefetch={false}
               className="inline-flex min-h-12 items-center justify-center rounded-full bg-foreground px-5 py-2 text-sm font-medium text-background hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground">{t("passkeySettings")}</Link>
           </div>}

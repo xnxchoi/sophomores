@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { Notification } from "@/lib/content/slots";
 import { useNotificationInbox } from "@/components/notifications/notification-inbox";
 import { DarkmodeButton } from "@/components/UX/DarkMode/Darkmode";
+import { LocaleToggle } from "@/components/shell/locale-toggle";
 import { AccountPanel, NotificationPanel, SearchPanel } from "./header-panels";
 import { BellGlyph } from "./bell-glyph";
 import { BodyLayer } from "./body-layer";
@@ -382,6 +383,10 @@ export function HeaderActions({
       <SearchButton posts={posts} />
       <HitArea>
         <DarkmodeButton />
+      </HitArea>
+      {/* Under 480 px the reading header has no room for it; the footer's switch stays there. */}
+      <HitArea className="max-[480px]:hidden">
+        <LocaleToggle />
       </HitArea>
     </div>
   );

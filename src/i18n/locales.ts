@@ -1,3 +1,5 @@
+import { writeSharedCookie } from "@/utils/browser/shared-cookie";
+
 export const locales = ["ko", "en"] as const;
 export type Locale = (typeof locales)[number];
 export const defaultLocale: Locale = "ko";
@@ -11,15 +13,10 @@ export function localeFromCookieHeader(header: string | null | undefined): Local
 export const asLocale = (value: unknown): Locale => locales.includes(value as Locale) ? value as Locale : defaultLocale;
 
 /**
- * Browser only: saves the visitor's language for the main host and the shop host together (Domain = the main host, so
- * shop.<host> sends it too), and drops an older host-only copy that would otherwise be sent first. Used by the footer
- * switch and Settings › General; the caller then refreshes the route so the server renders in the new language.
- * Found on preview, 4 Dec: the footer's server action left the shop host's language unchanged.
+ * Browser only: saves the visitor's language for the main host and the shop host together (writeSharedCookie). Used
+ * by the footer switch, the header toggle, the entry gate and Settings › General; the caller then refreshes the route
+ * so the server renders in the new language. Found on preview, 4 Dec: a host-only write left the shop host unchanged.
  */
 export function writeLocaleCookie(locale: Locale): void {
-  const host = window.location.hostname;
-  const local = host === "localhost" || /^[\d.]+$/.test(host) || host.endsWith(".localhost");
-  const domain = local ? "" : `; domain=${host.startsWith("shop.") ? host.slice("shop.".length) : host}`;
-  document.cookie = "NEXT_LOCALE=; path=/; max-age=0; SameSite=Lax";
-  document.cookie = `NEXT_LOCALE=${locale}; path=/; max-age=31536000; SameSite=Lax${domain}`;
+  writeSharedCookie("NEXT_LOCALE", locale);
 }

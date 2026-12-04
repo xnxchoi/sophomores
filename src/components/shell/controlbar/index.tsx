@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { Bell, Moon, Search, Sun, UserRound } from "lucide-react";
+import { Bell, Languages, Moon, Search, Sun, UserRound } from "lucide-react";
 import { Suspense, use, useEffect, useRef, type ComponentProps, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Link } from "@/components/core/Link/Link";
 import { useAccountSheetTrigger } from "@/components/auth/use-account-sheet";
@@ -19,6 +19,7 @@ import { useRPStore } from "@/providers/RP_Pro";
 import { useTheme, useThemeLocked } from "@/providers/Theme";
 import type { ControlbarView } from "@/stores/RP_Ui";
 import { BodyLayer } from "../body-layer";
+import { useLocaleToggle } from "../locale-toggle";
 import { ReadingAccountButton, type SiteHeaderActions } from "../header-actions";
 import { ControlbarDrawer } from "./drawer";
 import { SearchSheet } from "./search-sheet";
@@ -110,13 +111,14 @@ export function Controlbar({
       </AnimatePresence>
       {owns && posts ? <SearchSheet posts={posts} returnFocus={searchTrigger} /> : null}
       {/* Keep the switch above the closed rail without raising it over dialogs. */}
-      {posts === undefined && !themeLocked && (
+      {posts === undefined && (
         <div
           inert={menuOpen}
-          className="fixed right-4 bottom-[calc(var(--frame-bottom)+0.5rem)] hidden rounded-full bg-(--noir) text-foreground [--foreground:var(--n-s-menu-i)] [@media(width<480px)_and_(hover:hover)_and_(pointer:fine)]:flex"
+          className="fixed right-4 bottom-[calc(var(--frame-bottom)+0.5rem)] hidden items-center rounded-full bg-(--noir) text-foreground [--foreground:var(--n-s-menu-i)] [@media(width<480px)_and_(hover:hover)_and_(pointer:fine)]:flex"
           style={{ zIndex: siteLayer.controlbar }}
         >
-          <ThemeButton className="[&>*]:translate-y-0" />
+          {themeLocked ? null : <ThemeButton className="[&>*]:translate-y-0" />}
+          <LocaleButton className="[&>*]:translate-y-0" />
         </div>
       )}
     </BodyLayer>
@@ -191,6 +193,7 @@ function Strip({
             the row on touch phones (slot.tsx). */}
         <div className="flex items-center gap-1">
           {themeLocked ? null : <ThemeButton />}
+          <LocaleButton />
           <div ref={controlbarHelpRef} className="flex items-center" />
         </div>
 
@@ -325,6 +328,33 @@ function ThemeButton({ className }: { className?: string }) {
         <FocusShape className="flex group-focus-visible/focus:outline-current"><Moon aria-hidden="true" className="size-4" strokeWidth={1.5} /></FocusShape>
       )}
     </ZoneButton>
+  );
+}
+
+/**
+ * The language (owner, 4 Dec: "language should be much better accessible"): the language it switches to, by its own
+ * name, beside a glyph, in the bar's icon-and-word style. Shown on held-theme pages too.
+ */
+function LocaleButton({ className }: { className?: string }) {
+  const { target, name, label, pending, toggle } = useLocaleToggle();
+  return (
+    <Button variant="bare"
+      type="button"
+      lang={target}
+      aria-label={label}
+      aria-busy={pending}
+      aria-disabled={pending}
+      onClick={toggle}
+      className={cn(
+        "group/focus inline-flex h-(--bar-target) min-w-(--bar-target) items-center justify-center rounded-full px-1 text-foreground/75 touch-manipulation transition-[color,opacity] active:opacity-60 aria-disabled:opacity-60 [&>*]:translate-y-[calc((var(--bar-target)_-_var(--frame-bottom))/2)]",
+        className
+      )}
+    >
+      <FocusShape className="inline-flex items-center gap-1 group-focus-visible/focus:outline-current">
+        <Languages aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
+        <span className="font-sans text-[11px] font-normal">{name}</span>
+      </FocusShape>
+    </Button>
   );
 }
 

@@ -1769,6 +1769,20 @@
       "lightModeActive": "Light mode. Switch to dark mode.",
       "darkModeActive": "Dark mode. Switch to light mode."
     },
+    "localeToggle": {
+      "english": "English",
+      "korean": "한국어",
+      "toEnglish": "View in English",
+      "toKorean": "한국어로 보기"
+    },
+    "entryGate": {
+      "dialog": "Welcome",
+      "theme": "Theme",
+      "light": "Light",
+      "dark": "Dark",
+      "language": "Language / 언어",
+      "enter": "Enter"
+    },
     "policy": {
       "terms": "Terms of use",
       "privacy": "Privacy policy",

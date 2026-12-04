@@ -1769,6 +1769,20 @@
       "lightModeActive": "라이트 모드 사용 중. 다크 모드로 전환하기",
       "darkModeActive": "다크 모드 사용 중. 라이트 모드로 전환하기"
     },
+    "localeToggle": {
+      "english": "English",
+      "korean": "한국어",
+      "toEnglish": "View in English",
+      "toKorean": "한국어로 보기"
+    },
+    "entryGate": {
+      "dialog": "환영합니다",
+      "theme": "테마",
+      "light": "라이트",
+      "dark": "다크",
+      "language": "Language / 언어",
+      "enter": "들어가기"
+    },
     "policy": {
       "terms": "이용약관",
       "privacy": "개인정보 처리방침",

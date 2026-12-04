@@ -27,7 +27,9 @@ import { SiteNoticesProvider } from "@/components/shell/site-notices";
 import { getLocale, getMessages } from "next-intl/server";
 import { pick } from "lodash-es";
 import { shellDelivery } from "@/i18n/client-namespaces";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { EntryGate } from "@/components/shell/entry-gate/entry-gate";
+import { enteredCookie } from "@/lib/content/entry-gate";
 import { readHeaderMemberState } from "@/lib/member-auth/header-state.server";
 import { readHeaderMemberCartLines } from "@/lib/commerce/header-cart-count.server";
 import { message, NarcissianNectare, Pretendard } from "../../../fonts";
@@ -103,6 +105,8 @@ export default async function RootLayout({
   const contactEmail = readContactEmail();
   // Streamed like the two above: the bell joins when its read lands.
   const siteNotices = readSiteNotices(locale === "ko" ? "ko" : "en");
+  // A first visit (no shared "entered" mark) meets the entry gate over the page (owner, 4 Dec); see entry-gate.tsx.
+  const entered = (await cookies()).get(enteredCookie)?.value === "1";
 
   return (
     <html
@@ -138,6 +142,7 @@ export default async function RootLayout({
             <VerificationMessages messages={verificationCatalogues()}>
             <HeaderCartRefresh cart={headerCart}>
             <AccountSheetProvider initialCapabilities={await loadPublicMemberCapabilities()}>
+            <EntryGate show={!entered}>
             <ClientLayout
               headerMember={headerMember}
               headerCart={headerCart}
@@ -152,6 +157,7 @@ export default async function RootLayout({
                 </Suspense>
               </FooterGate>
             </ClientLayout>
+            </EntryGate>
             </AccountSheetProvider>
             </HeaderCartRefresh>
             </VerificationMessages>

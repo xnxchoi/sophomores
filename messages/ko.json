@@ -17,7 +17,7 @@
   },
   "Common": {
     "cancel": "취소하기",
-    "confirm": "확인하기",
+    "confirm": "확인",
     "save": "저장하기",
     "back": "뒤로가기",
     "loading": "로딩 중...",
@@ -2288,11 +2288,11 @@
       "setlistLoaded": "세트리스트를 불러왔어요.",
       "slots": {
         "signedOutTitle": "참가자 추천곡",
-        "signedOutBody": "입장권이 있거나 멤버라면 Apple Music에서 최대 2곡까지 추천할 수 있어요. 계정에 로그인해 추천곡 자리를 받아 보세요.",
+        "signedOutBody": "입장권이 있거나 멤버라면 Apple Music에서 최대 2곡까지 추천할 수 있어요. 추천곡 자리를 받으려면 계정에 로그인해주세요.",
         "signInToNominate": "로그인하고 추천하기",
         "activationRequired": "계정 활성화가 필요해요",
         "verificationRequired": "이 행사 입장권이 필요해요",
-        "activationBody": "행사 입장권은 등록됐지만, 곡을 추천하려면 계정을 활성화해야 해요. 이메일이나 휴대폰 번호를 인증하면 추천곡 자리가 열려요.",
+        "activationBody": "행사 입장권은 등록됐지만 아직 계정을 활성화하지 않았어요. 추천곡 자리를 열려면 이메일이나 휴대폰 번호를 인증해주세요.",
         "verificationBody": "입장권이 있거나 멤버라면 곡을 추천할 수 있어요. 입장권 구매를 마치면 추천곡 자리 2개가 자동으로 열려요.",
         "activateAccount": "계정 활성화하기",
         "getTicket": "입장권 구매하기",

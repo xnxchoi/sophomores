@@ -189,12 +189,15 @@ ready() {
   return 1
 }
 
-# One probe of a container's route, through the hard-kill wrapper d() (kill after grace). Prints "STATUS ok|- rel|-":
-# the HTTP status, whether the body says ok, and whether its release is the expected one. One attempt, no retries.
-probe_route() { # $1 container, $2 route, $3 expected release
-  local out
-  out="$(DOCKER_TIMEOUT=15 d exec -e EXPECT="$3" "$1" node -e \
-    "fetch('http://127.0.0.1:3000$2').then(async r=>{const b=await r.json().catch(()=>null);console.log(r.status+' '+(b&&b.ok===true?'ok':'-')+' '+(b&&b.release===process.env.EXPECT?'rel':'-'));process.exit(0)},()=>{console.log('unreachable - -');process.exit(0)})" 2>/dev/null)" || out="unreachable - -"
+# One probe of a container's route, through the hard-kill wrapper d() and a per-call budget. Prints "STATUS ok|- rel|-":
+# the HTTP status, whether the body says ok, and whether its release is the expected one; "skipped" when the budget is
+# too small to probe. The budget (seconds, $4) is what remains of the caller's deadline. The docker exec limit is the
+# budget less 10 s, so d()'s kill-after grace ends the call within the budget; the in-container fetch aborts before that.
+probe_route() { # $1 container, $2 route, $3 expected release, $4 remaining budget in seconds
+  local out limit=$(( $4 - 10 ))
+  if [ "$limit" -lt 5 ]; then printf '%s\n' "skipped - -"; return 0; fi
+  out="$(DOCKER_TIMEOUT="$limit" d exec -e EXPECT="$3" -e PROBE_MS="$(( (limit - 2) * 1000 ))" "$1" node -e \
+    "const ms=Number(process.env.PROBE_MS);fetch('http://127.0.0.1:3000$2',{signal:AbortSignal.timeout(ms)}).then(async r=>{const b=await r.json().catch(()=>null);console.log(r.status+' '+(b&&b.ok===true?'ok':'-')+' '+(b&&b.release===process.env.EXPECT?'rel':'-'));process.exit(0)},()=>{console.log('unreachable - -');process.exit(0)})" 2>/dev/null)" || out="unreachable - -"
   printf '%s\n' "$out"
 }
 
@@ -204,10 +207,10 @@ probe_route() { # $1 container, $2 route, $3 expected release
 previous_readiness() {
   local id="$1" release="$2" deadline=$((SECONDS + 30)) status ok rel
   [ -n "$id" ] || { echo none; return 0; }
-  read -r status ok rel <<<"$(probe_route "$id" "$READY_PATH" "$release")"
+  read -r status ok rel <<<"$(probe_route "$id" "$READY_PATH" "$release" "$((deadline - SECONDS))")"
   if [ "$status" = 200 ] && [ "$ok" = ok ] && [ "$rel" = rel ]; then echo ready; return 0; fi
-  if [ "$status" = 404 ] && [ "$SECONDS" -lt "$deadline" ]; then
-    read -r status ok rel <<<"$(probe_route "$id" "$HEALTH_PATH" "$release")"
+  if [ "$status" = 404 ]; then
+    read -r status ok rel <<<"$(probe_route "$id" "$HEALTH_PATH" "$release" "$((deadline - SECONDS))")"
     if [ "$status" -ge 200 ] 2>/dev/null && [ "$status" -lt 300 ] && [ "$rel" = rel ]; then echo liveness-only; else echo not-ready; fi
     return 0
   fi

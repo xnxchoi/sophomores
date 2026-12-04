@@ -47,6 +47,7 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 
 ## Open
 
+- Preview `PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL` matches no admin row (checked read-only, 4 Dec 2026): the value is stale. Not changed.
 - No env-only procedure exists. An env file change (for example `/etc/sophomores/preview/app.env`) needs a container recreate, and `deploy-swap` refuses the same release. Not solved; any such change waits for a written procedure.
 - Step 2c (auth/trust cutover): parked. Needs a writer-freeze procedure, which does not exist yet.
 - Leftover staging: `/var/lib/sophomores-ops/headers-20261204/` (root-only). Keep until the headers run is no longer needed for rollback.
@@ -56,6 +57,7 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 
 One line per VPS write, newest first.
 
+- 4 Dec 2026 15:0x KST: preview commerce seed run once (`scripts/seed-preview-commerce.ts --apply <admin UUID>`) from the key-grant image, exit 0. Writes: publication global, 5 product updates (preview DB only). Log: `/var/log/sophomores-deploy/preview/20261204T064443Z-seed-preview-commerce.log`.
 - 4 Dec 2026 13:17 KST: `sophomores-deploy-swap` installed from main d54e3cbeb, under the preview lock; previous kept as `.bak-20261204-1317`.
 - 4 Dec 2026 12:09 KST: `sophomores-deploy-release` installed from main (4f563082), under the preview lock; previous kept as `.bak-20261204-1210`.
 - 4 Dec 2026 11:56 KST: shared `headers.conf` installed as a bind mount; nginx recreated pinned to image `sha256:88227e2b…`. Receipt: `/var/lib/sophomores-ops/headers-20261204/run-20261204T025622Z/`.

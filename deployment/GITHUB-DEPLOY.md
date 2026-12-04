@@ -12,8 +12,9 @@ Two workflows, both started by hand from the Actions tab until the first live cu
     receipt only from a successful, hand-started run of this repository's deploy workflow on `main`, at a commit in
     `main`'s history, then waits for your approval. A preview deployed from any other branch can't be promoted.
   - On the VPS, `sophomores-deploy-release` runs first: it backs up the target database, migrates it from the key-grant
-    image given as *migrate_image* (its own stop-on-failure steps), then calls `sophomores-deploy-swap`. A failed
-    migration never swaps.
+    image given as *migrate_image* (its own stop-on-failure steps), then calls `sophomores-deploy-swap`. The two images
+    must carry the same release label (the commit SHA), checked before the backup. The lock is held from the start
+    to the end of the swap. A failed migration never swaps.
   - `sophomores-deploy-swap` starts the new container next to the old one, checks that `GET /api/health`
     answers 2xx with the new release and `GET /api/health/ready` answers 200 (the database answers and has at least the image's
     newest migration), and moves the app alias over. It passes only when the name and alias read back on

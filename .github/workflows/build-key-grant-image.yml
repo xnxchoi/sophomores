@@ -45,6 +45,7 @@ jobs:
           context: .
           file: deployment/Dockerfile.key-grant
           platforms: linux/amd64
+          build-args: RELEASE_ID=${{ github.sha }}
           tags: ${{ steps.ref.outputs.image }}:${{ github.sha }}
           push: true
           provenance: false

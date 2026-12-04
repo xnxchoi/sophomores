@@ -6,14 +6,17 @@
 # migrates; this script runs it only after the migration has PASSed. deployment/VPS-OPS.md, "Deploy: migrate, then swap".
 #
 # Order, fail-closed. Any failure stops the run, and the swap does not start:
-#   1. refuse while a swap or recovery holds the target lock (the swap's own lock file), or a state file is unresolved;
-#   2. back up the target database with its systemd unit (BACKUP_UNIT), then prove a dump newer than the one before
+#   1. take the target lock (the swap's own lock file) and hold it until the end of the run, so no swap, recovery or
+#      second release can overlap it; refuse while a state file is unresolved;
+#   2. pull both images (the app image exactly APP_IMAGE's repository, the migrate image exactly
+#      MIGRATE_IMAGE_REPO@sha256:<64 hex>) and refuse unless both carry the same release label
+#      (org.opencontainers.image.version, a 40-hex commit SHA). This is checked before any backup or migration;
+#   3. back up the target database with its systemd unit (BACKUP_UNIT), then prove a dump newer than the one before
 #      the run exists in BACKUP_DIR and verifies against its .sha256;
-#   3. pull the migrate image (exactly MIGRATE_IMAGE_REPO@sha256:<64 hex>), then run inside it, on MIGRATE_NETWORK with
-#      the target's app env, with no stdin: payload migrate:status, migrate, migrate:status. Each container is removed
-#      afterwards, also on timeout;
-#   4. release the lock and run deploy-swap.sh for the app image. Its readiness gate rolls back an app whose migrations
-#      are missing, so a migrate image older than the app is caught there.
+#   4. run inside the migrate image, on MIGRATE_NETWORK with the target's app env, with no stdin: payload
+#      migrate:status, migrate, migrate:status. Each container is removed afterwards, also on timeout;
+#   5. run deploy-swap.sh for the app image with --lock-held (the lock is still held here, so the swap does not take
+#      it again). Its readiness gate rolls back an app whose migrations are missing.
 #
 # Migrations are additive (VPS-OPS.md): a database migrated ahead still serves the previous app. Re-running after a
 # failure is safe: each step checks again, and migrate on a migrated database changes nothing.
@@ -89,7 +92,16 @@ printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
 if [ -n "$TOKEN" ]; then
   printf '%s' "$TOKEN" | d login ghcr.io -u token --password-stdin || die "registry login failed"
 fi
+DOCKER_TIMEOUT=600 d pull --quiet "$APP_IMAGE" || die "pull of the app image failed; nothing migrated"
 DOCKER_TIMEOUT=600 d pull --quiet "$MIGRATE_IMAGE" || die "pull of the migrate image failed; nothing migrated"
+
+step "same release"
+app_rev="$(d image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$APP_IMAGE")" || app_rev=""
+mig_rev="$(d image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$MIGRATE_IMAGE")" || mig_rev=""
+echo "release labels: app '$app_rev' migrate '$mig_rev'"
+[[ "$app_rev" =~ ^[0-9a-f]{40}$ ]] || die "the app image has no release label; nothing migrated"
+[[ "$mig_rev" =~ ^[0-9a-f]{40}$ ]] || die "the migrate image has no release label; nothing migrated"
+[ "$app_rev" = "$mig_rev" ] || die "the migrate image is not from the app's release; nothing migrated"
 
 newest_backup() { find "$BACKUP_DIR" -maxdepth 1 -type f -name "$BACKUP_GLOB" -printf '%f\n' | sort | tail -1; }
 
@@ -123,11 +135,10 @@ DOCKER_TIMEOUT=600 payload migrate || die "migrate failed; the app was not swapp
 step "migrate status after"
 DOCKER_TIMEOUT=600 payload migrate:status || die "migrate:status failed after migrate; the app was not swapped"
 
-# Release the lock so the swap can take it. The swap's own preflight then sees a clean target.
-exec 9>&-
-
+# The lock stays held (fd 9) through the swap: --lock-held tells the swap not to take it again, and the swap checks
+# that something holds it.
 step "swap"
-if printf '%s\n' "$TOKEN" | "$SWAP" "$TARGET" "$APP_IMAGE" 1>&3 2>&3; then
+if printf '%s\n' "$TOKEN" | "$SWAP" "$TARGET" "$APP_IMAGE" --lock-held 1>&3 2>&3; then
   say "PASS ($TARGET): migrated, then swapped to $APP_IMAGE"
 else
   say "FAIL ($TARGET): migrated; the swap did not pass (it rolled back or stopped; see its log)"

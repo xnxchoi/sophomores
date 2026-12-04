@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# sophomores-deploy-swap <preview|production> <ghcr.io/...@sha256:...>   (optional GHCR read token on stdin)
+# sophomores-deploy-swap <preview|production> <ghcr.io/...@sha256:...> [--lock-held]   (optional GHCR read token on stdin)
+#   --lock-held: only from sophomores-deploy-release, which holds the target lock for the whole run (see below).
 # sophomores-deploy-recover <preview|production>                           (the same file, installed under both names)
 #
 # Installed on the VPS as /usr/local/sbin/sophomores-deploy-swap (root 0755), with /usr/local/sbin/sophomores-deploy-recover
@@ -56,9 +57,23 @@ done
 BOOTSTRAP="${BOOTSTRAP:-0}"
 
 install -d -m 700 /var/log/sophomores-deploy "$LOG_DIR" /var/lib/sophomores-deploy "$STATE_DIR"
-# One swap or recovery per target at a time.
-exec 9>"$STATE_DIR/lock"
-flock -n 9 || die "another deploy or recovery for $TARGET is running"
+# --lock-held (swap only, third argument): sophomores-deploy-release already holds this target's lock for its whole
+# migrate-then-swap run, so the swap does not take it again. The swap still checks that something holds the lock, so
+# this mode cannot run against an idle target.
+LOCK_HELD=0
+if [ "${3:-}" = "--lock-held" ]; then
+  [ "$MODE" = swap ] || die "--lock-held is for the swap only"
+  LOCK_HELD=1
+elif [ -n "${3:-}" ]; then
+  die "unknown argument: $3"
+fi
+if [ "$LOCK_HELD" = 1 ]; then
+  flock -n "$STATE_DIR/lock" true && die "--lock-held: nothing holds $TARGET's lock; refusing"
+else
+  # One swap or recovery per target at a time.
+  exec 9>"$STATE_DIR/lock"
+  flock -n 9 || die "another deploy or recovery for $TARGET is running"
+fi
 
 LOG="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ)-$MODE.log"
 exec >>"$LOG" 2>&1

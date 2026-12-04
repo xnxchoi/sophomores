@@ -128,13 +128,13 @@ sudo docker start sophomores-review-<live>             # 3. start the app again;
 
 - `sophomores-deploy-swap` never migrates. Migrations run from the key-grant image, which carries `src/` (with `src/payload/migrations`) and `node_modules`. The app image (standalone `server.js`) cannot migrate.
 - **One ordered command does both:** `sophomores-deploy-release <target> <app digest> <migrate digest>` (`deployment/ops/deploy-release.sh`, installed as `/usr/local/sbin/sophomores-deploy-release`, root 0755). It stops at the first failure, and the swap never runs after a failed migration:
-  1. refuses while the target lock is held (a swap, a recovery or another release) or a state file is unresolved;
-  2. backs up the target database: it starts `BACKUP_UNIT`, requires `Result=success`, then requires a dump newer than the one before the run that verifies against its `.sha256`;
-  3. pulls the migrate image (exactly `MIGRATE_IMAGE_REPO@sha256:<64 hex>`) and runs `payload migrate:status`, `migrate`, then `migrate:status` in it, on `MIGRATE_NETWORK` with the target's app env and no stdin; each container is removed afterwards, also on timeout;
-  4. releases the lock and runs `sophomores-deploy-swap` for the app digest. Its readiness gate still rolls back an app whose migrations are missing.
+  1. takes the target lock (the same lock file the swap uses) and holds it until the run ends; refuses while a state file is unresolved;
+  2. pulls both images and refuses unless both carry the same release label (`org.opencontainers.image.version`, the commit SHA). The key-grant image gets its label from `build-key-grant-image.yml`, so an image built before that change has none and is refused: rebuild it from the release commit;
+  3. backs up the target database: it starts `BACKUP_UNIT`, requires `Result=success`, then requires a dump newer than the one before the run that verifies against its `.sha256`;
+  4. runs `payload migrate:status`, `migrate`, then `migrate:status` in the migrate image (exactly `MIGRATE_IMAGE_REPO@sha256:<64 hex>`) on `MIGRATE_NETWORK` with the target's app env and no stdin; each container is removed afterwards, also on timeout;
+  5. runs `sophomores-deploy-swap <target> <app digest> --lock-held` with the lock still held. The swap does not take the lock again; it refuses if nothing holds it. Its readiness gate still rolls back an app whose migrations are missing.
 - **The order is always migrate first, then the app.** New code expects the new columns, and additive migrations are safe for the old app.
-- Never migrate while a swap is running: both take the same lock.
-- **Residual gap:** the lock is released between step 3 and step 4. A second deploy started in that gap could run. Serialize deploys until this is closed (the workflow's `deploy-<target>` concurrency group, or one operator).
+- No deploy, swap or recovery can overlap the run: the one lock covers backup, migrate and swap.
 - Re-running after a failure is safe: every step checks again, and `migrate` on a migrated database changes nothing.
 
 Run it as `deploy` on the VPS. The registry token is optional (a public package needs none); for a private package, pipe a `read:packages` token on stdin:

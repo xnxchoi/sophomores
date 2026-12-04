@@ -72,7 +72,7 @@ export function previewRefundReplacement(stored: ApprovedPolicy, legacy: Approve
   const next = previewRefundPolicy(legacy.effectiveDate, partIStartsAt);
   if (isDeepStrictEqual(stored, next)) return undefined;
   if (isDeepStrictEqual(stored, legacy) || isDeepStrictEqual(stored, renderPreviewRefund(legacy.effectiveDate, null))) return next;
-  // Recover only the rendered cutoff, then require the entire stored policy to match the seed byte for byte.
+  // The preview seed owns the deadline: reseeding replaces date/time-only staff edits, but preserves other edits.
   const first = stored.sections[0]?.paragraphs[0];
   const date = first?.match(/ (\d{4})년 (\d{1,2})월 (\d{1,2})일 (\d{2}):(\d{2})\(한국 시간\)입니다\.$/);
   if (!date) return undefined;

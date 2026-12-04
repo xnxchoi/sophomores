@@ -1311,7 +1311,7 @@
       "yourSessionCouldNotBeVerifiedYourInputsAre": "로그인 상태를 확인하지 못했어요. 입력한 내용은 유지돼요.",
       "checkingYourAccount": "계정을 확인하고 있어요…",
       "retryAccountCheck": "계정 다시 확인하기",
-      "theQuantityCouldNotBeUpdatedTryAgain": "수량을 변경하지 못했어요. 다시 시도해주세요.",
+      "theQuantityCouldNotBeUpdatedTryAgain": "수량을 바꾸지 못했어요. 다시 시도해주세요.",
       "yourOrder": "주문 상품",
       "guestNamesAfterPurchase": "게스트 이름은 구매한 뒤에 추가해주세요.",
       "remove": "빼기",
@@ -1328,8 +1328,8 @@
       "quantity": "수량"
     },
     "components_commerce_invitation_claim": {
-      "yourGuestPackageIsClaimed": "선물을 받았어요. Sophomores에 오신 걸 환영해요.",
-      "yourAccountHasFourPartIDrinksAndPart": "이 행사의 Part I 음료 4잔과 Part II로 가는 교통편이 계정에 있어요. 입장권과는 따로 사용해요.",
+      "yourGuestPackageIsClaimed": "선물을 받았어요. Sophomores에 오신 걸 환영합니다",
+      "yourAccountHasFourPartIDrinksAndPart": "이 행사에서 Part I 음료 4잔과 Part II로 가는 교통편을 받을 수 있어요. 입장권과는 따로 써요.",
       "openingYourInvitation": "초대장을 열고 있어요…",
       "thisInvitationLinkIsMissingOrInvalidAskThe": "초대 링크가 없거나 올바르지 않아요. 구매한 분에게 전용 초대 링크를 요청해주세요.",
       "registrationIsOptionalForAdmissionToClaimYourOwn": "입장하는 데는 가입이 필요 없어요. 게스트 혜택도 받으려면 여기서 로그인하고 휴대폰 인증을 마친 뒤 ‘내 게스트 혜택 받기’를 눌러주세요.",
@@ -1392,12 +1392,12 @@
       "purchaseIncludesOneAdmissionAddTheGuest": "이 구매에는 입장권 1장이 포함돼 있어요. 여기에 게스트 이름을 입력해주세요. 게스트는 가입하지 않아도 입장할 수 있어요.",
       "aGuestWhoCompletesTheirOwnVerifiedRegistrationAnd": "게스트가 가입하고 초대를 수락하면 Part I 음료 4잔과 Part II로 가는 교통편도 받아요. 계정마다 행사당 한 번 받을 수 있어요.",
       "loadingYourAdmissions": "입장권 정보를 불러오고 있어요…",
-      "theseAdmissionsCouldNotBeLoadedCheckThatYou": "입장권 정보를 불러오지 못했어요. 구매한 계정으로 로그인했는지 확인한 후 다시 시도해주세요.",
+      "theseAdmissionsCouldNotBeLoadedCheckThatYou": "입장권 정보를 불러오지 못했어요. 구매한 계정으로 로그인했는지 확인하고 다시 시도해주세요.",
       "retryAdmissions": "입장권 다시 불러오기",
       "noAdmissionsAreAvailableForThisOrder": "이 주문에는 이용할 수 있는 입장권이 없어요.",
       "guestNameSaved": "게스트 이름을 저장했어요.",
       "shareThisPrivateLinkOnlyWithTheGuestTaking": "이 입장권을 사용할 게스트에게만 전용 링크를 보내주세요.",
-      "thisAdmissionCouldNotBeUpdatedItMayHave": "이 입장권을 변경하지 못했어요. 이미 등록됐거나 입장이 완료됐거나 변경이 마감됐을 수 있어요. 확인하려면 새로고침해주세요.",
+      "thisAdmissionCouldNotBeUpdatedItMayHave": "이 입장권 정보를 바꾸지 못했어요. 이미 등록됐거나 입장 확인을 마쳤거나 수정 기간이 끝났을 수 있어요. 새로고침해서 확인해주세요.",
       "reviewRequired": "검토 필요",
       "checkedIn": "입장 완료",
       "claimed": "등록 완료",
@@ -1422,7 +1422,7 @@
     "components_commerce_payment": {
       "paymentMethod": "결제 수단",
       "card": "카드",
-      "inspectionCardDetailsPending": "테스트 결제예요. 카드에는 요금이 청구되지 않아요. 주문은 계좌이체 입금을 기다리게 되는데, 계좌 정보는 아직 준비되지 않았어요.",
+      "inspectionCardDetailsPending": "테스트 결제라 카드에 요금이 청구되지 않아요. 주문은 계좌이체로 입금할 때까지 기다리게 돼요. 계좌 정보는 아직 준비 중이에요.",
       "inspectionCardDetail": "테스트 카드 결제예요. 카드에는 요금이 청구되지 않아요. 주문을 완료하려면 계좌이체로 결제해주세요.",
       "bankTransfer": "계좌이체",
       "bankTransferUnavailable": "지금은 이용할 수 없어요",
@@ -1433,18 +1433,18 @@
       "continueTestCard": "테스트 카드 결제로 계속하기",
       "openTransferOrder": "입금 안내 보기",
       "ticketEmailConsent": "이메일 발송이 가능해지면 Unlock이 입장권을 보낼 수 있도록 결제 이메일 주소를 공유해요.",
-      "guestQuoteChanged": "게스트 입장권 선택이나 금액이 바뀌었어요. 결제하기 전에 새로고침해서 합계 금액을 확인해주세요.",
+      "guestQuoteChanged": "게스트 입장권 선택이나 금액이 바뀌었어요. 결제하기 전에 새로고침해서 총액을 확인해주세요.",
       "nativeQuoteChanged": "주문 금액이나 조건이 바뀌었어요. 바뀐 주문을 확인하고 다시 결제해주세요.",
       "copyOrderReference": "주문 번호 복사하기",
       "viewOrder": "주문 보기",
       "paymentConfirmedYourOrderHasBeenReceived": "결제를 확인했어요. 주문을 받았어요.",
       "paymentConfirmedYourOrderHasBeenReceivedSavedRecovery": "결제를 확인했어요. 주문을 받았어요. 다만 저장된 복구 정보를 지우지 못했어요.",
       "paymentConfirmedYourOrderHasBeenReceivedTheCart": "결제를 확인했고 주문을 받았어요. 다만 장바구니 정보를 새로 불러오지 못했어요.",
-      "paymentIsNotConfirmedCheckThisAttemptBeforeTrying": "결제 여부를 확인하지 못했어요. 다시 결제하기 전에 이번 결제 시도의 상태를 확인해주세요.",
+      "paymentIsNotConfirmedCheckThisAttemptBeforeTrying": "결제 여부를 확인하지 못했어요. 다시 결제하기 전에 이번 결제 시도를 확인해주세요.",
       "thisPaymentFailedCancelThisAttemptBeforeStartingAnother": "이 결제는 실패했어요. 새로 결제하기 전에 이번 결제 시도를 종료해주세요.",
-      "thisAttemptCannotBeReopenedCheckPaymentStatusOr": "이번 결제 시도의 결제창을 다시 열 수 없어요. 결제 상태를 확인하거나 고객지원에 문의해주세요.",
+      "thisAttemptCannotBeReopenedCheckPaymentStatusOr": "이번 결제창은 다시 열 수 없어요. 결제 상태를 확인하거나 고객지원에 문의해주세요.",
       "resolveTheExistingPaymentAttemptBeforeStartingAnother": "새로 결제하기 전에 이전 결제 시도를 확인하거나 종료해주세요.",
-      "completeTheDeliveryAddressBeforePayment": "결제하기 전에 배송지 주소를 모두 입력해주세요.",
+      "completeTheDeliveryAddressBeforePayment": "결제하기 전에 배송지를 모두 입력해주세요.",
       "checkTheSavedAttemptBeforeMakingAnotherPayment": "다시 결제하기 전에 저장된 결제 시도를 확인해주세요.",
       "anExistingAttemptWasFoundCheckItsStatusBefore": "이전 결제 시도를 찾았어요. 계속하기 전에 상태를 확인해주세요.",
       "thisPaymentNeedsReviewContactSupportBeforeTryingAgain": "이 결제는 검토가 필요해요. 다시 시도하기 전에 고객지원에 문의해주세요.",
@@ -1458,7 +1458,7 @@
       "paymentCouldNotBeConfirmedYourAttemptIsRetained": "결제 여부를 확인하지 못했어요. 이번 결제 시도는 저장돼 있으니 다시 결제하기 전에 확인해주세요.",
       "payment": "결제",
       "existingPaymentAttempts": "이전 결제 시도",
-      "paymentNeedsBrowserStorageEnableItAndReload": "결제하려면 브라우저 저장 공간이 필요해요. 저장 공간 사용을 허용한 뒤 새로고침해주세요.",
+      "paymentNeedsBrowserStorageEnableItAndReload": "결제하려면 브라우저 저장 공간이 필요해요. 저장 공간을 허용하고 새로고침해주세요.",
       "paymentWindowCouldNotLoad": "카드 결제창을 불러오지 못했어요. 다시 시도하려면 이 페이지를 새로고침해주세요.",
       "referenceEnding": "결제 번호 끝자리: ",
       "reviewNeeded": "검토 필요",
@@ -1760,7 +1760,7 @@
       "navigation": "결제 메뉴",
       "help": "도움말 보기",
       "yourPayment": "결제 정보",
-      "aReturnFromThePaymentWindowIsNotA": "아래에 저장된 결제 시도에서 결제 여부를 확인해주세요.",
+      "aReturnFromThePaymentWindowIsNotA": "아래 저장된 결제 시도에서 결제했는지 확인해주세요.",
       "backToShop": "상품 안내로 돌아가기"
     },
     "app_site_shop_invitations_page": {
@@ -1778,7 +1778,7 @@
       "viewCart": "장바구니 보기",
       "priceEach": "게스트 1명당 {price}",
       "total": "총액",
-      "checkoutAddress": "주문할 때 주소도 입력해야 해요. 게스트 입장권은 배송하지 않아요."
+      "checkoutAddress": "주소는 주문할 때 입력해요. 게스트 입장권은 배송하지 않아요."
     },
     "app_site_shop_invitations_claim_page": {
       "yourGuestInvitation": "게스트 초대장"
@@ -2012,7 +2012,7 @@
     },
     "components_commerce_orders": {
       "transferInstructions": "아래 금액을 입금할 때 이체 메모에 주문 코드를 적어주세요. 입금을 확인하면 주문을 확정해 드려요.",
-      "transferDetailsUnavailable": "계좌 정보가 아직 준비되지 않았어요. 계좌 정보를 받기 전에는 입금하지 말고, 주문 코드와 함께 고객지원에 문의해주세요.",
+      "transferDetailsUnavailable": "계좌 정보가 아직 없어요. 안내받기 전에는 입금하지 말고 주문 코드와 함께 고객지원에 문의해주세요.",
       "transferAmount": "입금액",
       "transferBank": "은행",
       "transferHolder": "예금주",
@@ -2067,7 +2067,7 @@
         "signet": "멤버십 Signet",
         "ticket": "론칭 행사 입장권",
         "privateBlend": "LOSTINSEOUL 프라이빗 블렌드",
-        "cardCustomization": "카드 맞춤 제작은 구매 후 직원이 준비해요."
+        "cardCustomization": "카드 맞춤 제작 (구매 후 직원이 준비)"
       },
       "delivery": "구매 당시 배송지",
       "deliveryStatus": "배송 상태: {status}",

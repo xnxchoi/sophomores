@@ -25,6 +25,8 @@ export const shellNamespaces = [
   "Customer.navigation",
   "Customer.panelRows",
   "Customer.themeControl",
+  "Customer.localeToggle",
+  "Customer.entryGate",
   "Verification",
   "VerificationTrial"
 ] as const;

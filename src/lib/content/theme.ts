@@ -1,3 +1,6 @@
+import { writeSharedCookie } from "@/utils/browser/shared-cookie";
+import { enteredCookie, entryGateSkippedPrefixes } from "@/lib/content/entry-gate";
+
 export type PortTheme = "light" | "dark";
 
 export const themeStorageKey = "sophomores-theme";
@@ -28,29 +31,39 @@ export function deviceTheme(): PortTheme {
   }
 }
 
+// The pick is a cookie shared by the main host and the shop host (writeSharedCookie), so both agree (owner, 4 Dec:
+// theme is chosen once, on the entry gate). A pick saved only in this origin's localStorage, from before, still counts
+// and moves into the cookie the first time it is read.
 export function readPick(): PortTheme | null {
+  const cookie = /(?:^|;\s*)sophomores-theme=(light|dark)(?:;|$)/.exec(document.cookie)?.[1];
+  if (cookie === "light" || cookie === "dark") return cookie;
   try {
     const saved = localStorage.getItem(themeStorageKey);
-    return saved === "light" || saved === "dark" ? saved : null;
+    if (saved !== "light" && saved !== "dark") return null;
+    writeSharedCookie(themeStorageKey, saved);
+    return saved;
   } catch {
     return null;
   }
 }
 
 export function savePick(theme: PortTheme | null) {
+  writeSharedCookie(themeStorageKey, theme);
   try {
-    if (theme) localStorage.setItem(themeStorageKey, theme);
-    else localStorage.removeItem(themeStorageKey);
+    localStorage.removeItem(themeStorageKey);
   } catch {
     /* storage can be blocked */
   }
 }
 
-// Same order as above, before first paint: a page theme, else the saved pick, else the device setting.
+// Same order as above, before first paint: a page theme, else the saved pick (the shared cookie, then this origin's
+// older localStorage pick), else the device setting.
 // A pick saved under the old Hideaway keys carries over to the one key once.
 export const themeBoot = `(function () {
   var theme = null;
-  try {
+  var shared = /(?:^|;\\s*)${themeStorageKey}=(light|dark)(?:;|$)/.exec(document.cookie);
+  if (shared) theme = shared[1];
+  if (!theme) try {
     var saved = localStorage.getItem("${themeStorageKey}");
     if (saved !== "light" && saved !== "dark") {
       var keys = ["__RP__THEME__", "__RP_THEME__"];
@@ -71,7 +84,13 @@ export const themeBoot = `(function () {
     }
   }
   var page = ${JSON.stringify(pageThemes)}[location.pathname];
-  if (page === "light" || page === "dark") theme = page;
+  // While the entry gate is up (first visit, not a skipped page), it previews the visitor's theme over the page, so
+  // the page's own hold waits until they enter (lib/content/entry-gate.ts).
+  var path = location.pathname;
+  var gate = !/(?:^|;\\s*)${enteredCookie}=1(?:;|$)/.test(document.cookie) && !${JSON.stringify(entryGateSkippedPrefixes)}.some(function (prefix) {
+    return path === prefix || path.indexOf(prefix + "/") === 0;
+  });
+  if (!gate && (page === "light" || page === "dark")) theme = page;
   var root = document.documentElement;
   root.setAttribute("data-theme", theme);
   root.classList.toggle("dark", theme === "dark");

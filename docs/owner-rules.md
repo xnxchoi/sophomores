@@ -139,7 +139,9 @@ Format: one rule per bullet, the date it was given (YYYY-MM-DD), a short owner q
 - Colour is ordinary design work again; earlier explicit colour choices stand, such as no green in auth and the header pill grey (2026-12-02, supersedes the 2026-11-16 colour hold and AGENTS.md's "keep the current colours").
 - Palette tokens use plain French names (noir, blanc, gris-...), and the palette file is the harmony standard (2026-11-30).
 - Every page follows dark/light mode, with differences in the token layer; the teaser at `/pre-launch` is held dark (2026-12-02, supersedes the same day's "the teaser follows the mode"). See ADR-0037.
-- No first-load cover or preloader of our own; The Hideaway never turns its preloader on (2026-12-02, supersedes the 2026-11-30 curtain).
+- ~~No first-load cover or preloader of our own; The Hideaway never turns its preloader on (2026-12-02, supersedes the 2026-11-30 curtain).~~ Superseded 2026-12-04, below.
+- A preloader before entering the site: "we need a preloader: quiet, but edgy~intriguing, and enabling theme + language setting before entering." (2026-12-04, relayed by the coordinator; supersedes the 2026-12-02 no-first-load-cover rule).
+- The language setting must be easy to reach: "language should be much better accessible" (2026-12-04, to the UI-Shell lane).
 - The coloured band at the bottom edge of the screen is our own FXFrame shell band; the owner likes it; it is not a defect (2026-11-26).
 - No mono font as a default anywhere; mono only where the owner names it; when porting from The Hideaway, swap its mono labels to the body sans (see ADR-0043 for the faces) (2026-11-21). "don't ... use mono as a default anywhere".
 - Named mono exception: the 3D book's bottom (look-inside) bar uses Geist Mono for now (2026-11-24).

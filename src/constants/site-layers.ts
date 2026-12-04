@@ -50,5 +50,10 @@ export const siteLayer = {
    * Menu/Close stays reachable, and under the curtain. Moving the menu onto this scale (6) waits for a live
    * z-audit: fixed page elements such as the home teaser's (z-21, z-100) would otherwise cover the open menu.
    */
-  headerOpen: 249
+  headerOpen: 249,
+  /**
+   * The first-visit entry gate (components/shell/entry-gate): over every layer of the page, including the page
+   * transition (pt_container, 250), and under the site's own cursor (999), which must stay visible on it.
+   */
+  entryGate: 260
 } as const;

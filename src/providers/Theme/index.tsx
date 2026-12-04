@@ -37,6 +37,7 @@ type ThemeActions = {
   setLocked: (locked: boolean) => void;
   clearPageTheme: () => void;
   toggleTheme: () => void;
+  pickTheme: (theme: Theme) => void; // eslint-disable-line no-unused-vars
   setBaseTheme: () => void;
   setRouteTheme: (theme: Theme | null) => void; // eslint-disable-line no-unused-vars
 };
@@ -76,6 +77,14 @@ const createThemeStore = (init: ThemeContextType = initialContext) => {
         const vice: Theme = state.savedTheme === "dark" ? "light" : "dark";
         savePick(vice);
         const next = { ...state, savedTheme: vice, picked: true };
+        return { ...next, ...resolve(next) };
+      }),
+    // An explicit pick (the entry gate's choice). Saved even while the page holds its own theme: the hold still shows
+    // here, and the pick applies everywhere else.
+    pickTheme: (themeToPick: Theme) =>
+      set((state) => {
+        savePick(themeToPick);
+        const next = { ...state, savedTheme: themeToPick, picked: true };
         return { ...next, ...resolve(next) };
       }),
     setLocked: (locked: boolean) => set({ locked }),

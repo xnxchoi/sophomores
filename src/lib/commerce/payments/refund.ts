@@ -5,7 +5,7 @@ import { withCommerceWrite } from '../access'
 import { refundableOrderStatuses } from '../order-refund'
 import { refundCutoff, refundPolicy } from '../refund-policy'
 export { REFUND_CUTOFF_DAYS, refundCutoff } from '../refund-policy'
-import { createCommerce, findCommerce, inCommerceTransaction, lockCommerce, readCommerce, relationshipID } from '../_shared/transaction'
+import { createCommerce, findCommerce, inPaymentTransaction, lockCommerce, readCommerce, relationshipID } from '../_shared/transaction'
 import { adapterConfig, readPaymentTransaction, type AdapterDependencies } from './adapter'
 import type { TossConfig } from '../toss/config'
 import { cancelTossPayment, getTossPayment } from '../toss/api'
@@ -63,7 +63,7 @@ function tossCancel(config: TossConfig): ProviderCancel {
 
 /** The ledger row, written once per payment inside its own committed transaction; a repeat request reuses it. */
 async function recordRefundRequest(req: PayloadRequest, orderID: string, reason: string, config: TossConfig, clock: () => number): Promise<Recorded> {
-  return inCommerceTransaction(req, () => withCommerceWrite(req, async (): Promise<Recorded> => {
+  return inPaymentTransaction(req, () => withCommerceWrite(req, async (): Promise<Recorded> => {
     await lockCommerce(req, [`order-benefits:${orderID}`])
     const order = await readCommerce(req, 'orders', orderID)
     if (order.commerceVersion !== 'commerce-v1') throw new APIError('Historical orders cannot be refunded here', 409, undefined, true)

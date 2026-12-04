@@ -11,6 +11,8 @@ import { useCartColumn } from "@/components/commerce/shop/cart-column";
 import type { CartProduct } from "@/lib/commerce/cart-products";
 import { cn } from "@/lib/utils";
 import { CartSkeleton } from "@/components/commerce/cart-skeleton";
+import { NumberField } from "@/components/arc/number-field/number-field";
+import { ShippingProgress } from "@/components/commerce/shipping-progress";
 import { ActionButton, Button } from "@/components/core/Button";
 import { RotateCw } from "lucide-react";
 
@@ -25,10 +27,14 @@ import { RotateCw } from "lucide-react";
  * Their mono becomes our sans. The state is Auth's useCommerceCartState; Checkout is exactly CommerceCart's (signed out,
  * it asks for sign-in first). There is no quantity control: one per account, and the hook has no setter.
  */
-export function ShopCartLines({ products, signedIn, onSignIn, osklen = false, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
+export function ShopCartLines({ products, signedIn, onSignIn, osklen = false, onQuantity, freeShippingThresholdKRW = null, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
   products: readonly CartProduct[]; signedIn: boolean; onSignIn?: () => void;
 /** The drawer's Osklen treatment (the bag drawer passes it); the editions column keeps stripe.press's. */
 osklen?: boolean;
+/** Quantity writes (the commerce lane's API, once it exists): without it no quantity control is drawn. */
+onQuantity?: (line: CartLine, quantity: number) => void;
+/** The free-shipping threshold (Payload, to connect later): without it no progress is drawn. */
+freeShippingThresholdKRW?: number | null;
   /** The browser's lines are being added to the account now (CartContents' transfer after sign-in). */
   localPendingFor?: string;
   /** Names and prices edition lines (resolveCartEditions, from loadCartProps); without it they stay unnamed. */
@@ -132,6 +138,7 @@ osklen?: boolean;
     className="starting:opacity-0 transition-opacity duration-300 ease-out">
     <ul>
       {lines.map((line, index) => <ShopCartRow key={line.id || index} line={line} number={index + 1}
+        onQuantity={onQuantity ? (quantity) => onQuantity(line, quantity) : undefined}
         disabled={busy || !line.id || purchased} removing={removingLineID !== null && removingLineID === line.id}
         onRemove={() => line.id && void remove(line.id)} />)}
     </ul>
@@ -152,6 +159,7 @@ osklen?: boolean;
       </dl>
       <p className="mt-3 pl-3.5 text-[12px] leading-[1.5] text-muted-foreground">{t("shippingAtCheckout")}</p>
     </> : checkoutReason === "not-quoted" && <p className="mt-3 border-t border-border pt-3 pl-3.5 text-[12px] leading-[1.5] text-muted-foreground">{t("priceUnavailable")}</p>}
+    {freeShippingThresholdKRW !== null && subtotalKRW !== null && <ShippingProgress subtotalKRW={subtotalKRW} thresholdKRW={freeShippingThresholdKRW} />}
     {/* As CommerceCart: signed out with lines, the one action is signing in to save them; it never starts checkout
         (Auth-editions HOLD, 28 Nov). Checkout shows only when the cart state allows it. */}
     {!signedIn && onSignIn
@@ -169,8 +177,8 @@ osklen?: boolean;
 }
 
 /** One cart line in the column: the account's lines and the ones only on this browser look the same. */
-function ShopCartRow({ line, number, disabled, removing, onRemove }: {
-  line: CartLine; number: number; disabled: boolean; removing: boolean; onRemove: () => void;
+function ShopCartRow({ line, number, disabled, removing, onRemove, onQuantity }: {
+  line: CartLine; number: number; disabled: boolean; removing: boolean; onRemove: () => void; onQuantity?: (quantity: number) => void;
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
   const page = useTranslations("Customer.app_site_shop_cart_page");
@@ -190,6 +198,9 @@ function ShopCartRow({ line, number, disabled, removing, onRemove }: {
             </Button>
             {line.quantity > 1 && line.unitPriceKRW !== null && <span className="tabular-nums">({line.quantity}) {(line.quantity * line.unitPriceKRW).toLocaleString("ko-KR")} KRW</span>}
           </div>
+          {onQuantity && line.maxQuantity > 1 && <div className="mt-2">
+            <NumberField label={t("quantity")} value={line.quantity} min={1} max={line.maxQuantity} size="sm" disabled={disabled || removing} onValueChange={onQuantity} />
+          </div>}
           {line.unitPriceKRW === null && <p className="mt-1 text-[12px] leading-[1.5] text-muted-foreground">{t("itemDetailsUnavailable")}</p>}
           {line.kind === "edition" && line.productHref && <Link href={line.productHref}
             className="group/focus mt-1 inline-flex min-h-8 items-center text-[11px] uppercase tracking-[0.04em] underline decoration-current/40 underline-offset-2 hover:decoration-current pointer-coarse:min-h-11">

@@ -75,9 +75,12 @@ jobs:
         run: |
           echo "Image digest for deploy: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: sigstore/cosign-installer@v3
-        with:
-          cosign-release: v3.1.6
+      # cosign v3.1.6 from its release, pinned by SHA-256 (the same binary the VPS verifies with).
+      - name: Install cosign
+        run: |
+          curl -fsSL -o cosign https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+          echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  cosign" | sha256sum -c -
+          sudo install -m 755 cosign /usr/local/bin/cosign
 
       # Keyless attestation of the release: this image digest, bound to the commit it was built from and to this
       # workflow's identity. deployment/ops/deploy-release.sh verifies it on the VPS before it migrates or swaps.

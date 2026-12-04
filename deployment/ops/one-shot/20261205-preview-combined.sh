@@ -173,15 +173,17 @@ for key, cfgnet in items:
 running = ins.get("NetworkSettings", {}).get("Networks", {})
 if set(compose_nets) != set(running):
     bad("networks: compose %s running %s" % (sorted(compose_nets), sorted(running)))
+INGRESS = "sophomores-review-ingress"
 for name, ip in compose_nets.items():
-    # every network must carry the configured pin (an entry without ipv4_address is refused), and the container
-    # must hold exactly that address on it
-    if not ip:
-        bad("no configured ipv4_address (pin) in compose for network " + name); continue
+    # the ingress network must carry the configured pin (pin-nginx-ingress.sh sets it), and the container must hold
+    # exactly that address on it; other networks have no established pins, so an address is compared only where one is
+    # declared. Membership parity is checked above on every network.
+    if name == INGRESS and not ip:
+        bad("no configured ipv4_address (pin) in compose for " + INGRESS); continue
     if name not in running:
         continue
-    if running[name].get("IPAddress") != ip:
-        bad("static ingress IP on %s: compose pin %s running %s" % (name, ip, running[name].get("IPAddress")))
+    if ip and running[name].get("IPAddress") != ip:
+        bad("static IP on %s: compose pin %s running %s" % (name, ip, running[name].get("IPAddress")))
 sys.exit(0 if ok else 1)
 PY
 }

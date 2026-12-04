@@ -74,6 +74,9 @@ Format: one rule per bullet, the date it was given (YYYY-MM-DD), a short owner q
 - The edition selection UI matches stripe.press's selector (2026-11-30).
 - A book or edition page that cannot be shown redirects to the book list before render; unshowable books stay hidden from the list (2026-12-02, refines 2026-12-01).
 
+- Quantity is a product property, not a rule of the cart: products can allow more than one per account, and the cart must offer quantity control up to the product's own maximum. Today's editions are one per account, but that is data, not a permanent rule (2026-12-04). "it is not a given that every single product ... will all be single purchase only item." Agent note: the literal(1) in edition-rules.ts is the schema choice this rule overrides; it must come from the product record.
+- Shipping progress is built now and connected to a free-shipping threshold later, as business content in Payload (2026-12-04). "build it, and connect it later."
+
 ## Payments
 
 - Payments go through Toss Payments directly; PortOne is dropped (2026-12-02, supersedes all PortOne rules). See ADR-0047.

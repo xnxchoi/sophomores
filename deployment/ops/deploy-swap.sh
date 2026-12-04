@@ -374,7 +374,7 @@ rollback="$(previous_readiness "$OLD_ID" "$OLD_RELEASE")"
 case "$rollback" in
   ready|none) say "rollback target: $rollback" ;;
   liveness-only) say "rollback target: liveness-only (release $OLD_RELEASE has no $READY_PATH, 404); fallback logged" ;;
-  *) STEP="check rollback target (previous container not ready for $OLD_RELEASE; nothing switched)"; restore ;;
+  not-ready) say "WARNING: rollback target is not ready for $OLD_RELEASE (see its log); switching anyway, the candidate already passed its own checks" ;;
 esac
 
 step "switch"

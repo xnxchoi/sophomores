@@ -29,7 +29,7 @@ import { pick } from "lodash-es";
 import { shellDelivery } from "@/i18n/client-namespaces";
 import { cookies, headers } from "next/headers";
 import { EntryGate } from "@/components/shell/entry-gate/entry-gate";
-import { enteredCookie } from "@/lib/content/entry-gate";
+import { enteredCookie, entryGateEnabled } from "@/lib/content/entry-gate";
 import { readHeaderMemberState } from "@/lib/member-auth/header-state.server";
 import { readHeaderMemberCartLines } from "@/lib/commerce/header-cart-count.server";
 import { message, NarcissianNectare } from "../../../fonts";
@@ -141,7 +141,7 @@ export default async function RootLayout({
             <VerificationMessages messages={verificationCatalogues()}>
             <HeaderCartRefresh cart={headerCart}>
             <AccountSheetProvider initialCapabilities={await loadPublicMemberCapabilities()}>
-            <EntryGate show={!entered}>
+            <EntryGate show={entryGateEnabled && !entered}>
             <ClientLayout
               headerMember={headerMember}
               headerCart={headerCart}

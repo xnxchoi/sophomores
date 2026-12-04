@@ -1,5 +1,5 @@
 import { writeSharedCookie } from "@/utils/browser/shared-cookie";
-import { enteredCookie, entryGateSkippedPrefixes } from "@/lib/content/entry-gate";
+import { enteredCookie, entryGateEnabled, entryGateSkippedPrefixes } from "@/lib/content/entry-gate";
 
 export type PortTheme = "light" | "dark";
 
@@ -87,7 +87,7 @@ export const themeBoot = `(function () {
   // While the entry gate is up (first visit, not a skipped page), it previews the visitor's theme over the page, so
   // the page's own hold waits until they enter (lib/content/entry-gate.ts).
   var path = location.pathname;
-  var gate = !/(?:^|;\\s*)${enteredCookie}=1(?:;|$)/.test(document.cookie) && !${JSON.stringify(entryGateSkippedPrefixes)}.some(function (prefix) {
+  var gate = ${JSON.stringify(entryGateEnabled)} && !/(?:^|;\\s*)${enteredCookie}=1(?:;|$)/.test(document.cookie) && !${JSON.stringify(entryGateSkippedPrefixes)}.some(function (prefix) {
     return path === prefix || path.indexOf(prefix + "/") === 0;
   });
   if (!gate && (page === "light" || page === "dark")) theme = page;

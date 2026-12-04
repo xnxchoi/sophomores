@@ -15,6 +15,7 @@ import { commerceProductSchema, commercePublicationSchema, loadCommerceCatalogue
 import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, NO_ADDRESS_BOOK_PATH, productMaximumPerPersonSchema, shippingAddressSchema, ticketEmailConsentSchema } from "./contracts";
 import { CART_EXPECTED_MEMBER_HEADER, CART_MERGE_BROWSER_HEADER, cartRefusalData, cartRefusalMessage, type CartRefusal } from "./cart-refusal";
 import { cartQuantityError, SHARED_GUEST_CART_KIND } from "./cart-quantity";
+import { cartQuantityInput, quantityIntentSchema, type QuantityIntent } from "./cart-quantity-intent";
 import { sharedTicketMode } from "./event-tickets";
 import { purchaseSnapshotSchema, reservationAllowance } from "./purchase-snapshot";
 import { MEMBERSHIP_ACCOUNT_LIMIT, MEMBERSHIP_RELEASE } from "./contracts";
@@ -41,7 +42,7 @@ import { tossPaymentKey } from "./toss/browser";
 import { sweepExpiredTransfers } from "./bank-transfer";
 
 const deny = () => false;
-const cartQuantityInput = z.strictObject({ itemID: z.string().min(1).max(128), quantity: z.int().positive() });
+const quantityWrites = new WeakMap<PayloadRequest, { cartID: string; itemID: string; intent: QuantityIntent }>();
 // Keep the standalone catalogues and product switch unchanged. The installed
 // plugin uses the same optional variant relationship on each native item.
 function withNativeSKU(fields: Field[]): Field[] {
@@ -181,7 +182,16 @@ export const createSecureCart = (authorizeMutation: (req: PayloadRequest) => Pro
     subtotal += offer.priceKRW * item.quantity;
   }
   if (!Number.isSafeInteger(subtotal)) refuse("offer-unavailable");
-  return { ...data, ...(operation === "create" ? { id: randomUUID() } : {}), customer: String(owner), currency: "KRW", items: canonicalItems, subtotal };
+  const write = quantityWrites.get(req);
+  const previousLines = new Map<string, { product: unknown; quantityIntent?: unknown }>();
+  for (const line of current?.items ?? []) if (typeof line.id === "string") previousLines.set(line.id, line);
+  const fencedItems = canonicalItems.map((item) => {
+    const previous = item.id ? previousLines.get(item.id) : undefined;
+    if (!previous || relationshipID(previous.product) !== relationshipID(item.product)) return { ...item, id: randomUUID() };
+    const quantityIntent = write && write.cartID === current.id && write.itemID === item.id ? write.intent : previous.quantityIntent;
+    return { ...item, quantityIntent: quantityIntent ?? null };
+  });
+  return { ...data, ...(operation === "create" ? { id: randomUUID() } : {}), customer: String(owner), currency: "KRW", items: fencedItems, subtotal };
 };
 
 const commerceOrderFields: Field[] = [
@@ -397,7 +407,44 @@ const confirmInput = z.strictObject({ ...paymentBase, transactionID: z.uuid(), p
   paymentKey: tossPaymentKey.optional(), amount: z.int().positive().optional() })
   .refine((input) => (input.paymentKey === undefined) === (input.amount === undefined));
 
-/** Wrap generated browser endpoints without replacing official cart/payment operations. */
+async function readCartQuantityIntent(req: PayloadRequest, cartID: string, owner: string, itemID: string) {
+  const cart = await req.payload.findByID({ collection: "carts", req, id: cartID, depth: 0, overrideAccess: false });
+  const item = cart?.items?.find((line) => line.id === itemID);
+  if (!cart || !item || cart.purchasedAt || cart.customer == null || relationshipID(cart.customer) !== owner) {
+    throw new APIError("Cart or item unavailable", 404);
+  }
+  return item.quantityIntent == null ? undefined : quantityIntentSchema.parse(item.quantityIntent);
+}
+
+async function applyCartQuantity(req: PayloadRequest, endpoint: Endpoint, cartID: string, owner: string) {
+  const { itemID, ...intent } = cartQuantityInput.parse(req.data);
+  const outcome = await inCommerceTransaction(req, async () => {
+    await lockCommerce(req, [`cart:${cartID}`]);
+    assertPrincipalUnchanged(req, owner);
+    const previous = await readCartQuantityIntent(req, cartID, owner, itemID);
+    if (previous?.operationID === intent.operationID &&
+      (previous.sequence !== intent.sequence || previous.quantity !== intent.quantity)) throw new APIError("Cart intent changed", 409);
+    const outcome = previous?.operationID === intent.operationID ? "replayed"
+      : previous && previous.sequence >= intent.sequence ? "superseded" : "applied";
+    if (outcome !== "applied") return outcome;
+    quantityWrites.set(req, { cartID, itemID, intent });
+    try {
+      const response = await endpoint.handler(req);
+      if (!response.ok) throw new APIError("Cart quantity could not be saved", response.status);
+      assertPrincipalUnchanged(req, owner);
+      return outcome;
+    } finally { quantityWrites.delete(req); }
+  });
+  // Payload's commit can return after a lost acknowledgement. Only confirm if the
+  // database now shows this intent or a later fence making its delayed copies harmless.
+  const committed = outcome === "applied" ? await readCartQuantityIntent(req, cartID, owner, itemID) : undefined;
+  const superseded = outcome === "superseded" || (!!committed && committed.sequence >= intent.sequence && committed.operationID !== intent.operationID);
+  if (outcome === "applied" && !superseded && (committed?.operationID !== intent.operationID ||
+      committed.sequence !== intent.sequence || committed.quantity !== intent.quantity)) throw new Error("Cart intent was not acknowledged");
+  return Response.json({ success: true, cartID, owner, itemID, ...intent, outcome: superseded ? "superseded" : outcome },
+    { headers: { "Cache-Control": "private, no-store" } });
+}
+
 /** The browser mutation wrapper; the authorizer is a seam for tests, never a caller override. */
 export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (req: PayloadRequest) => Promise<string> = assertCommerceBrowserMutation,
   deps: AdapterDependencies = {}): Endpoint => ({ ...endpoint, handler: async (req) => {
@@ -442,13 +489,16 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
           ? confirmTestCardTransfer(ownedRequest, confirmInput.parse(ownedRequest.data), config)
           : endpoint.handler(ownedRequest);
       });
-      if (authorizeMutation === assertCommerceCartMutation) {
+      if (authorizeMutation === assertCommerceCartMutation || endpoint.path === "/:id/update-item") {
         await releaseDueBeforeAvailability(req.payload, req);
         assertPrincipalUnchanged(req, principal);
         if (endpoint.path === "/:id/add-item" || endpoint.path === "/:id/remove-item" || endpoint.path === "/:id/update-item") {
           const cartID = z.uuid().parse(req.routeParams?.id);
-          if (endpoint.path === "/:id/update-item" && req.headers.get(CART_EXPECTED_MEMBER_HEADER) !== principal) {
-            throw new APIError("Cart member changed", 409);
+          if (endpoint.path === "/:id/update-item") {
+            if (!principal || req.headers.get(CART_EXPECTED_MEMBER_HEADER) !== principal || await req.transactionID) {
+              throw new APIError("Cart member or transaction changed", 409);
+            }
+            return applyCartQuantity(req, endpoint, cartID, principal);
           }
           return inCommerceTransaction(req, async () => {
             // All three plugin handlers read and replace the full array. Serialize before the read,
@@ -533,7 +583,8 @@ export const commercePlugin: Plugin = async (config) => {
       access: { ...defaultCollection.access, admin: commerceAdmin, delete: deny },
       forceSelect: { ...defaultCollection.forceSelect, purchasedAt: true },
       fields: withNativeSKU(defaultCollection.fields).map((field): Field => field.type === "array" && field.name === "items"
-        ? { ...field, fields: [...field.fields, { name: "ticketKind", type: "text", admin: { hidden: true } }] }
+        ? { ...field, fields: [...field.fields, { name: "ticketKind", type: "text", admin: { hidden: true } },
+          { name: "quantityIntent", type: "json", admin: { hidden: true } }] }
         // A stored null means open at any age; an excluded timestamp proves nothing.
         : field.type === "select" && field.name === "status" && field.virtual === true
         ? { ...field, hooks: { ...field.hooks, afterRead: [({ data }) =>

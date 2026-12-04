@@ -484,6 +484,7 @@ export interface Cart {
         quantity: number;
         variant?: (string | null) | Variant;
         ticketKind?: string | null;
+        quantityIntent?: unknown;
         id?: string | null;
       }[]
     | null;
@@ -3696,6 +3697,7 @@ export interface CartsSelect<T extends boolean = true> {
         quantity?: T;
         variant?: T;
         ticketKind?: T;
+        quantityIntent?: T;
         id?: T;
       };
   secret?: T;

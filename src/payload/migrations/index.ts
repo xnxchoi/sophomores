@@ -1,5 +1,6 @@
 import * as migration_20261204_030000_pre_launch_message_confirmation from './20261204_030000_pre_launch_message_confirmation';
 import * as migration_20261204_043000_edition_i_product_maximum from './20261204_043000_edition_i_product_maximum';
+import * as migration_20261205_010000_cart_quantity_intent from './20261205_010000_cart_quantity_intent';
 import * as migration_20261026_071140 from './20261026_071140';
 import * as migration_20261027_124500_auth_integrity from './20261027_124500_auth_integrity';
 import * as migration_20261101_000000_canonical_members from './20261101_000000_canonical_members';
@@ -316,4 +317,5 @@ export const migrations = [
   },
   { up: migration_20261204_030000_pre_launch_message_confirmation.up, down: migration_20261204_030000_pre_launch_message_confirmation.down, name: '20261204_030000_pre_launch_message_confirmation' },
   { up: migration_20261204_043000_edition_i_product_maximum.up, down: migration_20261204_043000_edition_i_product_maximum.down, name: '20261204_043000_edition_i_product_maximum' },
+  { up: migration_20261205_010000_cart_quantity_intent.up, down: migration_20261205_010000_cart_quantity_intent.down, name: '20261205_010000_cart_quantity_intent' },
 ];

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
 import { CART_EXPECTED_MEMBER_HEADER } from "@/lib/commerce/cart-refusal";
+import type { QuantityIntent } from "@/lib/commerce/cart-quantity-intent";
 
 test("the full cart keeps checkout blocked until an uncertain quantity write is confirmed", async (t) => {
   const dom = new JSDOM("<!doctype html><body></body>", { url: "https://shop.preview.sophomores.co", pretendToBeVisual: true });
@@ -17,12 +18,21 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
   let quantity = 1;
   let maxQuantity = 4;
   const writeResults: ("refuse" | "timeout" | "delay" | "lose-receipt")[] = [];
-  let delayedQuantity: number | undefined;
+  let delayed: QuantityIntent | undefined;
+  let savedIntent: QuantityIntent | undefined;
   let itemsRemoved = false;
   let reads = 0;
   const writes: number[] = [];
+  const intents: QuantityIntent[] = [];
+  function apply(intent: QuantityIntent) {
+    if (savedIntent?.operationID === intent.operationID) return "replayed";
+    if (savedIntent && savedIntent.sequence >= intent.sequence) return "superseded";
+    quantity = intent.quantity;
+    savedIntent = intent;
+    return "applied";
+  }
   const cart = () => ({ id: "cart", customer: "buyer", status: "active",
-    items: itemsRemoved ? [] : [{ id: "line", product: "book", variant: "sku", quantity }] });
+    items: itemsRemoved ? [] : [{ id: "line", product: "book", variant: "sku", quantity, quantityIntent: savedIntent }] });
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), dom.window.location.origin).pathname;
     if (path === "/api/users/me") return Response.json({ user: { id: "buyer", cart: { docs: ["cart"] } } });
@@ -44,18 +54,19 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
     assert.equal(init?.method, "POST");
     assert.ok(init?.signal);
     assert.equal(new Headers(init?.headers).get(CART_EXPECTED_MEMBER_HEADER), "buyer");
-    const body = JSON.parse(String(init?.body));
-    assert.equal(body.itemID, "line");
-    writes.push(body.quantity);
+    const { itemID, ...intent } = JSON.parse(String(init?.body)) as QuantityIntent & { itemID: string };
+    assert.equal(itemID, "line");
+    writes.push(intent.quantity);
+    intents.push(intent);
     const result = writeResults.shift();
     if (result === "refuse") return Response.json({ success: false, error: { code: "COMMERCE_REJECTED" } }, { status: 409 });
     if (result === "timeout" || result === "delay") {
-      if (result === "delay") delayedQuantity = body.quantity;
+      if (result === "delay") delayed = intent;
       throw new DOMException("Write response timed out", "TimeoutError");
     }
-    quantity = body.quantity;
+    const outcome = apply(intent);
     if (result === "lose-receipt") return new Response("malformed acknowledgement");
-    return Response.json({ success: true, cart: cart() });
+    return Response.json({ success: true, cartID: "cart", owner: "buyer", itemID, ...intent, outcome });
   });
   const [{ act, fireEvent, render }, { CommerceCart }, { CommerceProvider }, { EnglishMessages }] = await Promise.all([
     import("@testing-library/react/pure"), import("@/components/commerce/cart"),
@@ -96,15 +107,16 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
     await act(async () => { decrease(); });
     assert.equal(count(), "3");
     assert.deepEqual(writes.slice(-2), [3, 3]);
+    assert.deepEqual(intents.at(-1), intents.at(-2), "replay keeps operation identity and sequence");
     writeResults.push("timeout", "refuse");
     await act(async () => { decrease(); });
     assert.deepEqual(writes.slice(-2), [2, 2]);
     assert.equal(count(), "3");
     assert.ok(view.getByText("We couldn't change the quantity. Try again."));
-    assert.ok(view.getByRole("link", { name: "Continue to checkout" }));
+    assert.equal(view.queryByRole("link", { name: "Continue to checkout" }), null);
     writeResults.push("delay", "timeout");
     await act(async () => { decrease(); });
-    assert.equal(delayedQuantity, 2);
+    assert.equal(delayed?.quantity, 2);
     assert.deepEqual(writes.slice(-2), [2, 2], "there is exactly one automatic replay");
     assert.equal(count(), "3");
     assert.equal(view.queryByRole("link", { name: "Continue to checkout" }), null);
@@ -119,7 +131,8 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
     writeResults.push("timeout");
     await act(async () => { retry(); });
     assert.equal(view.queryByRole("link", { name: "Continue to checkout" }), null);
-    quantity = delayedQuantity!;
+    assert.ok(delayed);
+    apply(delayed);
     await act(async () => { retry(); });
     assert.equal(count(), "2");
     assert.ok(view.getByRole("link", { name: "Continue to checkout" }));

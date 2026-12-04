@@ -5,6 +5,7 @@ import { useCart, useEcommerce } from "@payloadcms/plugin-ecommerce/client/react
 import { useTranslations } from "next-intl";
 import { listGuestCart, readSavedQuantityCart, removeGuestCartLine, removeSavedCartLine, subscribeGuestCart, type GuestCartLine, updateGuestCartLineQuantity, updateSavedCartLineQuantity } from "@/lib/commerce/browser-cart";
 import type { CartProduct } from "@/lib/commerce/cart-products";
+import { quantityIntentSchema, type QuantityIntent } from "@/lib/commerce/cart-quantity-intent";
 import type { Cart } from "@/payload-types";
 import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
 import { currentShopViewer } from "./shop/use-shop-viewer";
@@ -27,10 +28,11 @@ export type CheckoutReason = "checkout-held" | "loading" | "empty" | "busy" | "p
 // Auth's browser cart parses storage on every read, so keep one snapshot per content for useSyncExternalStore.
 let guestSnapshot: { key: string; lines: readonly GuestCartLine[] } = { key: "[]", lines: [] };
 const noGuestLines: readonly GuestCartLine[] = [];
-type QuantityTarget = Readonly<{ memberID: string; cartID: string; itemID: string; quantity: number }>;
+type QuantityTarget = Readonly<{ memberID: string; cartID: string; itemID: string; intent: QuantityIntent }>;
 type QuantityRecovery = Readonly<{ target: QuantityTarget; phase: "writing" | "retry" | "read" }>;
 const noQuantityRecoveries: readonly QuantityRecovery[] = [];
 let quantityRecoveries = noQuantityRecoveries;
+let latestQuantitySequence = 0;
 const quantityListeners = new Set<() => void>();
 const readQuantityRecoveries = () => quantityRecoveries;
 const serverQuantityRecoveries = () => noQuantityRecoveries;
@@ -46,6 +48,9 @@ function trackQuantity(target: QuantityTarget, phase?: QuantityRecovery["phase"]
   const next = phase ? { target, phase } : undefined;
   quantityRecoveries = next ? [...remaining, next] : remaining;
   for (const listener of quantityListeners) listener();
+}
+function isLatestQuantity(target: QuantityTarget) {
+  return readQuantityRecoveries().some((entry) => entry.target === target);
 }
 function readGuestLines(memberID?: string) {
   const lines = listGuestCart(undefined, memberID);
@@ -184,10 +189,13 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
     if (!guest && (!ownActiveCart || !cartID || !memberID || !stillHere() || !items.some((item) => item.id === line.id))) return false;
     changing.current = true;
     setQuantityPending(true);
-    let outcome: "saved" | "refused" | "unknown" = "refused";
+    let outcome: Awaited<ReturnType<typeof updateSavedCartLineQuantity>> = "refused";
     try {
       if (!guest && cartID && memberID) {
-        outcome = await saveQuantity({ memberID, cartID, itemID: line.id, quantity }, true);
+        const observed = quantityIntentSchema.safeParse(items.find((item) => item.id === line.id)?.quantityIntent);
+        latestQuantitySequence = Math.max(Date.now(), latestQuantitySequence + 1, observed.success ? observed.data.sequence + 1 : 1);
+        outcome = await saveQuantity({ memberID, cartID, itemID: line.id,
+          intent: { quantity, operationID: crypto.randomUUID(), sequence: latestQuantitySequence } }, true);
       } else if (guest) {
         outcome = await updateGuestCartLineQuantity(line.productID, quantity, undefined, { maximum: line.maxQuantity, memberID, stillCurrent: () => mounted.current })
           ? "saved" : "refused";
@@ -198,30 +206,32 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       changing.current = false;
       if (mounted.current) {
         setQuantityPending(false);
-        if (guest || stillHere()) setQuantityFailed(outcome === "refused");
+        if (guest || stillHere()) setQuantityFailed(outcome === "refused" || outcome === "superseded");
       }
     }
     return outcome === "saved";
   }
 
   async function saveQuantity(target: QuantityTarget, automaticReplay: boolean) {
-    const { memberID: owner, cartID: id, itemID, quantity } = target;
+    const { memberID: owner, cartID: id, itemID, intent } = target;
     const previous = readQuantityRecoveries().find((entry) => sameQuantityLine(entry.target, target));
     trackQuantity(target, "writing");
-    let outcome = await updateSavedCartLineQuantity(owner, id, itemID, quantity);
-    let resolvingUnknown = !automaticReplay || previous?.phase === "retry";
-    // Reapply exactly the same absolute value through the server's cart lock, at most once.
-    if (outcome === "unknown" && automaticReplay && stillHere()) {
-      resolvingUnknown = true;
-      outcome = await updateSavedCartLineQuantity(owner, id, itemID, quantity);
+    let outcome = await updateSavedCartLineQuantity(owner, id, itemID, intent);
+    let uncertain = !automaticReplay;
+    // A retransmission carries the same identity and sequence, not a new edit.
+    if (outcome === "unknown" && automaticReplay && isLatestQuantity(target) && stillHere()) {
+      uncertain = true;
+      outcome = await updateSavedCartLineQuantity(owner, id, itemID, intent);
     }
-    if (outcome === "unknown") {
+    if (!isLatestQuantity(target)) return outcome;
+    if (outcome === "unknown" || (outcome === "refused" && uncertain)) {
       trackQuantity(target, "retry");
-    } else if (outcome === "refused" && !resolvingUnknown) {
+    } else if (outcome === "refused") {
       trackQuantity(previous?.target ?? target, previous?.phase);
     } else {
-      // A replay may be refused after the first request saved, so show the actual persisted cart.
-      trackQuantity(target, stillHere() && await confirmQuantityCart(owner, id) ? undefined : "read");
+      // A matching receipt makes delayed copies of this intent harmless. Read the saved cart before reopening checkout.
+      const confirmed = stillHere() && await confirmQuantityCart(owner, id, target);
+      if (isLatestQuantity(target)) trackQuantity(target, confirmed ? undefined : "read");
     }
     return outcome;
   }
@@ -298,11 +308,11 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       if (!stillHere()) return;
       try {
         if (recovery) {
-          if (!await confirmQuantityCart(memberID, cartID)) {
+          if (!await confirmQuantityCart(memberID, cartID, recovery.target)) {
             if (stillHere()) setAction({ kind: "refresh-error" });
             return;
           }
-          trackQuantity(recovery.target);
+          if (isLatestQuantity(recovery.target)) trackQuantity(recovery.target);
         } else {
           await refreshCart();
         }
@@ -340,8 +350,8 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
         if (phase === "retry") {
           const outcome = await saveQuantity(target, false);
           // A late removal can leave a stale row on screen. An update cannot recreate that exact row.
-          if (outcome === "unknown" && stillHere()) await readQuantityRecovery(target, true);
-          if (stillHere()) setQuantityFailed(outcome === "refused");
+          if ((outcome === "unknown" || outcome === "refused") && stillHere()) await readQuantityRecovery(target, true);
+          if (stillHere()) setQuantityFailed(outcome === "refused" || outcome === "superseded");
         } else {
           await readQuantityRecovery(target);
         }
@@ -372,14 +382,15 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
 
   async function readQuantityRecovery(target: QuantityTarget, mustBeAbsent = false) {
     trackQuantity(target, "writing");
-    const confirmed = await confirmQuantityCart(target.memberID, target.cartID, mustBeAbsent ? target.itemID : undefined);
-    trackQuantity(target, confirmed ? undefined : mustBeAbsent ? "retry" : "read");
+    const confirmed = await confirmQuantityCart(target.memberID, target.cartID, target, mustBeAbsent);
+    if (isLatestQuantity(target)) trackQuantity(target, confirmed ? undefined : mustBeAbsent ? "retry" : "read");
     return confirmed;
   }
 
-  async function confirmQuantityCart(owner: string, id: string, absentItemID?: string) {
+  async function confirmQuantityCart(owner: string, id: string, target: QuantityTarget, mustBeAbsent = false) {
     const saved = await readSavedQuantityCart(owner, id);
-    if (!saved || !stillHere() || (absentItemID && saved.items.some((item) => item.id === absentItemID))) return false;
+    if (!saved || !stillHere() || !isLatestQuantity(target) ||
+        (mustBeAbsent && saved.items.some((item) => item.id === target.itemID))) return false;
     setQuantityRead({ source: cart, memberID: owner, items: saved.items });
     return true;
   }

@@ -4469,7 +4469,8 @@ export const carts_items = pgTable(
     variant: uuid("variant_id").references(() => variants.id, {
       onDelete: "set null"
     }),
-    ticketKind: varchar("ticket_kind")
+    ticketKind: varchar("ticket_kind"),
+    quantityIntent: jsonb("quantity_intent")
   },
   (columns) => [
     index("carts_items_order_idx").on(columns._order),

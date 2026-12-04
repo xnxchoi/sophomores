@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
-import type { CollectionSlug, TypedUser } from "payload";
+import type { CollectionSlug, Endpoint, PayloadRequest, TypedUser } from "payload";
 import { proofTargets } from "../../support/proof-ports.mjs";
 import { CART_EXPECTED_MEMBER_HEADER, CART_MERGE_BROWSER_HEADER } from "../../../src/lib/commerce/cart-refusal";
 
@@ -42,6 +44,38 @@ test("member cart write-through and saved-cart reload on real PostgreSQL", {
     assert.ok(refused.message?.endsWith(`[cart-refusal:${reason}]`), "the code is also tagged in the message");
     return true;
   };
+
+  await t.test("an older quantity request arriving after a newer edit cannot overwrite it", async () => {
+    const { secureCommerceEndpoint } = await import("../../../src/lib/commerce/ecommerce");
+    const plugin = createRequire(import.meta.url).resolve("@payloadcms/plugin-ecommerce");
+    const { updateItemEndpoint } = await import(new URL("./collections/carts/endpoints/updateItem.js", pathToFileURL(plugin)).href) as {
+      updateItemEndpoint: (input: { cartsSlug: string }) => Endpoint;
+    };
+    const endpoint = secureCommerceEndpoint(updateItemEndpoint({ cartsSlug: "carts" }), cartAuthorizer);
+    const buyer = await seedMember(payload);
+    const book = await seedBook(buyer, 4);
+    const cart = await payload.findByID({ collection: "carts", id: book.cartID, depth: 0 });
+    const itemID = cart.items?.[0]?.id;
+    assert.ok(itemID);
+    const send = async (intent: { operationID: string; sequence: number; quantity: number }) => {
+      const request = new Request(`http://localhost:3000/api/carts/${book.cartID}/update-item`, {
+        method: "POST", headers: { "content-type": "application/json", [CART_EXPECTED_MEMBER_HEADER]: String(buyer.id) },
+        body: JSON.stringify({ itemID, ...intent }),
+      });
+      const req = Object.assign(request, { payload, user: buyer, routeParams: { id: book.cartID }, context: {} }) as unknown as PayloadRequest;
+      const result = await endpoint.handler(req);
+      assert.equal(result.status, 200, await result.clone().text());
+      return (await result.json()).outcome;
+    };
+    const older = { operationID: randomUUID(), sequence: 1, quantity: 2 };
+    const newer = { operationID: randomUUID(), sequence: 2, quantity: 3 };
+    assert.equal(await send(newer), "applied");
+    assert.equal(await send(older), "superseded");
+    assert.equal(await send(newer), "replayed");
+    const saved = await payload.findByID({ collection: "carts", id: book.cartID, depth: 0 });
+    assert.equal(saved.items?.[0]?.quantity, 3);
+    assert.deepEqual(saved.items?.[0]?.quantityIntent, newer);
+  });
 
   await t.test("a saved standalone cart cannot create a fresh attempt or reservation", async () => {
     const saved = await seedCheckoutCart(payload);

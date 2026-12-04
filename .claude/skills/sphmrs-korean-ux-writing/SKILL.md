@@ -10,6 +10,8 @@ description: Use when writing, translating, reviewing or fixing any Korean inter
 - Their practice outweighs an owner preference unless he explicitly names the brand he is departing from.
 - When Toss disagrees with this file, Toss wins. Say so in your report.
 
+**Global and project copies.** The general method is also installed globally as `korean-ux-writing` (`~/.claude/skills`, `~/.codex/skills`) for every project. This project copy is the same method plus the Sophomores glossary, names and owner decisions, and it wins here.
+
 ## What goes wrong (owner-confirmed diagnosis)
 Our Korean fails in one way that shows up seven ways. It is written from the English text and a rulebook, instead of from what the screen must say and how much weight the moment carries.
 1. Sentences built on the English sentence: noun piles, 의/에 대한 chains, subjects Korean drops, passives.

@@ -318,8 +318,9 @@ export const menuCloseMotion = {
   // 1.2 s) run it. The 2 Dec shorter ease-out (0.8 s, smooth) is gone.
   duration: 1.2,
   ease: [0.77, 0, 0.175, 1] as const,
-  // The card's DOM layer (GSAP ease name) and its WebGL field (Motion ease) fade together.
-  previewFade: { duration: 0.22, ease: "power2.out", motionEase: [0.25, 0.46, 0.45, 0.94] as const }
+  // The preview card leaves in one frame on close, as The Hideaway's does (owner, 4 Dec: faithful to The Hideaway). The
+  // 2 Dec 0.22 s fade is gone; duration 0 keeps the card's DOM layer and WebGL field going together, instantly.
+  previewFade: { duration: 0, ease: "power2.out", motionEase: [0.25, 0.46, 0.45, 0.94] as const }
 } as const;
 
 /**

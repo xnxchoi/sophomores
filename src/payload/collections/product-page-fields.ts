@@ -31,7 +31,7 @@ const where = <P extends Record<string, string> | string | undefined = undefined
   ({ description, ...(placeholder ? { placeholder } : {}) }) as { description: StaticDescription; placeholder?: P };
 
 export const ProductPageFields: Field[] = [{
-  name: "page", type: "group", label: label.productPage, admin: { description: label.productPageHelp },
+  name: "page", type: "group", label: label.productPage,
   fields: [
     { name: "editingLanguage", type: "ui", admin: { components: { Field: "@/payload/admin/localization/editing-language#EditingLanguage" } } },
     { type: "collapsible", label: label.productSectionShelf, fields: [

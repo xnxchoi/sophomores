@@ -151,7 +151,6 @@ export function InvitationDialog({
         {step.kind === "email" && (
           <form className="flex flex-col gap-5" onSubmit={onEmail} noValidate>
             <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{content.modalHeading}</h2>
-            <p className="font-sans text-teaser-body leading-[1.3]">{t("emailLead")}</p>
             <Input label={t("emailLabel")} type="email" name="email" autoComplete="email" inputMode="email" required maxLength={254}
               value={email} onChange={(event) => setEmail(event.target.value)} />
             <Checkbox label={t("privacyConsent")} checked={consent} onCheckedChange={(next) => setConsent(next === true)} />

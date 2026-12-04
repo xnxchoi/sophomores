@@ -11,18 +11,15 @@ export const SETTINGS_SECTION_SLUGS: ReadonlyArray<SettingsSectionSlug> = [
 
 export const SETTINGS_SECTION_META: Record<
   SettingsSectionSlug,
-  { label: "generalLabel" | "accountLabel" | "securityLabel"; blurb: "generalBlurb" | "accountBlurb" | "securityBlurb" }
+  { label: "generalLabel" | "accountLabel" | "securityLabel" }
 > = {
   general: {
     label: "generalLabel",
-    blurb: "generalBlurb",
   },
   account: {
     label: "accountLabel",
-    blurb: "accountBlurb",
   },
   security: {
     label: "securityLabel",
-    blurb: "securityBlurb",
   },
 };

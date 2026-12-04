@@ -43,10 +43,7 @@ export default function GeneralSectionClient({ user }: GeneralSectionClientProps
 
   return (
     <div className="dark flex w-full flex-col gap-8 text-foreground">
-      <SubRouteHeader
-        title={t("general")}
-        blurb={t("browserLanguageDescription")}
-      />
+      <SubRouteHeader title={t("general")} />
 
       <section className="rounded-2xl border border-border bg-card p-5 sm:p-8">
         <fieldset

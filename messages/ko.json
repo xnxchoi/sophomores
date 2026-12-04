@@ -44,12 +44,7 @@
     "general": "일반",
     "account": "Account",
     "security": "보안",
-    "generalBlurb": "언어와 화면 표시 설정이에요.",
-    "accountBlurb": "이름, 이메일, 휴대폰 번호와 입장권 등록 정보예요.",
-    "languageEyebrow": "언어 / Language",
-    "languageBlurb": "화면에 표시할 언어를 선택해 주세요.",
-    "themeEyebrow": "테마",
-    "themeBlurb": "어두운 화면에 움직임에 반응하는 배경을 써요."
+    "languageEyebrow": "언어 / Language"
   },
   "Teaser": {
     "brand": "sophomores",
@@ -472,7 +467,6 @@
     "close": "닫기",
     "back": "뒤로가기",
     "questionStep": "{current}/{total}",
-    "emailLead": "이메일 주소를 입력해 주세요.",
     "emailLabel": "이메일",
     "emailInvalid": "올바른 이메일 주소를 입력해 주세요.",
     "privacyConsent": "개인정보 수집·이용에 동의해요. (필수)",
@@ -568,14 +562,14 @@
       "pagePageTotalAdmissions": "{page}페이지 · 입장권 {total}장",
       "saveThisEventBeforeLoadingItsManifest": "명단을 불러오기 전에 이 행사를 저장하세요.",
       "eventGuestManifest": "행사 게스트 명단",
-      "guestSharedTransferManifest": "게스트와 공동 이동 명단",
+      "guestSharedTransferManifest": "게스트 및 공동 이동 명단",
       "savedEventOnlyUpTo100AdmissionsPer": "저장된 행사만 조회할 수 있습니다. 페이지당 입장권을 최대 100장까지 표시합니다. 조회한 뒤에 자격이 바뀔 수 있습니다.",
       "saveOrDiscardEventEditsBeforeLoadingThe": "명단을 불러오기 전에 행사 변경 사항을 저장하거나 버리세요.",
       "refreshManifest": "명단 새로고침하기",
       "loadingManifest": "명단 불러오는 중…",
       "manifestUnavailableUseRefreshManifestToRetry": "최신 명단을 불러오지 못했습니다. 다시 시도하려면 ‘명단 새로고침하기’를 누르세요. 화면에 항목이 있다면 마지막으로 불러온 명단의 항목입니다.",
       "manifestAtLastReadRefreshToCheckCurrent": "마지막 조회 시점의 명단입니다. 현재 상태를 확인하려면 ‘명단 새로고침하기’를 누르세요.",
-      "namedAdmissionsAndTransferStatus": "이름이 등록된 입장권과 이동 상태",
+      "namedAdmissionsAndTransferStatus": "이름이 등록된 입장권 및 이동 상태",
       "guest": "게스트",
       "admission": "입장권",
       "checkIn": "입장 확인",
@@ -602,7 +596,7 @@
       "outcomeNotConfirmedRetryTheExactOperationDo": "결과를 확인하지 못했습니다. 실패한 것으로 단정하지 말고 ‘동일 작업 재시도하기’를 누르세요.",
       "replayStorageIsUnavailableReloadBeforeContinuing": "재실행 스토리지를 사용할 수 없습니다. 계속하기 전에 다시 불러오세요.",
       "commerceOperations": "커머스 작업",
-      "physicalFulfillmentReturns": "실물 배송·반품",
+      "physicalFulfillmentReturns": "실물 배송 및 반품",
       "admissionOperations": "입장권 작업",
       "explicitOperationsOnThisSavedDocumentOnlyReturns": "여기서 실행한 작업은 저장된 이 문서에만 적용됩니다. 반품 처리로는 환불되지 않습니다.",
       "saveOrDiscardDocumentEditsBeforeContinuing": "계속하기 전에 문서 변경 사항을 저장하거나 버리세요.",
@@ -692,7 +686,7 @@
       "changeEmail": "이메일 변경하기"
     },
     "schema": {
-      "staffAdministration": "스태프·관리",
+      "staffAdministration": "스태프 및 관리",
       "uNVERIFIEDLostEmailClaimsIntakeAndReviewMetadata": "계정 이메일에 접근하지 못한다는 미확인 복구 요청입니다. 접수·검토 기록만 남깁니다.",
       "unverifiedClaimantProvidedPhoneNeverUseAsEnrollment": "요청자가 제공한 미인증 휴대폰 번호입니다. 가입 증빙으로 쓰지 마세요.",
       "unverifiedContactAddressNotAnAccountEmailChange": "확인되지 않은 연락용 이메일 주소입니다.",
@@ -805,7 +799,7 @@
       "serverOwnedHashBindingAnAttemptToIts": "서버가 관리하는 해시입니다. 결제 시도를 해당 소유자와 당시 청구 정보에 연결합니다.",
       "draft": "초안",
       "published": "게시됨",
-      "membershipRegistration": "회원·가입",
+      "membershipRegistration": "회원 및 가입",
       "registeredGuestsAttendeesAndClubMembershipApplicants": "등록된 게스트, 참석자와 클럽 회원 신청자입니다.",
       "applicantPendingReview": "신청자 / 검토 대기",
       "invitedGuest": "초대된 게스트",
@@ -816,7 +810,7 @@
       "koreanKO": "한국어 (KO)",
       "englishEN": "영어 (EN)",
       "privateStaffNotesRegardingInvitationSourceGuestTable": "초대 경로, 게스트 테이블, 식사 시 고려할 사항을 기록하는 스태프 전용 메모입니다.",
-      "commercePublicationAndPolicies": "커머스 게시·정책",
+      "commercePublicationAndPolicies": "커머스 게시 및 정책",
       "korea": "대한민국",
       "ownerApprovedSellerInformationAndTermsPrivacyAnd": "사업주가 승인한 판매자 정보, 이용약관, 개인정보 처리방침, 실물 상품 환불 정책입니다. 기존 입장권 정책을 대신 사용하지 않습니다.",
       "legacy": "레거시",
@@ -853,7 +847,7 @@
       "hostingProviderDescription": "사이트를 호스팅하는 업체 이름을 입력하세요. 사이트 하단의 판매자 정보에 표시됩니다.",
       "termsOfUse": "이용약관",
       "privacyPolicy": "개인정보 처리방침",
-      "refundShippingPolicy": "환불·배송 정책",
+      "refundShippingPolicy": "환불 및 배송 정책",
       "commerceProductModel": "커머스 상품 모델",
       "nativeEditionDisplayOnly": "네이티브 에디션(표시 전용)",
       "editionDisplayApproved": "에디션 표시 승인",
@@ -1185,19 +1179,19 @@
       "unsplashRefreshHours": "갱신 간격(시간)",
       "unsplashRefreshHoursHelp": "컬렉션을 다시 확인하고 새 사진을 추가하기까지 최소 이 시간만큼 기다립니다.",
       "unsplashSyncedAt": "마지막 확인 시각",
-      "placeholderImage": "이미지 자리표시",
-      "placeholderStageArt": "배경 이미지 자리표시",
-      "placeholderPhotos": "사진 자리표시",
-      "placeholderOverrideHelp": "이미지가 비어 있는 동안 Unsplash 피드의 사진을 보여 줍니다. 사이트 설정은 Unsplash 피드 › 자리표시를 따릅니다.",
-      "productPhotosPlaceholderHelp": "상품에 자체 사진이 없는 동안 /shop 카드에 Unsplash 피드의 사진을 보여 줍니다. 사이트 설정은 Unsplash 피드 › 자리표시를 따릅니다.",
+      "placeholderImage": "이미지가 없을 때 Unsplash 사진",
+      "placeholderStageArt": "배경 이미지가 없을 때 Unsplash 사진",
+      "placeholderPhotos": "사진이 없을 때 Unsplash 사진",
+      "placeholderOverrideHelp": "‘사이트 설정’은 Unsplash 피드 › 빈 이미지 채우기를 따릅니다.",
+      "productPhotosPlaceholderHelp": "상품 사진이 없으면 /shop 카드에 Unsplash 사진을 보여 줍니다. ‘사이트 설정’은 Unsplash 피드 › 빈 이미지 채우기를 따릅니다.",
       "placeholderSite": "사이트 설정",
       "placeholderOn": "표시",
       "placeholderOff": "표시 안 함",
-      "unsplashPlaceholders": "자리표시",
-      "unsplashPlaceholdersHelp": "비어 있는 이미지 중 이 컬렉션의 사진을 보여 줄 곳을 고릅니다. 행사, 상품, LOSTINSEOUL 작품마다 이 설정을 바꿀 수 있습니다.",
+      "unsplashPlaceholders": "빈 이미지 채우기",
+      "unsplashPlaceholdersHelp": "이 컬렉션 사진을 넣을 빈 이미지를 고릅니다. 행사, 상품, LOSTINSEOUL 작품마다 따로 바꿀 수 있습니다.",
       "unsplashPlaceholderEventHeroImage": "행사 이미지",
       "unsplashPlaceholderProductStageArt": "상품 배경 이미지",
-      "unsplashPlaceholderProductPhotos": "/shop의 상품 사진",
+      "unsplashPlaceholderProductPhotos": "/shop 상품 사진",
       "unsplashPlaceholderShelfPieceImage": "LOSTINSEOUL 작품 이미지",
       "mediaUnsplash": "Unsplash 사진",
       "mediaUnsplashHelp": "Unsplash 피드에서 추가된 사진입니다. 이미지는 Unsplash에서 불러오고, 출처가 함께 표시됩니다.",
@@ -1217,7 +1211,7 @@
       "interfaceCopyBuiltInKoreanDescription": "비어 있으면 사이트에 영어가 나옵니다.",
       "interfaceCopyKeyUnknown": "사이트 문구에 없는 키입니다. messages/en.json에서 키를 복사해 넣으세요.",
       "interfaceCopyKeyBuildTime": "관리자 화면 라벨은 사이트를 빌드할 때 정해지므로 여기서 바꿀 수 없습니다.",
-      "interfaceCopyKeyDirectRead": "이메일, 휴대폰 인증, 개발자 패널은 아직 이 항목을 읽지 않으므로 여기서 이 키를 바꿀 수 없습니다.",
+      "interfaceCopyKeyDirectRead": "아직 여기서 바꿀 수 없는 문구입니다. 이메일, 휴대폰 인증, 개발자 패널은 기본 문구를 그대로 씁니다.",
       "interfaceCopyInvalidMessage": "자리표시자가 깨져 있습니다. 여는 중괄호마다 닫는 중괄호가 있는지 확인하세요.",
       "interfaceCopyPlaceholders": "기본 영어 문구와 같은 자리표시자를 쓰세요: {names}"
     }
@@ -1249,7 +1243,7 @@
       "defaultTicketName": "Member Ticket",
       "event": "행사",
       "delivery": "받는 방법",
-      "ticketDelivery": "입장권({ticket})은 구매 후 계정에서 확인할 수 있어요. Apple 지갑이나 Google 월렛에 추가할 수도 있어요.",
+      "ticketDelivery": "입장권({ticket})은 구매 후 계정에서 확인할 수 있어요. Apple Wallet이나 Google Wallet에 등록할 수도 있어요.",
       "description": "소개",
       "byline": "{name} 지음",
       "formats": "판본",
@@ -1294,7 +1288,7 @@
       "yellowHighlighter": "노란 형광펜",
       "magnifierOn": "돋보기 켜기",
       "magnifierOff": "돋보기 끄기",
-      "copySpreadLink": "이 펼침면 링크 복사하기",
+      "copySpreadLink": "이 페이지 링크 복사하기",
       "spreadLinkCopied": "링크를 복사했어요",
       "eventLink": "자세히 보기",
       "pagesToCome": "페이지 준비 중",
@@ -1306,7 +1300,7 @@
     },
     "components_commerce_storefront": {
       "title": "숍",
-      "heading": "에디션",
+      "heading": "Editions",
       "viewShelf": "책장 보기",
       "seeDetails": "자세히 보기"
     },
@@ -1333,10 +1327,10 @@
     },
     "components_commerce_invitation_claim": {
       "yourGuestPackageIsClaimed": "선물을 받았어요. Sophomores에 오신 걸 환영해요.",
-      "yourAccountHasFourPartIDrinksAndPart": "이 행사에서 사용할 Part I 음료 4잔과 Part I → Part II 이동 혜택이 계정에 있어요. 입장과 게스트 혜택 사용은 별개예요.",
+      "yourAccountHasFourPartIDrinksAndPart": "이 행사의 Part I 음료 4잔과 Part II로 가는 교통편이 계정에 있어요. 입장권과는 따로 사용해요.",
       "openingYourInvitation": "초대장을 열고 있어요…",
       "thisInvitationLinkIsMissingOrInvalidAskThe": "초대 링크가 없거나 올바르지 않아요. 구매한 분에게 전용 초대 링크를 요청해 주세요.",
-      "registrationIsOptionalForAdmissionToClaimYourOwn": "입장만 하려면 가입하지 않아도 돼요. 본인의 게스트 혜택을 받으려면 이 페이지에서 로그인과 인증을 마친 뒤 ‘내 게스트 혜택 받기’를 눌러 주세요.",
+      "registrationIsOptionalForAdmissionToClaimYourOwn": "입장하는 데는 가입이 필요 없어요. 게스트 혜택도 받으려면 여기서 로그인하고 휴대폰 인증을 마친 뒤 ‘내 게스트 혜택 받기’를 눌러 주세요.",
       "existingAccountSignIn": "이미 가입했다면 여기서 이메일 코드로 로그인해 주세요.",
       "noAccountSignUpReturn": "이 이메일로 가입한 계정을 찾지 못했어요. 가입하려면 ‘계정 메뉴 열기’에서 ‘회원가입’을 누르고 사용할 수 있는 소셜 계정을 선택해 주세요. 게스트 혜택을 받으려면 가입을 마친 뒤 구매한 분에게 받은 원래 초대 링크를 다시 열어 주세요.",
       "socialSignUpReturn": "가입하려면 ‘계정 메뉴 열기’를 누른 뒤 사용할 수 있는 소셜 계정을 선택해 주세요. 그러면 초대장 페이지에서 나가게 돼요. 가입을 마친 뒤 게스트 혜택을 받으려면 구매한 분에게 받은 초대 링크를 다시 열어 주세요.",
@@ -1360,9 +1354,9 @@
       "accountAllowance": "계정별 구매 한도",
       "onePerAccountIncludingEarlierPurchases": "이전 구매와 결제 중인 주문을 합쳐 계정당 1개예요.",
       "purchase": "구매하기",
-      "sellerAndPurchasePolicies": "판매자 정보와 구매 정책",
+      "sellerAndPurchasePolicies": "판매자 정보 및 구매 정책",
       "purchaseTerms": "구매 약관",
-      "privacyAndDeliveryInformation": "개인정보와 배송 안내",
+      "privacyAndDeliveryInformation": "개인정보 및 배송 안내",
       "cancellationsReturnsAndRefunds": "취소·반품·환불",
       "admissionIncludesEvent": "{event} 입장 1회가 포함돼 있어요.",
       "policyEffectiveDate": "시행일: {date}",
@@ -1384,18 +1378,18 @@
     "components_commerce_order_admissions": {
       "guestAdmissions": "게스트 입장권",
       "guestTicketShare": "Part I 스탠딩 입장권이에요. 패스를 게스트에게 보내 주세요. 한 번만 사용할 수 있어요.",
-      "forwardGuestQR": "이 입장권은 비공개로 보내 주세요. 패스를 열어 QR 이미지를 공유하거나, Android를 쓰는 게스트에게는 Google 월렛 링크를 복사해 보내 주세요.",
-      "googleWalletPass": "Google 월렛에 추가하기",
-      "copyGoogleWalletPass": "Google 월렛 링크 복사하기",
-      "getGoogleWalletPass": "공유용 Google 월렛 링크 받기",
+      "forwardGuestQR": "이 입장권은 비공개로 보내 주세요. 패스를 열어 QR 이미지를 공유하거나, Android를 쓰는 게스트에게는 Google Wallet 링크를 복사해 보내 주세요.",
+      "googleWalletPass": "Google Wallet에 등록하기",
+      "copyGoogleWalletPass": "Google Wallet 링크 복사하기",
+      "getGoogleWalletPass": "공유용 Google Wallet 링크 받기",
       "gettingGoogleWalletPass": "링크를 받고 있어요…",
-      "googleWalletPassFailed": "Google 월렛 링크를 받지 못했어요. 다시 시도해 주세요.",
-      "appleWalletPass": "Apple 지갑에 추가하기",
+      "googleWalletPassFailed": "Google Wallet 링크를 받지 못했어요. 다시 시도해 주세요.",
+      "appleWalletPass": "Apple Wallet에 등록하기",
       "walletPassUnavailable": "아직 패스를 이용할 수 없어요.",
       "walletPassPending": "아직 입장권을 발급하고 있어요.",
       "walletPassFailed": "패스를 받지 못했어요. 다시 시도해 주세요.",
       "purchaseIncludesOneAdmissionAddTheGuest": "이 구매에는 입장권 1장이 포함돼 있어요. 여기에 게스트 이름을 입력해 주세요. 게스트는 가입하지 않아도 입장할 수 있어요.",
-      "aGuestWhoCompletesTheirOwnVerifiedRegistrationAnd": "게스트가 직접 가입과 인증을 마치고 초대를 등록하면 Part I 음료 4잔과 Part I → Part II 이동 혜택을 받아요. 계정마다 행사별로 게스트 혜택 1개를 받을 수 있어요.",
+      "aGuestWhoCompletesTheirOwnVerifiedRegistrationAnd": "게스트가 가입하고 초대를 수락하면 Part I 음료 4잔과 Part II로 가는 교통편도 받아요. 계정마다 행사당 한 번 받을 수 있어요.",
       "loadingYourAdmissions": "입장권 정보를 불러오고 있어요…",
       "theseAdmissionsCouldNotBeLoadedCheckThatYou": "입장권 정보를 불러오지 못했어요. 구매한 계정으로 로그인했는지 확인한 후 다시 시도해 주세요.",
       "retryAdmissions": "입장권 다시 불러오기",
@@ -1639,31 +1633,21 @@
       "backToAccount": "내 계정으로 돌아가기",
       "status": "상태: ",
       "settings": "Settings",
-      "selectACategoryToViewOrUpdateYourAttendee": "계정 정보나 보안 설정을 확인하거나 바꾸려면 항목을 선택해 주세요.",
       "attendee": "참가자",
       "activeSessionCount": "활성 세션 {count}{count, plural, =1 {개} other {개}}",
-      "introduction": "계정 정보, 화면 언어, 로그인 설정이에요.",
       "signedInAccount": "로그인한 계정",
       "yourAccount": "내 계정",
-      "emailUnavailable": "이메일 주소를 확인할 수 없어요.",
-      "destinations": {
-        "general": "이 브라우저의 화면 언어를 선택해요.",
-        "account": "계정 정보를 확인해요.",
-        "security": "로그인 방법과 기기별 로그인 세션을 확인해요."
-      }
+      "emailUnavailable": "이메일 주소를 확인할 수 없어요."
     },
     "app_site_me_settings_account_page_client": {
       "account": "Account",
-      "attendeeIdentifierVerifiedPhoneAndTicketRegistrationDetails": "이름, 이메일, 휴대폰 번호와 입장권 등록 상태예요.",
       "handle": "사용자명",
       "attendeeHandle": "참가자 사용자명",
-      "identifierAssociatedWithYourRegistrationAndEventCommunications": "등록 정보와 행사 안내에 사용하는 사용자명이에요.",
       "handleRenamingWillBeAvailableCloserToTheEvent": "이곳에서는 사용자명을 변경할 수 없어요.",
       "signInEmail": "로그인 이메일",
       "verified": "인증 완료",
       "primary": "기본",
       "email": "이메일",
-      "signInEmailIsBoundToYourRegistration": "가입 정보에 연결된 로그인 이메일이에요.",
       "verifiedPhone": "휴대폰 번호",
       "mmsVerified": "MMS 인증 완료",
       "pendingVerification": "인증 대기",
@@ -1678,12 +1662,9 @@
       "staff": "스태프",
       "signOut": "로그아웃하기",
       "signingOut": "로그아웃하는 중…",
-      "signOutOfThisSessionOnThisDevice": "이 기기의 현재 세션에서 로그아웃해요.",
-      "readOnlyIntroduction": "이 정보는 여기서 볼 수만 있어요. 궁금한 점은 도움말에서 확인해 주세요.",
       "accountDetails": "계정 정보",
       "displayName": "이름",
-      "notProvided": "정보 없음",
-      "registrationRecordDescription": "구매 정보를 보려면 ‘주문 내역’을 열어 주세요."
+      "notProvided": "정보 없음"
     },
     "app_site_me_settings_addresses_page": {
       "title": "배송지",
@@ -1700,19 +1681,15 @@
     "app_site_me_settings_general_page_client": {
       "languageSetToEnglish": "언어를 영어로 설정했어요.",
       "general": "일반",
-      "languageAndInterfaceDisplayPreferencesForSophomores": "언어와 화면 표시 설정이에요.",
       "language": "언어",
-      "chooseYourPreferredLanguageForEventSchedulesUpdatesAnd": "화면에 표시할 언어를 선택해 주세요.",
       "english": "영어",
       "defaultInterfaceAndCommunication": "화면과 안내에 사용하는 기본 언어",
       "themeAtmosphere": "테마",
-      "sophomoresUsesAnImmersiveCinematicDarkCanvasWithReactive": "Sophomores는 어두운 화면 위에 움직임에 반응하는 배경을 써요.",
       "cinematicDark": "시네마틱 다크",
       "deepNeutralPaletteOptimizedForHighDynamicRangeDisplays": "어두운 무채색이에요.",
       "fixed": "고정",
       "languageSetKorean": "언어를 한국어로 설정했어요.",
-      "koreanEventInformation": "한국어 행사 안내와 알림",
-      "browserLanguageDescription": "이 브라우저에서 쓸 화면 언어를 선택해 주세요.",
+      "koreanEventInformation": "한국어 행사 안내 및 알림",
       "languageFallback": "한국어 번역이 없는 화면 문구는 영어로 보여요.",
       "korean": "",
       "languageSaving": "언어를 바꾸는 중…",
@@ -1728,9 +1705,7 @@
       "otherDeviceSessionsHaveBeenRevoked": "다른 기기의 세션을 종료했어요.",
       "failedToRevokeSessions": "세션을 종료하지 못했어요.",
       "security": "보안",
-      "passkeysMultiSessionManagementAndAttendeeCredentialControls": "패스키, 여러 기기의 로그인 세션, 로그인 수단을 관리해요.",
       "passkeys": "패스키",
-      "hardwareBackedAuthenticationUsingTouchIDFaceIDOr": "패스키로 로그인해 보세요.",
       "key": "개",
       "keys": "개",
       "passkey": "패스키",
@@ -1738,20 +1713,16 @@
       "checkingPasskeys": "패스키를 확인하고 있어요…",
       "noPasskeysRegisteredYetAddOneForBiometric1": "아직 등록한 패스키가 없어요. 생체 인증으로 한 번에 로그인하려면 패스키를 등록해 주세요.",
       "registerNewPasskey": "새 패스키 등록하기",
-      "promptYourDeviceToGenerateANewCryptographicPasskey": "기기에서 새 패스키를 만들도록 요청해요.",
       "addPasskey": "패스키 등록하기",
       "addingPasskey": "패스키를 등록하는 중…",
       "activeSessions": "활성 세션",
-      "devicesCurrentlySignedInWithYourSophomoresRegistration": "현재 내 계정으로 로그인한 기기예요.",
       "currentDevice": "알 수 없는 기기",
       "active": "활성",
       "signOutElsewhere": "다른 기기에서 로그아웃하기",
-      "immediatelyRevokeAuthenticationTokensForAllOtherSessions": "다른 모든 기기에서 바로 로그아웃해요.",
       "signOutOtherDevices": "다른 기기에서 로그아웃하기",
       "signingOutOtherDevices": "로그아웃하는 중…",
       "authenticationMethods": "인증 방법",
-      "linkedIdentityProvidersAndCredentialMechanismsForYourAccount": "계정에 연결된 로그인 서비스와 인증 수단이에요.",
-      "emailOTPMagicLink": "이메일 인증 코드와 로그인 링크",
+      "emailOTPMagicLink": "이메일 인증 코드 및 로그인 링크",
       "googleAccount": "Google 계정",
       "singleSignOnViaGoogleIdentity": "Google 계정으로 로그인",
       "linked": "연결됨",
@@ -1760,7 +1731,6 @@
       "addedDate": "{date} 등록",
       "verificationCodesViaEmail": "비밀번호 없이 {email} 주소로 인증 코드를 받아요.",
       "activeSessionCount": "{count}개 활성",
-      "recordsIntroduction": "표시된 기록을 확인하고, 패스키를 관리하거나 다른 기기에서 로그아웃할 수 있어요.",
       "displayedRecordCount": "{count, plural, =1 {#건 표시} other {#건 표시}}",
       "recordDateNotProvided": "날짜 정보 없음",
       "removePasskeyAction": "삭제하기",
@@ -1771,9 +1741,7 @@
       "recordNotProvided": "정보 없음",
       "recordCreated": "기록 생성일",
       "noSessionRecordsShown": "표시할 세션 기록이 없어요.",
-      "requestOtherSessionSignOut": "이 기기를 뺀 모든 기기에서 로그아웃해요.",
       "signInAccountRecords": "로그인 계정 기록",
-      "signInAccountRecordsDescription": "계정에 기록된 로그인 정보예요.",
       "recordedEmail": "계정 이메일",
       "linkedGoogleRecordShown": "연결 기록 표시됨",
       "noLinkedGoogleRecordShown": "표시할 연결 기록 없음"
@@ -1824,11 +1792,8 @@
     },
     "settingsSections": {
       "generalLabel": "일반",
-      "generalBlurb": "언어와 화면 표시 설정이에요.",
       "accountLabel": "Account",
-      "accountBlurb": "이름, 이메일, 휴대폰 번호, 입장권 등록 정보예요.",
-      "securityLabel": "보안",
-      "securityBlurb": "패스키, 활성 세션, 로그인 수단이에요."
+      "securityLabel": "보안"
     },
     "inAppBrowserHelp": {
       "title": "브라우저에서 열어 주세요",
@@ -1938,9 +1903,7 @@
     },
     "team": {
       "title": "팀",
-      "introduction": "Sophomores를 만드는 사람들",
       "credits": "크레딧",
-      "profileHint": "프로필을 보려면 이름을 선택해 주세요.",
       "viewProfile": "프로필 보기",
       "emptyTitle": "여기서는 아직 팀 프로필을 볼 수 없어요.",
       "help": "도움말 보기",
@@ -1956,7 +1919,6 @@
     },
     "app_site_shop_cart_page": {
       "title": "장바구니",
-      "introduction": "담은 상품을 확인해 주세요. 구매를 마치려면 상품 안내로 돌아가 주세요.",
       "signInTitle": "로그인",
       "backToCart": "장바구니로 돌아가기",
       "buyOnItsPage": "상품 페이지에서 구매하기"
@@ -2014,42 +1976,33 @@
     },
     "app_site_me_page": {
       "title": "내 계정",
-      "introduction": "계정 정보, 언어 설정, 로그인 방법을 한곳에 모았어요.",
       "settings": "Account settings",
       "account": {
-        "title": "계정 정보",
-        "description": "계정 정보를 보고 로그아웃할 수 있어요."
+        "title": "계정 정보"
       },
       "language": {
-        "title": "언어",
-        "description": "사용할 언어를 고를 수 있어요."
+        "title": "언어"
       },
       "security": {
-        "title": "로그인과 기기",
-        "description": "패스키, 연결된 계정, 로그인한 기기 목록을 볼 수 있어요."
+        "title": "로그인과 기기"
       },
       "shopping": "쇼핑",
       "cart": {
-        "title": "장바구니",
-        "description": "상품 안내에서 구매를 이어가기 전에 담아 둔 상품을 확인할 수 있어요."
+        "title": "장바구니"
       },
       "shop": {
-        "title": "상품 안내",
-        "description": "지금 판매 중인 상품과 구매 안내를 볼 수 있어요."
+        "title": "상품 안내"
       },
       "help": {
         "title": "다른 도움이 필요하세요?",
-        "description": "도움말에서 배송, 반품, 연락처를 찾을 수 있어요.",
         "link": "도움말 보기"
       },
       "orders": {
-        "title": "주문 내역",
-        "description": "주문 내역과 주문 상세를 볼 수 있어요."
+        "title": "주문 내역"
       }
     },
     "app_site_me_orders_page": {
-      "title": "주문 내역",
-      "introduction": "로그인한 계정의 주문 내역을 볼 수 있어요."
+      "title": "주문 내역"
     },
     "app_site_me_orders_id_page": {
       "title": "주문 상세"
@@ -2148,7 +2101,6 @@
       "noPages": "주문 내역 페이지 없음"
     },
     "cartDrawer": {
-      "description": "장바구니에 담은 상품을 확인해 주세요.",
       "close": "장바구니 닫기",
       "fullPage": "장바구니 페이지 열기"
     },
@@ -2167,7 +2119,6 @@
       "walletRecorded": "기록됨",
       "walletNotRecorded": "아직 없음",
       "walletUnavailable": "확인 불가",
-      "passkeyOptional": "패스키는 선택 사항이에요. 보안 설정에서 이 기기에 패스키를 등록할 수 있어요.",
       "passkeySettings": "패스키 설정 열기",
       "returnAfterSignIn": "멤버십을 보려면 로그인한 뒤 이곳으로 돌아와 주세요."
     },
@@ -2272,12 +2223,10 @@
       "done": "마치기",
       "next": "다음",
       "sidePanel": {
-        "label": "사이드 패널",
-        "description": "메뉴와 음악 플레이어를 빠르게 열 수 있어요."
+        "label": "사이드 패널"
       },
       "controlBar": {
-        "label": "컨트롤 바",
-        "description": "검색하고, 테마를 바꾸고, 로그인 상태를 관리할 수 있어요."
+        "label": "컨트롤 바"
       },
       "edgeNotch": {
         "label": "가장자리 손잡이",
@@ -2321,11 +2270,9 @@
       "retryPreview": "{track} 미리 듣기 다시 시도하기",
       "previewLoading": "미리 듣기를 불러오는 중…",
       "previewError": "미리 듣기를 재생하지 못했어요. 다시 시도해 주세요.",
-      "setlistPreviewIntro": "{count, plural, =1 {#곡} other {#곡}}. 재생 버튼이 있는 곡은 미리 들어 볼 수 있어요.",
       "nominationsUnavailable": "추천한 곡을 불러오지 못했어요.",
       "publicArchive": "공개 아카이브",
       "collaborativeSetlist": "함께 만드는 세트리스트",
-      "archiveReadOnly": "세트리스트를 들어 보세요. 아카이브에서는 곡을 추천할 수 없어요.",
       "copyLinkFailed": "링크를 복사하지 못했어요",
       "copyLinkManually": "이 링크를 직접 복사해 주세요",
       "setlistUnavailable": "세트리스트를 불러오지 못했어요.",
@@ -2347,8 +2294,6 @@
         "activateAccount": "계정 활성화하기",
         "getTicket": "입장권 구매하기",
         "title": "내 추천곡",
-        "lockedBody": "추천이 마감됐어요. 행사 세트리스트에 추가한 곡이에요.",
-        "openBody": "추천할 수 있는 곡은 2곡이에요. 곡을 검색해 미리 들어 본 뒤 추천해 주세요.",
         "locked": "마감",
         "openEntry": "추천곡 0{position} (비어 있음)",
         "nominateTrack": "곡 추천하기",
@@ -2387,7 +2332,7 @@
       "successAnnouncement": "{label}: 복사했어요"
     },
     "seller": {
-      "section": "판매자와 거래 정보",
+      "section": "판매자 및 거래 정보",
       "heading": "판매자 정보",
       "name": "상호",
       "registrationNumber": "사업자등록번호",
@@ -2399,7 +2344,7 @@
       "policies": "거래 정책",
       "terms": "이용약관",
       "privacy": "개인정보 처리방침",
-      "refund": "취소와 환불 안내",
+      "refund": "취소 및 환불 안내",
       "email": "이메일",
       "hostingProvider": "호스팅서비스 제공자",
       "supportNavigation": "도움말과 배송 안내",

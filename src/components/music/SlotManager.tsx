@@ -175,11 +175,6 @@ export function SlotManager({
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-0.5">
             <h2 className="text-base text-foreground">{t("slots.title")}</h2>
-            <p className="text-xs text-gris-500">
-              {isPastDeadline
-                ? t("slots.lockedBody")
-                : t("slots.openBody")}
-            </p>
           </div>
 
           {isPastDeadline && (

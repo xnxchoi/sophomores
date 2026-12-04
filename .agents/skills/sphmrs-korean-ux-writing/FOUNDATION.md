@@ -27,10 +27,12 @@ Per the owner's 1 Dec rule, an [INF] line is an illustration. It is not approved
 
 ## 1. One-page summary: ten rules that fix most of today's failures
 
+0. **Delete filler lines; don't rewrite them.** Before touching an ending, ask whether the line should exist. Delete it, in English too, when it restates the heading, lists what the section holds, tells people to "choose X" beside the obvious control, describes a mood or a setting that can't be changed, narrates the screen, adds an unasked disclaimer, or shows a preview or developer caveat. Keep it only if, without it, the reader couldn't act or would be misled. Owner, 4 Dec, on pass-1 rewrites of such lines: "이에요 was NOT the fucking problem./ Delete this shit. English too", then "same feedback applies to most of the rest".
+   ✗ 언어와 화면 표시 설정이에요. (under the heading 일반) → ✓ *(line deleted)*
 1. **Cut disclaimers and 사족.** Delete any line about what something doesn't do, guarantee or is, unless the reader needs it to act or avoid harm. → DIS-1
    ✗ 미리 보기에서는 1~6장을 고를 수 있어요. 확정된 예매 한도는 아니에요. → ✓ 미리 보기에서는 1~6장을 고를 수 있어요. *(✗ [CAT]; ✓ deletion only)*
 2. **Say plainly what is there.** No invented jargon, padding lists, decorative words, or qualifiers that imply a contrast that doesn't exist. → JAR-1–3
-   ✗ 참가자 식별 정보, 인증한 전화번호, 입장권 및 등록 정보입니다. → ✓ 이름, 이메일, 휴대폰 번호와 입장권 등록 상태예요. *(✗ [CAT]; ✓ [INF] from the account-page facts in [RF])*
+   ✗ 참가자 식별 정보, 인증한 전화번호, 입장권 및 등록 정보입니다. → ✓ *(as a blurb under 계정, delete the line: rule 0)*; inside a needed sentence, name the thing plainly: 휴대폰 번호 *(✗ [CAT]; ✓ owner, 4 Dec)*
 3. **No 및 noun piles.** Use 와/과 or -거나, or split the sentence. → NOUN-1
    ✗ 응시 자격 및 우대 조건 → ✓ 응시 자격과 우대 조건 *(✓ src: NIKL-15; ✗ [INF] reconstruction)*
 4. **Action controls are verbs.** Buttons, action links and action menu items end in a verb, normally -기. Headings, statuses, tabs and labels stay nouns. → BTN-1, BTN-2

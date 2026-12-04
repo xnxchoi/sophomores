@@ -34,10 +34,9 @@ export default function SettingsHubClient({ user }: SettingsHubClientProps) {
       href: `/me/settings/${slug}`,
       icon: SECTION_ICONS[slug],
       label: sectionT(SETTINGS_SECTION_META[slug].label),
-      description: t(`destinations.${slug}`),
     })),
-    { href: "/me/settings/addresses", icon: AddressBookIcon, label: addresses("title"), description: null },
-    { href: "/me/settings/notifications", icon: BellIcon, label: notifications("title"), description: null },
+    { href: "/me/settings/addresses", icon: AddressBookIcon, label: addresses("title") },
+    { href: "/me/settings/notifications", icon: BellIcon, label: notifications("title") },
   ];
 
   return (
@@ -74,7 +73,7 @@ export default function SettingsHubClient({ user }: SettingsHubClientProps) {
 
       <nav aria-label={t("settings")}>
         <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-          {destinations.map(({ href, icon: Icon, label, description }) => (
+          {destinations.map(({ href, icon: Icon, label }) => (
             <li key={href}>
               <Link
                 href={href}
@@ -89,11 +88,6 @@ export default function SettingsHubClient({ user }: SettingsHubClientProps) {
                   <h2 className="text-base tracking-tight">
                     {label}
                   </h2>
-                  {description !== null && (
-                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                      {description}
-                    </p>
-                  )}
                 </div>
                 <CaretRightIcon
                   className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-focus-visible:translate-x-0.5"

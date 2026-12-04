@@ -9,7 +9,7 @@ Owner, 4 Dec 2026, verbatim: "There is a general lack of direction; research bes
 
 ## Read before you write
 1. Read `FOUNDATION.md` in this folder in full the first time in a session.
-   - § 1 has the ten rules that fix most failures.
+   - § 1 has rule 0 (delete filler first) and the ten rules that fix most failures.
    - § 3 has every rule, with its check and example.
    - § 4 lists the defaults the owner can override.
    - § 5 is the per-string checklist.
@@ -37,6 +37,7 @@ These are the owner's complaints from 4 Dec:
 Read every string aloud: would a person say this to someone doing this task?
 
 ## Applying it
+- First ask whether the line should exist at all (FOUNDATION § 1, rule 0). A blurb that restates its heading, a "choose X" beside the control, mood text, screen narration or a preview caveat is deleted in both languages, together with the element that renders it, not reworded. Owner, 4 Dec: "이에요 was NOT the fucking problem./ Delete this shit. English too".
 - Change only what breaks a rule. A string that already reads well stays.
 - Keep ICU placeholders and tags byte-identical.
 - When you remove a disclaimer or padding from Korean, fix the English the same way, so the two say the same thing.

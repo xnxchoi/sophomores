@@ -1,4 +1,4 @@
-# Sophomores Korean UX writing: foundation
+# Sophomores Korean UX writing: foundation v1 (superseded 4 Dec 2026 by SKILL.md, register.md and reference.md; kept as research)
 
 Draft, 4 Dec 2026. This is an agent-written synthesis of the owner's rules and the research files in this folder. The owner has not approved it. Anything marked "default" is a pick the owner can override.
 

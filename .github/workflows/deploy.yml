@@ -182,11 +182,14 @@ jobs:
           TARGET: ${{ inputs.target }}
           IMAGE: ${{ steps.image.outputs.image }}
           MIGRATE: ${{ steps.image.outputs.migrate }}
+          CALLER: ${{ github.ref }}
           GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
         run: |
           test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER"
+          # The caller's branch: the certificate's ref claim is pinned to it on the VPS. Tags, PRs and other refs are refused.
+          [[ "$CALLER" =~ ^refs/heads/[A-Za-z0-9._/-]+$ ]] || { echo "The deploy must run from a branch." >&2; exit 1; }
           printf '%s\n' "$GHCR_READ_TOKEN" | timeout 2400 ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o ServerAliveInterval=15 "$DEPLOY_USER@$DEPLOY_HOST" "sudo -n /usr/local/sbin/sophomores-deploy-release '$TARGET' '$IMAGE' '$MIGRATE'"
+            -o ServerAliveInterval=15 "$DEPLOY_USER@$DEPLOY_HOST" "sudo -n /usr/local/sbin/sophomores-deploy-release '$TARGET' '$IMAGE' '$MIGRATE' '$CALLER'"
 
       # Only after a passing release: the receipt production checks, named after the exact app digest. Line 1 is the app
       # digest, line 2 the migrate digest that ran before it.

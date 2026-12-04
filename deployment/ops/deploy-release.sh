@@ -31,6 +31,11 @@ umask 077
 TARGET="${1:-}"
 APP_IMAGE="${2:-}"
 MIGRATE_IMAGE="${3:-}"
+# The caller's ref (the ref of the deploy run that dispatched this release): a branch, never a tag, PR or other ref.
+# cosign pins its certificate ref claim to exactly this value. Production runs only from main.
+CALLER_REF="${4:-}"
+[[ "$CALLER_REF" =~ ^refs/heads/[A-Za-z0-9._/-]+$ ]] || { echo "deploy-release: FAIL: the 4th argument must be the caller branch, refs/heads/<branch>" >&2; exit 1; }
+[ "$TARGET" != production ] || [ "$CALLER_REF" = refs/heads/main ] || { echo "deploy-release: FAIL: production releases come from refs/heads/main only" >&2; exit 1; }
 case "$TARGET" in preview|production) ;; *) echo "deploy-release: FAIL: target must be preview or production" >&2; exit 1 ;; esac
 CONF="/etc/sophomores/$TARGET/deploy.conf"
 LOG_DIR="/var/log/sophomores-deploy/$TARGET"
@@ -153,45 +158,45 @@ OIDC_ISSUER=https://token.actions.githubusercontent.com
 # The workflow path is in the regexp too: build-image is reusable, so the path alone does not say who called it.
 COSIGN_REPO_PIN=(--certificate-github-workflow-repository xnxchoi/sophomores)
 GH_REPO=xnxchoi/sophomores
-GH_REF=refs/heads/main
 APP_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/(build-image|deploy)\.yml@refs/heads/'
 MIGRATE_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/build-key-grant-image\.yml@refs/heads/'
 if [ "$TARGET" = production ]; then
   APP_IDENTITY="${APP_IDENTITY}main\$"
   MIGRATE_IDENTITY="${MIGRATE_IDENTITY}main\$"
-  REF_PIN=(--certificate-github-workflow-ref "$GH_REF")
+  REF_PIN=(--certificate-github-workflow-ref "$CALLER_REF")
 else
   APP_IDENTITY="${APP_IDENTITY}[^@]+\$"
   MIGRATE_IDENTITY="${MIGRATE_IDENTITY}[^@]+\$"
-  REF_PIN=()
+  REF_PIN=(--certificate-github-workflow-ref "$CALLER_REF")
 fi
 verify_attested() { # $1 image@sha256 digest, $2 certificate identity regexp, $3 release label (the commit)
-  local ref="$1" ident="$2" label="$3" out commit
+  # One verification, pinned to the label: cosign checks the certificate's own commit claim against the label, and its
+  # output is the only source for the attested commit. Every attestation for this digest must carry a commit that equals
+  # the label; one without a commit, or with another commit, is a refusal. No separate signed-commit guess is used.
+  local ref="$1" ident="$2" label="$3" out
   [ -x "$COSIGN" ] || { echo "cosign is not installed at $COSIGN"; return 1; }
   out="$(timeout 180 "$COSIGN" verify-attestation --type "$PREDICATE_TYPE" --certificate-identity-regexp "$ident" \
-    --certificate-oidc-issuer "$OIDC_ISSUER" "${COSIGN_REPO_PIN[@]}" "${REF_PIN[@]}" "$ref" 2>/dev/null)" || return 1
-  commit="$(printf '%s' "$out" | python3 -c '
+    --certificate-oidc-issuer "$OIDC_ISSUER" "${COSIGN_REPO_PIN[@]}" "${REF_PIN[@]}" \
+    --certificate-github-workflow-sha "$label" "$ref" 2>/dev/null)" || return 1
+  printf '%s' "$out" | python3 -c '
 import sys, json, base64
-ref_hex = sys.argv[1]
-text, dec, commits = sys.stdin.read(), json.JSONDecoder(), set()
-i = 0
+ref_hex, label = sys.argv[1], sys.argv[2]
+text, dec = sys.stdin.read(), json.JSONDecoder()
+found, i = 0, 0
 while True:
     while i < len(text) and text[i].isspace(): i += 1
     if i >= len(text): break
-    env, i = dec.raw_decode(text, i)
     try:
+        env, i = dec.raw_decode(text, i)
         st = json.loads(base64.b64decode(env["payload"]))
     except Exception:
-        continue
+        sys.exit(1)
     subjects = [x.get("digest", {}).get("sha256") for x in st.get("subject", [])]
-    if ref_hex in subjects and st.get("predicate", {}).get("commit"):
-        commits.add(st["predicate"]["commit"])
-if len(commits) != 1: sys.exit(1)
-print(next(iter(commits)))' "${ref##*@sha256:}")" || return 1
-  [ "$commit" = "$label" ] || return 1
-  timeout 180 "$COSIGN" verify-attestation --type "$PREDICATE_TYPE" --certificate-identity-regexp "$ident" \
-    --certificate-oidc-issuer "$OIDC_ISSUER" "${COSIGN_REPO_PIN[@]}" "${REF_PIN[@]}" \
-    --certificate-github-workflow-sha "$commit" "$ref" >/dev/null 2>&1 || return 1
+    if ref_hex not in subjects: continue
+    commit = st.get("predicate", {}).get("commit")
+    if commit != label: sys.exit(1)
+    found += 1
+sys.exit(0 if found else 1)' "${ref##*@sha256:}" "$label"
 }
 
 newest_backup() { find "$BACKUP_DIR" -maxdepth 1 -type f -name "$BACKUP_GLOB" -printf '%f\n' | sort | tail -1; }

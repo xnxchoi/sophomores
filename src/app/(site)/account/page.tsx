@@ -3,19 +3,23 @@
  * Is this really the right way?
  */
 import messages from "../../../../messages/en.json";
-import { TicketAccountEntry } from "@/components/tickets/ticket-account-entry";
+import { getTranslations } from "next-intl/server";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth/server";
-import { memberCleanCallbackQuery, memberSignInHref, memberSignInNext } from "@/lib/member-auth/paths";
-import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
+import { memberCleanCallbackQuery, memberSignInHref } from "@/lib/member-auth/paths";
+import { readHeaderMemberState } from "@/lib/member-auth/header-state.server";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { ReviewCustomerNoticePage } from "@/components/commerce/review-customer-notice";
+import { AccountSettings, type AccountSettingsLabels } from "@/components/account/account-settings";
 
 export const metadata = {
   title: messages.PageMetadata.account,
   robots: { index: false, follow: false }
 };
+
+const labelKeys = ["title", "accountLabel", "accountDescription", "name", "email", "membership", "member", "notMember", "phoneLabel", "phoneDescription", "phoneVerified", "phoneNotVerified", "verifyPhone", "ordersLabel", "ordersDescription", "viewOrders", "securityLabel", "securityDescription", "signOut", "switchAccount", "signingOut", "signOutFailed"] as const;
 
 export default async function MemberAccountStudyPage({
   searchParams
@@ -29,17 +33,26 @@ export default async function MemberAccountStudyPage({
   // Provider failures for other flows return here (errorCallbackURL): only a listed next and a recognised code stay.
   const cleaned = memberCleanCallbackQuery("/account", query, true);
   if (cleaned) redirect(cleaned);
-  // Owner, 24 Nov: a signed-out visitor is redirected to the sign-in page, never shown the sign-in modal. A listed
-  // next and a recognised provider error code carry over; without a next, sign-in ends at shop home (owner, 24 Nov).
-  if (!(await currentUser())) redirect(memberSignInHref(query?.next, query?.error));
+  // Owner, 24 Nov: a signed-out visitor is redirected to the sign-in page, never shown the sign-in modal.
+  const user = await currentUser();
+  if (!user) redirect(memberSignInHref(query?.next, query?.error));
+  // Membership comes from the existing header helper. Owner, 26 Nov: the signed-in account still shows when that check
+  // is unavailable; the membership row is left out then, not guessed.
+  const membership = await readHeaderMemberState(await headers());
+  const t = await getTranslations("AccountSettings");
+  const labels = Object.fromEntries(labelKeys.map(key => [key, t(key)])) as AccountSettingsLabels;
   return (
-    // Signed in, the account shows even when its status check fails (owner, 26 Nov: "Account page shoulda fucking
-    // should show the account page when logged in"); only a signed-out visitor sees sign-in, by the redirect above.
-    <TicketAccountEntry
-      signedIn
-      initialFlow="login"
-      returnPath={query?.next === "/account" ? "/shop" : memberSignInNext(query?.next)}
-      initialCapabilities={await loadPublicMemberCapabilities()}
-    />
+    <main className="px-4 py-8 md:px-8">
+      <AccountSettings
+        labels={labels}
+        data={{
+          name: user.name,
+          email: user.email,
+          phoneNumber: user.phoneNumber ?? null,
+          phoneNumberVerified: !!user.phoneNumberVerified,
+          member: membership.state === "signed-in" ? membership.member : null,
+        }}
+      />
+    </main>
   );
 }

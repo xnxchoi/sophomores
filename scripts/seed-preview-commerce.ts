@@ -7,7 +7,7 @@ import { commerceDisclosure, type PolicyKey } from "../src/lib/commerce/disclosu
 import { loadTossConfig } from "../src/lib/commerce/toss/config";
 import { canSettleTestCard } from "../src/lib/commerce/payments/native-live";
 import { isStaffEmail } from "../src/lib/auth/staff-email";
-import { inCommerceTransaction, lockCommerce } from "../src/lib/commerce/_shared/transaction";
+import { inClaimTransaction, lockCommerce } from "../src/lib/commerce/_shared/transaction";
 
 const previewOrigin = "https://preview.sophomores.co";
 const productIDs = ["1001", "1002", "1003", "1004", "1005"]
@@ -24,7 +24,7 @@ function requirePreview() {
   const database = new URL(process.env.DATABASE_URI ?? "");
   const toss = loadTossConfig();
   if (!["postgres:", "postgresql:"].includes(database.protocol) ||
-    database.hostname !== "sophomores-review-pg" || !["", "5432"].includes(database.port) ||
+    database.hostname !== "sophomores-review-pg" || database.port !== "5432" ||
     database.pathname !== "/sophomores_preview" || database.search || database.hash ||
     process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_SERVER_URL !== previewOrigin ||
     process.env.MEMBER_AUTH_ORIGIN !== previewOrigin || !toss || toss.origin !== previewOrigin ||
@@ -74,7 +74,8 @@ async function main() {
     const user = { ...staff, collection: "admins" as const, _strategy: "staff-better-auth" as const };
     const req = await createLocalReq({ user }, payload);
     const local = { req, depth: 0, draft: false, overrideAccess: false } as const;
-    const changes = await inCommerceTransaction(req, async () => {
+    // This boundary awaits native COMMIT; Payload's commitTransaction can swallow a failure.
+    const changes = await inClaimTransaction(req, async () => {
       await lockCommerce(req, ["seed-preview-commerce", ...productIDs.map((id) => `product:${id}`)]);
       const stored = await payload.findGlobal({ ...local, slug: "commerce-publication" });
       const draft = await payload.findGlobal({ ...local, slug: "commerce-publication", draft: true });

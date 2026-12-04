@@ -232,7 +232,10 @@ const quantityRefusal = z.strictObject({ success: z.literal(false), error: z.obj
 
 /** A stale reply or a reply for another cart/account is not an acknowledgement. */
 export async function updateSavedCartLineQuantity(memberID: string, cartID: string, itemID: string, intent: QuantityIntent): Promise<
-  { kind: "saved" | "conflict"; revision: number; currentQuantity: number } | { kind: "refused" | "unknown" }
+  | { kind: "saved"; revision: number; currentQuantity: number }
+  | { kind: "conflict"; revision: number; currentQuantity: number }
+  | { kind: "refused" }
+  | { kind: "unknown" }
 > {
   if (!quantitySchema.safeParse(intent.quantity).success) return { kind: "refused" };
   try {

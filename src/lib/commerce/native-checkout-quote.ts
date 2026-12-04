@@ -68,8 +68,11 @@ export async function readNativeCheckoutStateForMember(req: PayloadRequest): Pro
   if (storedProduct === undefined) return { kind: "closed" };
   const product = nativeEditionProductSchema.safeParse(storedProduct);
   if (!product.success || product.data.id !== line.product) return { kind: "unavailable" };
+  const startsAt = Date.parse(product.data.saleStartsAt);
+  const endsAt = Date.parse(product.data.saleEndsAt);
+  if (!(startsAt < endsAt)) return { kind: "unavailable" };
   const now = Date.now();
-  if (now < Date.parse(product.data.saleStartsAt) || now >= Date.parse(product.data.saleEndsAt)) return { kind: "closed" };
+  if (now < startsAt || now >= endsAt) return { kind: "closed" };
   const quote = await quoteNativeEditionProduct(req, product.data, line.variant, line.quantity);
   if (!quote || quote.customerID !== viewerID || quote.edition.variantID !== line.variant) return { kind: "unavailable" };
   // A bundle's launch event and ticket target must pass the same check prepare makes, or nothing is quoted.

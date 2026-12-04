@@ -81,6 +81,11 @@ test("checkout distinguishes an empty bag, an ended sale, and unreadable purchas
   assert.deepEqual(await readNativeCheckoutStateForMember(fixture({
     savedProduct: { ...product, saleEndsAt: "2001-01-01T00:00:00.000Z" },
   }).req), { kind: "closed" });
+  for (const saleEndsAt of [product.saleStartsAt, "1999-01-01T00:00:00.000Z"]) {
+    assert.deepEqual(await readNativeCheckoutStateForMember(fixture({
+      savedProduct: { ...product, saleEndsAt },
+    }).req), { kind: "unavailable" });
+  }
   assert.deepEqual(await readNativeCheckoutStateForMember(fixture({
     carts: [{ ...activeCart, items: [{ ...activeCart.items[0]!, variant: "other" }] }],
   }).req), { kind: "unavailable" });

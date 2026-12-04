@@ -32,7 +32,7 @@ test("staff refund sends the cancellation only after the native refund-request c
       amount: snapshot.totalAmount, currency: "KRW", paymentMethod: "toss", items: [item],
       toss: { paymentID, snapshot, snapshotHash: commerceSnapshotHash(snapshot), prepareKey: "a".repeat(64),
         clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) } };
-    req.user = { collection: "admins", id: "fixture-admin", role: "admin", _strategy: "staff-better-auth" } as PayloadRequest["user"];
+    req.user = { collection: "admins", id: "fixture-admin", role: "admin", _strategy: "staff-better-auth" } as unknown as PayloadRequest["user"];
     let writes = 0;
     let cancels = 0;
     let reconciles = 0;

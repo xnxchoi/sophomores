@@ -71,7 +71,9 @@ export function createBetterAuthPlugins(
   return [
     memberEmailEntry(origin, async (ip, email) => {
       const [{ getPayload }, { lookupMemberEmail }] = await Promise.all([import("@/payload"), import("@/lib/member-auth/lookup-store.server")]);
-      const { pool } = (await getPayload()).db as PostgresAdapter;
+      const db = (await getPayload()).db;
+      const { pool } = db as unknown as PostgresAdapter;
+      if (db.name !== "postgres" || !pool) throw new Error("Member lookup storage unavailable.");
       return lookupMemberEmail(pool, ip, email);
     }),
     // Keep the installed schema stable, but phone is proof/identification, never authentication.

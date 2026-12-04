@@ -4586,6 +4586,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "message_confirmation_email": {
+          "name": "message_confirmation_email",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": false
+        },
         "message_confirmation_hash": {
           "name": "message_confirmation_hash",
           "type": "varchar",

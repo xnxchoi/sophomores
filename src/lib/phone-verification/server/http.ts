@@ -102,8 +102,7 @@ export function createPhoneVerificationHandlers(deps: Dependencies) {
         if (!input || typeof input !== 'object' || Array.isArray(input)
           || Object.keys(input).join(',') !== 'phone' || typeof (input as { phone: unknown }).phone !== 'string') throw new HttpError(400, 'INVALID_BODY');
         await requireReceiver();
-        // The per-address limit keys on X-Real-IP only behind the configured trusted proxy (local-request.ts);
-        // every other request shares one bucket, so a forged header never buys a fresh limit.
+        // Use X-Real-IP only from the pinned proxy; use the actual TCP peer for direct requests.
         const ipKey = trustedClientAddress(request, configuredRequestOrigin(request, deps.origin) ?? deps.origin) ?? 'loopback';
         const data = await deps.service.issue({ sessionToken: token, phone: (input as { phone: string }).phone, ipKey });
         const response = verificationJson(201, { success: true, data });

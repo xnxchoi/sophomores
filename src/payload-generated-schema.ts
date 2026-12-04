@@ -1777,6 +1777,7 @@ export const pre_launch_signups = pgTable(
     messageConsentVersion: varchar("message_consent_version"),
     messageConfirmedAt: timestamp("message_confirmed_at", { mode: "string", withTimezone: true, precision: 3 }),
     messageConfirmationHash: varchar("message_confirmation_hash"),
+    messageConfirmationEmail: varchar("message_confirmation_email"),
     messageConfirmationExpiresAt: timestamp("message_confirmation_expires_at", { mode: "string", withTimezone: true, precision: 3 }),
     source: varchar("source").default("pre-launch-modal"),
     updatedAt: timestamp("updated_at", {

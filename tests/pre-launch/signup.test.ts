@@ -9,6 +9,7 @@ function store() {
   const rows: Array<Record<string, unknown>> = [];
   return {
     rows,
+    db: { updateOne: async () => null },
     find: async ({ where }: { where: { or: Array<Record<string, { equals: string }>> } }) => {
       const hit = rows.filter((row) => where.or.some((clause) => Object.entries(clause).every(([field, { equals }]) => row[field] === equals)));
       return { totalDocs: hit.length, docs: hit };
@@ -56,7 +57,7 @@ test("message consent is a separate opt-in: off unless ticked, and kept with its
   assert.equal(sent.length, 1);
   assert.equal(db.rows[1].messageConsent, false);
   assert.notEqual(db.rows[1].messageConfirmationHash, sent[0]);
-  const adapter = { updateOne: async ({ where, data, options }: Parameters<Parameters<typeof confirmPreLaunchMessages>[0]["updateOne"]>[0]) => {
+  const adapter = { findOne: async () => db.rows[1], updateOne: async ({ where, data, options }: Parameters<Parameters<typeof confirmPreLaunchMessages>[0]["updateOne"]>[0]) => {
     assert.deepEqual(options, { atomic: true });
     const predicates = where?.and ?? [];
     const hash = predicates[0]?.messageConfirmationHash;
@@ -65,11 +66,15 @@ test("message consent is a separate opt-in: off unless ticked, and kept with its
     const row = db.rows[1];
     if (row.messageConfirmationHash !== hash.equals ||
         String(row.messageConfirmationExpiresAt) <= String(expires.greater_than) ||
-        row.messageConfirmedAt) return null;
+        row.messageConfirmedAt || row.email !== (predicates[3]!.email as { equals: string }).equals ||
+        row.messageConfirmationEmail !== (predicates[4]!.messageConfirmationEmail as { equals: string }).equals) return null;
     Object.assign(row, data);
     return row;
   } } as unknown as Parameters<typeof confirmPreLaunchMessages>[0];
   assert.equal(await confirmPreLaunchMessages(adapter, sent[0], new Date(now.getTime() + 86_400_000)), false);
+  db.rows[1].email = "changed@example.com";
+  assert.equal(await confirmPreLaunchMessages(adapter, sent[0], now), false);
+  db.rows[1].email = optedIn.email;
   assert.equal(await confirmPreLaunchMessages(adapter, sent[0], now), true);
   assert.equal(await confirmPreLaunchMessages(adapter, sent[0], now), false);
   assert.equal(db.rows[1].messageConsent, true);

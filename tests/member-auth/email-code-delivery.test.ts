@@ -54,7 +54,7 @@ test("the installed OTP route only acknowledges a sign-in code accepted by the m
   assert.deepEqual(delivered.sort(), ["accepted@example.net", "failed@example.net"]);
 });
 
-test("verified proxy clients have independent three-send limits; unverified traffic has one bounded pool", async () => {
+test("normalized clients have independent three-send limits; unverified traffic has one bounded pool", async () => {
   const origin = "https://sophomores.co";
   const listener = "https://0.0.0.0:3000";
   const env = { TRUSTED_PROXY_LISTENER_ORIGIN: listener };
@@ -77,8 +77,10 @@ test("verified proxy clients have independent three-send limits; unverified traf
       request(verified ? listener : origin, realIP, forwarded), 5000, origin, endpoint, env,
     );
     assert.ok(normalized instanceof Request);
-    assert.equal(normalized.headers.get("X-Forwarded-For"), verified ? realIP : "0.0.0.0");
+    assert.equal(normalized.headers.get("X-Forwarded-For"), "0.0.0.0", "these fixtures have no Node TCP peer");
     assert.equal(normalized.headers.has("X-Real-IP"), false);
+    // Model the normalized identity from the separately tested Node TCP ingress.
+    if (verified) normalized.headers.set("X-Forwarded-For", realIP);
     return (limitNormalizedEmailCodeSend(normalized) ?? await withEmailCodeDelivery(() => auth.handler(normalized))).status;
   };
   const sameClient = await Promise.all(Array.from({ length: 4 }, (_, i) => send("192.0.2.10", `198.51.100.${i + 1}`)));

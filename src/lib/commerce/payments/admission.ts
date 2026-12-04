@@ -9,7 +9,7 @@ import { projectLocalResult } from './result'
 import { reconciliationPolicy } from './policy'
 import { optionalRelationshipID } from '../purchase-snapshot'
 import { acceptsProviderAttempt, canSettleTestCard, tossKeyMismatch } from './native-live'
-import { accountedProviderGet, assertReconciliationFence, hasRetainedSettlementRisk, paidReviewCustomerLock } from './accounting'
+import { accountedProviderGet, assertReconciliationFence, hasRetainedSettlementRisk, paidReviewCustomerLock, NotificationCapacityUnavailable } from './accounting'
 import { confirmTossPayment } from '../toss/api'
 import { tossPaymentKey } from '../toss/browser'
 import { z } from 'zod'
@@ -156,7 +156,9 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
       let completionUnknown = outcome === 'unknown'
       try { completionUnknown = await endReconciliation(req, outcome) === 'unknown' }
       catch { completionUnknown = true }
-      if (paid) await recordPaidReviewCase(req, identity, event.id, completionUnknown ? 'ownership-unknown' : 'review-required')
+      if (paid && (completionUnknown || !(error instanceof NotificationCapacityUnavailable))) {
+        await recordPaidReviewCase(req, identity, event.id, completionUnknown ? 'ownership-unknown' : 'review-required')
+      }
       if (completionUnknown) throw new ReconciliationCompletionUnknown()
       if (error instanceof PaymentReviewRequired && await cancellationVerified(req, input.paymentID, tuple, event)) return reply('cancellation-verified', 200)
       throw error

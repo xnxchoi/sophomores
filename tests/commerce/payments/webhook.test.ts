@@ -6,6 +6,8 @@ import { createAdapterEndpoints, isVerifiedCommerceWebhook } from '../../../src/
 import { commerceSnapshotHash } from '../../../src/lib/commerce/snapshot-hash'
 import { nativeTransactionFixture } from '../core/native-transaction-fixture'
 import { installEndpointLedger } from './endpoint-ledger-fixture'
+import { secureCommerceEndpoint } from '../../../src/lib/commerce/ecommerce'
+import { attemptAccountingSchema, gateSchema } from '../../../src/lib/commerce/payments/accounting'
 
 const transactionID = '91b6495b-479b-4306-98f1-83b729807aea'
 const paymentID = transactionID.replaceAll('-', '')
@@ -16,27 +18,39 @@ const snapshot = { version: 1 as const, customerID: 'customer-1', cartID: 'cart-
   shippingAmount: 0, totalAmount: 100, orderName: 'Physical product', productVersion: 'v1', eventVersion: 'v1',
   shippingAddress: { country: 'KR' as const, recipientName: 'Recipient', phone: '01012345678', postalCode: '01234', addressLine1: 'Address' } }
 
-test('authenticated read-back dispatches the same configured generated handler on the same native request', async () => {
+test('Paid webhook preserves four slots for a concurrent browser confirm', { timeout: 5000 }, async () => {
   const event = { eventType: 'PAYMENT_STATUS_CHANGED', data: { orderId: paymentID, status: 'CANCELED' } }
   let dispatched = 0
   let reads = 0
+  let now = Date.now()
+  const browserID = '91b6495b-479b-4306-98f1-83b729807aeb'
+  const browserPaymentID = browserID.replaceAll('-', '')
+  const browserSnapshot = { ...snapshot, customerID: 'other-buyer', cartID: '91b6495b-479b-4306-98f1-83b729807aec' }
+  const paymentRow = (id: string) => {
+    const saved = id === browserID ? browserSnapshot : snapshot
+    return { id, createdAt: new Date(now).toISOString(), status: 'pending', customer: saved.customerID, cart: saved.cartID,
+      amount: 100, currency: 'KRW', paymentMethod: 'toss', items: [{ product: saved.productID, quantity: 1 }],
+      toss: { paymentID: id.replaceAll('-', ''), prepareKey: 'a'.repeat(64), snapshot: saved, snapshotHash: commerceSnapshotHash(saved),
+        clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) } }
+  }
   const request = new Request('http://localhost:3000/api/payments/toss/webhooks', { method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(event) })
   const req = Object.assign(request, { user: null, data: undefined,
-    payload: { find: async ({ collection }: { collection: string }) => ({ docs: collection === 'orders' ? [] : [collection === 'commerce-reservations'
-      ? { id: 'reservation-1', attemptID: transactionID, state: 'reserved', customer: snapshot.customerID, product: snapshot.productID,
-        event: snapshot.eventID, releaseID: snapshot.releaseID, snapshotHash: commerceSnapshotHash(snapshot), quantity: 1 }
-      : { id: 'allowance-1', customer: snapshot.customerID, releaseID: snapshot.releaseID }] }),
+    payload: { find: async ({ collection, where }: { collection: string; where?: { attemptID?: { equals: string } } }) => {
+      const id = where?.attemptID?.equals ?? transactionID
+      const saved = id === browserID ? browserSnapshot : snapshot
+      return { docs: collection === 'orders' ? [] : [collection === 'commerce-reservations'
+        ? { id: 'reservation-1', attemptID: id, state: 'reserved', customer: saved.customerID, product: saved.productID,
+          event: saved.eventID, releaseID: saved.releaseID, snapshotHash: commerceSnapshotHash(saved), quantity: 1 }
+        : { id: 'allowance-1', customer: snapshot.customerID, releaseID: snapshot.releaseID }] }
+    },
       db: { name: 'postgres', sessions: { 'webhook-db': { db: { execute: async () => undefined } } },
         findOne: async () => ({ id: snapshot.productID }), beginTransaction: async () => 'webhook-db',
         commitTransaction: async () => undefined, rollbackTransaction: async () => undefined },
-      findByID: async ({ collection }: { collection: string }) => collection === 'users'
+      findByID: async ({ collection, id }: { collection: string; id: string }) => collection === 'users'
       ? { id: snapshot.customerID, email: 'member@example.com' }
-      : { id: transactionID, createdAt: new Date().toISOString(), status: 'pending', customer: snapshot.customerID, cart: snapshot.cartID,
-        amount: 100, currency: 'KRW', paymentMethod: 'toss', items: [{ product: snapshot.productID, quantity: 1 }],
-        toss: { paymentID, prepareKey: 'a'.repeat(64), snapshot, snapshotHash: commerceSnapshotHash(snapshot),
-          clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) } },
+      : paymentRow(id),
       config: { endpoints: [{ path: '/payments/toss/confirm-order', method: 'post', handler: async (same: PayloadRequest) => {
         dispatched++
         assert.equal(same === req, true)
@@ -46,14 +60,41 @@ test('authenticated read-back dispatches the same configured generated handler o
         return Response.json({ orderID: 'order-1' })
       } }] } } }) as unknown as PayloadRequest
   const text = req.text
-  const native = await nativeTransactionFixture()
+  const startedAt = now
+  const native = await nativeTransactionFixture({ queryRows: (sql) => sql.includes('reconciliation_started')
+    ? [{ reconciliation_started: String(startedAt) }]
+    : sql.includes('reconciliation_locked') ? [{ reconciliation_locked: true }]
+      : sql.includes('reconciliation_now') ? [{ reconciliation_now: String(now) }] : [] })
   native.adapter.findOne = req.payload.db.findOne
   req.payload.db = native.adapter as unknown as PayloadRequest['payload']['db']
-  installEndpointLedger(req)
+  const ledger = installEndpointLedger(req)
+  const gate = () => gateSchema.parse([...ledger.values()].find(row => row.scope === 'reconciliation-provider-global')?.state)
+  let browserAdmitted = false
+  const browserConfirm = secureCommerceEndpoint({ path: '/payments/toss/confirm-order', method: 'post', handler: () => assert.fail('Fixture does not settle') },
+    async () => browserSnapshot.customerID, { config, getPayment: async ({ paymentId }) => {
+      assert.equal(paymentId, browserPaymentID)
+      assert.equal(gate().reservations[0]?.remaining, 3)
+      browserAdmitted = true
+      return { id: browserPaymentID, status: 'IN_PROGRESS', currency: 'KRW', customer: { id: browserSnapshot.customerID },
+        amount: { total: 100, paid: 0, cancelled: 0 }, disputes: [] }
+    } })
   const endpoint = createAdapterEndpoints({ config,
     getPayment: async ({ paymentId }) => {
       assert.equal(paymentId, paymentID)
       reads++
+      if (reads === 1) now += 1000
+      if (reads === 2) {
+        const active = attemptAccountingSchema.parse([...ledger.values()].find(row => row.scope === `reconciliation-attempt:${transactionID}`)?.state).active
+        assert.equal(active?.notification, true)
+        assert.equal(active?.remaining, 1, 'webhook still has follow-up work')
+        assert.deepEqual(gate().reservations, [])
+        const browser = Object.assign(new Request(config.origin + '/api/payments/toss/confirm-order', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ transactionID: browserID, paymentID: browserPaymentID, cartID: browserSnapshot.cartID }),
+        }), { payload: req.payload, user: { id: browserSnapshot.customerID, collection: 'users' } }) as unknown as PayloadRequest
+        assert.equal((await browserConfirm.handler(browser)).status, 202)
+        assert.equal(browserAdmitted, true)
+      }
       return { id: paymentID, status: 'PAID', method: 'CARD', customer: { id: snapshot.customerID },
         currency: 'KRW', amount: { total: 100, paid: 100, cancelled: 0 }, disputes: [] }
     } }).find((item) => item.path === '/webhooks')!

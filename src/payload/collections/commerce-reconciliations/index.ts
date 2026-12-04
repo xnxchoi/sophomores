@@ -3,7 +3,7 @@ import { commerceServerWrite } from '@/lib/commerce/access'
 import { attemptAccountingSchema, gateSchema, reconciliationEventSchema, reconciliationCatchupSchema, settlementObservationSchema, reconciliationEventScope, paidReviewCaseSchema, paidReviewScope, paidDispositionSchema, paidDispositionScope, paymentContradictionSchema, paymentContradictionScope } from '@/lib/commerce/payments/accounting'
 import { isAppliedPartialReversal, isVerifiedPaymentCancellation } from '@/lib/commerce/payments/review'
 import { partialReceiptSchema, partialReceiptScope } from '@/lib/commerce/payments/accounting'
-import { providerNotificationScope } from '@/lib/commerce/payments/accounting'
+import { providerNotificationIngressScope, providerNotificationScope } from '@/lib/commerce/payments/accounting'
 import { refundRequestSchema, refundRequestScope } from '@/lib/commerce/payments/refund'
 import { seatSweepSchema, seatSweepScope } from '@/lib/commerce/seat-release'
 import { isTransferDispositionDecision, isTransferReceiptDecision, transferDispositionSchema, transferDispositionScope, transferReceiptSchema, transferReceiptScope } from '@/lib/commerce/bank-transfer'
@@ -90,7 +90,8 @@ export const CommerceReconciliations: CollectionConfig = {
       // Customer email claims (src/lib/commerce/mail): created claimed, then sent or failed once.
       assertCommerceMailState(scope, operation, data.state ?? originalDoc?.state, originalDoc?.state)
     }
-    else if (scope === 'reconciliation-provider-global' || scope === providerNotificationScope) gateSchema.parse(data.state)
+    else if (scope === 'reconciliation-provider-global' || scope === providerNotificationScope ||
+      scope === providerNotificationIngressScope) gateSchema.parse(data.state)
     else throw new Error('Invalid reconciliation scope')
     return data
   }],

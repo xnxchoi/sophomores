@@ -8,7 +8,7 @@ import { assertPaymentRiskReviewed, assertPurchaseWithoutPaidReview, failedEvide
 import { createPendingEndpoint } from './pending'
 import { createResultEndpoint } from './result'
 import { ReconciliationCompletionUnknown, runReconciliation, settleIfProviderPaid } from './admission'
-import { admitProviderRoutingRead, cancellationGeneration, hasAppliedPartialReversal, withPaidReviewDecision, withSignedRiskEvidence } from './accounting'
+import { admitProviderRoutingRead, cancellationGeneration, hasAppliedPartialReversal, withPaidReviewDecision, withSignedRiskEvidence, NotificationCapacityUnavailable } from './accounting'
 import { getTossPayment, tossWebhookSchema } from '../toss/api'
 import { orderIdFromPaymentId, providerPaymentId as paymentIdSchema } from './payment-id'
 import { classifyPaymentRisk, validatePaidPayment, verifiesPartialCancellation } from './proof'
@@ -19,6 +19,7 @@ import { acceptsProviderAttempt, canRecordTestCard, tossKeyMismatch } from './na
 
 const verifiedWebhooks = new WeakMap<PayloadRequest, { id: string; type: string }>()
 const notificationRequests = new WeakSet<PayloadRequest>()
+export const isProviderNotification = (req: PayloadRequest): boolean => notificationRequests.has(req)
 let pendingNotifications = 0
 const maxPendingNotifications = 2
 /** A capability held for one verified native request dispatch, never req.context/body. */
@@ -160,6 +161,7 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
         pendingNotifications--
       }
     } catch (error) {
+      if (error instanceof NotificationCapacityUnavailable) return notificationBusy()
       // Unknown completion stays a 503 so Toss redelivers; every other failure is the generic 409.
       return error instanceof ReconciliationCompletionUnknown ? response(503, { message: 'Payment outcome is being confirmed' }) : unavailable()
     }
@@ -202,7 +204,7 @@ export async function reconcileProviderPayment(req: PayloadRequest, paymentID: s
     req.user = { ...customer, collection: 'users' } as PayloadRequest['user']
     req.data = data
     req.text = async () => JSON.stringify(data)
-    if (!await admitProviderRoutingRead(req, notificationRequests.has(req) ? 'notification' : 'internal')) return notificationBusy()
+    if (!await admitProviderRoutingRead(req, isProviderNotification(req) ? 'notification' : 'internal')) return notificationBusy()
     // Transport admission is not evidence. Only the authenticated response below can start reconciliation.
     const routed = await (deps.getPayment ? deps.getPayment({ paymentId: paymentID }) : getTossPayment(config, paymentID))
     const observed = z.object({ status: z.string().max(40), lastTransactionKey: z.string().min(1).max(200).nullish(),

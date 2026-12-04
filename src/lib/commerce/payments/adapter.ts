@@ -24,7 +24,7 @@ import { confirmTossPayment, getTossPayment, type ConfirmResult } from '../toss/
 import { orderIdFromPaymentId, paymentIdFromOrderId, providerPaymentId } from './payment-id'
 import { classifyReconciliationPayment, minimalPaymentRiskProof } from './proof'
 import { createAdapterEndpoints } from './endpoints'
-import { accountedProviderGet, assertReconciliationFence, appendSettlementObservation, assertOrdinaryReconciliation, retainReconciliationRisk, readUnresolvedSettlementProof, paidReviewCustomerLock } from './accounting'
+import { accountedProviderGet, assertReconciliationFence, appendSettlementObservation, assertOrdinaryReconciliation, retainReconciliationRisk, readUnresolvedSettlementProof, paidReviewCustomerLock, NotificationCapacityUnavailable } from './accounting'
 import { assertPurchaseWithoutPaidReview, deferPaymentRisk, hasUnresolvedPaidReview, PaymentReviewRequired } from './review'
 import { isRetiredInspectionAttempt } from './inspection-retirement'
 import { currentRefundTerms, noteRefundTermsChange, sameRefundTerms } from './refund-terms'
@@ -100,6 +100,7 @@ export async function readSettlementProof(req: PayloadRequest, paymentID: string
   let evidence: unknown
   try { evidence = await providerPayment(config, deps, paymentID, req) }
   catch (error) {
+    if (error instanceof NotificationCapacityUnavailable) throw error
     // If there was no acknowledged debit or the fence is lost, refuse the
     // journal write instead of inventing an observation about the provider.
     await appendSettlementObservation(req, 'completion-unknown')

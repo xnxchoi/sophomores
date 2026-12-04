@@ -160,6 +160,38 @@ These are the steps used on 3–4 Dec, relayed by the coordinator. Run them as `
 - **Installed 4 Dec 2026 (09:27 KST)** from main `251a7e23a` (sha256 `2cee40a4…`), after preview was running `251a7e23a`. The previous copy is kept as `/var/lib/sophomores-deploy/sophomores-deploy-swap.prev-20261204`; `sophomores-deploy-recover` still points to the installed script.
   - No-op check, with no swap run: the swap's own `healthy()` and `ready()` probe commands, run against the live container with its release, both exit 0. The ingress URL names the same release.
 
+## Client address and nginx's app-side address
+
+**Applied 4 Dec 2026, 10:28–10:29 KST**, after two reviewers passed round 4 (ctx_6e07f08117c9, ctx_40657bdd529b) and the owner said "One last round, then apply". The scripts that ran are kept as-is in `deployment/ops/one-shot/`. Their reasoning, evidence and tests are in the hardening packet `realip-pin-20261204`.
+
+**Real-IP trust removed** (`20261204-realip-drop.sh`, PASS):
+- `production.conf:25` (`include /etc/nginx/cloudflare.conf;`, http scope) is commented out.
+  - It made every vhost, preview included, take `$remote_addr` from `CF-Connecting-IP` when the TCP peer was in a Cloudflare range.
+  - No vhost is behind Cloudflare: all names resolve to the origin, and the name servers are Spaceship, ksdom.kr and kscloud.kr.
+  - The owner set up a free Cloudflare service in The Hideaway days. Nothing uses it now.
+  - Cloudflare-range peers do reach the origin directly: 139 of 300,000 log lines between 28 Oct and 3 Dec.
+- `production.conf:136` (the Hideaway upstream): `X-Forwarded-For` is now `$remote_addr`, not the appended chain. That upstream is only the 503 holder.
+- **The file must keep its inode.** `/home/deploy/thehideaway/nginx/sites-enabled/production.conf` is a single-file bind mount. Edit it only by writing into the open file (the script uses one descriptor), never `sed -i` or `mv`. `/home/deploy/thehideaway` is a git checkout and this file has local changes: a `git checkout` or `git pull` there would bring the Cloudflare include back.
+- Effective config: no `real_ip_header` or `set_real_ip_from` is active.
+- Spoofed probes (`CF-Connecting-IP: 203.0.113.77`, `X-Forwarded-For: 198.51.100.9`) log the real peer before and after:
+  - from the Mac: `14.39.22.40 … "hardy-realip-mac-before-…"` and `14.39.22.40 … "hardy-realip-mac-after-…"`;
+  - from the VPS: `58.229.253.225` both times.
+- Baseline and receipt: `/var/lib/sophomores-ops/realip-20261204/20261204T012812Z/`.
+- **Rollback** under both locks (`/run/lock/sophomores-preview.lock`, `/run/lock/hideaway-nginx-tls.lock`): write `production.conf.orig` back into the same inode, then `docker exec nginx nginx -t` and reload.
+
+**nginx pinned on the nginx-to-app network** (`20261204-pin-nginx-ingress.sh`, PASS):
+- `sophomores-review-ingress` (internal, `br-sph-ing13`, 172.29.13.0/24, gw .1) was recreated with `--ip-range 172.29.13.128/25`. nginx is attached with a fixed `172.29.13.2`, outside that range, so no other container can be given it.
+- nginx's Compose file `/var/lib/sophomores-ops/shop-https-20261202/live.json` now lists the network with `ipv4_address: 172.29.13.2`. The next `compose up` for project `theestate` will recreate nginx because the config changed. Run it in a window.
+- **Staging only, not authentication.** The app is not on this network yet, and `TRUSTED_PROXY_PEER_ADDRESS` is unset.
+- The later step 2c belongs to the Auth Module Worker and gets its own review:
+  - `APP_NETWORK=sophomores-review-ingress` and the trust setting are applied with their deploy;
+  - this happens only after they verify, on the server, the TCP peer the app observes, the app's membership of this bridge, and that no other path (the DB, egress or host networks) can reach the app with that source.
+- What the pin relies on: nginx and the app share exactly one network. A second shared network would make the peer ambiguous.
+- Baselines and receipt: `/var/lib/sophomores-ops/pin-20261204/20261204T012920Z/`.
+- **Rollback:** under both locks, recreate the network from `network.before.json` with no range, reconnect nginx dynamically, and write `live.json.orig` back (checking its sha256).
+
+**After both:** preview `/` 401, `/ar/` 303, `/api/health` 200, `/api/health/ready` 200; hideawayseoul.com and lostinseoul.com/lostinseoul 503; sophomores.co 404; `key-grant-tick.timer` active with the 10:29 tick clean; `systemctl --failed` empty.
+
 ## Containers
 
 **Removed 4 Dec 2026:** seven October preview containers that nginx no longer routed to:

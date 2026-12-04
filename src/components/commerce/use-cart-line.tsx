@@ -1,44 +1,80 @@
 "use client";
-import { useState, useSyncExternalStore } from "react";
-import { addGuestCartLine, listGuestCart, removeGuestCartLine, subscribeGuestCart } from "@/lib/commerce/browser-cart";
-import { useShopViewer, verifyShopViewer } from "./shop/use-shop-viewer";
 
-/**
- * One product's line in the shopper's cart, for an add control (the editions shelf's add row, the Osklen product page's
- * add-to-bag). Through Auth's browser cart (its exports only); a member's cart takes it at sign-in.
- * Scoped to the shop's viewer (Review-B HOLD on 0336e57b, Auth-editions' boundary): while it is unknown nothing shows as
- * selected and nothing changes; each add or remove first re-verifies the same viewer, passes that member to Auth's
- * helpers, and is awaited. `onAdded` runs only on a confirmed add for the viewer still looking; a refusal is `failure`,
- * shown only to the viewer it happened to. One action at a time. `unavailable` (sold out, or stock that can't be
- * confirmed) refuses an add up front (owner, 29 Nov: disabled and saying why, never refused after the click).
- */
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
+import { addGuestCartLine, addSavedCartLine, listGuestCart, readSavedCart, removeGuestCartLine, removeSavedCartLine,
+  subscribeGuestCart, subscribeSavedCart, type SavedCartSnapshot } from "@/lib/commerce/browser-cart";
+import { watchPrivateView } from "@/lib/member-auth/private-view";
+import { currentShopViewer, useShopViewer, verifyShopViewer } from "./shop/use-shop-viewer";
+
+/** Guest selection is local; the same control reads and changes the saved cart for a verified member. */
 export function useCartLine(productID: string, unavailable: boolean, onAdded?: () => void) {
   const viewer = useShopViewer();
-  const known = viewer !== undefined;
-  const inCart = useSyncExternalStore(subscribeGuestCart,
-    () => known && listGuestCart(undefined, viewer ?? undefined).some((line) => line.productID === productID), () => false);
+  const refreshHeader = useHeaderCartRefresh();
+  const local = useSyncExternalStore(subscribeGuestCart,
+    () => viewer === null && listGuestCart().some((line) => line.productID === productID), () => false);
+  const [saved, setSaved] = useState<{ memberID: string; cart: SavedCartSnapshot }>();
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState<{ viewer: string | null; kind: "add" | "remove" } | null>(null);
-  const failure = failed && failed.viewer === viewer ? failed.kind : null;
+  const inFlight = useRef(false);
+  const [failed, setFailed] = useState<{ viewer: string | null; productID: string; kind: "add" | "remove" } | null>(null);
+  const ownCart = typeof viewer === "string" && saved?.memberID === viewer ? saved.cart : undefined;
+  const known = viewer !== undefined;
+  const inCart = viewer === null ? local : !!ownCart?.lines.some((line) => line.productID === productID);
+  const failure = viewer !== undefined && failed?.viewer === viewer && failed.productID === productID ? failed.kind : null;
+
+  useEffect(() => {
+    setSaved(undefined);
+    if (typeof viewer !== "string") return;
+    let readID = 0;
+    function conceal() { readID += 1; setSaved(undefined); }
+    const memberID = viewer;
+    function load() {
+      const mine = ++readID;
+      const stillCurrent = () => mine === readID && currentShopViewer() === memberID && document.visibilityState === "visible";
+      void readSavedCart(memberID, { stillCurrent }).then((cart) => {
+        if (stillCurrent()) setSaved(cart ? { memberID, cart } : undefined);
+      });
+    }
+    const unsubscribe = subscribeSavedCart((owner) => { if (owner === memberID) load(); });
+    const stopWatching = watchPrivateView({ conceal, reveal: () => { conceal(); load(); }, recheckOnFocus: true });
+    load();
+    return () => { readID += 1; unsubscribe(); stopWatching(); };
+  }, [viewer]);
 
   async function change(kind: "add" | "remove") {
-    if (pending || !known || (unavailable && kind === "add")) return;
-    const before = viewer;
+    if (inFlight.current || !known || (unavailable && kind === "add")) return;
+    inFlight.current = true;
     setPending(true);
     setFailed(null);
+    let check: Awaited<ReturnType<typeof verifyShopViewer>>;
     try {
-      const check = await verifyShopViewer();
-      if (!check || check.viewer !== before) return;
-      const memberID = check.viewer ?? undefined;
-      // Checked inside the cart's lock too: an action queued there for a viewer who has since left writes nothing.
-      const ok = kind === "add"
-        ? await addGuestCartLine(productID, undefined, { memberID, stillCurrent: check.isCurrent })
-        : await removeGuestCartLine(productID, undefined, memberID, { stillCurrent: check.isCurrent });
-      // Any recheck since (a switch, or even the same member again): nothing is reported for it.
+      check = await verifyShopViewer();
+      if (!check || check.viewer !== viewer) return;
+      let ok: boolean;
+      if (check.viewer === null) {
+        const options = { stillCurrent: check.isCurrent };
+        ok = kind === "add" ? await addGuestCartLine(productID, undefined, options)
+          : await removeGuestCartLine(productID, undefined, undefined, options);
+      } else if (kind === "add") {
+        const result = await addSavedCartLine(check.viewer, productID, { stillCurrent: check.isCurrent });
+        ok = result.outcome === "written";
+        if (result.outcome === "account-changed") refreshHeader?.("viewer");
+      } else {
+        const cart = await readSavedCart(check.viewer, { stillCurrent: check.isCurrent });
+        const item = cart?.lines.find((line) => line.productID === productID);
+        ok = !!(cart?.cartID && item && await removeSavedCartLine(check.viewer, cart.cartID, item.itemID, check.isCurrent));
+      }
+      // Deliver the verified receipt to the layout even if the product panel unmounted.
+      if (ok && check.viewer !== null) refreshHeader?.("cart", check.viewer);
       if (!check.isCurrent()) return;
-      if (!ok) { setFailed({ viewer: check.viewer, kind }); return; }
+      if (!ok) { setFailed({ viewer: check.viewer, productID, kind }); return; }
       if (kind === "add") onAdded?.();
-    } finally { setPending(false); }
+    } catch {
+      if (check?.isCurrent()) setFailed({ viewer: check.viewer, productID, kind });
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
   }
   return { known, inCart, pending, failure, change };
 }

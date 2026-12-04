@@ -1,5 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
+import { authShopOrigin } from "@/lib/auth/shop-host";
 import { adapterConfig } from "@/lib/commerce/payments/adapter";
 import { nativeProductionCheckoutState } from "@/lib/commerce/payments/native-live";
 
@@ -10,7 +11,10 @@ export async function readNativeCheckoutState() {
     if (state === "disabled") return state;
     const incoming = await headers();
     const host = new URL(config.origin).host;
-    if (incoming.get("host") !== host || (incoming.has("x-forwarded-host") && incoming.get("x-forwarded-host") !== host)) return "disabled";
+    const previewShop = state === "test" && host === "preview.sophomores.co" ? authShopOrigin(config.origin) : null;
+    const requestHost = incoming.get("host");
+    if ((requestHost !== host && (!previewShop || requestHost !== new URL(previewShop).host)) ||
+      (incoming.has("x-forwarded-host") && incoming.get("x-forwarded-host") !== requestHost)) return "disabled";
     return state;
   } catch { return "disabled" as const; }
 }

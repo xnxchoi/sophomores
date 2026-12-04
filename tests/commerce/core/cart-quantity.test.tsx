@@ -17,7 +17,7 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
   }
   let quantity = 1;
   let maxQuantity = 4;
-  const writeResults: ("refuse" | "timeout" | "delay" | "lose-receipt")[] = [];
+  const writeResults: ("refuse" | "timeout" | "delay" | "lose-receipt" | "round-trip")[] = [];
   let delayed: QuantityIntent | undefined;
   let savedIntent: QuantityIntent | undefined;
   let revision = 0;
@@ -73,6 +73,11 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
       if (result === "delay") delayed = intent;
       throw new DOMException("Write response timed out", "TimeoutError");
     }
+    if (result === "round-trip") {
+      const next = { operationID: crypto.randomUUID(), baseRevision: revision, quantity: 2 };
+      assert.equal(apply(next), "applied");
+      assert.equal(apply({ operationID: crypto.randomUUID(), baseRevision: revision, quantity: 1 }), "applied");
+    }
     const outcome = apply(intent);
     if (result === "lose-receipt") return new Response("malformed acknowledgement");
     return Response.json({ cartID: "cart", owner: "buyer", itemID, ...intent, outcome, revision, currentQuantity: quantity },
@@ -102,9 +107,17 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
     await act(async () => { fireEvent.keyDown(input, { key: "Enter" }); });
     assert.deepEqual(writes, []);
     assert.equal(count(), "1");
+    writeResults.push("round-trip");
+    fireEvent.change(input, { target: { value: "4" } });
+    await act(async () => { fireEvent.keyDown(input, { key: "Enter" }); });
+    assert.deepEqual(writes.splice(0), [4], "no second write after another device changed 1 to 2 and back to 1");
+    assert.equal(count(), "1");
+    assert.ok(view.getByText("We couldn't change the quantity. Try again."));
+    assert.ok(view.getByRole("link", { name: "Continue to checkout" }));
     fireEvent.change(input, { target: { value: "4" } });
     staleRead = cart();
     await act(async () => { fireEvent.keyDown(input, { key: "Enter" }); });
+    assert.equal(intents.at(-1)?.baseRevision, 2, "only a new edit uses the refreshed revision");
     assert.equal(count(), "1", "the post-ack GET was older than the acknowledgement");
     assert.equal(view.queryByRole("link", { name: "Continue to checkout" }), null);
     await act(async () => { fireEvent.click(view.getByRole("button", { name: "Refresh cart" })); });

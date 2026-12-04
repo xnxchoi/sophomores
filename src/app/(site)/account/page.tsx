@@ -40,7 +40,7 @@ export default async function MemberAccountStudyPage({
   // is unavailable; the membership row is left out then, not guessed.
   const membership = await readHeaderMemberState(await headers());
   const t = await getTranslations("AccountSettings");
-  const labels = Object.fromEntries(labelKeys.map(key => [key, t(key)])) as AccountSettingsLabels;
+  const labels: AccountSettingsLabels = Object.fromEntries(labelKeys.map(key => [key, t(key)])) as Record<(typeof labelKeys)[number], string>;
   return (
     <main className="px-4 py-8 md:px-8">
       <AccountSettings

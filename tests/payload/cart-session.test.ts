@@ -4,16 +4,18 @@ import { postgresAdapter } from "@payloadcms/db-postgres";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { CookieJar } from "jsdom";
-import { buildConfig, createPayloadRequest, getPayload, meOperation } from "payload";
+import { buildConfig, createPayloadRequest, getPayload, handleEndpoints, meOperation } from "payload";
 import { betterAuthPlugin } from "payload-auth/better-auth";
 import { customerAccess } from "@/lib/auth/access";
 import { sharedAuthCookieOptions } from "@/lib/auth/shop-host";
+import { commerceOwnerRead } from "@/lib/commerce/access";
 import { Admins } from "@/payload/collections/admins";
 import { staffCmsLoginPlugin } from "@/payload/admin/staff-login-plugin";
 
 test("a dual-role account uses its canonical customer session on both cart hosts and keeps its CMS identity", async (t) => {
   const origin = "https://preview.sophomores.co";
   const shop = "https://shop.preview.sophomores.co";
+  const cartID = crypto.randomUUID();
   const env = { NEXT_PUBLIC_SERVER_URL: origin, PREVIEW_RUNTIME: "sandbox", REVIEW_OWNER_EMAIL: undefined };
   for (const [key, value] of Object.entries(env)) {
     const previous = process.env[key];
@@ -41,7 +43,11 @@ test("a dual-role account uses its canonical customer session on both cart hosts
   const config = buildConfig({
     secret, telemetry: false, typescript: { autoGenerate: false }, admin: { user: "admins" },
     db: postgresAdapter({ pool: {}, push: false }),
-    collections: [Admins, { slug: "users", auth: { disableLocalStrategy: true }, access: customerAccess, fields: [] }],
+    collections: [
+      Admins,
+      { slug: "users", auth: { disableLocalStrategy: true }, access: customerAccess, fields: [] },
+      { slug: "carts", access: { read: commerceOwnerRead }, fields: [{ name: "customer", type: "relationship", relationTo: "users" }] },
+    ],
     plugins: [betterAuthPlugin({ betterAuthOptions: { baseURL: origin, secret, advanced }, users: { slug: "users" } }), staffCmsLoginPlugin],
   });
   const payload = await getPayload({ config, disableDBConnect: true, disableOnInit: true, cron: true });
@@ -58,9 +64,15 @@ test("a dual-role account uses its canonical customer session on both cart hosts
     assert.equal(args.id, account.id, "the cookie, not query or cart ID, chooses the account");
     if (args.overrideAccess === false) {
       assert.equal(args.req?.user?.id, account.id);
-      return { id: account.id, cart: { docs: ["own-open-cart"] } };
+      return { id: account.id, cart: { docs: [cartID] } };
     }
     return { id: account.id };
+  });
+  const count = t.mock.method(payload.db, "count", async ({ collection, req }: Parameters<typeof payload.db.count>[0]) => {
+    assert.equal(collection, "carts");
+    assert.equal(req?.user?.collection, "admins");
+    assert.equal(req.user?.id, admin.id);
+    return { totalDocs: 3 };
   });
   const read = async (host: string, path: string, method = "GET", includeCookie = true) =>
     createPayloadRequest({ config, request: new Request(host + path, { method, headers: includeCookie ? await headers(host) : undefined }) });
@@ -70,16 +82,20 @@ test("a dual-role account uses its canonical customer session on both cart hosts
     const req = await read(host, "/api/users/me?depth=0&select[id]=true&select[cart]=true");
     assert.equal(req.user?.collection, "users");
     const answer = await meOperation({ collection: payload.collections.users!, req, depth: 0, select: { id: true, cart: true } });
-    assert.deepEqual(answer.user && "cart" in answer.user ? answer.user.cart : null, { docs: ["own-open-cart"] });
-    for (const [path, method] of [["/api/carts/own-open-cart", "GET"], ["/api/carts/own-open-cart/", "PATCH"],
-      ["/api/carts", "POST"], ["/api/carts/own-open-cart/remove-item", "POST"]] as const) {
+    assert.deepEqual(answer.user && "cart" in answer.user ? answer.user.cart : null, { docs: [cartID] });
+    for (const [path, method] of [[`/api/carts/${cartID}`, "GET"], [`/api/carts/${cartID}/`, "PATCH"],
+      ["/api/carts", "POST"], [`/api/carts/${cartID}/remove-item`, "POST"]] as const) {
       assert.equal((await read(host, path, method)).user?.id, account.id);
     }
     assert.equal((await read(host, "/api/users/me", "GET", false)).user, null);
-    for (const path of ["/vault", "/api/admins/me", "/api/carts", "/api/carts/own-open-cart/access"]) {
+    for (const path of ["/vault", "/api/admins/me", "/api/carts", `/api/carts/${cartID}/access`, "/api/carts/versions"]) {
       assert.equal((await read(host, path)).user?.collection, "admins", path);
     }
+    const cartCount = await handleEndpoints({ config, request: new Request(host + "/api/carts/count", { headers: await headers(host) }) });
+    assert.equal(cartCount.status, 200);
+    assert.deepEqual(await cartCount.json(), { totalDocs: 3 });
   }
+  assert.equal(count.mock.callCount(), 2, "Payload dispatched the count endpoint once per host");
   const isolated = await jar.getCookieString("https://sophomores.co");
   assert.equal(isolated, "", "the preview cookie does not escape to the production apex");
   delete process.env.PREVIEW_RUNTIME;

@@ -1,4 +1,5 @@
 import type { AuthStrategy, AuthStrategyResult, Payload } from "payload";
+import { z } from "zod";
 import { ensureStaffAdminProvisioned, isVerifiedStaff } from "./staff";
 import { isReviewCopyRequest } from "./review-editor-policy";
 
@@ -101,8 +102,10 @@ export const staffBetterAuthStrategy: AuthStrategy = {
       const api = payload.config.routes.api;
       const cartPrefix = `${api}/carts/`;
       const parts = path.startsWith(cartPrefix) ? path.slice(cartPrefix.length).split("/") : [];
-      const cartDocument = parts.length === 1 && Boolean(parts[0]);
-      const cartAction = parts.length === 2 && Boolean(parts[0]) &&
+      // Payload dispatches reserved collection paths (e.g. /count) ahead of /:id.
+      const cartID = z.uuid().safeParse(parts[0]).success;
+      const cartDocument = parts.length === 1 && cartID;
+      const cartAction = parts.length === 2 && cartID &&
         ["add-item", "remove-item", "update-item", "clear"].includes(parts[1]!);
       const shopperRequest =
         (req.method === "GET" && (path === `${api}/users/me` || cartDocument)) ||

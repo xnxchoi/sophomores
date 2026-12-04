@@ -51,9 +51,9 @@ Environments (Settings → Environments), each with its own secrets and variable
 - `GHCR_READ_TOKEN` is optional. Leave it unset for a public package; for a private package, use a token
   with `read:packages` only so the VPS can pull the image.
 
-## OPEN follow-up: provenance on the privileged path
+## Provenance on the privileged path (cosign keyless, 4 Dec 2026)
 
-`sophomores-deploy-release` does not yet verify its digests on the VPS, so a direct sudo caller can pass any digest in the repository. The workflow checks the migrate digest against the key-grant receipt in GitHub before it calls the release. Planned (option A, cosign keyless): attest both images in the build workflows, install cosign on the VPS, verify the attestation for the commit inside the release. Open, not installed; see [VPS-OPS.md](VPS-OPS.md), "Deploy: migrate, then swap".
+Both build workflows attest each pushed digest with cosign keyless (GitHub OIDC). `sophomores-deploy-release` verifies the app and migrate digests on the VPS before any backup or migration: the attestation must be signed by this repository's build workflows through GitHub's OIDC issuer. Production accepts only a build of `main`; preview also accepts a branch build of this repository. The signed commit must be the image's release label, and the certificate's own commit claim must match it too. Details, and the test evidence, are in [VPS-OPS.md](VPS-OPS.md), "Deploy: migrate, then swap".
 
 ## What goes on the VPS (Maintenance, on Courtney's GO)
 

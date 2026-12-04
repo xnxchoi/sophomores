@@ -37,6 +37,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
 
   # Production checks run before the approval prompt, so the owner is asked only about a promotion that can proceed.
   verify:

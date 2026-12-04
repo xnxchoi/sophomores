@@ -19,6 +19,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,6 +59,23 @@ jobs:
         run: |
           echo "Key-job image for install-key-job.sh --image: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
           echo "$IMAGE"
+
+      # cosign v3.1.6 from its release, pinned by SHA-256 (the same binary the VPS verifies with).
+      - name: Install cosign
+        run: |
+          curl -fsSL -o cosign https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+          echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  cosign" | sha256sum -c -
+          sudo install -m 755 cosign /usr/local/bin/cosign
+
+      # Keyless attestation of the release: this image digest, bound to the commit it was built from and to this
+      # workflow's identity. deployment/ops/deploy-release.sh verifies it on the VPS before it migrates or swaps.
+      - name: Attest the release
+        env:
+          IMAGE: ${{ steps.ref.outputs.image }}@${{ steps.push.outputs.digest }}
+          WORKFLOW: ${{ github.workflow_ref }}
+        run: |
+          printf '{"commit":"%s","workflow":"%s","run":"%s"}\n' "$GITHUB_SHA" "$WORKFLOW" "$GITHUB_RUN_ID" > release-predicate.json
+          cosign attest --yes --type https://sophomores.co/attestations/release/v1 --predicate release-predicate.json "$IMAGE"
 
       # Receipt the deploy workflow checks before it migrates with this image: the digest, from this run's commit.
       - name: Receipt for the migrate image

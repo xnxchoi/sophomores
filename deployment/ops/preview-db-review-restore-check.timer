@@ -1,0 +1,10 @@
+# /etc/systemd/system/preview-db-review-restore-check.timer: every Sunday at 04:55 KST, after that night's review dump.
+[Unit]
+Description=Weekly restore check of the review database dump
+
+[Timer]
+OnCalendar=Sun *-*-* 04:55:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

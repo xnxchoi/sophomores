@@ -40,6 +40,8 @@
 | --- | --- | --- |
 | `preview-db-backup.timer` / `.service` | nightly, 04:15 KST (± 5 min), `Persistent=true` | `pg_dump -Fc` inside the container, streamed to `/var/backups/sophomores-preview/sophomores_preview-<UTC>.dump` with a `.sha256`. It is kept only after `pg_restore --list` reads it whole. |
 | `preview-db-restore-check.timer` / `.service` | Sundays, 04:45 KST | Restores the newest dump into the scratch database `sophomores_preview_restore_check`. It checks that the table count equals the dump's list and that the latest migration equals live, then drops the scratch database. |
+| `preview-db-review-backup.timer` / `.service` | nightly, 04:25 KST (± 5 min), `Persistent=true` | `pg_dump -Fc` of `sophomores_review` (126 tables, incl. the `canonical_member` and `phone_verification` schemas) with the same checks, into the same folder as `sophomores_review-<UTC>.dump`, and the same encrypted off-host copy. |
+| `preview-db-review-restore-check.timer` / `.service` | Sundays, 04:55 KST | Restores the newest review dump into `sophomores_review_restore_check` and compares tables and the latest migration with the live database, then drops it. |
 
 - **Files:** root 0600, in a root 0700 folder.
 - **Retention:** 14 days. Older dumps are removed only after a successful backup, and the newest 14 are always kept.
@@ -80,7 +82,8 @@
     ```
 
   - Keep a second copy of the age identity: it is the only key that opens these copies and the Hideaway backups.
-- **Not covered:** the `sophomores_review` database in the same container is not dumped.
+- **Review database (added 4 Dec 2026, branch `hardening/preview-db-review-backup-20261204`):** `sophomores_review` is dumped by the review units above. It holds personal data (the member and phone-verification schemas). Its off-host copy is age-encrypted to the owner's key, like the preview dumps, and kept 60 days on the Mac. **Owner approval, 4 Dec 2026: "Yes, 60 days on the Mac".** The copy is personal data and is encrypted to the owner's key; it is kept 60 days on the Mac, as the preview dumps are.
+- **Install (VPS, needs Courtney's go):** install `preview-db-backup.sh` and the updated `preview-db-backup-alert.sh` to `/usr/local/sbin`, the four review units to `/etc/systemd/system` (`preview-db-review-backup.{service,timer}`, `preview-db-review-restore-check.{service,timer}`), `systemctl daemon-reload`, enable both review timers, then run the review backup once: `sudo systemctl start preview-db-review-backup.service`, check `Result=success`, and `sudo systemctl start preview-db-review-restore-check.service`. The Mac pull picks up `sophomores_review_*.dump.age` with the same script.
 
 ### Install the fixed backup script
 

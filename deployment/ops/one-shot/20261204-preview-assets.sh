@@ -11,7 +11,7 @@ export TZ=Asia/Seoul
 H=/var/lib/sophomores-ops/preview-vps-20261015/sophomores-preview.conf   # host side of the single-file bind mount
 C=/etc/nginx/sites-enabled/sophomores-preview.conf                       # container side
 BASE_SHA=e63c4bf5d9b56613bad05a14df5ea0a1726208677c10bbfed2b85b9e4fe95a43 # live conf, = main 4644b1b2f (read by Hardy 4 Dec)
-NEW_SHA=891eed441b0d7ab9723c99034297b3496b675d8bd721d60e5452016f5bf339b7 # the file with the asset map and static location (this branch)
+NEW_SHA=dd405e06f2c6cf9af032b88066bc37f96476c62aa60b58f828143b36eb91e35b # the file with the asset map and static location (this branch)
 OPS=/var/lib/sophomores-ops/preview-assets-20261204
 RUN="$OPS/$(date -u +%Y%m%dT%H%M%SZ)"
 ORIG="$RUN/sophomores-preview.conf.orig"; RECEIPT="$RUN/receipt.txt"

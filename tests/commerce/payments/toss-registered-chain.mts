@@ -19,7 +19,9 @@ const uri = new URL(process.env.DATABASE_URI!)
 assert.equal(uri.hostname, '127.0.0.1')
 assert.equal(uri.username, 'toss_fixture_owner')
 assert.equal(uri.pathname, '/toss_chain')
-assert.deepEqual([...uri.searchParams], [['host', resolve(root, 's')], ['port', '58329']])
+const timeoutOverrides = [['lock_timeout', '0'], ['statement_timeout', '0'], ['idle_in_transaction_session_timeout', '0']]
+assert.deepEqual([...uri.searchParams], [['host', resolve(root, 's')], ['port', '58329'],
+  ...(phase === 'recheck-cli' ? timeoutOverrides : [])])
 assert.equal(process.env.PAYLOAD_SECRET, 'isolated-toss-migration-proof-not-a-real-secret')
 assert.ok(['legacy-baseline', 'upgrade', 'legacy-upgraded', 'down', 'legacy-rolledback', 'settle', 'recheck-cli'].includes(phase))
 const connect = Socket.prototype.connect
@@ -34,13 +36,40 @@ globalThis.fetch = async () => { throw new Error('External transport forbidden')
 
 if (phase === 'recheck-cli') {
   const [, , , , orderId, customerID, amount, behavior] = process.argv
+  if (behavior === 'paid') {
+    // The .ts runner uses tsx's CommonJS graph, not the .mts fixture's ESM graph.
+    const { default: SMTPConnection } = createRequire(import.meta.url)('nodemailer/lib/smtp-connection') as
+      typeof import('nodemailer/lib/smtp-connection')
+    const { Client } = await import('pg')
+    SMTPConnection.prototype.connect = callback => callback?.()
+    SMTPConnection.prototype.login = (_auth, callback) => callback(null, true)
+    SMTPConnection.prototype.close = () => {}
+    SMTPConnection.prototype.send = (envelope, _message, callback) => {
+      void (async () => {
+        await delay(1000)
+        const client = new Client({ connectionString: uri.href })
+        await client.connect()
+        try {
+          const { rows } = await client.query("SELECT pg_try_advisory_lock(hashtext('sphmrs:payment-recheck:v1')) AS ok")
+          assert.equal(rows[0].ok, false, 'Settlement mail must finish under the runner lock')
+          console.log('fixture mail accepted under runner lock')
+          assert.ok(Array.isArray(envelope.to))
+          const accepted = envelope.to.map(value => {
+            assert.equal(typeof value, 'string')
+            return String(value)
+          })
+          callback(null, { accepted, rejected: [], envelopeTime: 0, messageTime: 1000, messageSize: 0, response: '250 fixture' })
+        } finally { await client.end() }
+      })().catch((error: Parameters<typeof callback>[0]) => callback(error, {} as Parameters<typeof callback>[1]))
+    }
+  }
   globalThis.fetch = async (input, init) => {
     assert.equal(String(input), `https://api.tosspayments.com/v1/payments/orders/${orderId}`)
     assert.equal(init?.method, 'GET')
     console.log('fixture GET')
     if (behavior === 'hang') return new Promise<Response>(() => {})
-    return Response.json({ orderId, paymentKey: 'fixture-only', status: 'EXPIRED', method: 'CARD',
-      currency: 'KRW', totalAmount: Number(amount), metadata: { customerID } })
+    return Response.json({ orderId, paymentKey: 'fixture-only', status: behavior === 'paid' ? 'DONE' : 'EXPIRED', method: 'CARD',
+      currency: 'KRW', totalAmount: Number(amount), balanceAmount: Number(amount), metadata: { customerID } })
   }
   await import('../../../scripts/payment-recheck-tick')
 } else await runRegisteredChain()
@@ -349,14 +378,22 @@ try {
         const failed = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
         const open = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
         // Run the production CLI in a separate socket-fenced process without injected adapter config.
-        const recheckCLI = (behavior: 'return' | 'hang', review = false) => promisify(execFile)(process.execPath, [
-          ...process.execArgv, process.argv[1], 'recheck-cli', root, failed.paymentID, failed.customerID,
-          String(failed.expectedAmount), behavior,
-        ], { timeout: 35_000, env: { ...process.env, TOSS_PAYMENT_MODE: proof.mode, TOSS_ORIGIN: proof.origin,
-          TOSS_CLIENT_KEY: proof.clientKey, TOSS_SECRET_KEY: proof.secretKey,
-          ...(review ? { REVIEW_OWNER_EMAIL: 'staff@example.invalid' } : {}) } })
+        const recheckCLI = (behavior: 'return' | 'hang' | 'paid', attempt = failed, review = false) => {
+          const runnerURL = new URL(uri)
+          for (const [key, value] of timeoutOverrides) runnerURL.searchParams.set(key, value)
+          return promisify(execFile)(process.execPath, [
+            ...process.execArgv, process.argv[1], 'recheck-cli', root, attempt.paymentID, attempt.customerID,
+            String(attempt.expectedAmount), behavior,
+          ], { timeout: 35_000, env: { ...process.env, DATABASE_URI: runnerURL.href,
+            TOSS_PAYMENT_MODE: proof.mode, TOSS_ORIGIN: proof.origin, TOSS_CLIENT_KEY: proof.clientKey, TOSS_SECRET_KEY: proof.secretKey,
+            ...(review ? { REVIEW_OWNER_EMAIL: 'staff@example.invalid' } : {}),
+            ...(behavior === 'paid' ? { MEMBER_AUTH_MAIL_MODE: 'smtp', MEMBER_AUTH_SMTP_HOST: 'smtp.zeptomail.com',
+              MEMBER_AUTH_SMTP_PORT: '465', MEMBER_AUTH_SMTP_USERNAME: 'fixture', MEMBER_AUTH_SMTP_PASSWORD: 'fixture-only',
+              MEMBER_AUTH_SMTP_FROM: 'staff@example.invalid' } : {}),
+          } })
+        }
         await age(failed)
-        await assert.rejects(recheckCLI('return', true), (error: { code: number; stdout: string; stderr: string }) =>
+        await assert.rejects(recheckCLI('return', failed, true), (error: { code: number; stdout: string; stderr: string }) =>
           error.code === 1 && !error.stdout.includes('fixture GET') && error.stderr.includes('payment-recheck-unavailable'))
         assert.equal((await rowsFor(failed.transactionID)).reconciliation.length, 0)
         assert.equal((await rowsFor(failed.transactionID)).reservations[0].state, 'reserved')
@@ -377,6 +414,22 @@ try {
         assert.deepEqual(JSON.parse(cli.stdout.trim().split('\n').at(-1)!), { outcome: 'ran', checked: 1, deferred: 0, errors: 0 })
         assert.equal((await rowsFor(failed.transactionID)).reservations[0].state, 'released')
         console.log('PASS: payment re-check CLI refuses review, bounds blocked SQL, and releases its lock on deadline')
+        const paidCLI = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        await age(paidCLI)
+        await delay(1100)
+        const paidTick = await recheckCLI('paid', paidCLI)
+        assert.equal(paidTick.stdout.split('\n').filter(line => line === 'fixture GET').length, 3)
+        assert.deepEqual(JSON.parse(paidTick.stdout.trim().split('\n').at(-1)!), { outcome: 'ran', checked: 1, deferred: 0, errors: 0 })
+        const paidRow = await payload.findByID({ collection: 'transactions', id: paidCLI.transactionID })
+        assert.equal(paidRow.status, 'succeeded')
+        const paidOrderID = typeof paidRow.order === 'object' ? paidRow.order?.id : paidRow.order
+        assert.ok(paidOrderID)
+        const delivered = await payload.find({ collection: 'commerce-reconciliations', where: {
+          scope: { equals: `mail-delivery:order-confirmation:${paidOrderID}` },
+        } })
+        assert.deepEqual(delivered.docs.map(doc => (doc.state as { status: string }).status), ['sent'], paidTick.stderr.slice(0, 800))
+        assert.equal(paidTick.stdout.split('\n').filter(line => line === 'fixture mail accepted under runner lock').length, 1)
+        console.log('PASS: production re-check CLI settles Paid and records injected mail delivery before releasing the runner lock')
         for (const attempt of [missing, open]) await age(attempt)
         const routingReads = new Map<string, number>()
         const recheck = () => runPaymentRecheck(payload, { config: proof,

@@ -12,9 +12,10 @@ async function tick() {
   const { adapterConfig } = await import('../src/lib/commerce/payments/adapter')
   adapterConfig({}) // Same runtime authority as normal Toss entrypoints, before opening the database.
   if (process.env.PAYLOAD_DROP_DATABASE || process.env.PAYLOAD_MIGRATING) throw new Error('Unexpected database mode')
-  const [{ default: canonical }, { getPayload }, { closeReconciliationPool }, { runPaymentRecheck }] = await Promise.all([
+  const [{ default: canonical }, { getPayload }, { closeReconciliationPool }, { runPaymentRecheck },
+    { withAwaitedCommerceAfterCommit }] = await Promise.all([
     import('../src/payload.config'), import('payload'), import('../src/lib/commerce/payments/ledger-transaction'),
-    import('../src/lib/commerce/payments/recheck'),
+    import('../src/lib/commerce/payments/recheck'), import('../src/lib/commerce/_shared/transaction'),
   ])
   const config = await canonical
   const payload = await getPayload({ config: {
@@ -28,10 +29,14 @@ async function tick() {
     if (db.name !== 'postgres' || !db.connect || db.push !== false || db.prodMigrations ||
       db.readReplicaOptions?.length || Object.values(db.extensions).some(Boolean)) throw new Error('Unexpected database adapter')
     db.disableCreateDatabase = true
-    // Cover every main-pool session, not just the one that holds the run lock.
-    // The independent ledger pool inherits these settings and adds its own limits.
+    // pg merges URI parameters over pool settings; apply the actual limits
+    // after PG has parsed the URI and before either pool exposes a session.
     db.poolOptions = { ...db.poolOptions, max: 3, connectionTimeoutMillis: 2000, lock_timeout: 1000,
-      statement_timeout: 3000, idle_in_transaction_session_timeout: 5000 }
+      statement_timeout: 3000, idle_in_transaction_session_timeout: 5000,
+      onConnect: async client => {
+        await client.query("SET lock_timeout = '1s'; SET statement_timeout = '3s'; SET idle_in_transaction_session_timeout = '5s'")
+      },
+    }
     pool = new db.pg.Pool(db.poolOptions)
     pool.on('error', () => { /* Never log native driver details. */ })
     db.pool = pool
@@ -40,7 +45,7 @@ async function tick() {
     try {
       const { rows } = await client.query('SELECT pg_try_advisory_lock(hashtext($1)) AS ok', [lock])
       if (rows[0]?.ok !== true) return { outcome: 'busy' }
-      return await runPaymentRecheck(payload)
+      return await withAwaitedCommerceAfterCommit(() => runPaymentRecheck(payload))
     } finally {
       // Destroy the session instead of returning a session-level lock to the pool.
       client.release(true)

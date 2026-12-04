@@ -16,6 +16,12 @@
 !src/**
 !messages/
 !messages/**
+!public/
+!public/fonts/
+!public/fonts/Pretendard/
+!public/fonts/Pretendard/Pretendard-Regular.otf
+!public/fonts/Pretendard/Pretendard-Bold.otf
+!public/fonts/Pretendard/LICENSE-Pretendard.txt
 !scripts/
 !scripts/key-grant-tick.ts
 !scripts/payment-recheck-tick.ts

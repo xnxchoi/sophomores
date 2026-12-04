@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { isProxy } from "node:util/types";
 import { postgresAdapter, sql, type PostgresAdapter, type PostgresAdapterArgs } from "@payloadcms/db-postgres";
@@ -87,6 +88,16 @@ export async function inCommerceTransaction<T>(req: PayloadRequest, action: () =
 
 type AfterCommitTask = (payload: PayloadRequest["payload"]) => Promise<unknown>;
 const afterCommitTasks = new WeakMap<PayloadRequest, AfterCommitTask[]>();
+const awaitedAfterCommit = new AsyncLocalStorage<Set<Promise<void>>>();
+
+/** A one-shot owner must drain committed work before releasing its resources. */
+export function withAwaitedCommerceAfterCommit<T>(action: () => Promise<T>): Promise<T> {
+  const pending = new Set<Promise<void>>();
+  return awaitedAfterCommit.run(pending, async () => {
+    try { return await action(); }
+    finally { while (pending.size) await Promise.all(pending); }
+  });
+}
 
 /**
  * Work that must only happen once this request's outermost transaction has committed (customer
@@ -104,11 +115,16 @@ function runAfterCommit(req: PayloadRequest, payload: PayloadRequest["payload"] 
   const tasks = afterCommitTasks.get(req);
   afterCommitTasks.delete(req);
   if (!payload || !tasks) return;
+  const pending = awaitedAfterCommit.getStore();
   for (const task of tasks) {
-    setImmediate(() => {
+    const work = new Promise<void>(resolve => setImmediate(resolve)).then(async () => {
       // Never log the task's error: it can carry customer or provider data.
-      Promise.resolve().then(() => task(payload)).catch(() => console.error("After-commit task failed."));
+      try { await task(payload); } catch { console.error("After-commit task failed."); }
     });
+    if (pending) {
+      pending.add(work);
+      void work.then(() => { pending.delete(work); });
+    }
   }
 }
 

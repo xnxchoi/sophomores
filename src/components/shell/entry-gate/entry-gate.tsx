@@ -24,9 +24,9 @@ import { writeSharedCookie } from "@/utils/browser/shared-cookie";
  * shared `sphmrs_entered` cookie is missing, and never on the pages lib/content/entry-gate.ts skips.
  *
  * The page stays in the DOM under it (search engines and reviewers read it; nothing redirects), inert and unscrollable
- * while the gate is up. The theme previews on the whole document through a page hold (setPageTheme), so a page that
- * holds its own theme (the Teaser holds dark) shows the visitor's choice on the gate and returns to its hold when they
- * enter; the pick itself applies everywhere else. Language switches in place (shared cookie, then a refresh).
+ * while the gate is up. The theme previews on the whole document through the theme store's gate layer (setGateTheme),
+ * above any page hold, so a page that holds its own theme (the Teaser holds dark) shows the visitor's choice on the gate
+ * and returns to its hold when they enter; the pick itself applies everywhere else. Language switches in place (shared cookie, then a refresh).
  */
 export function EntryGate({ show, children }: { show: boolean; children: ReactNode }) {
   const pathname = usePathname();
@@ -47,11 +47,15 @@ function Gate({ onEntered }: { onEntered: () => void }) {
   const names = useTranslations("Customer.localeToggle");
   const locale: Locale = useLocale() === "ko" ? "ko" : "en";
   const router = useRouter();
-  const [, startTransition] = useTransition();
+  const [languagePending, startTransition] = useTransition();
   const pickTheme = useTheme((store) => store.pickTheme);
-  const setPageTheme = useTheme((store) => store.setPageTheme);
-  const clearPageTheme = useTheme((store) => store.clearPageTheme);
+  const setGateTheme = useTheme((store) => store.setGateTheme);
   const [theme, setTheme] = useState<PortTheme>("dark");
+  // The choices show once the theme the boot script painted is known, so neither segment is pressed in the wrong place
+  // first; focus moves onto them then.
+  const [resolved, setResolved] = useState(false);
+  // The language last asked for, ahead of the refresh that brings it.
+  const [requestedLocale, setRequestedLocale] = useState<Locale | null>(null);
   // While leaving, the surface keeps the colours it had (not the tokens), so the page's hold can come back under it.
   const [leaving, setLeaving] = useState<PortTheme | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -59,16 +63,19 @@ function Gate({ onEntered }: { onEntered: () => void }) {
 
   // Before the theme provider's own first pass (a child's layout effect runs first): preview the visitor's pick, or
   // their device's setting, as the boot script already painted it, so nothing flips on hydration.
+  // It previews in the store's gate layer, above any page hold, and releases only that layer.
   useLayoutEffect(() => {
     const initial = readPick() ?? deviceTheme();
     setTheme(initial);
-    setPageTheme(initial);
-  }, [setPageTheme]);
+    setGateTheme(initial);
+    setResolved(true);
+    return () => setGateTheme(null);
+  }, [setGateTheme]);
 
-  // Focus starts on the first choice: the selected segment of the appearance control.
+  // Focus starts on the first choice: the selected segment of the theme control.
   useEffect(() => {
-    root.current?.querySelector<HTMLElement>("[aria-pressed='true']")?.focus({ preventScroll: true });
-  }, []);
+    if (resolved) root.current?.querySelector<HTMLElement>("[aria-pressed='true']")?.focus({ preventScroll: true });
+  }, [resolved]);
 
   // Portalled layers (the controlbar, the menu's frame) sit outside the page's inert wrapper: hold them inert too.
   useEffect(() => {
@@ -91,23 +98,25 @@ function Gate({ onEntered }: { onEntered: () => void }) {
     };
   }, []);
 
+  // A choice is saved when it is made. Entering without touching the theme keeps following the device; the language
+  // the page already speaks is left as it is.
   const chooseTheme = (next: string) => {
     if (next !== "light" && next !== "dark") return;
     setTheme(next);
     pickTheme(next);
-    setPageTheme(next);
+    setGateTheme(next);
   };
 
   const chooseLanguage = (next: string) => {
-    if ((next !== "en" && next !== "ko") || next === locale) return;
+    if ((next !== "en" && next !== "ko") || next === (requestedLocale ?? locale)) return;
+    setRequestedLocale(next);
     writeLocaleCookie(next);
     startTransition(() => router.refresh());
   };
 
   const enter = async () => {
-    if (leaving) return;
-    pickTheme(theme);
-    writeLocaleCookie(locale);
+    // Not while a language change is still on its way back.
+    if (leaving || languagePending) return;
     writeSharedCookie(enteredCookie, "1");
     setLeaving(theme);
     // Two beats: the choices step back, then the surface lifts away from the bottom up and shows the page. Between
@@ -115,7 +124,7 @@ function Gate({ onEntered }: { onEntered: () => void }) {
     if (controls.current) {
       await animate(controls.current, { opacity: 0, y: 10, filter: "blur(4px)" }, { duration: 0.28, ease: [0.7, 0, 0.84, 0] });
     }
-    clearPageTheme();
+    setGateTheme(null);
     await new Promise((resolve) => setTimeout(resolve, 220));
     if (root.current) {
       await animate(
@@ -123,6 +132,12 @@ function Gate({ onEntered }: { onEntered: () => void }) {
         { clipPath: ["inset(0% 0% 0% 0%)", "inset(0% 0% 100% 0%)"] },
         { duration: 0.95, ease: [0.76, 0, 0.24, 1] }
       );
+    }
+    // Focus goes to the page itself, not to the document body, when the gate is gone.
+    const main = document.querySelector<HTMLElement>("main");
+    if (main) {
+      if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+      main.focus({ preventScroll: true });
     }
     onEntered();
   };
@@ -159,34 +174,41 @@ function Gate({ onEntered }: { onEntered: () => void }) {
 
       <form
         ref={controls}
+        inert={leaving !== null}
         onSubmit={(event) => {
           event.preventDefault();
           void enter();
         }}
-        className="flex shrink-0 flex-col items-stretch gap-3 px-6 pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:flex-row sm:items-center sm:justify-center sm:gap-4"
+        className={cn(
+          "flex shrink-0 flex-col items-stretch gap-3 px-6 pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))] transition-opacity duration-700 ease-out sm:flex-row sm:items-center sm:justify-center sm:gap-4",
+          resolved ? "opacity-100" : "opacity-0"
+        )}
       >
-        <SegmentedControl
-          label={t("appearance")}
-          value={theme}
-          onValueChange={chooseTheme}
-          fullWidth
-          className="sm:w-auto"
-          options={[
-            { value: "light", label: t("light") },
-            { value: "dark", label: t("dark") }
-          ]}
-        />
-        <SegmentedControl
-          label={t("language")}
-          value={locale}
-          onValueChange={chooseLanguage}
-          fullWidth
-          className="sm:w-auto"
-          options={[
-            { value: "en", label: names("english") },
-            { value: "ko", label: names("korean") }
-          ]}
-        />
+        {/* Full width on phones; at sm and up each wrapper takes its control's own width, so they sit centred. */}
+        <div className="w-full sm:w-auto">
+          <SegmentedControl
+            label={t("theme")}
+            value={theme}
+            onValueChange={chooseTheme}
+            fullWidth
+            options={[
+              { value: "light", label: t("light") },
+              { value: "dark", label: t("dark") }
+            ]}
+          />
+        </div>
+        <div className="w-full sm:w-auto">
+          <SegmentedControl
+            label={t("language")}
+            value={requestedLocale ?? locale}
+            onValueChange={chooseLanguage}
+            fullWidth
+            options={[
+              { value: "en", label: names("english") },
+              { value: "ko", label: names("korean") }
+            ]}
+          />
+        </div>
         <ActionButton type="submit" variant="primary" size="sm" className="sm:min-w-28" disabled={leaving !== null}>
           {t("enter")}
         </ActionButton>

@@ -384,7 +384,8 @@ export function HeaderActions({
       <HitArea>
         <DarkmodeButton />
       </HitArea>
-      <HitArea>
+      {/* Under 480 px the reading header has no room for it; the footer's switch stays there. */}
+      <HitArea className="max-[480px]:hidden">
         <LocaleToggle />
       </HitArea>
     </div>

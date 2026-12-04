@@ -1777,7 +1777,7 @@
     },
     "entryGate": {
       "dialog": "Welcome",
-      "appearance": "Appearance",
+      "theme": "Theme",
       "light": "Light",
       "dark": "Dark",
       "language": "Language / 언어",

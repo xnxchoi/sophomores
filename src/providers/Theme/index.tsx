@@ -38,6 +38,7 @@ type ThemeActions = {
   clearPageTheme: () => void;
   toggleTheme: () => void;
   pickTheme: (theme: Theme) => void; // eslint-disable-line no-unused-vars
+  setGateTheme: (theme: Theme | null) => void; // eslint-disable-line no-unused-vars
   setBaseTheme: () => void;
   setRouteTheme: (theme: Theme | null) => void; // eslint-disable-line no-unused-vars
 };
@@ -45,7 +46,8 @@ type ThemeStore = ThemeContextType & ThemeActions;
 // What the page shows: a theme the page holds (its own, else its route's), else the global theme.
 // `pageTheme` and `locked` describe that hold, so the switches can hide while it lasts.
 const resolve = (state: ThemeContextType): Partial<ThemeContextType> => {
-  const held = state.ownTheme ?? state.routeTheme ?? null;
+  // The entry gate's preview sits above the page's own hold and its route's, in a layer of its own.
+  const held = state.gateTheme ?? state.ownTheme ?? state.routeTheme ?? null;
   return {
     pageTheme: held,
     locked: held !== null,
@@ -85,6 +87,12 @@ const createThemeStore = (init: ThemeContextType = initialContext) => {
       set((state) => {
         savePick(themeToPick);
         const next = { ...state, savedTheme: themeToPick, picked: true };
+        return { ...next, ...resolve(next) };
+      }),
+    // The entry gate's preview layer (components/shell/entry-gate); null releases it to whatever the page holds.
+    setGateTheme: (themeToShow: Theme | null) =>
+      set((state) => {
+        const next = { ...state, gateTheme: themeToShow };
         return { ...next, ...resolve(next) };
       }),
     setLocked: (locked: boolean) => set({ locked }),

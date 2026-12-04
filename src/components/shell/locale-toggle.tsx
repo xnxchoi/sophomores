@@ -26,7 +26,10 @@ export function useLocaleToggle() {
     name: target === "ko" ? t("korean") : t("english"),
     label: target === "ko" ? t("toKorean") : t("toEnglish"),
     pending,
+    // While the refresh is on its way the control stays focusable (aria-disabled, presses ignored), as ActionButton
+    // does, so keyboard focus isn't dropped to the page.
     toggle: () => {
+      if (pending) return;
       writeLocaleCookie(target);
       startTransition(() => router.refresh());
     }
@@ -42,12 +45,12 @@ export function LocaleToggle({ className }: { className?: string }) {
       lang={target}
       aria-label={label}
       aria-busy={pending}
-      disabled={pending}
+      aria-disabled={pending}
       onClick={toggle}
       whileTap={{ scale: pillPressMotion.scale, transition: pillPressMotion.transition }}
       data-themed="background-color,border-color,color"
       className={cn(
-        "relative h-6 rounded-full border border-transparent bg-(--button-background) px-2.5 text-[11px] leading-none font-normal tracking-[-0.01em] whitespace-nowrap text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color,opacity] duration-200 hover:border-current! hover:bg-transparent! disabled:opacity-60 max-md:h-6 max-md:px-2.5",
+        "relative h-6 rounded-full border border-transparent bg-(--button-background) px-2.5 text-[11px] leading-none font-normal tracking-[-0.01em] whitespace-nowrap text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color,opacity] duration-200 hover:border-current! hover:bg-transparent! aria-disabled:opacity-60 max-md:h-6 max-md:px-2.5",
         className
       )}
     >

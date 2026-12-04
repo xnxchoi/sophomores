@@ -343,10 +343,10 @@ function LocaleButton({ className }: { className?: string }) {
       lang={target}
       aria-label={label}
       aria-busy={pending}
-      disabled={pending}
+      aria-disabled={pending}
       onClick={toggle}
       className={cn(
-        "group/focus inline-flex h-(--bar-target) min-w-(--bar-target) items-center justify-center rounded-full px-1 text-foreground/75 touch-manipulation transition-[color,opacity] active:opacity-60 disabled:opacity-60 [&>*]:translate-y-[calc((var(--bar-target)_-_var(--frame-bottom))/2)]",
+        "group/focus inline-flex h-(--bar-target) min-w-(--bar-target) items-center justify-center rounded-full px-1 text-foreground/75 touch-manipulation transition-[color,opacity] active:opacity-60 aria-disabled:opacity-60 [&>*]:translate-y-[calc((var(--bar-target)_-_var(--frame-bottom))/2)]",
         className
       )}
     >

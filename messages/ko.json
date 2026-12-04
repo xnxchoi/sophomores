@@ -1777,7 +1777,7 @@
     },
     "entryGate": {
       "dialog": "환영합니다",
-      "appearance": "화면 모드",
+      "theme": "테마",
       "light": "라이트",
       "dark": "다크",
       "language": "Language / 언어",

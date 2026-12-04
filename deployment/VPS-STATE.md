@@ -47,6 +47,7 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 
 ## Open
 
+- No env-only procedure exists. An env file change (for example `/etc/sophomores/preview/app.env`) needs a container recreate, and `deploy-swap` refuses the same release. Not solved; any such change waits for a written procedure.
 - Step 2c (auth/trust cutover): parked. Needs a writer-freeze procedure, which does not exist yet.
 - Leftover staging: `/var/lib/sophomores-ops/headers-20261204/` (root-only). Keep until the headers run is no longer needed for rollback.
 - Preview DB backup timers, checked read-only at 13:31 KST: `preview-db-review-backup.timer` and `preview-db-review-restore-check.timer` active. Last runs succeeded (exit 0) at 11:19 KST; newest dump and its `.sha256` present. Next: backup 5 Dec 04:26 KST, restore check 6 Dec 04:55 KST.

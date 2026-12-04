@@ -5,7 +5,7 @@ export type SellerInformation = Readonly<{
   registrationNumber: string;
   representative: string;
   address: string;
-  /** Approved business contact; a mobile number does not satisfy PG review. */
+  /** The seller's business contact, including a Korean mobile number. */
   phone: string;
   mailOrderNum?: string;
   /** Customer-service email, from the owner-edited business-info global. */
@@ -56,12 +56,12 @@ const sellerInformationSchema = z.object({
     .regex(/^(?:\d{10}|\d{3}-\d{2}-\d{5})$/),
   representative: z.string().trim().min(1),
   address: z.string().trim().min(1),
-  // Basic Korean non-mobile business-contact shape, not proof of ownership.
+  // Korean mobile, landline, internet and service-number shapes, not proof of ownership.
   phone: z
     .string()
     .trim()
     .regex(
-      /^(?:(?:0|\+82[ -]?)(?:2|[3-6][1-5]|70|80)[ -]?\d{3,4}[ -]?\d{4}|1[568]\d{2}[ -]?\d{4})$/
+      /^(?:(?:0|\+82[ -]?)(?:10[ -]?\d{4}|(?:1[16789]|2|[3-6][1-5]|70|80)[ -]?\d{3,4})[ -]?\d{4}|1[568]\d{2}[ -]?\d{4})$/
     ),
   mailOrderNum: z.string().trim().min(1).optional()
 });

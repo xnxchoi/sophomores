@@ -10,6 +10,7 @@ import { readProductPageContent, type ProductPageContent } from "@/components/co
 import { homePageDraftViewer } from "@/lib/teaser/home-page-copy";
 import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
 import { Storefront } from "@/components/commerce/storefront/storefront";
+import { ShopSearchForm } from "@/components/commerce/shop-search-form";
 import { BagDrawer } from "@/components/commerce/osklen-bag/bag-drawer";
 import { PrivateRoute } from "@/components/auth/private-route";
 import { loadCartProps } from "./cart/load-cart";
@@ -51,6 +52,7 @@ export default async function ShopPage() {
   if (failed || !editions || editions.status !== "displayable" || editions.products.length === 0) notFound();
   return <div className="min-h-dvh bg-background text-foreground">
     {staff && <RefreshOnSave />}
+    <div className="px-[30px] pt-6 max-md:px-4"><ShopSearchForm defaultValue="" /></div>
     <Storefront shop={editions} contents={contents} />
     <PrivateRoute><BagDrawer {...await loadCartProps()} /></PrivateRoute>
   </div>;

@@ -4,7 +4,7 @@ import { assertCommerceBrowserMutation } from '../access'
 import { hasLocalRequestAuthority } from '../../phone-verification/server/local-request'
 import { providerPaymentId } from './payment-id'
 import { adapterConfig, attemptReadStop, canStartNativePayment, paymentRequest, paymentReturnOrigin, providerPayment, readOwnedPaymentTransaction, readPaymentTransaction, type AdapterDependencies } from './adapter'
-import { assertPaymentRiskReviewed, assertPurchaseWithoutPaidReview, PaymentReviewRequired, retireFailedPayment } from './review'
+import { assertPaymentRiskReviewed, assertPurchaseWithoutPaidReview, failedEvidence, PaymentReviewRequired, retireFailedPayment } from './review'
 import { createPendingEndpoint } from './pending'
 import { createResultEndpoint } from './result'
 import { ReconciliationCompletionUnknown, runReconciliation, settleIfProviderPaid } from './admission'
@@ -164,7 +164,7 @@ const riskTypes: Record<string, string> = { CANCELLED: 'Transaction.Cancelled', 
  * the payment's own customer, loaded here, never from the request.
  */
 export async function reconcileProviderPayment(req: PayloadRequest, paymentID: string, deps: AdapterDependencies = {},
-  partialReplay?: string): Promise<Response> {
+  partialReplay?: string, scheduled = false): Promise<Response> {
   const candidate = await req.payload.findByID({ collection: 'transactions', id: orderIdFromPaymentId(paymentID),
     overrideAccess: true, disableErrors: true, depth: 0, req, select: { paymentMethod: true } })
   if (candidate?.paymentMethod !== 'toss') return response(200, { outcome: 'ignored' })
@@ -197,6 +197,18 @@ export async function reconcileProviderPayment(req: PayloadRequest, paymentID: s
     const observed = z.object({ status: z.string().max(40), lastTransactionKey: z.string().min(1).max(200).nullish(),
       amount: z.object({ cancelled: z.int().nonnegative() }).optional() }).safeParse(routed)
     const status = observed.success ? observed.data.status : 'unknown'
+    if (scheduled && (status === 'FAILED' || z.strictObject({ type: z.literal('PAYMENT_NOT_FOUND') }).safeParse(routed).success)) {
+      if (row.order || !['pending', 'processing'].includes(row.status)) return response(200, { outcome: 'ignored' })
+      if (status === 'FAILED') {
+        const proof = failedEvidence.parse(routed)
+        if (proof.id !== paymentID || proof.customer.id !== snapshot.customerID || proof.amount.total !== snapshot.totalAmount) return unavailable()
+      }
+      verifiedWebhooks.set(req, { id: paymentID, type: status === 'FAILED' ? 'Transaction.Failed' : 'Transaction.ExpiredAbsent' })
+      return await runReconciliation(req, data, 'retire', async () => {
+        await retireFailedPayment(req, data, deps)
+        return response(200, { outcome: 'retired' })
+      }, deps, { scheduled })
+    }
     const expected = { paymentID, customerID: snapshot.customerID,
       totalAmount: snapshot.totalAmount, currency: snapshot.currency }
     let exactPaid = false
@@ -221,7 +233,7 @@ export async function reconcileProviderPayment(req: PayloadRequest, paymentID: s
       const handler = req.payload.config.endpoints?.find(endpoint => endpoint.method === 'post' && endpoint.path === '/payments/toss/confirm-order')?.handler
       if (!handler) throw new Error('Plugin confirmation unavailable')
       return settleIfProviderPaid(req, data.paymentID, async () => handler(req), deps, true)
-    }, deps, { exactPaid })
+    }, deps, { exactPaid, scheduled })
     const type = riskTypes[status]
     if (!type) return response(200, { outcome: 'observed', status })
     const partialKey = status === 'PARTIAL_CANCELLED' && observed.success ? observed.data.lastTransactionKey : undefined

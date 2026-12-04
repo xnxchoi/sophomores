@@ -338,14 +338,14 @@ export function CommerceCheckout({ offer, allowance, orderDetails, refundTerms, 
   if (!progress) return <div className={cn("grid min-w-0 gap-8",
     orderDetails != null && "lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] lg:gap-12")}>
     <div className="min-w-0 space-y-7">
-      <div><h2 className="text-xl">{t('yourOrder')}</h2>{allowance.includesAdmission && <p className="mt-2 text-sm leading-6 text-muted-foreground">{t('guestNamesAfterPurchase')}</p>}</div>
+      <div><h2 className="text-[13px] font-medium leading-none">{t('yourOrder')}</h2>{allowance.includesAdmission && <p className="mt-2 text-sm leading-6 text-muted-foreground">{t('guestNamesAfterPurchase')}</p>}</div>
       <LineItem name={lineName} onePerAccount={allowance.singleMembershipToken} quantityField={!allowance.singleMembershipToken} quantity={quantity} disabled={disabled} maximum={maximum} onToggle={() => void toggleUnit()} />
       <p role="status" className="min-h-5 text-sm text-muted-foreground">{status}</p>
       <ShippingAddressForm value={shippingAddress} onChange={setShippingAddress} disabled={busy || paymentBusy || paymentLocked || !user || addressClosed} />
     </div>
     <div className="min-w-0 space-y-5">
       {orderDetails}
-      <div className="flex flex-wrap justify-between gap-3 border-t border-border pt-5 text-lg"><span>{t('total')}</span><span className="tabular-nums">{totalLabel}</span></div>
+      <div className="flex flex-wrap justify-between gap-3 border-t border-border pt-5 text-[13px] font-medium"><span>{t('total')}</span><span className="tabular-nums">{totalLabel}</span></div>
       <RefundTerms terms={refundTerms} />
       <CommercePayment productID={offer.productID} shippingAddress={shippingAddress} disabled={paymentDisabled} onBusyChange={setPaymentBusy} onAttemptChange={setPaymentLocked} />
     </div>
@@ -359,7 +359,7 @@ export function CommerceCheckout({ offer, allowance, orderDetails, refundTerms, 
     </aside>
     <div className="min-w-0 divide-y divide-border lg:col-start-1 lg:row-start-1 [&>section]:py-10 [&>section:first-child]:pt-0">
       <section aria-labelledby="checkout-order-heading" className="space-y-5">
-        <div><h2 id="checkout-order-heading" className="text-xl">{t('yourOrder')}</h2>{allowance.includesAdmission && <p className="mt-2 max-w-prose text-sm leading-6 text-muted-foreground">{t('guestNamesAfterPurchase')}</p>}</div>
+        <div><h2 id="checkout-order-heading" className="text-[13px] font-medium leading-none">{t('yourOrder')}</h2>{allowance.includesAdmission && <p className="mt-2 max-w-prose text-sm leading-6 text-muted-foreground">{t('guestNamesAfterPurchase')}</p>}</div>
         <LineItem name={lineName} onePerAccount={allowance.singleMembershipToken} quantityField={!allowance.singleMembershipToken} quantity={quantity} disabled={disabled} maximum={maximum} onToggle={() => void toggleUnit()} />
         <p role="status" className="min-h-5 text-sm text-muted-foreground empty:hidden">{status}</p>
       </section>

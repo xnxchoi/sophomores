@@ -93,6 +93,20 @@ STEP="start"
 # Every docker call is bounded; a hung daemon fails the step instead of holding the deploy open.
 d() { timeout --kill-after=10 "${DOCKER_TIMEOUT:-120}" docker "$@"; }
 exists() { d container inspect "$1" >/dev/null 2>&1; }
+# Docker drops a container's log when the container is removed, so keep it first: one root-only file per removal under
+# the target's app folder, kept 14 days. A failed archive is reported and the removal goes on: logs never block a deploy.
+archive_logs() {
+  local dir file
+  dir="/var/log/sophomores-deploy/$TARGET/app"
+  file="$dir/$(date -u +%Y%m%dT%H%M%SZ)-$2-${1:0:12}.log"
+  if ! (umask 077 && install -d -m 700 "$dir" && d logs "$1" > "$file" 2>&1); then
+    rm -f "$file"
+    say "WARNING: could not archive $2 logs before removal; removal goes on"
+    return 0
+  fi
+  find "$dir" -type f -name '*.log' -mtime +14 -delete 2>/dev/null || true
+  say "archived $2 logs to $dir (14 days)"
+}
 aliases_of() { d container inspect -f "{{with index .NetworkSettings.Networks \"$APP_NETWORK\"}}{{.Aliases}}{{end}}" "$1"; }
 on_network() { [ -n "$(d container inspect -f "{{with index .NetworkSettings.Networks \"$APP_NETWORK\"}}x{{end}}" "$1" 2>/dev/null)" ]; }
 
@@ -243,11 +257,13 @@ restore_previous() {
   if [ -n "$CAND_ID" ] && exists "$CAND_ID"; then
     # Its last log lines stay in this root-only swap log (why it was not healthy or not ready), then it goes.
     echo "-- candidate log (last 80 lines)"; d logs --tail 80 "$CAND_ID" 2>&1 | cut -c1-500; echo "-- end candidate log"
+    archive_logs "$CAND_ID" rollback-candidate
     d rm -f "$CAND_ID" >/dev/null || return 1
   fi
   # Killed between create and the id being recorded: the candidate is still under its -next name.
   if exists "$NEXT" && [ "$(d container inspect -f '{{.Id}}' "$NEXT")" != "$OLD_ID" ] \
     && [ "$(d container inspect -f '{{index .Config.Labels "co.sophomores.image"}}' "$NEXT")" = "$IMAGE" ]; then
+    archive_logs "$NEXT" next
     d rm -f "$NEXT" >/dev/null || return 1
   fi
   if [ -z "$OLD_ID" ]; then
@@ -394,7 +410,7 @@ d network connect --alias "$APP_ALIAS" "$APP_NETWORK" "$CAND_ID"
 if [ -n "$OLD_ID" ]; then
   if on_network "$OLD_ID"; then d network disconnect "$APP_NETWORK" "$OLD_ID"; fi
   d stop "$OLD_ID"
-  if exists "$PREVIOUS" && [ "$(d container inspect -f '{{.Id}}' "$PREVIOUS")" != "$OLD_ID" ]; then d rm -f "$PREVIOUS"; fi
+  if exists "$PREVIOUS" && [ "$(d container inspect -f '{{.Id}}' "$PREVIOUS")" != "$OLD_ID" ]; then archive_logs "$PREVIOUS" previous; d rm -f "$PREVIOUS"; fi
   d rename "$OLD_ID" "$PREVIOUS"
 fi
 d rename "$CAND_ID" "$APP_NAME"

@@ -174,6 +174,11 @@ running = ins.get("NetworkSettings", {}).get("Networks", {})
 if set(compose_nets) != set(running):
     bad("networks: compose %s running %s" % (sorted(compose_nets), sorted(running)))
 INGRESS = "sophomores-review-ingress"
+INGRESS_PIN = "172.29.13.2"  # pin-nginx-ingress.sh; read live: nginx holds this address on the ingress network
+if INGRESS not in compose_nets or compose_nets[INGRESS] != INGRESS_PIN:
+    bad("compose must declare %s with pin %s" % (INGRESS, INGRESS_PIN))
+if INGRESS not in running or running[INGRESS].get("IPAddress") != INGRESS_PIN:
+    bad("the running nginx must hold %s on %s" % (INGRESS_PIN, INGRESS))
 for name, ip in compose_nets.items():
     # the ingress network must carry the configured pin (pin-nginx-ingress.sh sets it), and the container must hold
     # exactly that address on it; other networks have no established pins, so an address is compared only where one is

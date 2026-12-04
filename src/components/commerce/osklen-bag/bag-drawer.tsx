@@ -39,7 +39,7 @@ export function BagDrawer(props: CartProps) {
       <Dialog.Backdrop data-lenis-prevent=""
         className="fixed inset-0 z-[59] bg-foreground/40 backdrop-blur-xl transition-opacity duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
       <Dialog.Popup
-        className="fixed top-[72px] right-2 z-[60] flex max-h-[calc(100dvh-88px)] w-[calc(100vw-16px)] flex-col overflow-hidden rounded-[21px] bg-muted/80 text-foreground outline-none backdrop-blur-xl transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-[ending-style]:translate-y-2 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-2 data-[starting-style]:opacity-0 md:top-[76px] md:max-h-[calc(100dvh-96px)] md:w-[423px]">
+        className="fixed top-[72px] right-2 z-[60] flex max-h-[calc(100dvh-88px)] w-[calc(100vw-16px)] flex-col overflow-hidden rounded-[21px] bg-muted/80 text-foreground outline-none backdrop-blur-xl transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-[ending-style]:translate-y-2 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-2 data-[starting-style]:opacity-0 md:top-[76px] md:right-5 md:max-h-[calc(100dvh-96px)] md:w-[423px]">
         <header className="flex h-11 shrink-0 items-center px-2">
           <Dialog.Close className="group/focus inline-flex min-h-11 w-[4.5rem] items-center text-[13px] leading-none">
             <FocusShape className="outline-offset-4">{t("close")}</FocusShape>

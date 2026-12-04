@@ -69,12 +69,11 @@ test('Paid webhook preserves four slots for a concurrent browser confirm', { tim
   req.payload.db = native.adapter as unknown as PayloadRequest['payload']['db']
   const ledger = installEndpointLedger(req)
   const gate = () => gateSchema.parse([...ledger.values()].find(row => row.scope === 'reconciliation-provider-global')?.state)
-  let browserAdmitted = false
+  let browserReads = 0
   const browserConfirm = secureCommerceEndpoint({ path: '/payments/toss/confirm-order', method: 'post', handler: () => assert.fail('Fixture does not settle') },
     async () => browserSnapshot.customerID, { config, getPayment: async ({ paymentId }) => {
       assert.equal(paymentId, browserPaymentID)
-      assert.equal(gate().reservations[0]?.remaining, 3)
-      browserAdmitted = true
+      assert.equal(gate().reservations[0]?.remaining, 4 - ++browserReads)
       return { id: browserPaymentID, status: 'IN_PROGRESS', currency: 'KRW', customer: { id: browserSnapshot.customerID },
         amount: { total: 100, paid: 0, cancelled: 0 }, disputes: [] }
     } })
@@ -92,14 +91,16 @@ test('Paid webhook preserves four slots for a concurrent browser confirm', { tim
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ transactionID: browserID, paymentID: browserPaymentID, cartID: browserSnapshot.cartID }),
         }), { payload: req.payload, user: { id: browserSnapshot.customerID, collection: 'users' } }) as unknown as PayloadRequest
-        assert.equal((await browserConfirm.handler(browser)).status, 202)
-        assert.equal(browserAdmitted, true)
+        const result = await browserConfirm.handler(browser)
+        assert.equal(result.status, 202)
+        assert.deepEqual(await result.json(), { outcome: 'local-unresolved' })
+        assert.equal(browserReads, 2)
       }
       return { id: paymentID, status: 'PAID', method: 'CARD', customer: { id: snapshot.customerID },
         currency: 'KRW', amount: { total: 100, paid: 100, cancelled: 0 }, disputes: [] }
     } }).find((item) => item.path === '/webhooks')!
   const result = await endpoint.handler(req)
-  assert.equal(result.status, 200)
+  assert.equal(result.status, 200, await result.clone().text())
   assert.equal(dispatched, 1)
   assert.equal(reads, 2)
   assert.equal(isVerifiedCommerceWebhook(req), false)

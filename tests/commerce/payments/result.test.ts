@@ -13,6 +13,7 @@ import { hasUnresolvedPaidReview } from '../../../src/lib/commerce/payments/revi
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { nativeTransactionFixture } from '../core/native-transaction-fixture'
 import { installEndpointLedger } from './endpoint-ledger-fixture'
+import { providerNotificationScope, providerNotificationIngressScope } from '../../../src/lib/commerce/payments/accounting'
 
 const transactionID = '91b6495b-479b-4306-98f1-83b729807aea'
 const cartID = '91b6495b-479b-4306-98f1-83b729807aeb'
@@ -189,7 +190,9 @@ test('routed Paid with a different customer cannot persist a reconciliation even
   const { response, ledger, reads } = await settledWebhook(fixture(), 'different-customer')
   assert.equal(response.status, 409)
   assert.equal(reads, 1)
-  assert.deepEqual([...ledger.values()].map(row => row.scope), ['reconciliation-provider-global'])
+  assert.deepEqual([...ledger.values()].map(row => row.scope), [
+    providerNotificationIngressScope, 'reconciliation-provider-global', providerNotificationScope,
+  ])
 })
 
 test('a consistent settled attempt acknowledges late Paid ingress with a budgeted GET and no second provider read', async () => {

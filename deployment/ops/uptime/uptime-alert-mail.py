@@ -3,17 +3,24 @@
 
   uptime-alert-mail.py deliver     one pass, run every minute by uptime-alert-mail.timer as user uptime-alert
 
-Ownership: the spool (/var/lib/sophomores-uptime/spool) is written by uptime-monitor (root) and read and removed by this
-user through the group uptime-alert; the mailer's own state lives in /var/lib/sophomores-uptime-mail (this user only).
-One pass at a time (flock). Each spool entry is taken only if its name matches the published pattern, it is a regular
-file (lstat, no symlink, opened with O_NOFOLLOW), and it is at most 1 KiB; anything else is deleted and counted as
-unrecognised. The entry's fields must match the fixed schema (kind from the set; integer counts within bounds; no other
-keys). At most one email per kind per hour: the send time is recorded durably BEFORE the SMTP call, and a failed send
-restores the previous value. A slot is deleted only after its email is accepted. The whole pass has a 45 s wall-clock
-budget; SMTP has its own 30 s bound. A failure stops the pass and the next pass retries. SMTP settings come from the
-environment (EnvironmentFile, not in the repo). Prints one fixed JSON line; never a credential, an address or an error.
+Ownership: the spool (/var/lib/sophomores-uptime/spool) is written by uptime-monitor (root); this user reads and removes
+entries through the group. The mailer's state is in /var/lib/sophomores-uptime-mail, owned by this user only.
+
+Pass rules:
+- one pass at a time (flock); the whole pass has a 45 s wall clock (SIGALRM, raised inside whatever is running).
+- an entry is taken only if its name matches the published pattern, it opens with O_NOFOLLOW, its fstat says regular
+  file, it is at most 1 KiB, its kind is a string from the fixed set, and its other keys are integers within bounds.
+  Anything else is deleted (if the name matches) and counted as unrecognised.
+- at most one email per kind per hour. The reservation (send time) is written durably BEFORE any SMTP step.
+- SMTP outcomes, decided by the stage that failed:
+  not accepted (provable): connect, STARTTLS, AUTH, or a MAIL/RCPT refusal, all before DATA. The reservation is restored
+  and the entry stays for the next pass.
+  accepted: DATA returned 250. The entry is removed.
+  unknown: anything at or after DATA, or the budget ran out there. The reservation is kept and the entry is removed, so
+  a possibly delivered alert is never sent again within the hour.
+Prints one fixed JSON line; never a credential, an address or an error message.
 """
-import fcntl, json, os, re, smtplib, ssl, stat, sys, time
+import fcntl, json, os, re, signal, smtplib, ssl, stat, sys, time
 from email.message import EmailMessage
 
 SPOOL = "/var/lib/sophomores-uptime/spool"
@@ -22,22 +29,27 @@ STATE = os.path.join(STATE_DIR, "mail.json")
 LOCK = os.path.join(STATE_DIR, "deliver.lock")
 HOUR = 3600
 BUDGET = 45
+SMTP_TIMEOUT = 30
 MAX_BYTES = 1024
 NAME_RE = re.compile(r"^\d{13}-[0-9a-f]{8}\.alert\.json$")
 KINDS = {
     "ready_failed": ("Preview readiness check failing",
-                     "The preview readiness check (/api/health/ready) is failing: not 200 JSON, a redirect, or no answer."),
-    "five_xx": ("Preview 5xx rate high",
-                "Preview nginx answered at least 5% 5xx over 5 minutes, with 20 or more requests."),
-    "logs_unreadable": ("Preview log check unreadable",
-                        "The nginx log check for preview failed or could not scope its lines. Nothing is assumed healthy."),
+                     "The preview readiness check (/api/health/ready) failed: not 200 JSON {\"ok\": true}, a redirect, or no answer."),
     "restart_unreadable": ("Preview app status unreadable",
-                           "The preview app container could not be found once, or its restart count could not be read."),
+                           "The preview app container could not be found exactly once, or its restart count could not be read."),
     "app_restarted": ("Preview app restarted",
-                      "The preview app container restarted at least twice within 15 minutes."),
+                      "The preview app container restarted since the last check."),
 }
-BOUNDS = {"count": (0, 10**6), "requests": (0, 10**7)}
-ALLOWED_KEYS = {"kind", "count", "requests"}
+BOUNDS = {"count": (0, 10**6)}
+ALLOWED_KEYS = {"kind", "count"}
+
+
+class Budget(Exception):
+    pass
+
+
+def _alarm(signum, frame):
+    raise Budget()
 
 
 def load_state():
@@ -66,14 +78,13 @@ def read_entry(name):
     """The validated alert dict, or None (unrecognised)."""
     if not NAME_RE.match(name):
         return None
-    path = os.path.join(SPOOL, name)
     try:
-        if not stat.S_ISREG(os.lstat(path).st_mode):
-            return None
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(os.path.join(SPOOL, name), os.O_RDONLY | os.O_NOFOLLOW)
     except OSError:
         return None
     with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            return None
         raw = f.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         return None
@@ -81,7 +92,9 @@ def read_entry(name):
         a = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         return None
-    if not isinstance(a, dict) or set(a) - ALLOWED_KEYS or a.get("kind") not in KINDS:
+    if not isinstance(a, dict) or set(a) - ALLOWED_KEYS:
+        return None
+    if not isinstance(a.get("kind"), str) or a["kind"] not in KINDS:
         return None
     for key, (lo, hi) in BOUNDS.items():
         if key in a and not (isinstance(a[key], int) and not isinstance(a[key], bool) and lo <= a[key] <= hi):
@@ -89,16 +102,46 @@ def read_entry(name):
     return a
 
 
-def send(subject, body):
+def send_mail(subject, body):
+    """'not_accepted' (provable, before DATA), 'accepted' (250 after DATA), or 'unknown' (at or after DATA)."""
+    host = os.environ["MEMBER_AUTH_SMTP_HOST"]
+    port = int(os.environ.get("MEMBER_AUTH_SMTP_PORT", "587"))
+    sender = os.environ["MEMBER_AUTH_SMTP_FROM"]
+    recipient = os.environ["UPTIME_ALERT_TO"]
     msg = EmailMessage()
-    msg["From"] = os.environ["MEMBER_AUTH_SMTP_FROM"]
-    msg["To"] = os.environ["UPTIME_ALERT_TO"]
-    msg["Subject"] = subject
+    msg["From"], msg["To"], msg["Subject"] = sender, recipient, subject
     msg.set_content(body)
-    with smtplib.SMTP(os.environ["MEMBER_AUTH_SMTP_HOST"], int(os.environ.get("MEMBER_AUTH_SMTP_PORT", "587")), timeout=30) as s:
-        s.starttls(context=ssl.create_default_context())
-        s.login(os.environ["MEMBER_AUTH_SMTP_USERNAME"], os.environ["MEMBER_AUTH_SMTP_PASSWORD"])
-        s.send_message(msg)
+    stage = "connect"
+    smtp = None
+    try:
+        smtp = smtplib.SMTP(host, port, timeout=SMTP_TIMEOUT)
+        smtp.ehlo()
+        stage = "starttls"
+        smtp.starttls(context=ssl.create_default_context())
+        smtp.ehlo()
+        stage = "auth"
+        smtp.login(os.environ["MEMBER_AUTH_SMTP_USERNAME"], os.environ["MEMBER_AUTH_SMTP_PASSWORD"])
+        stage = "mail"
+        code, _ = smtp.mail(sender)
+        if code != 250:
+            return "not_accepted"
+        stage = "rcpt"
+        code, _ = smtp.rcpt(recipient)
+        if code not in (250, 251):
+            return "not_accepted"
+        stage = "data"
+        code, _ = smtp.data(msg.as_bytes())
+        return "accepted" if code == 250 else "unknown"
+    except Budget:
+        return "not_accepted" if stage in ("connect", "starttls", "auth", "mail", "rcpt") else "unknown"
+    except Exception:
+        return "not_accepted" if stage in ("connect", "starttls", "auth", "mail", "rcpt") else "unknown"
+    finally:
+        if smtp is not None:
+            try:
+                smtp.close()
+            except Exception:
+                pass
 
 
 def deliver():
@@ -109,49 +152,54 @@ def deliver():
     except OSError:
         print(json.dumps({"outcome": "busy"}))
         return 0
-    started = time.monotonic()
-    st = load_state()
-    now = int(time.time())
-    counts = {"mailed": 0, "suppressed": 0, "unrecognised": 0, "retry": 0, "budget_stop": 0}
-    names = sorted(n for n in os.listdir(SPOOL)) if os.path.isdir(SPOOL) else []
-    for name in names:
-        if time.monotonic() - started > BUDGET:
-            counts["budget_stop"] = 1
-            break
-        path = os.path.join(SPOOL, name)
-        alert = read_entry(name)
-        if alert is None:
-            if NAME_RE.match(name):
+    counts = {"mailed": 0, "suppressed": 0, "unrecognised": 0, "not_accepted": 0, "unknown": 0, "budget": 0}
+    signal.signal(signal.SIGALRM, _alarm)
+    signal.alarm(BUDGET)
+    try:
+        st = load_state()
+        now = int(time.time())
+        names = sorted(os.listdir(SPOOL)) if os.path.isdir(SPOOL) else []
+        for name in names:
+            path = os.path.join(SPOOL, name)
+            alert = read_entry(name)
+            if alert is None:
+                if NAME_RE.match(name):
+                    os.unlink(path)
+                counts["unrecognised"] += 1
+                continue
+            kind = alert["kind"]
+            if now - st["last"].get(kind, 0) < HOUR:
+                st["suppressed"][kind] = st["suppressed"].get(kind, 0) + 1
                 os.unlink(path)
-            counts["unrecognised"] += 1
-            continue
-        kind = alert["kind"]
-        if now - st["last"].get(kind, 0) < HOUR:
-            st["suppressed"][kind] = st["suppressed"].get(kind, 0) + 1
-            os.unlink(path)
-            counts["suppressed"] += 1
-            continue
-        subject, text = KINDS[kind]
-        earlier = st["suppressed"].get(kind, 0)
-        body = text + ("\n\nSuppressed since the last email: %d" % earlier if earlier else "")
-        before = (st["last"].get(kind), earlier)
-        st["last"][kind] = now          # durable before the SMTP call
-        st["suppressed"][kind] = 0
-        save_state(st)
-        try:
-            send("[Sophomores] " + subject, body)
-        except Exception:
-            if before[0] is None:
-                st["last"].pop(kind, None)
-            else:
-                st["last"][kind] = before[0]
-            st["suppressed"][kind] = before[1]
+                counts["suppressed"] += 1
+                continue
+            subject, text = KINDS[kind]
+            earlier = st["suppressed"].get(kind, 0)
+            before_last, before_sup = st["last"].get(kind), earlier
+            st["last"][kind] = now            # reservation, durable before any SMTP step
+            st["suppressed"][kind] = 0
             save_state(st)
-            counts["retry"] += 1
-            break
-        os.unlink(path)
-        counts["mailed"] += 1
-    save_state(st)
+            body = text + ("\n\nSuppressed since the last email: %d" % earlier if earlier else "")
+            outcome = send_mail("[Sophomores] " + subject, body)
+            if outcome == "not_accepted":
+                if before_last is None:
+                    st["last"].pop(kind, None)
+                else:
+                    st["last"][kind] = before_last
+                st["suppressed"][kind] = before_sup
+                save_state(st)
+                counts["not_accepted"] += 1
+                break
+            if outcome == "unknown":
+                counts["unknown"] += 1
+            else:
+                counts["mailed"] += 1
+            os.unlink(path)
+    except Budget:
+        counts["budget"] = 1
+    finally:
+        signal.alarm(0)
+    save_state(st) if "st" in locals() else None
     print(json.dumps({"outcome": "ok", **counts}, sort_keys=True))
     return 0
 

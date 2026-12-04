@@ -235,7 +235,7 @@ async function confirmBrowserReturn(req: PayloadRequest, paymentID: string, deps
         // Match review's lock order. Keep the preflight locks through the bounded
         // POST, but never over the authoritative read-back or local finalization.
         try {
-          const db = req.payload.db as PostgresAdapter
+          const db = req.payload.db as unknown as PostgresAdapter
           const tx = db.sessions[String(await req.transactionID)]?.db
           if (!tx || performance.now() >= preflightDeadline) throw new Error('Approval preflight unavailable')
           // Bound SQL waits on this connection without changing the pool or the finalizer.

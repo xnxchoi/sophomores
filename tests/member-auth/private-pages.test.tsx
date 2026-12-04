@@ -64,7 +64,7 @@ const publicPagesReadingTheMember: Record<string, string> = {
   "/shop/editions/[id]": "the in-place cart panel (loadCartProps), behind PrivateRoute"
 };
 // Public routes with staff drafts vary by session but do not render a member's data.
-const staffDraftOnly = new Set(["/events", "/events/[slug]", "/pre-launch", "/shop"]);
+const staffDraftOnly = new Set(["/events", "/events/[slug]", "/pre-launch", "/shop", "/shop/products/[id]"]);
 
 // A page reads the member when it, or a server module it imports directly, calls a session read: one level, so a
 // delegated loader (welcome, essays, the setlist page under /music) counts, while a module that only might reach the

@@ -58,6 +58,8 @@ export function EntryGate({ show, children }: { show: boolean; children: ReactNo
 
 // The longest Enter waits for a language change on its way back before it enters anyway.
 const languageWaitMs = 2500;
+// The latest the exit can release the page, whatever its animations do (they take about 1.5 s).
+const exitDeadlineMs = 2500;
 
 function Gate({ onEntered }: { onEntered: () => void }) {
   const t = useTranslations("Customer.entryGate");
@@ -134,12 +136,27 @@ function Gate({ onEntered }: { onEntered: () => void }) {
   // Enter waits for a language change already on its way back, but never for long (Review-A, 4 Dec): after
   // `languageWaitMs` it enters anyway and the refresh lands under the page.
   const [queued, setQueued] = useState(false);
+  // Releasing the page happens once, from whichever comes first: the end of the exit, or its deadline.
+  const released = useRef(false);
+  const release = () => {
+    if (released.current) return;
+    released.current = true;
+    setGateTheme(null);
+    onEntered();
+  };
   const leave = async () => {
-    writeSharedCookie(enteredCookie, "1");
+    // A deadline independent of the animations (Review-A, 4 Dec): an animation that never settles, or anything else
+    // that stalls, cannot keep the visitor behind the gate.
+    setTimeout(release, exitDeadlineMs);
+    // Best effort: a blocked cookie write never stops the exit (the gate then shows again on the next full load).
+    try {
+      writeSharedCookie(enteredCookie, "1");
+    } catch {
+      /* cookies can be blocked */
+    }
     setLeaving(theme);
     // Two beats: the choices step back, then the surface lifts away from the bottom up and shows the page. Between
-    // them the page's own hold returns, unseen (the Teaser goes back to dark). Whatever happens to the animations, the
-    // gate always releases the page.
+    // them the page's own hold returns, unseen (the Teaser goes back to dark).
     try {
       if (controls.current) {
         await animate(controls.current, { opacity: 0, y: 10, filter: "blur(4px)" }, { duration: 0.28, ease: [0.7, 0, 0.84, 0] });
@@ -154,7 +171,7 @@ function Gate({ onEntered }: { onEntered: () => void }) {
         );
       }
     } finally {
-      onEntered();
+      release();
     }
   };
   const enter = () => {

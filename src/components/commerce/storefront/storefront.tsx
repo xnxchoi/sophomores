@@ -5,7 +5,7 @@ import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { cn } from "@/lib/utils";
 import { EditionsRail, HeroCaption } from "./storefront-motion";
 import { UnsplashCredit } from "@/components/core/UnsplashCredit/UnsplashCredit";
-import { labelledSeedArt, readProductPageContent, type ProductMedia, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
+import { labelledSeedArt, productPhotos, readProductPageContent, type ProductMedia, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
 
 type Listed = Extract<CommerceEditionShop, { status: "displayable" }>["products"][number];
 
@@ -35,7 +35,7 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
   const hero = staged.find(({ art }) => !art?.credit) ?? staged[0];
   // Only editions with a photograph of their own are on the rail (coordinator, 3 Dec: "If they really have no image,
   // they shouldn't be listed"); every edition stays on the shelf, which the heading links to.
-  const withPhotos = listed.map((item) => ({ ...item, photos: productPhotos(item.entry, item.content) }));
+  const withPhotos = listed.map((item) => ({ ...item, photos: productPhotos(item.entry.product.images, item.content) }));
   const shown = withPhotos.filter(({ photos }) => photos.length > 0);
   // The rest are plain lines under it, name, price and the way to the page (coordinator, 3 Dec: "Plain lines … no box or
   // plate"), so the storefront always shows the whole catalogue; each moves up into the rail once it has a photograph.
@@ -69,25 +69,33 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
         title={content.shelfTitle ?? entry.product.title} photos={photos} price={money.format(entry.offer.priceKRW)} label={t("seeDetails")}
         soldOut={entry.offer.availableQuantity === 0 ? sold("editionSoldOut") : null} />)}
       {unphotographed.length > 0 && <ul role="list" className={cn("px-[30px] max-md:px-4", shown.length > 0 ? "mt-10" : "mt-5 max-md:mt-4")}>
-        {unphotographed.map(({ entry, content }) => <li key={entry.product.productID} className="border-t border-foreground/15 last:border-b">
-          <Link href={productHref(entry)} className="group/focus flex min-h-12 items-center justify-between gap-6 py-2 text-sm leading-[1.35] transition-opacity hover:opacity-70 max-md:text-[13px]">
-            <FocusShape className="min-w-0 font-medium [overflow-wrap:anywhere]">{content.shelfTitle ?? entry.product.title}</FocusShape>
-            <span className="shrink-0 text-right tabular-nums text-foreground/85">
-              {money.format(entry.offer.priceKRW)}
-              {entry.offer.availableQuantity === 0 && <span className="ml-2 text-xs text-muted-foreground">{sold("editionSoldOut")}</span>}
-            </span>
-          </Link>
-        </li>)}
+        {unphotographed.map(({ entry, content }) => <EditionLine key={entry.product.productID} href={productHref(entry)}
+          title={content.shelfTitle ?? entry.product.title} price={money.format(entry.offer.priceKRW)}
+          soldOut={entry.offer.availableQuantity === 0 ? sold("editionSoldOut") : null} />)}
       </ul>}
     </section>
   </main>;
+}
+
+/** An edition without a photograph of its own: a plain line, its name, price and the way to its page (coordinator, 3 Dec:
+ * "Plain lines … no box or plate"). */
+export function EditionLine({ href, title, price, soldOut }: { href: string; title: string; price: string; soldOut: string | null }) {
+  return <li className="border-t border-foreground/15 last:border-b">
+    <Link href={href} className="group/focus flex min-h-12 items-center justify-between gap-6 py-2 text-sm leading-[1.35] transition-opacity hover:opacity-70 max-md:text-[13px]">
+      <FocusShape className="min-w-0 font-medium [overflow-wrap:anywhere]">{title}</FocusShape>
+      <span className="shrink-0 text-right tabular-nums text-foreground/85">
+        {price}
+        {soldOut && <span className="ml-2 text-xs text-muted-foreground">{soldOut}</span>}
+      </span>
+    </Link>
+  </li>;
 }
 
 /** One edition's card: its photo (the second on hover where it has one, as Osklen's), then name and price on one line;
  * a feed photo's credit under it, outside the link.
  * `tall`: the rail's portrait card (Osklen's 408 x 567); the pair's is a little squarer, and on wider windows no taller
  * than the window leaves room for, so its name and price stay in view (the photo crops). */
-function EditionCard({ href, title, photos, price, soldOut, tall = true }: { href: string; title: string; photos: ProductMedia[]; price: string;
+export function EditionCard({ href, title, photos, price, soldOut, tall = true }: { href: string; title: string; photos: ProductMedia[]; price: string;
   soldOut: string | null; tall?: boolean }) {
   return <><Link href={href} className="group/card group/focus block outline-none">
     <FocusShape className="block rounded-[14px]">
@@ -154,15 +162,4 @@ const productHref = (entry: Listed) => "/shop/products/" + encodeURIComponent(en
  * (products/[id]/page-documents.ts puts that in as stage art, with the credit it must show). */
 function stageArtOf(art: ProductMedia | null | undefined): ProductMedia | null {
   return art && !labelledSeedArt.test(art.url) ? art : null;
-}
-
-/** The product's own photographs, first the product's images, then its gallery: never stage art, cover textures or seeds.
- * None: the Unsplash feed's photo, where the product's photo placeholder is on (content.placeholderPhoto). */
-function productPhotos(entry: Listed, content: ProductPageContent): ProductMedia[] {
-  const photos: ProductMedia[] = [];
-  const add = (media: ProductMedia | null) => { if (media && !labelledSeedArt.test(media.url) && !photos.some((photo) => photo.url === media.url)) photos.push(media); };
-  for (const { image } of entry.product.images) if (typeof image === "object" && image?.url) add({ url: image.url, alt: image.alt ?? null });
-  for (const { image } of content.gallery) add(image);
-  if (photos.length === 0) add(content.placeholderPhoto ?? null);
-  return photos;
 }

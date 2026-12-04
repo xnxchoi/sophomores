@@ -168,7 +168,7 @@ function ShelfStrip({ shelf, label }: { shelf: readonly ShelfEntry[]; label: str
       {shelf.map((entry) => <li key={entry.productID}>
         {entry.current
           ? <span aria-current="page" className="font-display text-[1.5rem] leading-none tracking-[-0.02em] lg:text-[2.5rem]">{entry.title}</span>
-          : <Link href={"/shop/products/" + encodeURIComponent(entry.productID)}
+          : <Link href={"/shop/editions/" + encodeURIComponent(entry.productID)}
               className="font-display text-[1.5rem] leading-none tracking-[-0.02em] text-foreground/25 outline-offset-4 transition-colors duration-200 hover:text-foreground/60 focus-visible:outline-2 lg:text-[2.5rem]">{entry.title}</Link>}
       </li>)}
     </ul>

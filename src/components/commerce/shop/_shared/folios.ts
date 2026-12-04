@@ -2,7 +2,7 @@
  * stripe.press's folios (module 90433 in their build; _reference/stripe-press-src/recovered/factory-92209.ts:9-51, 104-128):
  * the printed page numbers of a book, Roman for its first `romanCount` pages (the front matter), Arabic after, up to
  * `lastFolio`. Physical page 1 (the inside of the cover) carries none, so spread 1 reads "1" and spread 2 "2–3". The
- * reading bar's readout, the reading address (/shop/products/<id>/page/<folio>) and its deep link all use these, on the
+ * reading bar's readout, the reading address (/shop/editions/<id>/page/<folio>) and its deep link all use these, on the
  * same `Folios` the scene is given (sceneFolios in stripe-scene.tsx), so a copied link lands on the spread it showed.
  * Pure helpers shared by the bar and the address hook (a `_shared/` module, not a component). Checked first: no numeral
  * package is installed and Intl has no Roman numbering (teaser/chapter-nav.tsx says the same), so theirs is ported.

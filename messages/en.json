@@ -1308,7 +1308,15 @@
       "title": "Shop",
       "heading": "Editions",
       "viewShelf": "View the shelf",
-      "seeDetails": "See details"
+      "seeDetails": "See details",
+      "addToCart": "Add to cart",
+      "viewCart": "View cart",
+      "moreEditions": "More editions",
+      "scrollDown": "Scroll down",
+      "edition": "Edition",
+      "enlargePhoto": "Enlarge photo",
+      "closePhotos": "Close photos",
+      "photoOf": "Photo {index} of {count}"
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "Customer sign-in is off in this review copy.",

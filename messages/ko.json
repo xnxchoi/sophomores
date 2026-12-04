@@ -1308,7 +1308,15 @@
       "title": "숍",
       "heading": "",
       "viewShelf": "책장 보기",
-      "seeDetails": "자세히 보기"
+      "seeDetails": "자세히 보기",
+      "addToCart": "장바구니에 담기",
+      "viewCart": "장바구니 보기",
+      "moreEditions": "다른 에디션",
+      "scrollDown": "아래로 스크롤",
+      "edition": "에디션",
+      "enlargePhoto": "사진 크게 보기",
+      "closePhotos": "사진 닫기",
+      "photoOf": "{count}장 중 {index}번째 사진"
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "이 검토용 사이트에서는 고객 로그인을 쓸 수 없어요.",

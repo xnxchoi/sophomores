@@ -60,7 +60,8 @@ const publicPagesReadingTheMember: Record<string, string> = {
   // PrivateRoute (PrivatePageGuard) while open. Requested by UI-Commerce, 27 Nov.
   // 3 Dec (owner: "shop is osklen"): the shelf moved to /shop/editions; /shop is the storefront, which reads no member.
   "/shop/editions": "the in-place cart panel (loadCartProps), behind PrivateRoute",
-  "/shop/products/[id]": "the in-place cart panel (loadCartProps), behind PrivateRoute"
+  // 4 Dec (owner: "under editions you see the stripe press"): the shelf's product pages moved to /shop/editions/[id].
+  "/shop/editions/[id]": "the in-place cart panel (loadCartProps), behind PrivateRoute"
 };
 // Public routes with staff drafts vary by session but do not render a member's data.
 const staffDraftOnly = new Set(["/events", "/events/[slug]", "/pre-launch", "/shop"]);

@@ -309,7 +309,7 @@ function resolveTarget(fromHref: string, toHref: string): string {
  *   menu open        → FROM_MENU
  *   LOSTINSEOUL internal handoff → LOST_PRODUCT
  *   /me/settings ↔ /me/settings/* → SHELL (shell stays; pane owns the fade)
- *   /shop ↔ /shop/products/* ↔ /shop/cart → SHELL (one page; the shop layout owns the move)
+ *   /shop/editions ↔ /shop/editions/* ↔ /shop/cart → SHELL (one page; the shop layout owns the move)
  *   a known long load (expectsLongLoad) → CURTAIN (owner, 2 Dec; the cross-group CURTAIN stays retired, 26 Nov)
  *   default          → FADE
  */
@@ -367,7 +367,8 @@ function shelfMounted(): boolean {
 
 export function isShopShelfPath(pathname: string): boolean {
   const path = normalizePath(pathname);
-  return path === "/shop/editions" || path === "/shop/cart" || path.startsWith("/shop/products/");
+  // The 3D shelf and its stripe.press product pages (owner, 4 Dec); /shop/products/<id> is the Osklen page, its own page.
+  return path === "/shop/editions" || path === "/shop/cart" || path.startsWith("/shop/editions/");
 }
 
 // The shop shelf and a product page are one mounted page (SHELL): the shelf keeps its scroll when a product opens

@@ -1,13 +1,16 @@
+"use client";
+
 import { useTranslations } from "next-intl";
 import { LinkUnderlined } from "@/components/core/Link/Link";
+import { VoyageurProvider } from "@/stores/Routing/RP_Voyageur";
 import { Missing } from "./Missing";
 import { MissingLayout } from "./lays.client";
 
-/** Hideaway's 404 page. The layout already mounts the providers. */
+/** Hideaway's 404 page. Our layout doesn't mount the routing store, so this page scopes its own provider (the 404 scene reads it). */
 export function NotFoundPage() {
   const t = useTranslations("System");
   return (
-    <>
+    <VoyageurProvider>
       <h1 className="sr-only">{t("notFoundDescription")}</h1>
       <div className="title-wrapper fixed h-full w-full">
         <MissingLayout />
@@ -24,6 +27,6 @@ export function NotFoundPage() {
           once, across the top of the screen (live check, 25 Nov). One screen of page keeps it under the page until a
           scroll reveals it, as everywhere else. */}
       <div aria-hidden="true" className="h-dvh" />
-    </>
+    </VoyageurProvider>
   );
 }

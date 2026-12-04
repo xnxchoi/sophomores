@@ -1,5 +1,7 @@
 import type { AuthStrategy, AuthStrategyResult, Payload } from "payload";
+import { z } from "zod";
 import { ensureStaffAdminProvisioned, isVerifiedStaff } from "./staff";
+import { isReviewCopyRequest } from "./review-editor-policy";
 
 type StaffAdminDoc = { id: number | string } & Record<string, unknown>;
 
@@ -90,7 +92,29 @@ export async function authenticateStaffSession(args: {
 
 export const staffBetterAuthStrategy: AuthStrategy = {
   name: "staff-better-auth",
-  authenticate: async ({ headers, payload }): Promise<AuthStrategyResult> => {
+  authenticate: async ({ headers, payload, req, isGraphQL }): Promise<AuthStrategyResult> => {
+    // These browser routes need a users principal, even for a staff account.
+    // Payload stops at the first successful strategy. Let its existing Better
+    // Auth customer strategy read the same session; do not mint another one.
+    if (!isGraphQL && req?.payloadAPI === "REST" && req.url) {
+      const request = new Request(req.url);
+      const path = new URL(request.url).pathname.replace(/\/$/, "");
+      const api = payload.config.routes.api;
+      const cartPrefix = `${api}/carts/`;
+      const parts = path.startsWith(cartPrefix) ? path.slice(cartPrefix.length).split("/") : [];
+      // Payload dispatches reserved collection paths (e.g. /count) ahead of /:id.
+      const cartID = z.uuid().safeParse(parts[0]).success;
+      const cartDocument = parts.length === 1 && cartID;
+      const cartAction = parts.length === 2 && cartID &&
+        ["add-item", "remove-item", "update-item", "clear"].includes(parts[1]!);
+      const shopperRequest =
+        (req.method === "GET" && (path === `${api}/users/me` || cartDocument)) ||
+        (req.method === "PATCH" && cartDocument) ||
+        (req.method === "POST" && (path === `${api}/carts` || cartAction));
+      if (shopperRequest && !isReviewCopyRequest(request)) {
+        return { user: null };
+      }
+    }
     const result = await authenticateStaffSession({
       headers,
       payload: payload as unknown as StaffSessionPayload

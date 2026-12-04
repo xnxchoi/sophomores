@@ -13,7 +13,6 @@ export function CommerceOfferView({ offer, children }: { offer: CommerceOffer | 
   if (!offer) return <PageInset as="main" className="min-h-[70svh] pt-36 pb-24 text-foreground sm:pt-44">
     <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">{t('shop')}</p>
     <h1 className="mt-5 max-w-3xl font-display text-[2.5rem] font-normal leading-[1.05] tracking-[-0.02em]">{t('purchasingIsNotOpen')}</h1>
-    <p className="mt-4 max-w-lg text-base leading-6 text-muted-foreground">{t('productDeliveryAndPurchaseInformationWillAppearHereWhen')}</p>
     <Link href="/help" className="group/focus mt-8 inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t('help')}</FocusShape></Link>
   </PageInset>;
   const disclosure = offer.publication.disclosure;

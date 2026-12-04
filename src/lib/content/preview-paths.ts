@@ -10,7 +10,8 @@ const allowed: readonly RegExp[] = [
   /^\/events\/[a-z0-9]+(?:-[a-z0-9]+)*$/,
   /^\/shop$/,
   /^\/shop\/editions$/,
-  /^\/shop\/products\/[A-Za-z0-9_-]{1,64}$/
+  /^\/shop\/products\/[A-Za-z0-9_-]{1,64}$/,
+  /^\/shop\/editions\/[A-Za-z0-9_-]{1,64}$/
 ];
 
 export function previewPath(raw: string | null | undefined): string | null {

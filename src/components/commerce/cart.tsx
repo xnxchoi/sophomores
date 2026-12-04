@@ -1,6 +1,7 @@
 "use client";
 
 import { ActionButton, Button } from "@/components/core/Button";
+import { CartSkeleton } from "./cart-skeleton";
 import { RotateCw } from "lucide-react";
 import NumberFlow, { NumberFlowGroup } from "@number-flow/react";
 import { useTranslations } from "next-intl";
@@ -29,20 +30,24 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
   const offer = useTranslations("Customer.components_commerce_book_offer");
-  const { lines, waiting, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
+  const { lines, waiting, loadFailed, retryLoad, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
     removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   const localPending = memberID !== undefined && memberID === localPendingFor;
 
   return <section aria-label={t("contents")} aria-busy={busy} className={cn("grid min-w-0 gap-8",
     wide && lines.length > 0 && "lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] lg:gap-12")}>
     <div className="min-w-0">
-      {waiting ? <div className="py-6">
-        <h2 className="text-xs leading-5 text-muted-foreground">{t("loading")}</h2>
-      </div> : lines.length === 0 ? <div className="py-6">
+      {loadFailed ? <div className="py-6">
+        <p className="text-sm leading-relaxed text-muted-foreground">{t("loadStalled")}</p>
+        <Button variant="bare" type="button" onClick={() => void retryLoad()}
+          className="group/focus mt-4 inline-flex min-h-11 items-center rounded-md bg-foreground px-6 text-base font-medium text-background transition-opacity hover:opacity-85">
+          <FocusShape>{t("tryAgain")}</FocusShape>
+        </Button>
+      </div> : waiting ? <CartSkeleton /> : lines.length === 0 ? <div className="py-6">
         {/* stripe.press spec §6: one short line; the Visit the shop action sits below. */}
         <h2 className="text-xs leading-5">{t("empty")}</h2>
       </div> : <>
-        <ul className="divide-y divide-border border-y border-border">
+        <ul className="divide-y divide-border border-y border-border starting:opacity-0 transition-opacity duration-300 ease-out">
           {lines.map((line, index) => <CartRow key={line.id || index} line={line} number={index + 1}
             disabled={busy || !line.id || purchased} removing={removingLineID !== null && removingLineID === line.id}
             onRemove={() => line.id && void remove(line.id)} />)}

@@ -7,6 +7,8 @@ import { refundRequestSchema, refundRequestScope } from '@/lib/commerce/payments
 import { seatSweepSchema, seatSweepScope } from '@/lib/commerce/seat-release'
 import { isTransferDispositionDecision, isTransferReceiptDecision, transferDispositionSchema, transferDispositionScope, transferReceiptSchema, transferReceiptScope } from '@/lib/commerce/bank-transfer'
 import { assertCommerceMailState } from '@/lib/commerce/mail/ledger'
+import { ticketEmailSweepScope, ticketEmailSweepState } from "@/lib/commerce/keys/grant-catch-up"
+import { paymentRecheckScope, paymentRecheckState } from '@/lib/commerce/payments/recheck'
 import type { CollectionConfig } from 'payload'
 
 /** Independent of plugin settlement, so pre-dispatch debits survive its rollback. */
@@ -64,7 +66,9 @@ export const CommerceReconciliations: CollectionConfig = {
       const contradiction = paymentContradictionSchema.parse(data.state)
       if (scope !== paymentContradictionScope(contradiction.identity.transactionID, contradiction.sequence)) throw new Error('Payment contradiction scope mismatch')
     }
+    else if (scope === ticketEmailSweepScope) ticketEmailSweepState.parse(data.state)
     else if (scope === seatSweepScope) seatSweepSchema.parse(data.state)
+    else if (scope === paymentRecheckScope) paymentRecheckState.parse(data.state)
     else if (scope.startsWith('reconciliation-refund-request:')) {
       // Staff refund (portone/refund.ts): written once, before PortOne is asked to cancel.
       if (operation !== 'create') throw new Error('Refund request is immutable')

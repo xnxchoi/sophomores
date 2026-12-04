@@ -17,7 +17,7 @@ export function TwoFactorCard({
   const [invalid, setInvalid] = useState(false);
 
   return (
-    <AuthPanel title={t("twoFactorCode")} description={t("enterTheSixDigitCode")}>
+    <AuthPanel title={t("twoFactorCode")}>
       <form
         className="flex flex-col gap-5 text-[12px]"
         onSubmit={(event) => {

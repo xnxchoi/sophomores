@@ -27,7 +27,7 @@ type VerificationTrayProps = {
   returnFocusRef?: RefObject<HTMLElement | null>;
   headingId: string;
   descriptionId: string;
-  description: string;
+  description?: string;
   closeLabel: string;
   locale: string;
   children: ReactNode;
@@ -167,7 +167,7 @@ export function VerificationTray({
             data-authentication-mode={mode}
             lang={locale}
             aria-labelledby={headingId}
-            aria-describedby={descriptionId}
+            aria-describedby={description ? descriptionId : undefined}
             onPointerDownOutside={(event) => {
               if (locked) event.preventDefault();
             }}
@@ -292,9 +292,11 @@ export function VerificationTray({
                     )}
                   </div>
                 </Bar>
-                <Drawer.Description id={descriptionId} className="sr-only">
-                  {description}
-                </Drawer.Description>
+                {description ? (
+                  <Drawer.Description id={descriptionId} className="sr-only">
+                    {description}
+                  </Drawer.Description>
+                ) : null}
                 {children}
               </ContentHeight>
             </Modal>

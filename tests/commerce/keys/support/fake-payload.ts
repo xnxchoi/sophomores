@@ -26,14 +26,18 @@ export function fakePayload(intents: Row[], admissions: Row[] = [{ id: "adm", st
   let sequence = 0;
   const matches = (doc: Row, where: Record<string, unknown>): boolean => Array.isArray(where.and)
     ? where.and.every((part) => matches(doc, part as Record<string, unknown>))
+    : Array.isArray(where.or) ? where.or.some((part) => matches(doc, part as Record<string, unknown>))
     : Object.entries(where).every(([field, condition]) => {
       if (field === "or") return (condition as Record<string, unknown>[]).some((part) => matches(doc, part));
-      const filter = condition as { equals?: unknown; in?: unknown[]; not_in?: unknown[]; exists?: boolean; less_than_equal?: string };
-      if (filter.exists !== undefined) return (doc[field] != null) === filter.exists;
+      const actual = field.split(".").reduce<unknown>((node, key) => node && typeof node === "object" ? Reflect.get(node, key) : undefined, doc);
+      const filter = condition as { equals?: unknown; in?: unknown[]; not_in?: unknown[]; exists?: boolean; not_equals?: unknown; greater_than?: string; less_than_equal?: string };
+      if ("not_equals" in filter) return actual !== filter.not_equals;
+      if (filter.greater_than !== undefined) return actual != null && String(actual) > filter.greater_than;
+      if (filter.exists !== undefined) return (actual != null) === filter.exists;
       // SQL semantics: NULL is never NOT IN a list.
       if (filter.not_in) return doc[field] != null && !filter.not_in.includes(doc[field]);
       if (filter.less_than_equal !== undefined) return doc[field] != null && String(doc[field]) <= filter.less_than_equal;
-      return filter.in ? filter.in.includes(doc[field]) : doc[field] === filter.equals;
+      return filter.in ? filter.in.includes(actual) : actual === filter.equals;
     });
   const payload = {
     db: { name: "postgres", sessions,

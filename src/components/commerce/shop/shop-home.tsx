@@ -119,7 +119,7 @@ export function ShopHome({ items, labels, event, initialOpen, initialFolio, cart
   event?: (ShopEvent & { when: string }) | null;
   /** The product whose address the page was loaded on: it opens in place once the scene is ready. */
   initialOpen?: string;
-  /** Loaded on a reading address (/shop/products/<id>/page/<folio>): that product's pages open on this folio's spread. */
+  /** Loaded on a reading address (/shop/editions/<id>/page/<folio>): that product's pages open on this folio's spread. */
   initialFolio?: string;
   /** Loaded on the cart's address: the cart's steps, shown in the cart mode's column (stripe.press's /cart). */
   cartPanel?: ReactNode;
@@ -477,7 +477,7 @@ function Home({ vendored, noWebgl, onSceneFailure, items, labels, event, initial
     readable }; });
   const look = useLookInside(hub, detail.open, lookSource);
   useEffect(() => { if (noWebgl && look.open) look.close(); }, [noWebgl, look.open, look.close]);
-  // The open spread's address, /shop/products/<id>/page/<folio> (use-reading-address.tsx); after useLookInside, so a
+  // The open spread's address, /shop/editions/<id>/page/<folio> (use-reading-address.tsx); after useLookInside, so a
   // deep link's spread lands after the look inside has reset to a new book's first spread.
   const spreadAddress = useReadingAddress({ hub, look, detailOpen: detail.open, books: items, initialOpen, initialFolio, noWebgl });
 

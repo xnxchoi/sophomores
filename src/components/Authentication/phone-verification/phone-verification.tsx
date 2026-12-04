@@ -40,7 +40,6 @@ import {
   PrimaryButton,
   SecondaryButton,
   TextButton,
-  VerificationBoundary,
   VerificationDetails,
   VerificationMark
 } from "./verification-ui";
@@ -206,11 +205,9 @@ function displayPhone(phone: string) {
 
 export function VerificationFlow({
   headingId = "pv-heading",
-  descriptionId = "pv-preview",
   headingAs = "h1"
 }: {
   headingId?: string;
-  descriptionId?: string;
   headingAs?: "h1" | "h2";
 }) {
   const t = useTranslations("Verification");
@@ -299,7 +296,6 @@ export function VerificationFlow({
                 }}
                 noValidate
               >
-                <Description>{t("numberDescription")}</Description>
                 <PhoneNumberField
                   value={phone}
                   inputRef={phoneInput}
@@ -331,16 +327,13 @@ export function VerificationFlow({
                         recipient={challenge.recipient}
                         body={challenge.body}
                       />
-                      <Note>{t("configurationNote")}</Note>
                       <PrimaryButton
                         ref={attachHaptics}
                         type="button"
                         disabled
-                        aria-describedby="pv-disconnected"
                       >
                         {t("openMessages")}
                       </PrimaryButton>
-                      <Note id="pv-disconnected">{t("disconnected")}</Note>
                       <SecondaryButton
                         type="button"
                         onClick={() => setScreen("waiting")}
@@ -352,8 +345,6 @@ export function VerificationFlow({
                   )}
                   {screen === "waiting" && (
                     <>
-                      <Description>{t("waitDesc")}</Description>
-                      <Note>{t("waitingNote")}</Note>
                       <SecondaryButton
                         type="button"
                         onClick={() => setNotice("statusUnavailable")}
@@ -370,10 +361,6 @@ export function VerificationFlow({
                   )}
                   {screen === "success" && (
                     <>
-                      <Description>{t("successDescription")}</Description>
-                      <p className="my-4 text-center text-xs text-muted-foreground">
-                        {t("successPreview")}
-                      </p>
                       <PrimaryButton
                         ref={attachHaptics}
                         type="button"
@@ -390,9 +377,6 @@ export function VerificationFlow({
                           ? t("expiredDescription")
                           : t("mismatchDescription")}
                       </Description>
-                      <p className="my-4 text-center text-xs text-muted-foreground">
-                        {t("resultPreview")}
-                      </p>
                       <PrimaryButton
                         ref={attachHaptics}
                         type="button"
@@ -456,9 +440,6 @@ export function VerificationFlow({
             )}
           </motion.div>
         </AnimatePresence>
-      </div>
-      <div id={descriptionId}>
-        <VerificationBoundary>{t("previewBoundary")}</VerificationBoundary>
       </div>
     </Panel>
   );

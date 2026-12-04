@@ -5,6 +5,8 @@ import { ArrowLeftIcon } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "@/lib/utils";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { Button } from "@/components/core/Button";
+import { UnsplashCredit } from "@/components/core/UnsplashCredit/UnsplashCredit";
+import type { UnsplashCredit as UnsplashCreditData } from "@/lib/content/unsplash.server";
 
 /**
  * stripe.press's cart column and what sits behind it (06w9 page chunk), all faded by the cart's frame variables, not CSS
@@ -72,15 +74,17 @@ export function CartColumn({ open, shown, back, onBack, onLines, onConceal, chil
 }
 
 /** The click-catching backdrop and the art card behind the stack (CartBackdrop, CartStackBackground). */
-export function CartBehind({ open, art, cardTop }: { open: boolean; art: { url: string; alt?: string | null } | null | undefined; cardTop: number }) {
+export function CartBehind({ open, art, cardTop }: { open: boolean; art: { url: string; alt?: string | null; credit?: UnsplashCreditData | null } | null | undefined; cardTop: number }) {
   if (!open) return null;
   return <>
     <div aria-hidden="true" className="fixed top-[calc(80px+var(--shop-shift,0px))] left-0 z-[11] h-[calc(100vh-80px-var(--shop-shift,0px))] w-full min-[900px]:w-[60vw]"
       style={{ opacity: "var(--cart-backdrop-opacity, 0)" }} />
-    {art && <div aria-hidden="true" className="pointer-events-none fixed bottom-6 left-4 z-[9] w-[calc((100vw-32px)*0.6)] overflow-hidden rounded-[8px] bg-muted max-[900px]:hidden"
+    {/* A feed photo carries its credit, the one part of the card that takes the pointer. */}
+    {art && <div className="pointer-events-none fixed bottom-6 left-4 z-[9] w-[calc((100vw-32px)*0.6)] overflow-hidden rounded-[8px] bg-muted max-[900px]:hidden"
       style={{ top: cardTop, opacity: "var(--cart-backdrop-opacity, 0)" }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={art.url} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+      {art.credit && <UnsplashCredit credit={art.credit} className="pointer-events-auto absolute bottom-3 left-3 rounded-full bg-background/75 px-2 text-foreground/80" />}
     </div>}
   </>;
 }

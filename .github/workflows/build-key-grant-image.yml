@@ -19,6 +19,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,15 +37,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The Dockerfile's own ignore file (deployment/Dockerfile.key-grant.dockerignore) allowlists the context:
-      # package files, patches, src, messages and the four key-job scripts. No env file or node_modules goes in.
+      # The key-grant image never builds from the repository root: the context is the key-grant snapshot (the exact
+      # allowlist in scripts/deployment/package.ts, profile key-grant), the same approach build-image.yml uses for the app.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies (for the snapshot tool only)
+        run: corepack enable && corepack install && pnpm install --frozen-lockfile
+
+      - name: Allowlisted key-grant source snapshot
+        run: node --import tsx scripts/deployment/ci-snapshot.ts "ci-${GITHUB_SHA}" key-grant
+
       - name: Build and push linux/amd64
         id: push
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: deployment/Dockerfile.key-grant
+          context: .deployment/runs/ci-${{ github.sha }}/source
+          file: .deployment/runs/ci-${{ github.sha }}/source/deployment/Dockerfile.key-grant
           platforms: linux/amd64
+          build-args: RELEASE_ID=${{ github.sha }}
           tags: ${{ steps.ref.outputs.image }}:${{ github.sha }}
           push: true
           provenance: false
@@ -57,3 +69,36 @@ jobs:
         run: |
           echo "Key-job image for install-key-job.sh --image: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
           echo "$IMAGE"
+
+      # cosign v3.1.6 from its release, pinned by SHA-256 (the same binary the VPS verifies with).
+      - name: Install cosign
+        run: |
+          curl -fsSL -o cosign https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+          echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  cosign" | sha256sum -c -
+          sudo install -m 755 cosign /usr/local/bin/cosign
+
+      # Keyless attestation of the release: this image digest, bound to the commit it was built from and to this
+      # workflow's identity. deployment/ops/deploy-release.sh verifies it on the VPS before it migrates or swaps.
+      - name: Attest the release
+        env:
+          IMAGE: ${{ steps.ref.outputs.image }}@${{ steps.push.outputs.digest }}
+          WORKFLOW: ${{ github.workflow_ref }}
+        run: |
+          printf '{"commit":"%s","workflow":"%s","run":"%s"}\n' "$GITHUB_SHA" "$WORKFLOW" "$GITHUB_RUN_ID" > release-predicate.json
+          cosign attest --yes --type https://sophomores.co/attestations/release/v1 --predicate release-predicate.json "$IMAGE"
+
+      # Receipt the deploy workflow checks before it migrates with this image: the digest, from this run's commit.
+      - name: Receipt for the migrate image
+        id: receipt
+        env:
+          IMAGE: ${{ steps.ref.outputs.image }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p receipt && printf '%s@%s\n' "$IMAGE" "$DIGEST" > receipt/image.txt
+          echo "digest=${DIGEST#sha256:}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-grant-receipt-${{ steps.receipt.outputs.digest }}
+          path: receipt/image.txt
+          retention-days: 90

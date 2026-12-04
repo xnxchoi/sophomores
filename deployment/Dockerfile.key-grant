@@ -13,10 +13,17 @@ COPY tsconfig.json fonts.ts cssVariables.ts ./
 COPY deployment/Dockerfile ./deployment/Dockerfile
 COPY src ./src
 COPY messages ./messages
+COPY public/fonts/Pretendard/Pretendard-Regular.otf public/fonts/Pretendard/Pretendard-Bold.otf public/fonts/Pretendard/LICENSE-Pretendard.txt ./public/fonts/Pretendard/
 COPY scripts/key-grant-tick.ts ./scripts/key-grant-tick.ts
+COPY scripts/payment-recheck-tick.ts ./scripts/payment-recheck-tick.ts
 COPY scripts/key-grant-alert.ts ./scripts/key-grant-alert.ts
 COPY scripts/key-grant-queue-read.ts ./scripts/key-grant-queue-read.ts
 COPY scripts/key-grant-rpc-check.ts ./scripts/key-grant-rpc-check.ts
+COPY scripts/key-grant-reconcile-one.ts ./scripts/key-grant-reconcile-one.ts
+# The release this image was built from (the commit SHA). deployment/ops/deploy-release.sh refuses a migrate image whose
+# label differs from the app image's, so the migrations always come from the app's own commit.
+ARG RELEASE_ID=unknown
+LABEL org.opencontainers.image.version=$RELEASE_ID
 ENV NODE_ENV=production
 USER node
 CMD ["node", "-e", "process.stderr.write('key-job admission required\\n');process.exit(64)"]

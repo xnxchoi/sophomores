@@ -82,7 +82,7 @@ test("discovery boundary rejects encoded/trailing aliases and leaves unrelated a
   const route = readFileSync("src/app/api/auth/[...all]/route.ts", "utf8");
   assert.match(route, /normalizeMemberEmailEntryRequest\(request, 5000, betterAuthOptions.baseURL\)/);
   const options = readFileSync("src/lib/auth/options.ts", "utf8");
-  assert.match(options, /memberEmailEntry\(origin\)/);
+  assert.match(options, /memberEmailEntry\(origin, /);
 });
 
 test("client discovery is explicit, abortable, validated and honors bounded retry metadata", async () => {
@@ -175,4 +175,36 @@ test("canonical local Host survives Next loopback URL normalization without trus
     assert.equal(rejected instanceof Response, true);
     assert.equal((rejected as Response).status, 403);
   }
+});
+
+test("lookup uses the socket peer unless the request came through the configured proxy listener", async (t) => {
+  const { createServer, request } = await import("node:http");
+  const { captureSocketPeers } = await import("@/lib/phone-verification/server/socket-peer");
+  const { trustedClientAddress } = await import("@/lib/phone-verification/server/local-request");
+  const publicOrigin = "https://sophomores.co";
+  const listener = "https://0.0.0.0:3000";
+  const env = { TRUSTED_PROXY_LISTENER_ORIGIN: listener, TRUSTED_PROXY_PEER_ADDRESS: "127.0.0.1" };
+  captureSocketPeers();
+  const server = createServer(async (incoming, response) => {
+    await new Promise(resolve => setTimeout(resolve, incoming.headers["x-real-ip"] === "192.0.2.1" ? 10 : 1));
+    const web = new Request(listener, { headers: { host: "sophomores.co", "x-real-ip": String(incoming.headers["x-real-ip"]) } });
+    response.end(JSON.stringify([trustedClientAddress(web, publicOrigin, env),
+      trustedClientAddress(web, publicOrigin, { ...env, TRUSTED_PROXY_PEER_ADDRESS: "127.0.0.2" })]));
+  });
+  t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const read = (forwarded: string) => new Promise<unknown>((resolve, reject) => {
+    request({ host: "127.0.0.1", port: address.port, headers: { "x-real-ip": forwarded } }, response => {
+      response.setEncoding("utf8");
+      let body = "";
+      response.on("data", chunk => { body += chunk; });
+      response.on("end", () => resolve(JSON.parse(body)));
+    }).on("error", reject).end();
+  });
+  assert.deepEqual(await Promise.all([read("192.0.2.1"), read("192.0.2.2"), read("192.0.2.1, 192.0.2.2")]), [
+    ["192.0.2.1", "127.0.0.1"], ["192.0.2.2", "127.0.0.1"], ["127.0.0.1", "127.0.0.1"],
+  ]);
+  assert.equal(trustedClientAddress(new Request(listener, { headers: { "x-real-ip": "192.0.2.9" } }), publicOrigin, env), null);
 });

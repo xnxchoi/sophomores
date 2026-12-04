@@ -1,5 +1,7 @@
 import { isIP } from "node:net";
+import { normalizeIP } from "@better-auth/core/utils/ip";
 import { authShopOrigin } from "../../auth/shop-host";
+import { socketPeer } from "./socket-peer";
 
 /**
  * Next dev can normalize Request.url to its loopback bind address while retaining
@@ -74,13 +76,18 @@ export function configuredRequestOrigin(request: Request, origin: string, env: E
 }
 
 /**
- * The caller's address, trusted only as the member email-code send trusts it (src/lib/member-auth/email-entry.ts):
- * X-Real-IP, and only when the request reached the configured trusted-proxy listener for this origin. Otherwise null,
- * so a forged header never buys a fresh rate-limit bucket.
+ * The caller's address, trusted by the member email entry boundary (src/lib/member-auth/email-entry.ts):
+ * X-Real-IP only from the configured proxy TCP peer on the expected listener.
+ * For a direct request use the observed peer, never a caller-provided address.
  */
 export function trustedClientAddress(request: Request, origin: string, env: Env = process.env): string | null {
+  const normalize = (value: string | null | undefined) => value && !value.includes("%") && isIP(value)
+    ? normalizeIP(value, { ipv6Subnet: 128 }) : null;
+  const peer = normalize(socketPeer());
+  const proxy = normalize(env.TRUSTED_PROXY_PEER_ADDRESS);
+  if (!peer || peer !== proxy) return peer;
   const ip = request.headers.get("x-real-ip");
   const listener = trustedProxyListener(env);
   return listener !== null && new URL(request.url).origin === listener && hasConfiguredRequestAuthority(request, origin, env)
-    && ip && !ip.includes("%") && isIP(ip) ? ip : null;
+    ? normalize(ip) ?? peer : peer;
 }

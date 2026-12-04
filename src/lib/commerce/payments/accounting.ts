@@ -18,12 +18,12 @@ export type ReconciliationKind = 'confirm' | 'resume' | 'retire' | 'risk'
 const activeSchema = z.strictObject({ token: z.uuid(), generation: count, kind: z.enum(['confirm', 'resume', 'retire', 'risk']),
   bucket: z.enum(['ordinary', 'risk']), remaining: count, dispatched: count, expiresAt: count,
   cancellationRecovery: z.literal(true).optional(), partialRecovery: z.literal(true).optional(),
-  paidRecovery: z.literal(true).optional(), state: z.enum(['running', 'unknown']) })
+  paidRecovery: z.literal(true).optional(), expiry: z.literal(true).optional(), state: z.enum(['running', 'unknown']) })
 const retainedProof = z.strictObject({ hash: z.string().regex(/^[a-f0-9]{64}$/),
   proof: z.unknown().transform(retainedPaymentRiskProof), holdOnly: z.literal(true).optional() })
 export const attemptAccountingSchema = z.strictObject({ identity: reconciliationIdentitySchema, generation: count,
   ordinaryUsed: count, riskUsed: count, cancellationRecoveryUsed: count.optional(), partialRecoveryUsed: count.optional(),
-  paidRecoveryUsed: count.optional(), nextCheckAt: count,
+  paidRecoveryUsed: count.optional(), expiryUsed: count.optional(), nextCheckAt: count,
   escalation: z.enum(['budget', 'lifetime', 'unresolved', 'ownership', 'review']).optional(),
   riskEvents: z.array(z.strictObject({ id: z.string().min(1).max(2048), type: z.string().max(80) })).max(16),
   seenRiskEvents: z.array(z.string().min(1).max(2048)).max(16).optional(),
@@ -171,7 +171,7 @@ export type AdmissionDecision = { decision: 'busy' | 'started' | 'join' | 'owner
 /** Whole-operation budget and shared capacity are committed before any GET. */
 export async function admitReconciliation(req: PayloadRequest, raw: ReconciliationIdentity, kind: ReconciliationKind,
   ledgerPayload: PayloadRequest['payload'] = req.payload, options: { automatic?: boolean; boundedRecheck?: boolean;
-    quarantineOnly?: boolean; widgetApproval?: boolean; exactPaid?: boolean } = {}): Promise<AdmissionDecision> {
+    quarantineOnly?: boolean; widgetApproval?: boolean; exactPaid?: boolean; scheduled?: boolean } = {}): Promise<AdmissionDecision> {
   if (await req.transactionID || owners.has(req)) throw new Error('Reconciliation requires its own operation')
   const identity = reconciliationIdentitySchema.parse(raw)
   if (identity.paymentID !== identity.transactionID.replaceAll('-', '') || req.user?.collection !== 'users' || String(req.user.id) !== identity.customerID) throw new Error('Reconciliation owner mismatch')
@@ -219,18 +219,27 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
     const reversalRecovery = cancellationRecovery || partialRecovery
     const previous = state.active
     if (previous?.state === 'running' && now < previous.expiresAt) return decision('join')
-    const paidRecovery = Boolean(previous && paid && options.exactPaid && !options.quarantineOnly)
-    if (previous && !reversalRecovery && !paidRecovery) return decision('ownership-unknown',
+    const expiry = kind === 'retire' && options.scheduled && (
+      event?.type === 'Transaction.Failed' ||
+      // Missing provider state is not enough once any ordinary call could have been an approval.
+      (event?.type === 'Transaction.ExpiredAbsent' && (!previous || previous.expiry) &&
+        state.ordinaryUsed === 0 && !state.paidRecoveryUsed &&
+        now >= identity.startedAt + policy.lifetimeMs)
+    )
+    if (kind === 'retire' && options.scheduled && !expiry) return decision('review-required')
+    const paidRecovery = Boolean(paid && options.exactPaid && !options.quarantineOnly && (previous ||
+      options.scheduled && (now >= identity.startedAt + policy.lifetimeMs || state.ordinaryUsed + 2 > policy.ordinaryGets)))
+    if (previous && !reversalRecovery && !paidRecovery && !expiry) return decision('ownership-unknown',
       { ...state, active: { ...previous, state: 'unknown' }, escalation: 'ownership' })
-    const recovery = reversalRecovery || paidRecovery
+    const recovery = reversalRecovery || paidRecovery || expiry
     if (!recovery && now >= identity.startedAt + policy.lifetimeMs) return decision('lifetime-stop', { ...state, escalation: 'lifetime' })
     if ((kind === 'retire' || kind === 'resume') &&
         (state.riskProofs.some(item => item.holdOnly) || await hasPaidReviewCase(local, identity))) {
       return decision('review-required', { ...state, escalation: 'review' })
     }
-    if (!reversalRecovery && options.automatic && now >= identity.startedAt + policy.escalationMs && !risk) return decision('review-required', { ...state, escalation: 'unresolved' })
-    if (!reversalRecovery && options.automatic && state.escalation && !risk) return decision('review-required')
-    if (!partialRecovery && (options.automatic || options.boundedRecheck) && state.nextCheckAt > now &&
+    if (!recovery && options.automatic && now >= identity.startedAt + policy.escalationMs && !risk) return decision('review-required', { ...state, escalation: 'unresolved' })
+    if (!recovery && options.automatic && state.escalation && !risk) return decision('review-required')
+    if (!partialRecovery && (options.automatic || options.boundedRecheck || options.scheduled) && state.nextCheckAt > now &&
       (!risk || cancellationRecovery)) return decision('cooldown')
     // Browser approval can read the authorization, POST approval, then read
     // proof before and inside finalization. Book all four against the existing ceiling.
@@ -238,6 +247,7 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
     const paidReserve = paid && !(state.seenRiskEvents ?? state.riskEvents.map(event => event.id)).includes(paid.id)
     const bucket = cancellationRecovery ? ((state.cancellationRecoveryUsed ?? 0) < policy.riskGets ? 'risk' : undefined)
       : partialRecovery ? ((state.partialRecoveryUsed ?? 0) < policy.riskGets ? 'risk' : undefined)
+      : expiry ? ((state.expiryUsed ?? 0) < policy.riskGets ? 'ordinary' : undefined)
       : paidRecovery ? ((state.paidRecoveryUsed ?? 0) + 2 <= policy.riskGets ? 'ordinary' : undefined)
       : state.ordinaryUsed + ordinaryNeeded <= policy.ordinaryGets ? 'ordinary'
       : ((risk && kind === 'risk') || paidReserve) && state.riskUsed < policy.riskGets ? 'risk' : undefined
@@ -260,7 +270,8 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
       active: { token, generation, kind, bucket, remaining: needed, dispatched: 0, expiresAt,
         ...(cancellationRecovery ? { cancellationRecovery: true as const } : {}),
         ...(partialRecovery ? { partialRecovery: true as const } : {}),
-        ...(paidRecovery ? { paidRecovery: true as const } : {}), state: 'running' } })
+        ...(paidRecovery ? { paidRecovery: true as const } : {}),
+        ...(expiry ? { expiry: true as const } : {}), state: 'running' } })
   }) } catch (error) {
     if (error instanceof KnownLedgerRejection) return { decision: error.busy ? 'busy' : 'review-required', generation: 0, nextCheckAt: 0 }
     throw error
@@ -294,7 +305,7 @@ function fence(state: AttemptAccounting, scope: Scope, now: number): void {
   exact(state, scope.identity)
   if (!state.active || state.active.token !== scope.token || state.active.generation !== scope.generation || state.active.state !== 'running'
     || now >= state.active.expiresAt || (!state.active.cancellationRecovery && !state.active.partialRecovery &&
-      !state.active.paidRecovery && now >= state.identity.startedAt + policy.lifetimeMs))
+      !state.active.paidRecovery && !state.active.expiry && now >= state.identity.startedAt + policy.lifetimeMs))
     throw new Error('Reconciliation fence rejected')
 }
 
@@ -316,10 +327,11 @@ export async function debitProviderGet(req: PayloadRequest, paymentID: string): 
       await save(local, globalKey, gateRow, { ...gate, dispatchedAt: [...gate.dispatchedAt, now],
         reservations: gate.reservations.map(slot => slot.token === scope.token ? { ...slot, remaining: slot.remaining - 1 } : slot) })
       await save(local, attemptKey(scope.identity.transactionID), row, { ...state,
-        ordinaryUsed: state.ordinaryUsed + (active.bucket === 'ordinary' && !active.paidRecovery ? 1 : 0),
+        ordinaryUsed: state.ordinaryUsed + (active.bucket === 'ordinary' && !active.paidRecovery && !active.expiry ? 1 : 0),
         riskUsed: state.riskUsed + (active.bucket === 'risk' && !active.cancellationRecovery && !active.partialRecovery ? 1 : 0),
         ...(active.cancellationRecovery ? { cancellationRecoveryUsed: (state.cancellationRecoveryUsed ?? 0) + 1 } : {}),
         ...(active.paidRecovery ? { paidRecoveryUsed: (state.paidRecoveryUsed ?? 0) + 1 } : {}),
+        ...(active.expiry ? { expiryUsed: (state.expiryUsed ?? 0) + 1 } : {}),
         active: { ...active, remaining: active.remaining - 1, dispatched: active.dispatched + 1 } })
     })
   } catch (error) { if (!(error instanceof KnownLedgerRejection)) scope.poisoned = true; throw error }

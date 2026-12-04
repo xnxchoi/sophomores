@@ -18,6 +18,10 @@ on:
         description: "Image digest (ghcr.io/...@sha256:...). Empty on preview: build this commit. Required for production: the digest preview ran."
         type: string
         default: ""
+      migrate_image:
+        description: "Key-grant image digest (ghcr.io/...sophomores-key-grant@sha256:...) that migrates the database before the swap. Required. Production: the one preview ran with this image."
+        type: string
+        default: ""
 
 concurrency:
   group: deploy-${{ inputs.target }}
@@ -33,6 +37,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
 
   # Production checks run before the approval prompt, so the owner is asked only about a promotion that can proceed.
   verify:
@@ -50,6 +55,12 @@ jobs:
           [[ "$GIVEN" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Production deploys a digest preview already ran; give it as the image input." >&2; exit 1; }
           echo "image=$GIVEN" >> "$GITHUB_OUTPUT"
 
+      - name: Migrate image to run
+        env:
+          GIVEN: ${{ inputs.migrate_image }}
+        run: |
+          [[ "$GIVEN" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Give the key-grant digest that preview ran with this image as the migrate_image input." >&2; exit 1; }
+
       # Production runs only from main, so the workflow file and the checks below are main's.
       - name: Production runs from main
         env:
@@ -58,13 +69,15 @@ jobs:
           [ "$REF" = refs/heads/main ] || { echo "Production deploys run from main only (this run: $REF)." >&2; exit 1; }
 
       # Promotion check: a passing preview deploy leaves a receipt named after the exact OCI digest it ran (below).
-      # Production takes only a digest whose receipt (a) holds exactly that image reference and (b) came from a
-      # successful, manually dispatched run of this repository's own deploy workflow, (c) dispatched on main at a
-      # commit that is in main's history, so the workflow file that issued the receipt is main's.
+      # Production takes only a digest whose receipt (a) holds exactly that image reference and the migrate digest given
+      # here, on two lines, and (b) came from a successful, manually dispatched run of this repository's own deploy
+      # workflow, (c) dispatched on main at a commit that is in main's history, so the workflow file that issued the
+      # receipt is main's.
       - name: Preview ran this exact digest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE: ${{ steps.image.outputs.image }}
+          MIGRATE: ${{ inputs.migrate_image }}
         run: |
           set -euo pipefail
           digest="${IMAGE##*@sha256:}"
@@ -85,7 +98,8 @@ jobs:
             mkdir -p "receipt-$artifact"
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "receipt-$artifact.zip"
             unzip -q -o "receipt-$artifact.zip" -d "receipt-$artifact"
-            [ "$(cat "receipt-$artifact/image.txt")" = "$IMAGE" ] && { ok=yes; break; }
+            printf '%s\n%s\n' "$IMAGE" "$MIGRATE" > expected.txt
+            cmp -s expected.txt "receipt-$artifact/image.txt" && { ok=yes; break; }
           done < receipts.tsv
           [ -n "$ok" ] || { echo "No trusted preview receipt for this exact image digest." >&2; exit 1; }
 
@@ -110,6 +124,7 @@ jobs:
           GIVEN: ${{ inputs.image }}
           BUILT: ${{ needs.build.outputs.image }}
           TARGET: ${{ inputs.target }}
+          MIGRATE: ${{ inputs.migrate_image }}
         run: |
           image="${GIVEN:-$BUILT}"
           if [ "$TARGET" = production ] && [ -z "$GIVEN" ]; then
@@ -117,6 +132,8 @@ jobs:
           fi
           [[ "$image" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Not a ghcr.io digest reference." >&2; exit 1; }
           echo "image=$image" >> "$GITHUB_OUTPUT"
+          [[ "$MIGRATE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Give the key-grant digest (migrate_image) that migrates this release." >&2; exit 1; }
+          echo "migrate=$MIGRATE" >> "$GITHUB_OUTPUT"
 
       - name: SSH key and pinned host key
         env:
@@ -127,28 +144,63 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
 
-      # The VPS runs its installed swap for this target. The registry token goes over stdin, never argv. Output is step
+      # Provenance of the migrate image, preview only: it must be a key-grant image that a successful build-key-grant-image
+      # run on this exact commit produced (its receipt names the digest). Production's migrate digest is checked through
+      # the preview receipt pair in the verify job, which this run cannot reproduce for another commit.
+      - name: Migrate image was built from this commit
+        if: inputs.target == 'preview'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MIGRATE: ${{ steps.image.outputs.migrate }}
+        run: |
+          set -euo pipefail
+          digest="${MIGRATE##*@sha256:}"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=key-grant-receipt-$digest&per_page=20" \
+            --jq '.artifacts[] | select(.expired == false) | [.id, .workflow_run.id] | @tsv' > kg.tsv
+          ok=""
+          while IFS=$'\t' read -r artifact run; do
+            [ -n "$artifact" ] || continue
+            run_path="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.path')"
+            run_conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion')"
+            run_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.head_sha')"
+            [ "$run_path" = ".github/workflows/build-key-grant-image.yml" ] && [ "$run_conclusion" = success ] \
+              && [ "$run_sha" = "$GITHUB_SHA" ] || continue
+            mkdir -p "kg-$artifact"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "kg-$artifact.zip"
+            unzip -q -o "kg-$artifact.zip" -d "kg-$artifact"
+            [ "$(cat "kg-$artifact/image.txt")" = "$MIGRATE" ] && { ok=yes; break; }
+          done < kg.tsv
+          [ -n "$ok" ] || { echo "No key-grant build of this commit has this migrate digest." >&2; exit 1; }
+
+      # The VPS runs its installed release for this target: back up, migrate from the key-grant digest, then swap. One
+      # ordered step; a failed migration never swaps. The registry token goes over stdin, never argv. Output is step
       # names and PASS/FAIL only; logs stay on the VPS.
-      - name: Swap on the VPS (rolls back on failure)
+      - name: Migrate, then swap on the VPS (rolls back on failure)
         env:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
           TARGET: ${{ inputs.target }}
           IMAGE: ${{ steps.image.outputs.image }}
+          MIGRATE: ${{ steps.image.outputs.migrate }}
+          CALLER: ${{ github.ref }}
           GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
         run: |
           test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER"
-          printf '%s\n' "$GHCR_READ_TOKEN" | timeout 900 ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o ServerAliveInterval=15 "$DEPLOY_USER@$DEPLOY_HOST" "sudo -n /usr/local/sbin/sophomores-deploy-swap '$TARGET' '$IMAGE'"
+          # The caller's branch: the certificate's ref claim is pinned to it on the VPS. Tags, PRs and other refs are refused.
+          [[ "$CALLER" =~ ^refs/heads/[A-Za-z0-9._/-]+$ ]] || { echo "The deploy must run from a branch." >&2; exit 1; }
+          printf '%s\n' "$GHCR_READ_TOKEN" | timeout 2400 ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=15 "$DEPLOY_USER@$DEPLOY_HOST" "sudo -n /usr/local/sbin/sophomores-deploy-release '$TARGET' '$IMAGE' '$MIGRATE' '$CALLER'"
 
-      # Only after a passing swap: the receipt production checks, named after the exact digest.
+      # Only after a passing release: the receipt production checks, named after the exact app digest. Line 1 is the app
+      # digest, line 2 the migrate digest that ran before it.
       - name: Preview receipt
         if: inputs.target == 'preview'
         id: receipt
         env:
           IMAGE: ${{ steps.image.outputs.image }}
+          MIGRATE: ${{ steps.image.outputs.migrate }}
         run: |
-          mkdir -p receipt && printf '%s\n' "$IMAGE" > receipt/image.txt
+          mkdir -p receipt && printf '%s\n%s\n' "$IMAGE" "$MIGRATE" > receipt/image.txt
           echo "digest=${IMAGE##*@sha256:}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4

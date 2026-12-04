@@ -80,3 +80,24 @@ export function pageColours(content: ProductPageContent): { ground: string; ink:
   const chosen = content.book?.pageColours;
   return chosen?.ground && chosen.ink ? { ground: PALETTE[chosen.ground].hex, ink: PALETTE[chosen.ink].hex } : null;
 }
+
+/**
+ * A product's own photographs, first its images, then its gallery: never stage art, cover textures or seeds. None: the
+ * Unsplash feed's photo, where its photo placeholder is on (content.placeholderPhoto). Used by the storefront's cards
+ * and the Osklen product page's gallery.
+ */
+export function productPhotos(images: readonly { image?: unknown }[], content: ProductPageContent): ProductMedia[] {
+  const photos: ProductMedia[] = [];
+  const add = (media: ProductMedia | null | undefined) => {
+    if (media && !labelledSeedArt.test(media.url) && !photos.some((photo) => photo.url === media.url)) photos.push(media);
+  };
+  for (const { image } of images) {
+    if (typeof image === "object" && image && "url" in image && typeof image.url === "string") {
+      const alt = "alt" in image && typeof image.alt === "string" ? image.alt : null;
+      add({ url: image.url, alt });
+    }
+  }
+  for (const { image } of content.gallery) add(image);
+  if (photos.length === 0) add(content.placeholderPhoto ?? null);
+  return photos;
+}

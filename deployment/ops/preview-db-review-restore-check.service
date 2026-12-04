@@ -1,0 +1,14 @@
+# /etc/systemd/system/preview-db-review-restore-check.service: restore the newest review dump into a scratch database,
+# compare it with the live database, drop the scratch database (deployment/ops/preview-db-backup.sh restore-check).
+[Unit]
+Description=Weekly restore check of the newest review database dump
+Requires=docker.service
+After=docker.service preview-db-review-backup.service
+OnFailure=preview-db-backup-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sophomores-preview-db-backup restore-check sophomores_review
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=20min

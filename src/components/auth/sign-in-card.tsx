@@ -18,10 +18,7 @@ export function SignInCard({
   const [password, setPassword] = useState("");
 
   return (
-    <AuthPanel
-      title={t("signIn")}
-      description={t("useTheEmailAndPasswordForThisAccount")}
-    >
+    <AuthPanel title={t("signIn")}>
       <form
         className="flex flex-col gap-5 text-[12px]"
         onSubmit={(event) => {

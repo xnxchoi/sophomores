@@ -6,8 +6,8 @@ import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical
 import { ArrowUpRightIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { useLocale, useTranslations } from "next-intl";
 import { steps, useAnimate } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { addGuestCartLine, listGuestCart, removeGuestCartLine, subscribeGuestCart } from "@/lib/commerce/browser-cart";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCartLine } from "../use-cart-line";
 import type { CommerceEditionOffer } from "@/lib/commerce/editions";
 import { editionRefundTerms } from "@/lib/commerce/refund-policy";
 import { editionPerks } from "@/lib/commerce/edition-rules";
@@ -17,7 +17,6 @@ import type { ProductPageContent } from "../product-page/_shared/content";
 import { physicalDetails, type EditionProduct } from "../product-page/product-page";
 import { DetailGallery } from "./detail-gallery";
 import { useCartFly } from "./cart-fly";
-import { useShopViewer, verifyShopViewer } from "./use-shop-viewer";
 import { Button } from "@/components/core/Button";
 import { Link } from "@/components/core/Link/Link";
 import type { ShopEvent } from "./shop-home";
@@ -312,36 +311,9 @@ function AddRow({ productID, title, price, unavailable }: { productID: string; t
   unavailable: "editionSoldOut" | "editionAvailabilityUnknown" | null }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
   const cart = useTranslations("Customer.components_commerce_cart");
-  const viewer = useShopViewer();
-  const known = viewer !== undefined;
-  const inCart = useSyncExternalStore(subscribeGuestCart,
-    () => known && listGuestCart(undefined, viewer ?? undefined).some((line) => line.productID === productID), () => false);
   const fly = useCartFly();
-  const [pending, setPending] = useState(false);
   const [replay, setReplay] = useState(0);
-  const [failed, setFailed] = useState<{ viewer: string | null; kind: "add" | "remove" } | null>(null);
-  // A failure is shown only to the viewer it happened to.
-  const failure = failed && failed.viewer === viewer ? failed.kind : null;
-
-  async function change(kind: "add" | "remove") {
-    if (pending || !known || (unavailable && kind === "add")) return;
-    const before = viewer;
-    setPending(true);
-    setFailed(null);
-    try {
-      const check = await verifyShopViewer();
-      if (!check || check.viewer !== before) return;
-      const memberID = check.viewer ?? undefined;
-      // Checked inside the cart's lock too: an action queued there for a viewer who has since left writes nothing.
-      const ok = kind === "add"
-        ? await addGuestCartLine(productID, undefined, { memberID, stillCurrent: check.isCurrent })
-        : await removeGuestCartLine(productID, undefined, memberID, { stillCurrent: check.isCurrent });
-      // Any recheck since (a switch, or even the same member again): nothing is flown or reported for it.
-      if (!check.isCurrent()) return;
-      if (!ok) { setFailed({ viewer: check.viewer, kind }); return; }
-      if (kind === "add") fly?.(productID);
-    } finally { setPending(false); }
-  }
+  const { known, inCart, pending, failure, change } = useCartLine(productID, Boolean(unavailable), () => fly?.(productID));
 
   const note = failure && <p role="status" className="px-4 pb-2 text-[12px] leading-[1.5] text-muted-foreground">
     {failure === "add" ? cart("writeRejected") : cart("removeFailed")}</p>;

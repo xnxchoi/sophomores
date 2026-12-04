@@ -61,6 +61,12 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        // An edition's old reading address (owner, 4 Dec: under editions "you see the stripe press"): permanent, query kept.
+        source: "/shop/products/:id/page/:folio",
+        destination: "/shop/editions/:id/page/:folio",
+        permanent: true
+      },
+      {
         // Preserve Next's normal slash redirect (before site redirects), except NFC.
         source: "/:path((?![Nn][Ff][Cc](?:/|$))[^/]+(?:/[^/]+)*)/",
         destination: "/:path",

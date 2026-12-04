@@ -47,10 +47,18 @@ export const PreLaunchSignups: CollectionConfig = {
     { name: "consentAt", type: "date", label: label.preLaunchConsentAt, required: true, admin: { readOnly: true } },
     { name: "consentVersion", type: "text", label: label.preLaunchConsentVersion, required: true, admin: { readOnly: true } },
     // Promotional messages need their own opt-in, apart from the privacy consent (정보통신망법 §50). Unticked unless the
-    // visitor ticks it; the time and text version are kept only when they did.
-    { name: "messageConsent", type: "checkbox", label: label.preLaunchMessageConsent, defaultValue: false, admin: { readOnly: true } },
+    // visitor checks the box and confirms from their inbox. Exports must require both consent and confirmation.
+    { name: "messageConsent", type: "checkbox", label: label.preLaunchMessageConsent, defaultValue: false, admin: { readOnly: true }, access: { update: () => false } },
     { name: "messageConsentAt", type: "date", label: label.preLaunchMessageConsentAt, admin: { readOnly: true } },
     { name: "messageConsentVersion", type: "text", label: label.preLaunchMessageConsentVersion, admin: { readOnly: true } },
+    { name: "messageConfirmedAt", type: "date", label: label.preLaunchMessageConfirmedAt,
+      admin: { readOnly: true }, access: { update: () => false } },
+    { name: "messageConfirmationHash", type: "text", unique: true, hidden: true,
+      access: { read: () => false, update: () => false }, custom: { "plugin-import-export": { disabled: true } } },
+    { name: "messageConfirmationEmail", type: "text", hidden: true,
+      access: { read: () => false, update: () => false }, custom: { "plugin-import-export": { disabled: true } } },
+    { name: "messageConfirmationExpiresAt", type: "date", hidden: true,
+      access: { read: () => false, update: () => false }, custom: { "plugin-import-export": { disabled: true } } },
     { name: "source", type: "text", defaultValue: "pre-launch-modal", admin: { readOnly: true } }
   ],
   timestamps: true

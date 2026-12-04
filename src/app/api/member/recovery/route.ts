@@ -1,3 +1,4 @@
+import { correlateUnavailable } from "@/lib/auth/failure-log";
 import {
   createRecoveryHandlers,
   recoveryFailure
@@ -6,11 +7,12 @@ import { getRecoveryRuntime } from "@/lib/member-auth/recovery/runtime";
 import { loadRecoveryConfig } from "@/lib/member-auth/recovery/runtime";
 import { RecoveryError } from "@/lib/member-auth/recovery/contracts";
 export const runtime = "nodejs";
+const unavailableLabel = "Member recovery submission unavailable.";
 export async function POST(request: Request): Promise<Response> {
   try {
     const config = loadRecoveryConfig();
-    if (!config) return recoveryFailure();
-    return createRecoveryHandlers({
+    if (!config) return correlateUnavailable(recoveryFailure(), unavailableLabel);
+    const response = await createRecoveryHandlers({
       origin: config.origin,
       service: {
         submit: async (input) => {
@@ -20,7 +22,8 @@ export async function POST(request: Request): Promise<Response> {
         }
       }
     }).submit(request);
-  } catch {
-    return recoveryFailure();
+    return correlateUnavailable(response, unavailableLabel);
+  } catch (error) {
+    return correlateUnavailable(recoveryFailure(), unavailableLabel, error);
   }
 }

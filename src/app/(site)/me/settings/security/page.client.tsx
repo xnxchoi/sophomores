@@ -1,5 +1,5 @@
 "use client";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 
 
 import { useEffect, useState } from "react";
@@ -36,12 +36,17 @@ interface SecuritySectionClientProps {
   initialAccounts: AccountItem[];
 }
 
+const securityDateOptions = {
+  timeZone: "Asia/Seoul", year: "numeric", month: "short", day: "numeric", weekday: "short",
+} as const satisfies Intl.DateTimeFormatOptions;
+
 export default function SecuritySectionClient({
   user,
   initialSessions,
   initialAccounts,
 }: SecuritySectionClientProps) {
   const t = useTranslations('Customer.app_site_me_settings_security_page_client');
+  const format = useFormatter();
   const router = useRouter();
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
   const [loadingPasskeys, setLoadingPasskeys] = useState(true);
@@ -139,7 +144,7 @@ export default function SecuritySectionClient({
                 <div className="min-w-0 self-center">
                   <p className="select-text text-sm font-medium wrap-anywhere">{pk.name || t("passkey")}</p>
                   <p className="mt-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere">
-                    {pk.createdAt ? t("addedDate", { date: new Date(pk.createdAt).toLocaleDateString() }) : t("recordDateNotProvided")}
+                    {pk.createdAt ? t("addedDate", { date: format.dateTime(new Date(pk.createdAt), securityDateOptions) }) : t("recordDateNotProvided")}
                   </p>
                 </div>
                 <Button type="button" onClick={() => handleDeletePasskey(pk.id)} aria-label={t("removePasskey", { name: pk.name || pk.id })}
@@ -180,7 +185,7 @@ export default function SecuritySectionClient({
                   </div>
                   <div className="min-w-0">
                     <dt className="text-muted-foreground">{t("recordCreated")}</dt>
-                    <dd className="mt-1.5 wrap-anywhere">{new Date(sess.createdAt).toLocaleDateString()}</dd>
+                    <dd className="mt-1.5 wrap-anywhere">{format.dateTime(new Date(sess.createdAt), securityDateOptions)}</dd>
                   </div>
                 </dl>
               </li>

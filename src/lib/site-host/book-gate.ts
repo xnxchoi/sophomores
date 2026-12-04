@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { shopOrigin } from "./shop-host";
 
-/** A book's page address (/shop/products/<id>) or its reading address (/shop/products/<id>/page/<folio>). */
-const BOOK_PAGE = /^\/shop\/products\/([A-Za-z0-9_-]{1,100})(?:\/page\/[^/]+)?$/;
+/** A book's page address (/shop/products/<id>, /shop/editions/<id>) or its reading address (/shop/editions/<id>/page/<folio>). */
+const BOOK_PAGE = /^\/shop\/(products|editions)\/([A-Za-z0-9_-]{1,100})(?:\/page\/[^/]+)?$/;
 
 /** How long a page load waits for the check before the page itself decides (its own redirect, client-side). */
 const CHECK_MS = 3000;
@@ -20,14 +20,16 @@ export async function bookRedirect(pathname: string, cookie: string | null, fall
   const match = BOOK_PAGE.exec(pathname);
   if (!match) return null;
   try {
-    const check = await fetch(`http://127.0.0.1:${process.env.PORT || 3000}/shop/products/${match[1]}/shown`, {
+    const check = await fetch(`http://127.0.0.1:${process.env.PORT || 3000}/shop/products/${match[2]}/shown`, {
       headers: cookie ? { cookie } : {}, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(CHECK_MS),
     });
     if (check.status !== 404) return null;
   } catch {
     return null;
   }
-  // On the shop host when there is one, otherwise on `fallbackOrigin` (the proxy's choice). Always absolute: Next's proxy
-  // adapter rejects a relative Location ("Invalid URL", a 500).
-  return new NextResponse(null, { status: 307, headers: { Location: new URL("/shop/editions", shopOrigin() ?? fallbackOrigin).toString(), "Cache-Control": "private, no-store" } });
+  // Back to where it was listed: the shelf for an edition's page, the shop for a product page (owner, 4 Dec). On the shop
+  // host when there is one, otherwise on `fallbackOrigin` (the proxy's choice). Always absolute: Next's proxy adapter
+  // rejects a relative Location ("Invalid URL", a 500).
+  const list = match[1] === "editions" ? "/shop/editions" : "/shop";
+  return new NextResponse(null, { status: 307, headers: { Location: new URL(list, shopOrigin() ?? fallbackOrigin).toString(), "Cache-Control": "private, no-store" } });
 }

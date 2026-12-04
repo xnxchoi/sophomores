@@ -17,9 +17,8 @@ const replace = (path: string) => { try { window.history.replaceState(null, "", 
 
 /**
  * stripe.press's reading address (factory-92209 `O`, 160-178, and `f`, 78-90; FEATURE_INDEX reading rows 37-38).
- * Theirs is /book/<slug>/page/<folio>. Our products have no slug (the product record exposes only its ID, which is
- * already the product address /shop/products/<id>), so ours is /shop/products/<id>/page/<folio> (route:
- * app/(site)/shop/products/[id]/page/[folio]).
+ * Theirs is /book/<slug>/page/<folio>. Our products have no slug (the record exposes only its ID), so ours is the
+ * edition's address plus the folio, /shop/editions/<id>/page/<folio> (route: app/(site)/shop/editions/[id]/page/[folio]).
  * - While a book's pages are open, its address carries the spread's folio, replaced in place (native replaceState,
  *   which Next keeps its router in sync with: next/dist/docs linking-and-navigating, "Native History API").
  * - Closing puts back the address it opened from: the product's in its details, the shop's on the home.

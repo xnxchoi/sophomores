@@ -708,9 +708,7 @@ function Passkey(props: Props) {
         headingId={props.headingId}
         title={t("passkeyHeading")}
         icon={<Fingerprint />}
-      >
-        {t("passkeyHelp")}
-      </Intro>
+      />
       <Feedback
         id={`${props.headingId}-feedback`}
         failure={props.failure}

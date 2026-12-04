@@ -192,7 +192,7 @@ export function InvitationDialog({
             <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{t("doneRegistered")}</h2>
             <p className="font-sans text-teaser-body leading-[1.3]">
               {messageConsent
-                ? opensOn ? t("doneMessagesDated", { channel, date: opensOn }) : t("doneMessages", { channel })
+                ? t("messageConfirmationPending")
                 : opensOn ? t("doneQuietDated", { date: opensOn }) : t("doneQuiet")}
             </p>
             <PrimaryButton type="button" onClick={close}>{t("close")}</PrimaryButton>

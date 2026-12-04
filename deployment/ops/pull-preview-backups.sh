@@ -22,7 +22,7 @@ DEST="$HOME/Backups/Sophomores-preview"
 INCOMING="$DEST/.incoming"
 IDENTITY="$HOME/.config/sophomores-backup/identities/hideaway-20261011.agekey"
 KEEP_DAYS=60
-NAME_RE='^sophomores_preview-[0-9]{8}T[0-9]{6}Z\.dump\.age$'
+NAME_RE='^sophomores_(preview|review)-[0-9]{8}T[0-9]{6}Z\.dump\.age$'
 
 mkdir -p "$INCOMING"; chmod 700 "$DEST" "$INCOMING"
 exec >>"$DEST/pull.log" 2>&1
@@ -72,6 +72,6 @@ while IFS= read -r name; do
   fi
 done <<<"$remote"
 
-find "$DEST" -maxdepth 1 -type f -name 'sophomores_preview-*.dump.age' -mtime +"$KEEP_DAYS" -print -delete
-echo "pulled $new new, failed $failed; holding $(find "$DEST" -maxdepth 1 -type f -name 'sophomores_preview-*.dump.age' | wc -l | tr -d ' ')"
+find "$DEST" -maxdepth 1 -type f -name 'sophomores_*-*.dump.age' -mtime +"$KEEP_DAYS" -print -delete
+echo "pulled $new new, failed $failed; holding $(find "$DEST" -maxdepth 1 -type f -name 'sophomores_*-*.dump.age' | wc -l | tr -d ' ')"
 [ "$failed" = 0 ]

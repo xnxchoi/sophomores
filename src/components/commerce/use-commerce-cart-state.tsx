@@ -64,7 +64,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
   const { cart, isLoading, refreshCart } = useCart();
-  const { user } = useEcommerce();
+  const { user, onLogin } = useEcommerce();
   const memberID = signedIn && user?.id != null ? String(user.id) : undefined;
   const refreshHeader = useHeaderCartRefresh();
   const guestLines = useSyncExternalStore(subscribeGuestCart, () => readGuestLines(memberID), () => noGuestLines);
@@ -112,7 +112,26 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   const pending = action?.kind === "removing" || action?.kind === "refreshing";
   const busy = pending || isLoading;
   const purchased = !!cart?.purchasedAt || cart?.status === "purchased";
-  const waiting = !guest && !cart && (isLoading || !user || savedCarts > 0);
+  // Bounded wait: a signed-in cart that never arrives (the member or cart read stays empty) becomes a retry state after
+  // 8 s, never endless loading (Hamlet, 4 Dec). Both states keep checkout closed (checkoutReason "loading" while waiting).
+  const awaiting = !guest && !cart && (isLoading || !user || savedCarts > 0);
+  const [stalled, setStalled] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!awaiting) { setStalled(false); return; }
+    const timer = window.setTimeout(() => setStalled(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [awaiting, attempt]);
+  // Retry re-reads what the wait is for (the provider's member, then its cart): refresh needs both IDs, which a stalled
+  // wait does not have. If the read fails again, the bound stalls the wait again, so the state is never silent.
+  async function retryLoad() {
+    setStalled(false);
+    setAttempt((value) => value + 1);
+    try { await onLogin(); await refreshCart(); }
+    catch { setStalled(true); }
+  }
+  const waiting = awaiting && !stalled;
+  const loadFailed = awaiting && stalled;
 
   const toLine = (item: (typeof items)[number]): CartLine => {
     const productID = lineProductID(item);
@@ -235,7 +254,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   }
 
   return {
-    lines, waiting, resolvingDetails: resolving, busy, feedback, purchased,
+    lines, waiting, loadFailed, retryLoad, resolvingDetails: resolving, busy, feedback, purchased,
     subtotalKRW: quoted ? subtotal : edition ? (edition.unitPriceKRW ?? 0) * edition.quantity : null,
     shippingKRW: quoted ? membership.shippingKRW : null, totalKRW: quoted ? total : null,
     checkoutAvailable: editionCheckout, editionStockReason, checkoutReason, checkoutHref: editionCheckout ? editionCheckoutHref : null,

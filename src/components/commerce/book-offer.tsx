@@ -46,7 +46,7 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
   standIns?: readonly ShelfStandIn[];
   /** A product's address: the shop opens with that product's details open (stripe.press renders /book/<slug> as its home). */
   initialOpen?: string;
-  /** A reading address's folio (/shop/products/<id>/page/<folio>): the product's pages open on that spread. */
+  /** A reading address's folio (/shop/editions/<id>/page/<folio>): the product's pages open on that spread. */
   initialFolio?: string;
   /** The cart's address (/shop/cart): the shop opens in its cart mode with this in the cart column (stripe.press's /cart). */
   cartPanel?: ReactNode; cartOpen?: boolean }) {
@@ -57,7 +57,7 @@ export function CommerceShopView({ shop, contents = {}, event, standIns = [], in
     .map((entry, index) => ({ entry, index, content: contents[entry.product.productID] ?? empty }))
     .sort((a, b) => (a.content.shelfOrder ?? Number.MAX_SAFE_INTEGER) - (b.content.shelfOrder ?? Number.MAX_SAFE_INTEGER) || a.index - b.index)
     .map(({ entry, content }) => ({ product: entry.product, offer: entry.offer, content, title: content.shelfTitle ?? entry.product.title,
-      price: money.format(entry.offer.priceKRW), href: "/shop/products/" + encodeURIComponent(entry.product.productID) }));
+      price: money.format(entry.offer.priceKRW), href: "/shop/editions/" + encodeURIComponent(entry.product.productID) }));
   const shownEvent = event ? { ...event, when: eventWhen(event.startsAt, locale) } : null;
   // Each product is a book in the scene, whatever kind of product it is (owner, 2 Dec: "each thing can be a book. One can
   // be a clothing, one can be a perfume. That should not matter."): its own cover, finish, sticker and details. A product

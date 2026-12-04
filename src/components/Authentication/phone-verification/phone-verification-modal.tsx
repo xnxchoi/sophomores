@@ -51,7 +51,7 @@ function VerificationDialog({
     <VerificationTray open={open} onOpenChange={onOpenChange} returnFocusRef={returnFocusRef}
       onCancel={() => onOpenChange(false)} cancelLabel={common("cancel")}
       headingId={headingId} descriptionId={descriptionId} locale={locale}
-      description={t("modalDescription")} closeLabel={t("modalClose")}>
+      closeLabel={t("modalClose")}>
         {/* Removing only the session on dismissal also stops its countdown immediately. */}
         {open && <VerificationFlow headingAs="h2" headingId={headingId} />}
     </VerificationTray>

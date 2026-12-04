@@ -1,5 +1,6 @@
 // Opt-in fixture driver; launched only by the guarded disposable PostgreSQL supervisor.
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { Socket } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -7,6 +8,7 @@ import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import type { Endpoint } from 'payload'
 
 const [phase, root] = process.argv.slice(2)
@@ -17,9 +19,11 @@ const uri = new URL(process.env.DATABASE_URI!)
 assert.equal(uri.hostname, '127.0.0.1')
 assert.equal(uri.username, 'toss_fixture_owner')
 assert.equal(uri.pathname, '/toss_chain')
-assert.deepEqual([...uri.searchParams], [['host', resolve(root, 's')], ['port', '58329']])
+const timeoutOverrides = [['lock_timeout', '0'], ['statement_timeout', '0'], ['idle_in_transaction_session_timeout', '0']]
+assert.deepEqual([...uri.searchParams], [['host', resolve(root, 's')], ['port', '58329'],
+  ...(phase === 'recheck-cli' ? timeoutOverrides : [])])
 assert.equal(process.env.PAYLOAD_SECRET, 'isolated-toss-migration-proof-not-a-real-secret')
-assert.ok(['legacy-baseline', 'upgrade', 'legacy-upgraded', 'down', 'legacy-rolledback', 'settle'].includes(phase))
+assert.ok(['legacy-baseline', 'upgrade', 'legacy-upgraded', 'down', 'legacy-rolledback', 'settle', 'recheck-cli'].includes(phase))
 const connect = Socket.prototype.connect
 Socket.prototype.connect = function (this: Socket, ...args: Parameters<Socket['connect']>) {
   const input = args[0] as unknown
@@ -30,6 +34,47 @@ Socket.prototype.connect = function (this: Socket, ...args: Parameters<Socket['c
 } as Socket['connect']
 globalThis.fetch = async () => { throw new Error('External transport forbidden') }
 
+if (phase === 'recheck-cli') {
+  const [, , , , orderId, customerID, amount, behavior] = process.argv
+  if (behavior === 'paid') {
+    // The .ts runner uses tsx's CommonJS graph, not the .mts fixture's ESM graph.
+    const { default: SMTPConnection } = createRequire(import.meta.url)('nodemailer/lib/smtp-connection') as
+      typeof import('nodemailer/lib/smtp-connection')
+    const { Client } = await import('pg')
+    SMTPConnection.prototype.connect = callback => callback?.()
+    SMTPConnection.prototype.login = (_auth, callback) => callback(null, true)
+    SMTPConnection.prototype.close = () => {}
+    SMTPConnection.prototype.send = (envelope, _message, callback) => {
+      void (async () => {
+        await delay(1000)
+        const client = new Client({ connectionString: uri.href })
+        await client.connect()
+        try {
+          const { rows } = await client.query("SELECT pg_try_advisory_lock(hashtext('sphmrs:payment-recheck:v1')) AS ok")
+          assert.equal(rows[0].ok, false, 'Settlement mail must finish under the runner lock')
+          console.log('fixture mail accepted under runner lock')
+          assert.ok(Array.isArray(envelope.to))
+          const accepted = envelope.to.map(value => {
+            assert.equal(typeof value, 'string')
+            return String(value)
+          })
+          callback(null, { accepted, rejected: [], envelopeTime: 0, messageTime: 1000, messageSize: 0, response: '250 fixture' })
+        } finally { await client.end() }
+      })().catch((error: Parameters<typeof callback>[0]) => callback(error, {} as Parameters<typeof callback>[1]))
+    }
+  }
+  globalThis.fetch = async (input, init) => {
+    assert.equal(String(input), `https://api.tosspayments.com/v1/payments/orders/${orderId}`)
+    assert.equal(init?.method, 'GET')
+    console.log('fixture GET')
+    if (behavior === 'hang') return new Promise<Response>(() => {})
+    return Response.json({ orderId, paymentKey: 'fixture-only', status: behavior === 'paid' ? 'DONE' : 'EXPIRED', method: 'CARD',
+      currency: 'KRW', totalAmount: Number(amount), balanceAmount: Number(amount), metadata: { customerID } })
+  }
+  await import('../../../scripts/payment-recheck-tick')
+} else await runRegisteredChain()
+
+async function runRegisteredChain() {
 const { createLocalReq, getPayload } = await import('payload')
 const { default: config } = await import('../../../src/payload.config')
 const { migrations } = await import('../../../src/payload/migrations')
@@ -185,10 +230,14 @@ try {
       await readLegacy()
       await payload.db.migrateDown()
     } else if (phase === 'upgrade') {
-      assert.deepEqual(migrations.slice(-2).map(entry => entry.name), [
-        '20261203_000100_toss_additive', '20261204_000100_toss_key_fingerprint',
-      ])
-      await payload.db.migrate({ migrations: registered })
+      const names = migrations.map(entry => entry.name)
+      const toss = names.indexOf('20261203_000100_toss_additive')
+      const pin = names.indexOf('20261204_000100_toss_key_fingerprint')
+      assert.ok(toss >= 0 && pin > toss)
+      // Keep chronological order but isolate the fingerprint down from unrelated batch rollbacks.
+      // The older Toss migration's isolated up/down is exercised by the SQL rehearsal.
+      await payload.db.migrate({ migrations: registered.slice(0, pin) })
+      await payload.db.migrate({ migrations: registered.slice(pin) })
       await readLegacy()
     } else if (phase === 'settle') {
       const { confirmation, initiateThroughEndpoint, publishFixtureCatalogue } = await import('../core/payment-postgres-fixture')
@@ -321,6 +370,90 @@ try {
           metadata: { customerID: attempt.customerID }, lastTransactionKey: `fixture-${status}-${reversed}`,
           cancels: reversed ? [{ cancelAmount: reversed, cancelStatus: 'DONE' }] : [],
         })
+        const { runPaymentRecheck } = await import('../../../src/lib/commerce/payments/recheck')
+        const age = async (attempt: Awaited<ReturnType<typeof prepare>>) => {
+          await payload.db.pool.query("UPDATE transactions SET created_at=created_at-interval '25 hours' WHERE id=$1", [attempt.transactionID])
+        }
+        const missing = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        const failed = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        const open = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        // Run the production CLI in a separate socket-fenced process without injected adapter config.
+        const recheckCLI = (behavior: 'return' | 'hang' | 'paid', attempt = failed, review = false) => {
+          const runnerURL = new URL(uri)
+          for (const [key, value] of timeoutOverrides) runnerURL.searchParams.set(key, value)
+          return promisify(execFile)(process.execPath, [
+            ...process.execArgv, process.argv[1], 'recheck-cli', root, attempt.paymentID, attempt.customerID,
+            String(attempt.expectedAmount), behavior,
+          ], { timeout: 35_000, env: { ...process.env, DATABASE_URI: runnerURL.href,
+            TOSS_PAYMENT_MODE: proof.mode, TOSS_ORIGIN: proof.origin, TOSS_CLIENT_KEY: proof.clientKey, TOSS_SECRET_KEY: proof.secretKey,
+            ...(review ? { REVIEW_OWNER_EMAIL: 'staff@example.invalid' } : {}),
+            ...(behavior === 'paid' ? { MEMBER_AUTH_MAIL_MODE: 'smtp', MEMBER_AUTH_SMTP_HOST: 'smtp.zeptomail.com',
+              MEMBER_AUTH_SMTP_PORT: '465', MEMBER_AUTH_SMTP_USERNAME: 'fixture', MEMBER_AUTH_SMTP_PASSWORD: 'fixture-only',
+              MEMBER_AUTH_SMTP_FROM: 'staff@example.invalid' } : {}),
+          } })
+        }
+        await age(failed)
+        await assert.rejects(recheckCLI('return', failed, true), (error: { code: number; stdout: string; stderr: string }) =>
+          error.code === 1 && !error.stdout.includes('fixture GET') && error.stderr.includes('payment-recheck-unavailable'))
+        assert.equal((await rowsFor(failed.transactionID)).reconciliation.length, 0)
+        assert.equal((await rowsFor(failed.transactionID)).reservations[0].state, 'reserved')
+        const blocked = await payload.db.pool.connect()
+        try {
+          await blocked.query('BEGIN')
+          await blocked.query('LOCK TABLE transactions IN ACCESS EXCLUSIVE MODE')
+          const started = Date.now()
+          await assert.rejects(recheckCLI('return'), (error: { code: number; stdout: string; stderr: string }) =>
+            error.code === 1 && !error.stdout.includes('fixture GET') && error.stderr.includes('payment-recheck-unavailable'))
+          assert.ok(Date.now() - started < 15_000, 'Candidate scan must stop on a DB lock, not the whole-tick deadline')
+        } finally { try { await blocked.query('ROLLBACK') } finally { blocked.release() } }
+        await assert.rejects(recheckCLI('hang'), (error: { code: number; stdout: string; stderr: string }) =>
+          error.code === 1 && error.stdout.includes('fixture GET') && error.stderr.includes('payment-recheck-deadline'))
+        assert.equal((await rowsFor(failed.transactionID)).reservations[0].state, 'reserved')
+        const cli = await recheckCLI('return')
+        assert.equal(cli.stdout.split('\n').filter(line => line === 'fixture GET').length, 2)
+        assert.deepEqual(JSON.parse(cli.stdout.trim().split('\n').at(-1)!), { outcome: 'ran', checked: 1, deferred: 0, errors: 0 })
+        assert.equal((await rowsFor(failed.transactionID)).reservations[0].state, 'released')
+        console.log('PASS: payment re-check CLI refuses review, bounds blocked SQL, and releases its lock on deadline')
+        const paidCLI = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        await age(paidCLI)
+        await delay(1100)
+        const paidTick = await recheckCLI('paid', paidCLI)
+        assert.equal(paidTick.stdout.split('\n').filter(line => line === 'fixture GET').length, 3)
+        assert.deepEqual(JSON.parse(paidTick.stdout.trim().split('\n').at(-1)!), { outcome: 'ran', checked: 1, deferred: 0, errors: 0 })
+        const paidRow = await payload.findByID({ collection: 'transactions', id: paidCLI.transactionID })
+        assert.equal(paidRow.status, 'succeeded')
+        const paidOrderID = typeof paidRow.order === 'object' ? paidRow.order?.id : paidRow.order
+        assert.ok(paidOrderID)
+        const delivered = await payload.find({ collection: 'commerce-reconciliations', where: {
+          scope: { equals: `mail-delivery:order-confirmation:${paidOrderID}` },
+        } })
+        assert.deepEqual(delivered.docs.map(doc => (doc.state as { status: string }).status), ['sent'], paidTick.stderr.slice(0, 800))
+        assert.equal(paidTick.stdout.split('\n').filter(line => line === 'fixture mail accepted under runner lock').length, 1)
+        console.log('PASS: production re-check CLI settles Paid and records injected mail delivery before releasing the runner lock')
+        for (const attempt of [missing, open]) await age(attempt)
+        const routingReads = new Map<string, number>()
+        const recheck = () => runPaymentRecheck(payload, { config: proof,
+          confirmPayment: async () => assert.fail('A periodic re-check must never confirm a card'),
+          getPayment: async ({ paymentId }) => {
+            routingReads.set(paymentId, (routingReads.get(paymentId) ?? 0) + 1)
+            if (paymentId === missing.paymentID) return { type: 'PAYMENT_NOT_FOUND' }
+            if (paymentId === open.paymentID) return providerState(open, 'IN_PROGRESS')
+            return { type: 'PAYMENT_NOT_FOUND' }
+          },
+        })
+        await delay(1100)
+        const sweep = await recheck()
+        assert.equal(sweep.errors, 0)
+        assert.equal(sweep.checked, 2)
+        assert.equal((await payload.findByID({ collection: 'transactions', id: missing.transactionID })).status, 'failed')
+        assert.equal((await rowsFor(missing.transactionID)).reservations[0].state, 'released')
+        assert.equal(routingReads.get(missing.paymentID), 2)
+        assert.equal((await rowsFor(open.transactionID)).reservations[0].state, 'reserved')
+        await delay(1100)
+        assert.equal((await recheck()).checked, 1)
+        assert.equal(routingReads.get(missing.paymentID), 2)
+        assert.equal(routingReads.get(open.paymentID), 2)
+        console.log('PASS: periodic re-check releases verified stale card holds, not open authorizations')
         const webhook = (attempt: Awaited<ReturnType<typeof prepare>>, getPayment: () => Promise<unknown>,
           notification?: { status: string; lastTransactionKey: string }) =>
           createAdapterEndpoints({ config: proof, getPayment }).find(e => e.path === '/webhooks')!.handler(
@@ -330,6 +463,7 @@ try {
             }), { payload, user: null, context: {} }) as unknown as Parameters<Endpoint['handler']>[0])
         await delay(1100)
         const lost = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        await payload.db.pool.query("UPDATE transactions SET created_at=created_at-interval '31 minutes' WHERE id=$1", [lost.transactionID])
         let captures = 0
         const lostProvider = {
           getPayment: async () => providerState(lost, captures ? 'DONE' : 'IN_PROGRESS'),
@@ -351,14 +485,17 @@ try {
           assert.equal(mismatched.status, 409)
           assert.equal((await ledger(lost.transactionID)).active?.token, unknown.active?.token)
           await delay(1100)
-          const recovered = await webhook(lost, lostProvider.getPayment)
-          assert.equal(recovered.status, 200)
+          const recovered = await runPaymentRecheck(payload, { config: proof,
+            confirmPayment: async () => assert.fail('Recovery must not approve twice'),
+            getPayment: async ({ paymentId }) => paymentId === lost.paymentID ? lostProvider.getPayment() : providerState(open, 'IN_PROGRESS'),
+          })
+          assert.deepEqual(recovered, { outcome: 'ran', checked: 2, errors: 0, deferred: 0 })
           assert.equal(captures, 1)
           const recoveredRow = await payload.findByID({ collection: 'transactions', id: lost.transactionID, depth: 0 })
           assert.equal(recoveredRow.status, 'succeeded')
           assert.equal((await ledger(lost.transactionID)).paidRecoveryUsed, 2)
           assert.equal((await (await webhook(lost, lostProvider.getPayment)).json()).outcome, 'already-confirmed')
-          console.log('PASS: browser approval captured with lost response; only fresh exact Paid webhook settles on a new generation')
+          console.log('PASS: periodic recovery settles the lost-response approval without confirming twice')
         } finally { configuredConfirm.handler = originalHandler }
         await delay(1100)
         const partialEvent = await seedEvent(payload, 'Fixture partial-cancellation admissions')
@@ -612,4 +749,5 @@ try {
   await closeReconciliationPool(payload)
   await payload.destroy()
   await payload.db.pool.end()
+}
 }

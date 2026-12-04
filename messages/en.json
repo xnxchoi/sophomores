@@ -1678,6 +1678,9 @@
       "navigation": "Checkout navigation",
       "backToCart": "Back to cart",
       "accountAndOrder": "Account and order",
+      "signInTitle": "Sign in to check out",
+      "signIn": "Sign in",
+      "emptyBagTitle": "Your bag is empty",
       "loadFailedTitle": "We couldn't load the purchase information.",
       "checkPaymentStatus": "Check payment status",
       "backToShop": "Back to shop"

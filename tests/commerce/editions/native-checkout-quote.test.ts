@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PayloadRequest } from "payload";
-import { nativeCheckoutQuote, readNativeCheckout, sameNativeCheckoutQuote } from "@/lib/commerce/native-checkout-quote";
+import { nativeCheckoutQuote, readNativeCheckout, readNativeCheckoutStateForMember, sameNativeCheckoutQuote } from "@/lib/commerce/native-checkout-quote";
 import { buildNativePurchaseSnapshot } from "@/lib/commerce/native-edition-purchase";
 import { currentRefundTerms } from "@/lib/commerce/payments/refund-terms";
 import { localPayloadConfig } from "../../fixtures/commerce/local-payload-config";
@@ -34,7 +34,7 @@ const activeCart = { id: cartID, customer: "buyer", status: "active", currency: 
   items: [{ id: "line", product: productID, variant: "v", quantity: 1 }] };
 const address = { country: "KR", recipientName: "Fixture", phone: "01012345678", postalCode: "12345", addressLine1: "Fixture" } as const;
 
-function fixture({ approvedPublication = publication } = {}) {
+function fixture({ approvedPublication = publication, carts = [activeCart], savedProduct = product } = {}) {
   const req = {
     user: { collection: "users", id: "buyer", emailVerified: true },
     payload: {
@@ -42,10 +42,10 @@ function fixture({ approvedPublication = publication } = {}) {
       collections: { products: {}, variants: {}, variantTypes: {}, variantOptions: {} },
       async findGlobal() { return approvedPublication; },
       async find(args: { collection: string; limit: number; depth: number }) {
-        if (args.collection === "carts") return { docs: [activeCart] };
+        if (args.collection === "carts") return { docs: carts };
         const rows = {
           orders: [],
-          products: [{ ...product, reservedQuantity: 0 }],
+          products: [{ ...savedProduct, reservedQuantity: 0 }],
           variants: [sku],
           variantOptions: [{ id: "o", variantType: "type", label: "Chosen Edition", value: "book-only", updatedAt: "o1" }],
         };
@@ -72,4 +72,16 @@ test("prepare's snapshot re-derives exactly the quote the page showed, and a pub
   const after = nativeCheckoutQuote(moved, await currentRefundTerms(republished, moved));
   assert.ok(after);
   assert.equal(sameNativeCheckoutQuote(shown, after), false);
+});
+
+test("checkout distinguishes an empty bag, an ended sale, and unreadable purchase information", async () => {
+  for (const carts of [[], [{ ...activeCart, items: [] }]]) {
+    assert.deepEqual(await readNativeCheckoutStateForMember(fixture({ carts }).req), { kind: "empty" });
+  }
+  assert.deepEqual(await readNativeCheckoutStateForMember(fixture({
+    savedProduct: { ...product, saleEndsAt: "2001-01-01T00:00:00.000Z" },
+  }).req), { kind: "closed" });
+  assert.deepEqual(await readNativeCheckoutStateForMember(fixture({
+    carts: [{ ...activeCart, items: [{ ...activeCart.items[0]!, variant: "other" }] }],
+  }).req), { kind: "unavailable" });
 });

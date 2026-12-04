@@ -1678,6 +1678,9 @@
       "navigation": "주문·결제 메뉴",
       "backToCart": "장바구니로 돌아가기",
       "accountAndOrder": "계정과 주문",
+      "signInTitle": "",
+      "signIn": "",
+      "emptyBagTitle": "",
       "loadFailedTitle": "구매 정보를 불러오지 못했어요.",
       "checkPaymentStatus": "결제 상태 확인하기",
       "backToShop": "상품 안내로 돌아가기"

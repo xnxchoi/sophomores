@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { currentUser } from "@/lib/auth/server";
+import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
+import { authenticateCommerceMember } from "@/lib/commerce/access";
+import { getPayload } from "@/payload";
 import { PageFrame } from "@/components/commerce/page-frame";
 import { CommerceOrders } from "@/components/commerce/orders";
 import { memberSignInHref } from "@/lib/member-auth/paths";
@@ -15,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function OrderListPage() {
-  const user = await currentUser();
+  const user = isReviewCopyRequest() ? null : await authenticateCommerceMember(await getPayload(), await headers());
   if (!user) redirect(memberSignInHref("/me/orders"));
   const t = await getTranslations("Customer.app_site_me_orders_page");
   return <PageFrame title={t("title")} displayTitle>

@@ -1,4 +1,4 @@
-import { APIError, type Access, type FieldAccess, type PayloadRequest } from "payload";
+import { APIError, type Access, type FieldAccess, type Payload, type PayloadRequest } from "payload";
 import { activeAccountSession, purchaseEligible } from "./purchase-eligibility";
 import { isCmsSuperAdmin } from "../auth/access";
 import { getPayloadMemberRuntime } from "../member-auth/payload-runtime";
@@ -34,6 +34,16 @@ export const commerceOwnerRead: Access = ({ req }) => {
   if (isCmsSuperAdmin(req.user)) return true;
   return req.user?.collection === "users" ? { customer: { equals: req.user.id } } : false;
 };
+
+/** Shopper reads use the registered users strategy, even if the session also opens the staff CMS. */
+export async function authenticateCommerceMember(payload: Payload, headers: Headers) {
+  const auth = payload.collections.users?.config.auth;
+  if (!auth) return null;
+  const strategy = auth.strategies.find(({ name }) => name === "better-auth");
+  if (!strategy) return null;
+  const { user } = await strategy.authenticate({ payload, headers, canSetHeaders: false, strategyName: strategy.name });
+  return user?.collection === "users" ? user : null;
+}
 
 /** Fresh canonical Better Auth proof AND authoritative membership, never role/body claims. */
 export async function eligibleCommerceCustomer(request: Request | PayloadRequest): Promise<string | null> {

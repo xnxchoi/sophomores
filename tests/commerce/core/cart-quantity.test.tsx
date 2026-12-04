@@ -15,6 +15,11 @@ test("the full cart changes the saved edition quantity and keeps the last confir
     t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : Reflect.deleteProperty(globalThis, key));
   }
   let quantity = 1;
+  let maxQuantity = 4;
+  let refuse = false;
+  let loseReceipt = false;
+  let failRead = false;
+  let reads = 0;
   const writes: number[] = [];
   const cart = () => ({ id: "cart", customer: "buyer", status: "active",
     items: [{ id: "line", product: "book", variant: "sku", quantity }] });
@@ -22,36 +27,74 @@ test("the full cart changes the saved edition quantity and keeps the last confir
     const path = new URL(String(input), dom.window.location.origin).pathname;
     if (path === "/api/users/me") return Response.json({ user: { id: "buyer", cart: { docs: ["cart"] } } });
     if (path === "/api/commerce/no-address-book") return Response.json({ docs: [] });
-    if (path === "/api/carts/cart") return Response.json(cart());
+    if (path === "/api/carts/cart") {
+      reads++;
+      return failRead ? new Response(null, { status: 503 }) : Response.json(cart());
+    }
     assert.equal(path, "/api/carts/cart/update-item");
     assert.equal(init?.method, "POST");
+    assert.ok(init?.signal);
     assert.equal(new Headers(init?.headers).get(CART_EXPECTED_MEMBER_HEADER), "buyer");
     const body = JSON.parse(String(init?.body));
     assert.equal(body.itemID, "line");
     writes.push(body.quantity);
-    if (body.quantity > 2) return new Response(null, { status: 409 });
+    if (refuse) return Response.json({ success: false, error: { code: "COMMERCE_REJECTED" } }, { status: 409 });
     quantity = body.quantity;
+    if (loseReceipt) return new Response("malformed acknowledgement");
     return Response.json({ success: true, cart: cart() });
   });
   const [{ act, fireEvent, render }, { CommerceCart }, { CommerceProvider }, { EnglishMessages }] = await Promise.all([
     import("@testing-library/react/pure"), import("@/components/commerce/cart"),
     import("@/components/commerce/checkout"), import("../../fixtures/english-messages"),
   ]);
-  const view = render(<EnglishMessages><CommerceProvider><CommerceCart editionCheckoutHref="/shop/checkout" products={[{
+  const tree = () => <EnglishMessages><CommerceProvider><CommerceCart editionCheckoutHref="/shop/checkout" products={[{
     productID: "book", editionVariantID: "sku", kind: "edition", title: "Book only", image: null,
-    unitPriceKRW: 35000, shippingKRW: null, maxQuantity: 4, availableQuantity: 20, productHref: null,
-  }]} /></CommerceProvider></EnglishMessages>);
+    unitPriceKRW: 35000, shippingKRW: null, maxQuantity, availableQuantity: 20, productHref: null,
+  }]} /></CommerceProvider></EnglishMessages>;
+  const view = render(tree());
   try {
     await act(async () => {});
     const count = () => view.getByRole("spinbutton").getAttribute("aria-valuenow");
     assert.equal(count(), "1");
     assert.equal(view.getByRole("spinbutton").getAttribute("aria-valuemax"), "4");
-    const increase = () => fireEvent.click(view.getByRole("button", { name: "Increase Quantity" }));
-    await act(async () => { increase(); });
-    assert.equal(count(), "2");
-    await act(async () => { increase(); });
-    assert.equal(count(), "2");
-    assert.deepEqual(writes, [2, 3]);
+    const input = view.getByRole("spinbutton");
+    await act(async () => {
+      input.focus();
+      fireEvent.change(input, { target: { value: "2" } });
+      fireEvent.change(input, { target: { value: "23" } });
+    });
+    assert.deepEqual(writes, []);
+    await act(async () => { fireEvent.keyDown(input, { key: "Enter" }); });
+    assert.deepEqual(writes, []);
+    assert.equal(count(), "1");
+    fireEvent.change(input, { target: { value: "4" } });
+    await act(async () => { fireEvent.keyDown(input, { key: "Enter" }); });
+    assert.equal(count(), "4");
+    assert.equal(dom.window.document.activeElement === input, true);
+    const decrease = () => fireEvent.click(view.getByRole("button", { name: "Decrease Quantity" }));
+    refuse = true;
+    const beforeRefusal = reads;
+    await act(async () => { decrease(); });
+    assert.equal(count(), "4");
+    assert.equal(reads, beforeRefusal);
     assert.ok(view.getByText("We couldn't change the quantity. Try again."));
+    refuse = false;
+    loseReceipt = true;
+    await act(async () => { decrease(); });
+    assert.equal(count(), "3");
+    failRead = true;
+    await act(async () => { decrease(); });
+    assert.equal(count(), "3");
+    assert.equal(view.queryByRole("link", { name: "Continue to checkout" }), null);
+    assert.ok(view.getByText("We couldn't verify the saved quantity. Refresh your cart before checking out."));
+    failRead = false;
+    await act(async () => { fireEvent.click(view.getByRole("button", { name: /refresh/i })); });
+    assert.equal(count(), "2");
+    maxQuantity = 1;
+    view.rerender(tree());
+    assert.equal(count(), "2");
+    await act(async () => { decrease(); });
+    assert.equal(count(), "1");
+    assert.deepEqual(writes, [4, 3, 3, 2, 1]);
   } finally { view.unmount(); }
 });

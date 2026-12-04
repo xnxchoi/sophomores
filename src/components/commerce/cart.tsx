@@ -31,7 +31,7 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
   const offer = useTranslations("Customer.components_commerce_book_offer");
-  const { lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, quantityRevision, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
+  const { lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
     removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   const localPending = memberID !== undefined && memberID === localPendingFor;
 
@@ -49,9 +49,9 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
         <h2 className="text-xs leading-5">{t("empty")}</h2>
       </div> : <>
         <ul className="divide-y divide-border border-y border-border starting:opacity-0 transition-opacity duration-300 ease-out">
-          {lines.map((line, index) => <CartRow key={line.id || index} line={line} number={index + 1} quantityRevision={quantityRevision}
+          {lines.map((line, index) => <CartRow key={line.id || index} line={line} number={index + 1}
             onQuantity={(quantity) => void changeQuantity(line, quantity)}
-            disabled={busy || !line.id || purchased} removing={removingLineID !== null && removingLineID === line.id}
+            disabled={!line.id || purchased} busy={busy || quantityStale} removing={removingLineID !== null && removingLineID === line.id}
             onRemove={() => line.id && void remove(line.id)} />)}
         </ul>
       </>}
@@ -114,9 +114,9 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
 }
 
 /** One cart line: its image, name, quantity and price, and its remove control. */
-function CartRow({ line, number, disabled, removing, onRemove, onQuantity, quantityRevision }: {
+function CartRow({ line, number, disabled, removing, onRemove, onQuantity, busy }: {
   line: CartLine; number: number; disabled: boolean; removing: boolean; onRemove: () => void;
-  onQuantity?: (quantity: number) => void; quantityRevision?: number;
+  onQuantity?: (quantity: number) => void; busy?: boolean;
 }) {
   const t = useTranslations("Customer.components_commerce_cart");
   const title = line.title ?? t("savedItem", { number });
@@ -127,13 +127,13 @@ function CartRow({ line, number, disabled, removing, onRemove, onQuantity, quant
       <img src={image.url} alt={image.alt} className="size-20 shrink-0 rounded-lg border border-border bg-muted object-contain sm:size-28" />}
     <div className="min-w-0 flex-1">
       <h2 className="text-xs uppercase leading-[1.6] tracking-[0.04em] [overflow-wrap:anywhere]">{title}</h2>
-      {onQuantity && line.maxQuantity > 1 ? <div className="mt-2">
-        <NumberField key={quantityRevision} label={t("quantityLabel")} value={line.quantity} min={1} max={line.maxQuantity}
-          size="sm" disabled={disabled || removing} onValueChange={onQuantity} />
+      {onQuantity && line.maxQuantity >= 1 ? <div className="mt-2">
+        <NumberField label={t("quantityLabel")} value={line.quantity} min={1} max={line.maxQuantity}
+          size="sm" disabled={disabled} pending={busy || removing} commitOnBlur onValueChange={onQuantity} />
       </div> : <p className="mt-2 text-xs text-muted-foreground">{Number.isSafeInteger(line.quantity) && line.quantity > 0 ? t("quantity", { count: line.quantity }) : t("quantityUnavailable")}</p>}
       {line.unitPriceKRW !== null ? <p className="mt-1 text-xs tabular-nums">{t("unitPrice", { amount: line.unitPriceKRW.toLocaleString("ko-KR") })}</p>
         : <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t("itemDetailsUnavailable")}</p>}
-      <Button variant="bare" type="button" aria-label={t("removeNamed", { title })} disabled={disabled}
+      <Button variant="bare" type="button" aria-label={t("removeNamed", { title })} disabled={disabled || busy}
         onClick={onRemove} className={cn("group/focus -ml-3 mt-1 inline-flex size-11 items-center justify-center rounded-full transition-opacity hover:opacity-70 disabled:opacity-40", removing && "animate-pulse")}>
         <FocusShape className="flex rounded-full"><XCircleIcon aria-hidden="true" className="size-5" /></FocusShape></Button>
     </div>

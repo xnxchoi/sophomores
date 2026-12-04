@@ -213,21 +213,25 @@ const removalReceipt = z.object({
 const quantityReceipt = removalReceipt.extend({
   cart: removalReceipt.shape.cart.extend({ items: z.array(z.object({ id: id.transform(String), quantity: quantitySchema })) }),
 });
+const quantityRefusal = z.strictObject({ success: z.literal(false), error: z.object({ code: z.literal("COMMERCE_REJECTED") }) });
 
 /** A stale reply or a reply for another cart/account is not an acknowledgement. */
-export async function updateSavedCartLineQuantity(memberID: string, cartID: string, itemID: string, quantity: number): Promise<boolean> {
-  if (!quantitySchema.safeParse(quantity).success) return false;
+export async function updateSavedCartLineQuantity(memberID: string, cartID: string, itemID: string, quantity: number): Promise<"saved" | "refused" | "unknown"> {
+  if (!quantitySchema.safeParse(quantity).success) return "refused";
   try {
     const response = await fetch(`/api/carts/${encodeURIComponent(cartID)}/update-item`, {
-      method: "POST", credentials: "same-origin", cache: "no-store",
+      method: "POST", credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json", [CART_EXPECTED_MEMBER_HEADER]: memberID },
       body: JSON.stringify({ itemID, quantity }),
     });
-    if (!response.ok) return false;
-    const parsed = quantityReceipt.safeParse(await response.json());
+    const body: unknown = await response.json();
+    if (!response.ok) {
+      return response.status === 409 && quantityRefusal.safeParse(body).success ? "refused" : "unknown";
+    }
+    const parsed = quantityReceipt.safeParse(body);
     return parsed.success && parsed.data.cart.id === cartID && parsed.data.cart.customer === memberID &&
-      parsed.data.cart.items.some((item) => item.id === itemID && item.quantity === quantity);
-  } catch { return false; }
+      parsed.data.cart.items.some((item) => item.id === itemID && item.quantity === quantity) ? "saved" : "unknown";
+  } catch { return "unknown"; }
 }
 
 /** The SDK discards this receipt; keep the installed Payload endpoint and verify its acknowledged row removal. */

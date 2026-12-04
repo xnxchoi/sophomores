@@ -21,6 +21,10 @@ export interface NumberFieldProps {
   largeStep?: number;
   description?: string;
   disabled?: boolean;
+  /** Keep focus while a controlled value is being saved; block new edits. */
+  pending?: boolean;
+  /** Stage typed text until Enter or blur instead of emitting valid prefixes. */
+  commitOnBlur?: boolean;
   id?: string;
   /** Text before the number, such as "$". */
   prefix?: NumberFieldAffix;
@@ -206,13 +210,13 @@ function LimitNote({ id, edge, text }: { id: string; edge: 1 | -1 | 0; text: str
 }
 
 /** Pointer presses hold to repeat; keyboard and assistive clicks (detail 0) take one step. */
-function StepButton({ toward, label, disabled, controls, limit, pressed, iconRef, onPress, onRelease, onActivate }: { toward: 1 | -1; label: string; disabled?: boolean; controls: string; limit: boolean; pressed: boolean; iconRef: Ref<HTMLSpanElement>; onPress: () => void; onRelease: () => void; onActivate: () => void }) {
+function StepButton({ toward, label, disabled, pending, controls, limit, pressed, iconRef, onPress, onRelease, onActivate }: { toward: 1 | -1; label: string; disabled?: boolean; pending?: boolean; controls: string; limit: boolean; pressed: boolean; iconRef: Ref<HTMLSpanElement>; onPress: () => void; onRelease: () => void; onActivate: () => void }) {
   const Icon = toward > 0 ? Plus : Minus;
   // A limit dims the button but keeps it focusable, so a press there strains the value instead of dropping focus.
   // Mouse presses keep focus where it was: an open draft commits with the step, and the stepper never steals the ring.
-  return <button type="button" className={styles.step} disabled={disabled} aria-controls={controls} aria-label={`${toward > 0 ? "Increase" : "Decrease"} ${label}`} aria-disabled={limit || undefined} data-pressed={pressed || undefined}
-    onPointerDown={event => { if (event.button === 0) onPress(); }} onPointerUp={onRelease} onPointerLeave={onRelease} onPointerCancel={onRelease}
-    onMouseDown={event => event.preventDefault()} onClick={event => { if (event.detail === 0) onActivate(); }} onContextMenu={event => event.preventDefault()}>
+  return <button type="button" className={styles.step} disabled={disabled} aria-controls={controls} aria-label={`${toward > 0 ? "Increase" : "Decrease"} ${label}`} aria-disabled={pending || limit || undefined} data-pressed={pressed || undefined}
+    onPointerDown={event => { if (!pending && event.button === 0) onPress(); }} onPointerUp={onRelease} onPointerLeave={onRelease} onPointerCancel={onRelease}
+    onMouseDown={event => event.preventDefault()} onClick={event => { if (!pending && event.detail === 0) onActivate(); }} onContextMenu={event => event.preventDefault()}>
     <span ref={iconRef} className={styles.icon}><Icon size={16} strokeWidth={1.75} aria-hidden="true" /></span>
   </button>;
 }
@@ -222,7 +226,7 @@ function StepButton({ toward, label, disabled, controls, limit, pressed, iconRef
  * large steps, Home and End jump to the limits, and `scrub` lets the label be dragged. Typing edits a plain draft that
  * applies live while valid; the rolling digits return once it commits on Enter, blur, or the next step.
  */
-export function NumberField({ label, value, defaultValue = 0, onValueChange, min = 0, max = Number.MAX_SAFE_INTEGER, step: stepProp = 1, largeStep, description, disabled, id, prefix, suffix, scrub = false, locale = "en-US", formatOptions, size = "md", limitHint = true }: NumberFieldProps) {
+export function NumberField({ label, value, defaultValue = 0, onValueChange, min = 0, max = Number.MAX_SAFE_INTEGER, step: stepProp = 1, largeStep, description, disabled, pending, commitOnBlur = false, id, prefix, suffix, scrub = false, locale = "en-US", formatOptions, size = "md", limitHint = true }: NumberFieldProps) {
   const generatedId = useId();
   const inputId = id ?? generatedId;
   const hintId = description ? `${inputId}-description` : undefined;
@@ -313,7 +317,7 @@ export function NumberField({ label, value, defaultValue = 0, onValueChange, min
   }
   /** Every change lands here. A value past a limit clamps, strains toward it, and says which limit it met. */
   function commitValue(next: number, source: Source) {
-    if (!Number.isFinite(next)) return false;
+    if (pending || !Number.isFinite(next)) return false;
     const clamped = clamp(next);
     const limit = Math.sign(next - clamped);
     if (limit && source !== "scrub") { strain(limit > 0 ? 1 : -1, source); setAnnouncement(`${spoken(clamped)}, ${limit > 0 ? "maximum" : "minimum"}`); }
@@ -324,7 +328,8 @@ export function NumberField({ label, value, defaultValue = 0, onValueChange, min
     onValueChange?.(clamped);
     return true;
   }
-  const nudge = (toward: 1 | -1, steps: number, source: Source) => commitValue(stepFrom(latest.current, toward * steps), source);
+  const nudge = (toward: 1 | -1, steps: number, source: Source) =>
+    toward === 1 && latest.current > max ? false : commitValue(stepFrom(latest.current, toward * steps), source);
   useLayoutEffect(() => { latest.current = current; live.current = nudge; });
 
   /** The group glides back to center when typing changes its width, instead of hopping half a character per key. */
@@ -349,12 +354,16 @@ export function NumberField({ label, value, defaultValue = 0, onValueChange, min
     setUnderWarn(false);
   }
   function commitDraft() {
-    if (!editing) return;
+    if (!editing) return false;
     captureShift();
     setEditing(false);
     clearUnder();
     const parsed = parse(draft);
-    if (parsed !== null) commitValue(snap(parsed), "type");
+    if (commitOnBlur && parsed !== null && (parsed < min || parsed > max)) {
+      strain(parsed > max ? 1 : -1, "type");
+      return false;
+    }
+    return parsed !== null && commitValue(snap(parsed), "type");
   }
   function stopHold() {
     window.clearTimeout(hold.current);
@@ -365,8 +374,9 @@ export function NumberField({ label, value, defaultValue = 0, onValueChange, min
    * steady cadence, each push straining a little further, until the press lets go. */
   function startHold(toward: 1 | -1, amount: number, source: Source) {
     stopHold();
-    commitDraft();
+    if (commitDraft() && commitOnBlur) return;
     const steps = Math.max(1, Math.round(amount / step));
+    if (commitOnBlur) { nudge(toward, steps, source); return; }
     if (source === "button") setPressed(toward);
     let count = 0;
     const tick = () => {
@@ -377,13 +387,14 @@ export function NumberField({ label, value, defaultValue = 0, onValueChange, min
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (pending) return;
     const large = largeStep ?? step * 10;
     const move = ({ ArrowUp: [1, event.shiftKey ? large : step], ArrowDown: [-1, event.shiftKey ? large : step], PageUp: [1, large], PageDown: [-1, large] } as Record<string, [1 | -1, number]>)[event.key];
     if (move) { event.preventDefault(); if (!event.repeat) startHold(move[0], move[1], "key"); return; }
     // Home and End reach the limits; while a draft is open they move the caret as in any text field.
     if (!editing && ((event.key === "Home" && Number.isFinite(min)) || (event.key === "End" && max < Number.MAX_SAFE_INTEGER))) { event.preventDefault(); commitValue(event.key === "Home" ? min : max, "key"); return; }
     if (event.key === "Enter") { event.preventDefault(); if (editing) { selectNext.current = true; commitDraft(); } else event.currentTarget.select(); }
-    if (event.key === "Escape" && editing) { event.preventDefault(); captureShift(); setEditing(false); clearUnder(); selectNext.current = true; commitValue(editStart.current, "type"); }
+    if (event.key === "Escape" && editing) { event.preventDefault(); captureShift(); setEditing(false); clearUnder(); selectNext.current = true; if (!commitOnBlur) commitValue(editStart.current, "type"); }
   }
   function onChange(text: string) {
     const allowed = new RegExp(`[^0-9${escape(symbols.group)}${decimals || maxFraction ? escape(symbols.decimal) : ""}${min < 0 ? "\\-" : ""}]`, "g");
@@ -394,7 +405,7 @@ export function NumberField({ label, value, defaultValue = 0, onValueChange, min
     setEditing(true);
     // Valid drafts apply as they are typed, so anything that depends on the value follows along.
     const parsed = parse(next);
-    if (parsed !== null && parsed >= min && parsed <= max && snap(parsed) === parsed) commitValue(parsed, "type");
+    if (!commitOnBlur && parsed !== null && parsed >= min && parsed <= max && snap(parsed) === parsed) commitValue(parsed, "type");
     // Past the maximum warns at once; under the minimum waits, since "1" is often the start of "12".
     clearUnder();
     if (parsed !== null && parsed < min) underTimer.current = window.setTimeout(() => setUnderWarn(true), UNDER_WARN_MS);
@@ -430,7 +441,7 @@ export function NumberField({ label, value, defaultValue = 0, onValueChange, min
     setAnnouncement(spoken(latest.current));
   }
 
-  const stepper = (toward: 1 | -1) => ({ toward, label, disabled, controls: inputId, limit: toward > 0 ? shown >= max : shown <= min, pressed: pressed === toward });
+  const stepper = (toward: 1 | -1) => ({ toward, label, disabled, pending, controls: inputId, limit: toward > 0 ? shown >= max : shown <= min, pressed: pressed === toward });
   /** A typed value past a limit holds a calm warning until it commits and springs back. */
   const outside: 1 | -1 | 0 = typed === null ? 0 : typed > max ? 1 : typed < min && underWarn ? -1 : 0;
   const noteEdge = limitHint ? outside || pushed : 0;
@@ -444,7 +455,7 @@ export function NumberField({ label, value, defaultValue = 0, onValueChange, min
       <LimitNote id={limitId} edge={noteEdge} text={noteText} />
     </div>
     <div ref={controlRef} className={styles.control} data-scrubbing={scrubbing || undefined} data-disabled={disabled || undefined} data-warn={outside ? (outside > 0 ? "max" : "min") : undefined}>
-      <StepButton {...stepper(-1)} iconRef={minusIcon} onPress={() => startHold(-1, step, "button")} onRelease={stopHold} onActivate={() => { commitDraft(); nudge(-1, 1, "button"); }} />
+      <StepButton {...stepper(-1)} iconRef={minusIcon} onPress={() => startHold(-1, step, "button")} onRelease={stopHold} onActivate={() => { if (!commitDraft() || !commitOnBlur) nudge(-1, 1, "button"); }} />
       <div className={styles.valueWrap} onMouseDown={event => { if (event.target !== inputRef.current) event.preventDefault(); }} onClick={event => { if (!disabled && event.target !== inputRef.current) { inputRef.current?.focus(); inputRef.current?.select(); } }}>
         <motion.span ref={groupRef} className={styles.value} style={{ x, y: bumpY }}>
           <AffixText text={affixText(prefix, shown)} direction={direction} className={styles.affix} />
@@ -452,14 +463,14 @@ export function NumberField({ label, value, defaultValue = 0, onValueChange, min
             <span className={styles.display} data-hidden={editing || undefined} aria-hidden="true"><Digits value={shown} format={format} direction={direction} instant={editing} /></span>
             {editing && <span className={styles.mirror} aria-hidden="true">{draft}</span>}
             <input ref={inputRef} id={inputId} className={styles.input} type="text" role="spinbutton" inputMode={min < 0 ? "text" : decimals || maxFraction ? "decimal" : "numeric"} autoComplete="off" spellCheck={false}
-              value={editing ? draft : format.format(current)} disabled={disabled} aria-describedby={describedBy} aria-invalid={outside ? true : undefined} aria-valuenow={current} aria-valuetext={spoken(current)}
+              value={editing ? draft : format.format(current)} disabled={disabled} readOnly={pending} aria-describedby={describedBy} aria-invalid={outside ? true : undefined} aria-valuenow={current} aria-valuetext={spoken(current)}
               aria-valuemin={Number.isFinite(min) ? min : undefined} aria-valuemax={max < Number.MAX_SAFE_INTEGER ? max : undefined}
               onChange={event => onChange(event.currentTarget.value)} onKeyDown={onKeyDown} onKeyUp={event => { if (/^(Arrow(Up|Down)|Page(Up|Down))$/.test(event.key)) stopHold(); }} onBlur={() => { stopHold(); commitDraft(); }} />
           </span>
           <AffixText text={affixText(suffix, shown)} direction={direction} className={styles.affix} />
         </motion.span>
       </div>
-      <StepButton {...stepper(1)} iconRef={plusIcon} onPress={() => startHold(1, step, "button")} onRelease={stopHold} onActivate={() => { commitDraft(); nudge(1, 1, "button"); }} />
+      <StepButton {...stepper(1)} iconRef={plusIcon} onPress={() => startHold(1, step, "button")} onRelease={stopHold} onActivate={() => { if (!commitDraft() || !commitOnBlur) nudge(1, 1, "button"); }} />
     </div>
     <FieldMessage id={hintId} text={description} className={styles.hint} />
     <span className={styles.srOnly} aria-live="polite" aria-atomic="true">{announcement}</span>

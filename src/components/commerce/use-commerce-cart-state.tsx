@@ -74,10 +74,8 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   // A quantity write in flight: every row and checkout is busy until it settles (no input is silently dropped).
   const [quantityPending, setQuantityPending] = useState(false);
   const [quantityFailed, setQuantityFailed] = useState(false);
-  // Acknowledged write, reread failed: the cart on screen is stale, so checkout stays closed until a refresh succeeds.
+  // A saved or uncertain write followed by a failed read leaves checkout blocked until refresh.
   const [quantityStale, setQuantityStale] = useState(false);
-  // Bumped when a write settles, so a line's stepper re-reads the saved quantity (a refused change snaps back).
-  const [quantityRevision, setQuantityRevision] = useState(0);
   const changing = useRef(false);
   const mounted = useRef(false);
   const cartID = cart?.id == null ? undefined : String(cart.id);
@@ -154,35 +152,35 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   // Quantity: an account line writes its absolute quantity and rereads the saved cart once acknowledged; a browser line
   // writes to the browser cart. A refused write leaves the stored quantity as it was and says so (quantityFailed).
   async function changeQuantity(line: CartLine, quantity: number): Promise<boolean> {
-    if (changing.current || busy || purchased || !line.id) return false;
+    if (changing.current || busy || purchased || quantityStale || !line.id || quantity === line.quantity) return false;
     if (!guest && (!ownActiveCart || !cartID || !memberID || !stillHere() || !items.some((item) => item.id === line.id))) return false;
     changing.current = true;
     setQuantityPending(true);
-    let ok = false;
-    let synced = true;
+    let outcome: "saved" | "refused" | "unknown" = "refused";
+    let stale = false;
     try {
       if (!guest && cartID && memberID) {
-        ok = await updateSavedCartLineQuantity(memberID, cartID, line.id, quantity);
-        // The write is acknowledged before the cart is reread; a failed reread is reported, not thrown, so the stored
-        // quantity can't be shown as current when it isn't.
-        if (ok && stillHere()) { try { await refreshCart(); } catch { synced = false; } }
+        outcome = await updateSavedCartLineQuantity(memberID, cartID, line.id, quantity);
+        if (outcome !== "refused" && stillHere()) {
+          try { await refreshCart(); } catch { stale = true; }
+        }
       } else if (guest) {
-        ok = await updateGuestCartLineQuantity(line.productID, quantity, undefined, { maximum: line.maxQuantity, memberID, stillCurrent: () => mounted.current });
+        outcome = await updateGuestCartLineQuantity(line.productID, quantity, undefined, { maximum: line.maxQuantity, memberID, stillCurrent: () => mounted.current })
+          ? "saved" : "refused";
       }
     } catch {
-      ok = false;
+      outcome = "refused";
     } finally {
       changing.current = false;
       if (mounted.current) {
         setQuantityPending(false);
         if (guest || stillHere()) {
-          setQuantityFailed(!ok);
-          if (ok) setQuantityStale(!synced);
-          setQuantityRevision((revision) => revision + 1);
+          setQuantityFailed(outcome === "refused");
+          setQuantityStale(stale);
         }
       }
     }
-    return ok && synced;
+    return outcome === "saved" && !stale;
   }
   const lines: CartLine[] = items.map(toLine);
   const localLines: CartLine[] = localItems.map(toLine);
@@ -287,7 +285,6 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       if (stillHere()) {
         setQuantityFailed(false);
         setQuantityStale(false);
-        setQuantityRevision((revision) => revision + 1);
         setAction({ kind: "refreshed" });
       }
     }
@@ -299,7 +296,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   }
 
   return {
-    lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, quantityRevision, resolvingDetails: resolving, busy, feedback, purchased,
+    lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, resolvingDetails: resolving, busy, feedback, purchased,
     subtotalKRW: quoted ? subtotal : edition ? (edition.unitPriceKRW ?? 0) * edition.quantity : null,
     shippingKRW: quoted ? membership.shippingKRW : null, totalKRW: quoted ? total : null,
     checkoutAvailable: editionCheckout, editionStockReason, checkoutReason, checkoutHref: editionCheckout ? editionCheckoutHref : null,

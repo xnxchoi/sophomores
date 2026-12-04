@@ -4582,7 +4582,7 @@
         },
         "message_confirmed_at": {
           "name": "message_confirmed_at",
-          "type": "timestamp (3) with time zone",
+          "type": "timestamp(3) with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -4600,7 +4600,7 @@
         },
         "message_confirmation_expires_at": {
           "name": "message_confirmation_expires_at",
-          "type": "timestamp (3) with time zone",
+          "type": "timestamp(3) with time zone",
           "primaryKey": false,
           "notNull": false
         }

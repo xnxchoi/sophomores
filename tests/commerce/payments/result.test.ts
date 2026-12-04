@@ -50,7 +50,7 @@ function fixture() {
   const calls: string[] = []
   const forbidden = async () => { calls.push('MUTATION'); throw new Error('Forbidden mutation') }
   const req = Object.assign(new Request(url), { user: { id: customerID, collection: 'users' }, payload: {
-    find: async ({ collection, where }: { collection: string; where: unknown }) => {
+    find: async ({ collection, where, limit }: { collection: string; where: unknown; limit?: number }) => {
       calls.push(collection)
       if (collection === 'transactions') assert.ok(JSON.stringify(where).includes(customerID), 'owner-scoped transaction query')
       const all = rows[collection] ?? []
@@ -60,8 +60,9 @@ function fixture() {
           ? clause.scope.equals !== undefined ? row.scope === clause.scope.equals : row.scope.includes(clause.scope.contains)
           : clause['state.event.type'] ? row.state?.event?.type === clause['state.event.type'].equals
             : clause['state.identity.customerID'] ? row.state?.identity?.customerID === clause['state.identity.customerID'].equals
-            : clause.createdAt ? row.createdAt > clause.createdAt.greater_than : false))
-        return { docs: structuredClone(matches), totalDocs: matches.length }
+            : clause['state.resolvedAt'] ? (row.state?.resolvedAt !== undefined) === clause['state.resolvedAt'].exists
+              : clause.createdAt ? row.createdAt > clause.createdAt.greater_than : false))
+        return { docs: structuredClone(matches.slice(0, limit ?? matches.length)), totalDocs: matches.length }
       }
       const selected = collection === 'orders' && JSON.stringify(where).includes('commerceVersion')
         ? all.filter(row => row.commerceVersion === 'commerce-v1') : all
@@ -286,6 +287,34 @@ test('the pending Paid fence stops a replacement until exact local settlement', 
   f.order.paymentChannel = 'different-channel'
   await assert.rejects(assertPurchaseWithoutPaidReview(f.req, snapshot), PaymentReviewRequired)
   assert.equal(f.calls.includes('MUTATION'), false)
+})
+
+test('resolved Paid history does not use up the bound or hide a related unresolved payment', async () => {
+  const f = fixture()
+  const history = Array.from({ length: 101 }, (_, index) => {
+    const id = `91b6495b-479b-4306-98f1-${String(index).padStart(12, '0')}`
+    return { id, scope: pendingPaidScope(id), state: {
+      identity: { transactionID: id, paymentID: id.replaceAll('-', ''), cartID, customerID, snapshotHash, startedAt: 1 },
+      eventID: 'historical-paid', recordedAt: 2, resolvedAt: 3,
+    } }
+  })
+  f.rows['commerce-reconciliations'] = history
+  await assertPurchaseWithoutPaidReview(f.req, snapshot)
+
+  Object.assign(f.transaction, { status: 'pending', order: null })
+  Object.assign(f.reservation, { state: 'reserved', order: null })
+  f.rows.orders = []
+  f.rows['commerce-admissions'] = []
+  f.rows['commerce-reconciliations'] = [...history, { id: 'pending-paid', scope: pendingPaidScope(transactionID), state: {
+    identity: { transactionID, paymentID, cartID, customerID, snapshotHash, startedAt: 1 },
+    eventID: 'exact-paid', recordedAt: 2,
+  } }]
+  await assert.rejects(assertPurchaseWithoutPaidReview(f.req, snapshot), PaymentReviewRequired)
+  const result = await read(f)
+  assert.equal(result.headers.get('cache-control'), 'private, no-store')
+  assert.deepEqual(await result.json(), { outcome: 'paid-pending', transactionID, paymentID, cartID })
+  f.transaction.commerceReviewHold = true
+  assert.deepEqual(await (await read(f)).json(), { outcome: 'review-required' })
 })
 
 test('the latest verified full cancellation closes a Paid case unless a contradiction followed it', async () => {

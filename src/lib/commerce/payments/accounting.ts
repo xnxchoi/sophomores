@@ -539,9 +539,20 @@ export async function recordReconciliationEvent(req: PayloadRequest, identity: R
     if (paidProtection === 'pending') {
       const scope = pendingPaidScope(identity.transactionID)
       const previous = await read(local, scope)
-      if (previous) exactPendingPaidFence(previous, identity)
-      else await withCommerceWrite(local, () => local.payload.create({ collection: 'commerce-reconciliations', req: local,
-        overrideAccess: true, data: { scope, state: pendingPaidSchema.parse({ identity, eventID: event.id, recordedAt: now }) } }))
+      if (!previous || exactPendingPaidFence(previous, identity).resolvedAt !== undefined) {
+        const { readPaymentTransaction } = await import('./adapter')
+        const current = await readPaymentTransaction(local, identity.paymentID)
+        assertResultIdentity({ transactionID: current.id, paymentID: current.toss.paymentID, snapshotHash: current.toss.snapshotHash,
+          customerID: current.toss.snapshot.customerID, cartID: current.toss.snapshot.cartID }, identity)
+        if (current.status === 'pending' && !current.order) {
+          if (previous) throw new Error('Resolved Pending Paid attempt cannot be pending')
+          await withCommerceWrite(local, () => local.payload.create({ collection: 'commerce-reconciliations', req: local,
+            overrideAccess: true, data: { scope, state: pendingPaidSchema.parse({ identity, eventID: event.id, recordedAt: now }) } }))
+        } else if (current.status !== 'succeeded' && !await isPaidReplayBeforeCancellation(local, identity, event.id)) {
+          // An attempt that closed between routing and ingress cannot use the auto-resolvable fence.
+          await savePaidReviewCase(local, identity, event.id, 'signed-paid-pending', now)
+        }
+      }
     }
     const historical = state.events.find(item => item.id === event.id)
     if (historical) {
@@ -624,30 +635,61 @@ export const paidReviewCaseSchema = z.strictObject({
 export const paidReviewScope = (transactionID: string) => `reconciliation-paid-review:${transactionID}`
 const pendingPaidPrefix = 'reconciliation-paid-pending:'
 export const pendingPaidScope = (transactionID: string) => pendingPaidPrefix + transactionID
-export const pendingPaidSchema = paidReviewCaseSchema.omit({ reason: true })
+export const pendingPaidSchema = paidReviewCaseSchema.omit({ reason: true }).extend({
+  resolvedAt: count.optional(),
+})
+const pendingPaidResolutions = new WeakMap<PayloadRequest, { scope: string; state: z.infer<typeof pendingPaidSchema> }>()
 
-function exactPendingPaidFence(row: LedgerRow, identity: ResultIdentity): void {
-  assertResultIdentity(pendingPaidSchema.parse(row.state).identity, identity)
+function exactPendingPaidFence(row: LedgerRow, identity: ResultIdentity) {
+  const state = pendingPaidSchema.parse(row.state)
+  assertResultIdentity(state.identity, identity)
+  return state
 }
 
 export async function hasPendingPaidFence(req: PayloadRequest, identity: ResultIdentity): Promise<boolean> {
   const row = await read(req, pendingPaidScope(identity.transactionID))
   if (!row) return false
-  exactPendingPaidFence(row, identity)
-  return true
+  return exactPendingPaidFence(row, identity).resolvedAt === undefined
+}
+
+/** Resolve in the same transaction as exact settlement or verified full cancellation. */
+export async function resolvePendingPaidFence(req: PayloadRequest, identity: ResultIdentity): Promise<void> {
+  if (!await req.transactionID) throw new Error('Pending Paid resolution requires the payment transaction')
+  const scope = pendingPaidScope(identity.transactionID)
+  await lockCommerce(req, [attemptKey(identity.transactionID)])
+  const row = await read(req, scope)
+  if (!row) return
+  const previous = exactPendingPaidFence(row, identity)
+  if (previous.resolvedAt !== undefined) return
+  const state = pendingPaidSchema.parse({ ...previous, resolvedAt: Date.now() })
+  pendingPaidResolutions.set(req, { scope, state })
+  try {
+    await withCommerceWrite(req, () => req.payload.update({ collection: 'commerce-reconciliations', id: row.id,
+      req, overrideAccess: true, data: { state } }))
+  } finally { pendingPaidResolutions.delete(req) }
+}
+
+export function assertPendingPaidWrite(req: PayloadRequest, scope: string, input: unknown, operation: 'create' | 'update'): void {
+  const state = pendingPaidSchema.parse(input)
+  if (scope !== pendingPaidScope(state.identity.transactionID)) throw new Error('Pending Paid scope mismatch')
+  if (operation === 'create' && state.resolvedAt === undefined) return
+  const resolution = pendingPaidResolutions.get(req)
+  if (operation !== 'update' || !resolution || resolution.scope !== scope ||
+      JSON.stringify(resolution.state) !== JSON.stringify(state)) throw new Error('Pending Paid evidence is immutable')
 }
 
 export async function listPendingPaidFences(req: PayloadRequest, customerID: string): Promise<ResultIdentity[]> {
   const result = await req.payload.find({ collection: 'commerce-reconciliations', req, overrideAccess: true, depth: 0,
     limit: PAID_REVIEW_LIMIT + 1, where: { and: [
       { scope: { contains: pendingPaidPrefix } }, { 'state.identity.customerID': { equals: customerID } },
+      { 'state.resolvedAt': { exists: false } },
     ] } })
   if (result.docs.length > PAID_REVIEW_LIMIT || (result.totalDocs ?? result.docs.length) !== result.docs.length) {
     throw new Error('Pending Paid fence list exceeds the bound')
   }
   return result.docs.map(row => {
-    const { identity } = pendingPaidSchema.parse(row.state)
-    if (row.scope !== pendingPaidScope(identity.transactionID) || identity.customerID !== customerID ||
+    const { identity, resolvedAt } = pendingPaidSchema.parse(row.state)
+    if (resolvedAt !== undefined || row.scope !== pendingPaidScope(identity.transactionID) || identity.customerID !== customerID ||
         identity.paymentID !== identity.transactionID.replaceAll('-', '')) throw new Error('Pending Paid fence identity mismatch')
     return identity
   })

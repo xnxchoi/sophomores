@@ -1385,6 +1385,7 @@
       "paymentWindowCouldNotLoad": "카드 결제창을 불러오지 못했어요. 다시 시도하려면 이 페이지를 새로고침해주세요.",
       "referenceEnding": "결제 번호 끝자리: ",
       "reviewNeeded": "검토 필요",
+      "paidConfirmationPending": "결제를 확인 중이에요.",
       "viewAttempt": "결제 시도 보기",
       "preparing": "준비하고 있어요…",
       "payByCard": "카드로 결제하기",

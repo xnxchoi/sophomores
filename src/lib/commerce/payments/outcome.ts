@@ -7,6 +7,7 @@ export type LocalPaymentResult =
       snapshot: PurchaseSnapshot; assurance: 'local-consistency' }
   | { outcome: 'review-required'; orderID?: string }
   | { outcome: 'local-terminal'; status: 'failed' | 'cancelled' | 'refunded' }
+  | { outcome: 'paid-pending'; transactionID: string; paymentID: string; cartID: string }
   | { outcome: 'unavailable' | 'local-unresolved' | 'integrity-stop' | 'completion-unknown'
       | 'authentication-required' | 'rate-stop' | 'authority-stop' | 'invalid-request' }
 

@@ -3,7 +3,7 @@ import { commerceServerWrite } from '@/lib/commerce/access'
 import { attemptAccountingSchema, gateSchema, reconciliationEventSchema, reconciliationCatchupSchema, settlementObservationSchema, reconciliationEventScope, paidReviewCaseSchema, paidReviewScope, paidDispositionSchema, paidDispositionScope, paymentContradictionSchema, paymentContradictionScope } from '@/lib/commerce/payments/accounting'
 import { isAppliedPartialReversal, isVerifiedPaymentCancellation } from '@/lib/commerce/payments/review'
 import { partialReceiptSchema, partialReceiptScope } from '@/lib/commerce/payments/accounting'
-import { pendingPaidSchema, pendingPaidScope, providerNotificationIngressScope, providerNotificationScope } from '@/lib/commerce/payments/accounting'
+import { assertPendingPaidWrite, providerNotificationIngressScope, providerNotificationScope } from '@/lib/commerce/payments/accounting'
 import { refundRequestSchema, refundRequestScope } from '@/lib/commerce/payments/refund'
 import { seatSweepSchema, seatSweepScope } from '@/lib/commerce/seat-release'
 import { isTransferDispositionDecision, isTransferReceiptDecision, transferDispositionSchema, transferDispositionScope, transferReceiptSchema, transferReceiptScope } from '@/lib/commerce/bank-transfer'
@@ -44,9 +44,7 @@ export const CommerceReconciliations: CollectionConfig = {
       }
     }
     else if (scope.startsWith('reconciliation-paid-pending:')) {
-      if (operation !== 'create') throw new Error('Pending Paid evidence is immutable')
-      const evidence = pendingPaidSchema.parse(data.state)
-      if (scope !== pendingPaidScope(evidence.identity.transactionID)) throw new Error('Pending Paid scope mismatch')
+      assertPendingPaidWrite(req, scope, data.state, operation)
     }
     else if (scope.startsWith('reconciliation-paid-review:')) {
       if (operation !== 'create') throw new Error('Paid review evidence is immutable')

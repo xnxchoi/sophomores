@@ -89,12 +89,15 @@ headers_ok() {
   done
 }
 
-# A static file without a session: the gate answers 401, and that response must carry no Cache-Control.
+# A static file without a session: the gate answers 401 and nginx sends exactly one Cache-Control, private, no-store.
 asset_ok() {
-  local cc
-  cc="$(curl -s -o /dev/null -D - --max-time 10 https://preview.sophomores.co/_next/static/chunks/hardy-probe.js | tr -d '\r' | grep -i '^cache-control' || true)"
-  say "gated static cache-control: ${cc:-none}"
-  [ "$(code https://preview.sophomores.co/_next/static/chunks/hardy-probe.js)" = 401 ] && [ -z "$cc" ]
+  local resp status cc count
+  resp="$(curl -s -D - -o /dev/null --max-time 10 https://preview.sophomores.co/_next/static/chunks/hardy-probe.js | tr -d '\r')"
+  status="$(printf '%s\n' "$resp" | head -n 1 | awk '{print $2}')"
+  cc="$(printf '%s\n' "$resp" | grep -i '^cache-control:' | sed 's/^[^:]*: *//' || true)"
+  count="$(printf '%s\n' "$resp" | grep -ci '^cache-control:' || true)"
+  say "gated static: status ${status:-none}, cache-control ${cc:-none} (count ${count:-0})"
+  [ "$status" = 401 ] && [ "${count:-0}" = 1 ] && [ "$cc" = "private, no-store" ]
 }
 
 # --- preconditions: nothing is written until all pass ----------------------------------------------------------

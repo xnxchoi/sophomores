@@ -157,6 +157,8 @@ These are the steps used on 3–4 Dec, relayed by the coordinator. Run them as `
 - `src/proxy.ts` lets exactly a GET or HEAD of `/api/health` and of `/api/health/ready` (no query) through the preview gate, so the swap can reach the candidate.
 - The previous container is restored on liveness alone (follow-up: readiness for it too).
 - **Install order:** the readiness swap goes onto the VPS (`/usr/local/sbin/sophomores-deploy-swap`) only once an image that has `/api/health/ready` is the one being deployed. An image without the route would answer 404 and be rolled back.
+- **Installed 4 Dec 2026 (09:27 KST)** from main `251a7e23a` (sha256 `2cee40a4…`), after preview was running `251a7e23a`. The previous copy is kept as `/var/lib/sophomores-deploy/sophomores-deploy-swap.prev-20261204`; `sophomores-deploy-recover` still points to the installed script.
+  - No-op check, with no swap run: the swap's own `healthy()` and `ready()` probe commands, run against the live container with its release, both exit 0. The ingress URL names the same release.
 
 ## Containers
 

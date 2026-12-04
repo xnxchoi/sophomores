@@ -528,6 +528,9 @@ export const commercePlugin: Plugin = async (config) => {
       access: { ...defaultCollection.access, admin: commerceAdmin, delete: deny },
       fields: withNativeSKU(defaultCollection.fields).map((field): Field => field.type === "array" && field.name === "items"
         ? { ...field, fields: [...field.fields, { name: "ticketKind", type: "text", admin: { hidden: true } }] }
+        // The saved-cart writer and member join reuse unpurchased carts regardless of age.
+        : field.type === "select" && field.name === "status" && field.virtual === true
+        ? { ...field, hooks: { ...field.hooks, afterRead: [({ data }) => data?.purchasedAt ? "purchased" : "active"] } }
         : (field.type === "text" || field.type === "date" || field.type === "relationship")
         && ["secret", "purchasedAt", "customer"].includes(field.name) ? { ...field, access: { ...field.access,
           create: field.name === "secret" ? deny : commerceServerField, update: field.name === "secret" ? deny : commerceServerField } } : field),

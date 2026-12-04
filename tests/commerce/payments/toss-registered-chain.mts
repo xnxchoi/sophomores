@@ -264,6 +264,8 @@ try {
         assert.equal((await rowsFor(transfer.transactionID)).reservations[0].state, 'released')
         await publishFixtureCatalogue(payload)
         const customer = await seedNativeCart(payload, await seedMember(payload), editions[0], null, 4, 3)
+        const createdAt = new Date(Date.now() - 8 * 86_400_000).toISOString()
+        await payload.db.updateOne({ collection: 'carts', id: customer.cartID, data: { createdAt } })
         const { withCommerceWrite } = await import('../../../src/lib/commerce/access')
         const proof = { mode: 'live' as const, origin: 'http://localhost:3000',
           clientKey: 'live_gck_FAKEONLY001', secretKey: 'live_gsk_FAKEONLY002', localTestCheckout: false }
@@ -272,7 +274,11 @@ try {
         const cartReq = await createLocalReq({ user: customer.user }, payload)
         const stale = await readNativeCheckout(cartReq)
         assert.equal(stale?.quote.quantity, 3)
-        const cart = await payload.findByID({ collection: 'carts', id: customer.cartID, req: cartReq, overrideAccess: false, depth: 0 })
+        const cart = await payload.findByID({ collection: 'carts', id: customer.cartID, req: cartReq, overrideAccess: false, depth: 0,
+          select: { items: true, subtotal: true, customer: true, status: true, createdAt: true, purchasedAt: true } })
+        assert.equal(cart.createdAt, createdAt)
+        assert.equal(cart.customer, customer.customerID)
+        assert.equal(cart.status, 'active')
         assert.equal(cart.items?.length, 1)
         await withCommerceWrite(cartReq, () => payload.update({ collection: 'carts', id: customer.cartID,
           req: cartReq, data: { items: cart.items!.map(line => ({ ...line, quantity: 4 })) } }))

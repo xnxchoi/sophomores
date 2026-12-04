@@ -57,7 +57,7 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 
 One line per VPS write, newest first.
 
-- 4 Dec 2026 15:0x KST: preview commerce seed run once (`scripts/seed-preview-commerce.ts --apply <admin UUID>`) from the key-grant image, exit 0. Writes: publication global, 5 product updates (preview DB only). Log: `/var/log/sophomores-deploy/preview/20261204T064443Z-seed-preview-commerce.log`.
+- 4 Dec 2026 15:44 KST: preview commerce seed run once (`scripts/seed-preview-commerce.ts --apply <admin UUID>`) from the key-grant image, exit 0. Writes: publication global, 5 product updates (preview DB only). Log: `/var/log/sophomores-deploy/preview/20261204T064443Z-seed-preview-commerce.log`.
 - 4 Dec 2026 13:17 KST: `sophomores-deploy-swap` installed from main d54e3cbeb, under the preview lock; previous kept as `.bak-20261204-1317`.
 - 4 Dec 2026 12:09 KST: `sophomores-deploy-release` installed from main (4f563082), under the preview lock; previous kept as `.bak-20261204-1210`.
 - 4 Dec 2026 11:56 KST: shared `headers.conf` installed as a bind mount; nginx recreated pinned to image `sha256:88227e2b…`. Receipt: `/var/lib/sophomores-ops/headers-20261204/run-20261204T025622Z/`.

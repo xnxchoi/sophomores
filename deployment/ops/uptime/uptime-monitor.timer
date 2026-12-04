@@ -1,0 +1,11 @@
+# Runs the probe every minute. Not installed.
+[Unit]
+Description=Run the preview uptime probe every minute
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=60s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

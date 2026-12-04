@@ -1,0 +1,20 @@
+# Preview uptime alert mailer, one pass per run. Not installed: installs on the coordinator's go.
+[Unit]
+Description=Preview uptime alert mail (one pass)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=uptime-alert
+Group=uptime-alert
+EnvironmentFile=/etc/sophomores/uptime-alert.env
+ExecStart=/usr/bin/python3 /usr/local/sbin/uptime-alert-mail.py deliver
+# Hard limit on the whole pass (the in-process alarm is best-effort).
+RuntimeMaxSec=90
+TimeoutStopSec=10
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/sophomores-uptime-mail /var/lib/sophomores-uptime/spool

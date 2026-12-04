@@ -7,7 +7,7 @@ Ownership: the spool (/var/lib/sophomores-uptime/spool) is written by uptime-mon
 entries through the group. The mailer's state is in /var/lib/sophomores-uptime-mail, owned by this user only.
 
 Pass rules:
-- one pass at a time (flock); the whole pass has a 45 s wall clock (SIGALRM, raised inside whatever is running).
+- one pass at a time (flock); a 45 s alarm inside the process; RuntimeMaxSec in the unit is the hard limit.
 - an entry is taken only if its name matches the published pattern, it opens with O_NOFOLLOW, its fstat says regular
   file, it is at most 1 KiB, its kind is a string from the fixed set, and its other keys are integers within bounds.
   Anything else is deleted (if the name matches) and counted as unrecognised.
@@ -18,6 +18,8 @@ Pass rules:
   accepted: DATA returned 250. The entry is removed.
   unknown: anything at or after DATA, or the budget ran out there. The reservation is kept and the entry is removed, so
   a possibly delivered alert is never sent again within the hour.
+The hard limit on the whole run is RuntimeMaxSec in uptime-alert-mail.service, which the service manager enforces.
+The 45 s alarm inside the process is best-effort: it stops Python-level work, not a blocked system call.
 Prints one fixed JSON line; never a credential, an address or an error message.
 """
 import fcntl, json, os, re, signal, smtplib, ssl, stat, sys, time
@@ -102,15 +104,30 @@ def read_entry(name):
     return a
 
 
-def send_mail(subject, body):
-    """'not_accepted' (provable, before DATA), 'accepted' (250 after DATA), or 'unknown' (at or after DATA)."""
-    host = os.environ["MEMBER_AUTH_SMTP_HOST"]
-    port = int(os.environ.get("MEMBER_AUTH_SMTP_PORT", "587"))
-    sender = os.environ["MEMBER_AUTH_SMTP_FROM"]
-    recipient = os.environ["UPTIME_ALERT_TO"]
+def prepare(kind, earlier):
+    """Reads the SMTP settings and builds the message. Runs BEFORE the reservation; any failure here is provably not
+    accepted, because nothing has been sent. Returns the settings and the message."""
+    cfg = {
+        "host": os.environ["MEMBER_AUTH_SMTP_HOST"],
+        "port": int(os.environ.get("MEMBER_AUTH_SMTP_PORT", "587")),
+        "sender": os.environ["MEMBER_AUTH_SMTP_FROM"],
+        "recipient": os.environ["UPTIME_ALERT_TO"],
+        "user": os.environ["MEMBER_AUTH_SMTP_USERNAME"],
+        "password": os.environ["MEMBER_AUTH_SMTP_PASSWORD"],
+    }
+    if not cfg["host"] or not cfg["sender"] or not cfg["recipient"] or not cfg["user"] or not cfg["password"]:
+        raise ValueError("empty SMTP setting")
+    subject, text = KINDS[kind]
+    body = text + ("\n\nSuppressed since the last email: %d" % earlier if earlier else "")
     msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = sender, recipient, subject
+    msg["From"], msg["To"], msg["Subject"] = cfg["sender"], cfg["recipient"], "[Sophomores] " + subject
     msg.set_content(body)
+    return cfg, msg
+
+
+def send_mail(cfg, msg):
+    """'not_accepted' (provable, before DATA), 'accepted' (250 after DATA), or 'unknown' (at or after DATA)."""
+    host, port, sender, recipient = cfg["host"], cfg["port"], cfg["sender"], cfg["recipient"]
     stage = "connect"
     smtp = None
     try:
@@ -120,7 +137,7 @@ def send_mail(subject, body):
         smtp.starttls(context=ssl.create_default_context())
         smtp.ehlo()
         stage = "auth"
-        smtp.login(os.environ["MEMBER_AUTH_SMTP_USERNAME"], os.environ["MEMBER_AUTH_SMTP_PASSWORD"])
+        smtp.login(cfg["user"], cfg["password"])
         stage = "mail"
         code, _ = smtp.mail(sender)
         if code != 250:
@@ -142,6 +159,10 @@ def send_mail(subject, body):
                 smtp.close()
             except Exception:
                 pass
+
+
+def earlier_count(st, kind):
+    return st["suppressed"].get(kind, 0)
 
 
 def deliver():
@@ -173,14 +194,17 @@ def deliver():
                 os.unlink(path)
                 counts["suppressed"] += 1
                 continue
-            subject, text = KINDS[kind]
+            try:
+                cfg, msg = prepare(kind, earlier_count(st, kind))
+            except Exception:
+                counts["not_accepted"] += 1  # preparation failed before any reservation or send: nothing was sent
+                break
             earlier = st["suppressed"].get(kind, 0)
             before_last, before_sup = st["last"].get(kind), earlier
             st["last"][kind] = now            # reservation, durable before any SMTP step
             st["suppressed"][kind] = 0
             save_state(st)
-            body = text + ("\n\nSuppressed since the last email: %d" % earlier if earlier else "")
-            outcome = send_mail("[Sophomores] " + subject, body)
+            outcome = send_mail(cfg, msg)
             if outcome == "not_accepted":
                 if before_last is None:
                     st["last"].pop(kind, None)

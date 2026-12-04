@@ -9,7 +9,8 @@ Two observations, each run in a subprocess under a hard wall-clock timeout (not 
   restarts    the one app container matching sophomores-review-<8 hex> and its RestartCount. A count above the last seen
               value spools app_restarted. A failure to find the container exactly once or to read its count fails.
 Any failed observation spools its alert on that pass (ready_failed or restart_unreadable). The mailer rate-limits
-per kind. Publication: a dot-tmp file, fsync, rename. An alert leaves the pending list only after it is published.
+per kind. Publication: a dot-tmp file, fsync, rename. Pending alerts are kept one per kind and leave only after publication.
+Output is decoded with replacement, so bad bytes fail the observation and alert.
 Spool: /var/lib/sophomores-uptime/spool. State: /var/lib/sophomores-uptime-monitor/state.json (root only).
 Alert files carry only a fixed kind and, for app_restarted, an integer count. Never a URL, token, address or log line.
 Prints one fixed JSON line; never a credential, an address or an error message.
@@ -32,7 +33,8 @@ def load_state():
     except FileNotFoundError:
         st = {}
     st.setdefault("last_restart", None)
-    st.setdefault("pending", [])
+    if not isinstance(st.get("pending"), dict):
+        st["pending"] = {}
     return st
 
 
@@ -64,19 +66,24 @@ def publish(alert):
 
 
 def run(args, deadline):
-    """CompletedProcess, or None on timeout, a missing binary or any OS error."""
+    """CompletedProcess with bytes output, or None on timeout, a missing binary or any OS error."""
     try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=deadline)
+        return subprocess.run(args, capture_output=True, timeout=deadline)
     except (subprocess.TimeoutExpired, OSError):
         return None
+
+
+def text(p):
+    """Output decoded with replacement: bad bytes become text that fails the check, so they alert."""
+    return p.stdout.decode("utf-8", "replace")
 
 
 def readiness_ok():
     p = run(["curl", "-sS", "--max-redirs", "0", "--max-time", "10", "-H", "accept: application/json",
              "-w", "\n%{http_code} %{content_type}", READY_URL], DEADLINE["curl"])
-    if p is None or p.returncode != 0 or "\n" not in p.stdout:
+    if p is None or p.returncode != 0 or "\n" not in text(p):
         return False
-    body, tail = p.stdout.rsplit("\n", 1)
+    body, tail = text(p).rsplit("\n", 1)
     parts = tail.split(" ", 1)
     if len(parts) != 2 or parts[0] != "200" or not parts[1].startswith("application/json"):
         return False
@@ -92,13 +99,13 @@ def restart_count():
     p = run(["docker", "ps", "--format", "{{.Names}}"], DEADLINE["docker"])
     if p is None or p.returncode != 0:
         return None
-    apps = [n for n in p.stdout.split() if APP_RE.match(n)]
+    apps = [n for n in text(p).split() if APP_RE.match(n)]
     if len(apps) != 1:
         return None
     q = run(["docker", "inspect", "-f", "{{.RestartCount}}", apps[0]], DEADLINE["docker"])
-    if q is None or q.returncode != 0 or not q.stdout.strip().isdigit():
+    if q is None or q.returncode != 0 or not text(q).strip().isdigit():
         return None
-    return int(q.stdout.strip())
+    return int(text(q).strip())
 
 
 def probe():
@@ -120,17 +127,17 @@ def probe():
             alerts.append({"kind": "app_restarted", "count": count - st["last_restart"]})
         st["last_restart"] = count
 
-    st["pending"].extend(alerts)
-    still = []
-    for alert in st["pending"]:
+    # one pending alert per kind: a newer observation replaces an older unpublished one of the same kind
+    for alert in alerts:
+        st["pending"][alert["kind"]] = alert
+    for kind, alert in list(st["pending"].items()):
         try:
             done = publish(alert)
         except OSError:
             done = False
-        if not done:
-            still.append(alert)
-    st["pending"] = still
-    report["pending"] = len(still)
+        if done:
+            del st["pending"][kind]
+    report["pending"] = len(st["pending"])
     save_state(st)
     print(json.dumps(report, sort_keys=True))
     return 0

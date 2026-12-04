@@ -1,0 +1,14 @@
+# Preview uptime probe, one pass per run. Runs as root: it needs the docker socket. Not installed.
+[Unit]
+Description=Preview uptime probe (one pass)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 /usr/local/sbin/uptime-monitor.py probe
+RuntimeMaxSec=90
+TimeoutStopSec=10
+PrivateTmp=yes
+NoNewPrivileges=yes

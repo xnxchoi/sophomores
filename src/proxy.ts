@@ -163,25 +163,8 @@ async function bookPageRedirect(request: NextRequest, fallbackOrigin: string): P
   return isDocument(request) ? bookRedirect(request.nextUrl.pathname, request.headers.get("cookie"), fallbackOrigin) : null;
 }
 
-// Browser-only caching for static files. `private` keeps shared caches out of the gated files, and the browser's own
-// cache serves repeat loads (owner, via Shelly: "silky smooth"). The nginx map $sophomores_preview_asset_cache in
-// deployment/ops/sophomores-preview.conf sets the same values on successful responses; keep the two paths in step.
-const hashedAssetCache = "private, max-age=31536000, immutable";
-const publicAssetCache = "private, max-age=86400, stale-while-revalidate=604800";
-// A font release folder carries its version in the path (public/fonts/pretendard-gov-<version>/), so it is immutable.
-const VERSIONED_FONT_PATH = /^\/fonts\/pretendard-gov-[0-9.]+\//;
-const PUBLIC_ASSET_PATH =
-  /^\/(?:fonts|assets|teaser|masks|auth-providers|wallet-pass)\/|^\/[^/]+\.(?:css|js|woff2?|ttf|otf|eot|png|jpe?g|webp|avif|gif|svg|ico|webmanifest|txt|xml|mp4|webm)$/;
-/** The Cache-Control for a static GET or HEAD, or null for every other request (pages, API, RSC, media, mail). */
-function assetCacheControl(request: NextRequest): string | null {
-  if (!["GET", "HEAD"].includes(request.method) || isRsc(request)) return null;
-  const { pathname } = request.nextUrl;
-  if (pathname.startsWith("/_next/static/") || VERSIONED_FONT_PATH.test(pathname)) return hashedAssetCache;
-  return PUBLIC_ASSET_PATH.test(pathname) ? publicAssetCache : null;
-}
-
-// No matcher exclusion: every request passes here. Gated responses stay `private, no-store` except the static files
-// above, and the compiled CSS exception (served without a session) also takes the hashed-asset policy.
+// No matcher exclusion: configuration is validated before the narrow compiled
+// CSS exception. JS/fonts/images and arbitrary public files remain private.
 export async function proxy(request: NextRequest): Promise<Response> {
   try {
     if (authMode() === "public" && !isPreviewHost(request))
@@ -193,11 +176,8 @@ export async function proxy(request: NextRequest): Promise<Response> {
         [GATE_PATH, "/logout"].includes(request.nextUrl.pathname)
       );
     }
-    if (isCompiledStylesheet(request)) {
-      const stylesheet = privateResponse(NextResponse.next());
-      stylesheet.headers.set("Cache-Control", hashedAssetCache);
-      return stylesheet;
-    }
+    if (isCompiledStylesheet(request))
+      return privateResponse(NextResponse.next());
     if (isTossWebhook(request)) return privateResponse(NextResponse.next());
     if (isAppleCallback(request)) return privateResponse(NextResponse.next());
     if (isHealthProbe(request)) return privateResponse(NextResponse.next());
@@ -217,12 +197,6 @@ export async function proxy(request: NextRequest): Promise<Response> {
       return response;
     }
     if (admitted) {
-      const asset = assetCacheControl(request);
-      if (asset) {
-        const response = privateResponse(NextResponse.next());
-        response.headers.set("Cache-Control", asset);
-        return response;
-      }
       // The shop split holds behind the preview gate too: the main host never serves the shop's pages.
       const response = nfcProxy(request) ?? privateResponse(shopHostRedirect(request) ?? (await bookPageRedirect(request, config.origin)) ?? NextResponse.next());
       const renewed = isDocument(request) ? renewedSessionCookie(config, token, now) : null;

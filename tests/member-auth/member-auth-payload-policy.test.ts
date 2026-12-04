@@ -214,7 +214,7 @@ test("unknown customer and staff code requests stop; existing staff can still si
   assert.deepEqual(await before(makeRequest("new@fixture.invalid", false) as never), { success: true });
   assert.equal(await before(makeRequest("member@fixture.invalid", true) as never), undefined);
   assert.deepEqual(await before(makeRequest("staff@sophomores.co", false) as never), { success: true });
-  assert.equal(await before(makeRequest("staff@sophomores.co", true) as never), undefined);
+  assert.equal(await before(makeRequest("existing-staff@sophomores.co", true) as never), undefined);
 });
 
 test("CMS magic-link requests require an existing staff account outside review", async () => {

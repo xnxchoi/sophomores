@@ -13,6 +13,7 @@ import { correlateUnavailable } from "@/lib/auth/failure-log";
 import type { lookupMemberEmail } from "./lookup-store.server";
 
 export const MEMBER_EMAIL_CODE_SEND_PATH = "/email-otp/send-verification-otp";
+export const MEMBER_MAGIC_LINK_SEND_PATH = "/sign-in/magic-link";
 const unverifiedClient = "0.0.0.0";
 
 // Without verified ingress, reserve bounded shared capacity rather than three
@@ -89,7 +90,7 @@ export function memberEmailEntry(origin: string, lookup?: (ip: string, email: st
  * Pin the client IP before Better Auth applies each endpoint's own rate limit.
  */
 export async function normalizeMemberEmailEntryRequest(request: Request, bodyTimeoutMs = 5000, origin = new URL(request.url).origin,
-  endpoint: typeof MEMBER_EMAIL_ENTRY_PATH | typeof MEMBER_EMAIL_CODE_SEND_PATH = MEMBER_EMAIL_ENTRY_PATH,
+  endpoint: typeof MEMBER_EMAIL_ENTRY_PATH | typeof MEMBER_EMAIL_CODE_SEND_PATH | typeof MEMBER_MAGIC_LINK_SEND_PATH = MEMBER_EMAIL_ENTRY_PATH,
   env: Readonly<Record<string, string | undefined>> = process.env): Promise<Request | Response> {
   const path = new URL(request.url).pathname;
   const canonical = `/api/auth${endpoint}`;
@@ -116,8 +117,8 @@ export async function normalizeMemberEmailEntryRequest(request: Request, bodyTim
   headers.delete("content-length");
   const verifiedIP = own === null ? null : trustedClientAddress(request, own, env);
   for (const name of ["forwarded", "cf-connecting-ip", "true-client-ip"]) headers.delete(name);
-  if (endpoint === MEMBER_EMAIL_CODE_SEND_PATH) headers.delete("x-real-ip");
-  headers.set("x-forwarded-for", verifiedIP ?? (endpoint === MEMBER_EMAIL_CODE_SEND_PATH ? unverifiedClient : "127.0.0.1"));
+  if (endpoint !== MEMBER_EMAIL_ENTRY_PATH) headers.delete("x-real-ip");
+  headers.set("x-forwarded-for", verifiedIP ?? (endpoint === MEMBER_EMAIL_ENTRY_PATH ? "127.0.0.1" : unverifiedClient));
   headers.set("x-member-local-ip", endpoint === MEMBER_EMAIL_ENTRY_PATH ? verifiedIP ?? "127.0.0.1" : "127.0.0.1");
   return new Request(request.url, { method: request.method, headers, body: JSON.stringify(body), signal: request.signal });
 }

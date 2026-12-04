@@ -28,8 +28,3 @@ export async function ensureStaffAuthUser(adapter: InternalAdapter, email: unkno
     throw error;
   }
 }
-
-/** The staff-address email in a sign-in send's JSON body, without consuming the request. */
-export async function sendEmail(request: Request): Promise<unknown> {
-  try { return ((await request.clone().json()) as { email?: unknown })?.email; } catch { return undefined; }
-}

@@ -77,6 +77,8 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   const [quantityFailed, setQuantityFailed] = useState(false);
   // Acknowledged write, reread failed: the cart on screen is stale, so checkout stays closed until a refresh succeeds.
   const [quantityStale, setQuantityStale] = useState(false);
+  // Bumped when a write settles, so a line's stepper re-reads the saved quantity (a refused change snaps back).
+  const [quantityRevision, setQuantityRevision] = useState(0);
   const changing = useRef(false);
   const mounted = useRef(false);
   const cartID = cart?.id == null ? undefined : String(cart.id);
@@ -176,6 +178,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
         setQuantityPending(false);
         setQuantityFailed(!ok);
         setQuantityStale(ok && !synced);
+        setQuantityRevision((revision) => revision + 1);
       }
     }
     return ok && synced;
@@ -290,7 +293,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   }
 
   return {
-    lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, resolvingDetails: resolving, busy, feedback, purchased,
+    lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityRevision, resolvingDetails: resolving, busy, feedback, purchased,
     subtotalKRW: quoted ? subtotal : edition ? (edition.unitPriceKRW ?? 0) * edition.quantity : null,
     shippingKRW: quoted ? membership.shippingKRW : null, totalKRW: quoted ? total : null,
     checkoutAvailable: editionCheckout, editionStockReason, checkoutReason, checkoutHref: editionCheckout ? editionCheckoutHref : null,

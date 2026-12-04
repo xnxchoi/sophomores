@@ -45,7 +45,7 @@ freeShippingThresholdKRW?: number | null;
   const t = useTranslations("Customer.components_commerce_cart");
   const offer = useTranslations("Customer.components_commerce_book_offer");
   const column = useCartColumn();
-  const { lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
+  const { lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, quantityRevision, busy, feedback, purchased, subtotalKRW, shippingKRW, totalKRW, checkoutAvailable, checkoutHref, editionStockReason,
     checkoutReason, removingLineID, refreshing, canRefresh, remove, refresh, localLines, removeLocal, memberID } = useCommerceCartState({ signedIn, products, resolveProducts, editionCheckoutHref });
   // The stack shows what's in this cart (their cartQuantitiesByBookId): the member's cart once signed in, not only the browser's.
   const report = column?.report, conceal = column?.conceal;
@@ -135,7 +135,7 @@ freeShippingThresholdKRW?: number | null;
   return <section ref={(node) => { root.current = node; }} aria-label={t("contents")} aria-busy={busy}
     className="starting:opacity-0 transition-opacity duration-300 ease-out">
     <ul>
-      {lines.map((line, index) => <ShopCartRow key={line.id || index} line={line} number={index + 1}
+      {lines.map((line, index) => <ShopCartRow key={`${line.id || index}:${quantityRevision}`} line={line} number={index + 1}
         onQuantity={(quantity) => void changeQuantity(line, quantity)}
         disabled={busy || !line.id || purchased} removing={removingLineID !== null && removingLineID === line.id}
         onRemove={() => line.id && void remove(line.id)} />)}

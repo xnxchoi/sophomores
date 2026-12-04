@@ -497,7 +497,15 @@ try {
         let captures = 0
         const lostProvider = {
           getPayment: async () => providerState(lost, captures ? 'DONE' : 'IN_PROGRESS'),
-          confirmPayment: async () => { captures++; throw new Error('Fixture: captured, then response lost') },
+          confirmPayment: async () => {
+            // Another connection models staff editing the reserved product.
+            // Its lock must be unavailable while the approval is in flight.
+            const contender = await payload.db.pool.query(
+              'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired', [`commerce:product:${lost.productID}`])
+            assert.equal(contender.rows[0]?.acquired, false, 'Approval released the reserved product lock')
+            captures++
+            throw new Error('Fixture: captured, then response lost')
+          },
         }
         const lostConfirm = await confirmation(payload, lost, { providerConfig: proof,
           expectedAmount: lost.expectedAmount, provider: lostProvider })
@@ -510,6 +518,9 @@ try {
           const unknown = await ledger(lost.transactionID)
           assert.equal(unknown.active?.state, 'unknown')
           assert.equal(captures, 1)
+          const after = await payload.db.pool.query(
+            'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired', [`commerce:product:${lost.productID}`])
+          assert.equal(after.rows[0]?.acquired, true, 'Lost approval response left a product lock held')
           assert.equal((await (await lostConfirm.runBrowser('fixture-card-recovery')).json()).outcome, 'ownership-unknown')
           const mismatched = await webhook(lost, async () => ({ ...providerState(lost, 'DONE'), customer: { id: 'wrong' } }))
           assert.equal(mismatched.status, 409)

@@ -1,5 +1,5 @@
 import { APIError, type PayloadRequest } from 'payload'
-import { inCommerceTransaction, readCommerce, relationshipID, paymentTransactionOutcome } from '../_shared/transaction'
+import { inCommerceTransaction, lockCommerce, readCommerce, relationshipID, paymentTransactionOutcome } from '../_shared/transaction'
 import { adapterConfig, assertPrincipalUnchanged, assertReservedCardCanSettle, hasOrderBacklink, providerPayment, readOwnedPaymentTransaction, readPaymentTransaction, readSettlementProof, type AdapterDependencies } from './adapter'
 import { admitReconciliation, endReconciliation, hasReconciliationOwner, recordReconciliationEvent, readReconciliationStart, recordPaidReviewCase, hasPaidReviewCase, isPaidReplayBeforeCancellation, isClosedByVerifiedCancellation, type ReconciliationKind } from './accounting'
 import { isVerifiedCommerceWebhook, verifiedCommerceEvent } from './endpoints'
@@ -8,7 +8,7 @@ import { projectLocalResult } from './result'
 import { reconciliationPolicy } from './policy'
 import { optionalRelationshipID } from '../purchase-snapshot'
 import { acceptsProviderAttempt, canSettleTestCard, tossKeyMismatch } from './native-live'
-import { accountedProviderGet, assertReconciliationFence, hasRetainedSettlementRisk } from './accounting'
+import { accountedProviderGet, assertReconciliationFence, hasRetainedSettlementRisk, paidReviewCustomerLock } from './accounting'
 import { confirmTossPayment } from '../toss/api'
 import { tossPaymentKey } from '../toss/browser'
 import { z } from 'zod'
@@ -205,6 +205,8 @@ const recoverableAuthorization = z.object({
   method: z.enum(['카드', 'CARD']),
 })
 
+class ApprovalPreflightRefused extends Error {}
+
 async function confirmBrowserReturn(req: PayloadRequest, paymentID: string, deps: AdapterDependencies, webhook: boolean): Promise<'mismatch' | 'sent' | 'review'> {
   if (webhook) return 'sent'
   const browser = browserReturns.get(req)
@@ -220,26 +222,27 @@ async function confirmBrowserReturn(req: PayloadRequest, paymentID: string, deps
   const proof = authorization.data
   if (proof.id !== paymentID || proof.amount.total !== row.amount || proof.customer.id !== row.toss.snapshot.customerID ||
     (browser && browser.paymentKey !== proof.paymentKey)) return 'mismatch'
-  const current = await readPaymentTransaction(req, paymentID)
-  if (current.status !== 'pending' || current.order || current.commerceReviewHold || current.commerceResolutionConflict ||
-    current.toss.snapshotHash !== row.toss.snapshotHash || !acceptsProviderAttempt(config, current) ||
-    req.user?.collection !== 'users' || String(req.user.id) !== current.toss.snapshot.customerID) return 'review'
-  const identity = { transactionID: current.id, paymentID, snapshotHash: current.toss.snapshotHash,
-    customerID: current.toss.snapshot.customerID, cartID: current.toss.snapshot.cartID }
-  if (await hasRetainedSettlementRisk(req, identity) || await hasPaidReviewCase(req, identity) ||
-    await hasOrderBacklink(req, current.id)) return 'review'
-  // Release the DB locks before network transport. The finalizer repeats the
-  // same checks under its own locks before making any local financial writes.
-  try {
-    const eligible = await inCommerceTransaction(req, async () =>
-      (await assertReservedCardCanSettle(req, current, config)).status === 'pending')
-    if (!eligible) return 'review'
-  } catch { return 'review' }
-  await assertReconciliationFence(req)
+  const identity = { transactionID: row.id, paymentID, snapshotHash: row.toss.snapshotHash,
+    customerID: row.toss.snapshot.customerID, cartID: row.toss.snapshot.cartID }
   const confirm = deps.confirmPayment ?? ((input, key) => confirmTossPayment(config, input, key))
   const input = { paymentKey: proof.paymentKey, orderId: paymentID, amount: row.amount }
-  await accountedProviderGet(req, paymentID, () =>
-    confirm(input, `confirm:${row.id}`))
+  try {
+    await accountedProviderGet(req, paymentID, () => confirm(input, `confirm:${row.id}`), dispatch =>
+      inCommerceTransaction(req, async () => {
+        // Match review's lock order. Keep the preflight locks through the bounded
+        // POST, but never over the authoritative read-back or local finalization.
+        await lockCommerce(req, [paidReviewCustomerLock(identity.customerID)])
+        const current = await assertReservedCardCanSettle(req, row, config).catch(() => null)
+        if (!current || current.status !== 'pending' || current.amount !== input.amount ||
+          await hasRetainedSettlementRisk(req, identity) || await hasPaidReviewCase(req, identity) ||
+          await hasOrderBacklink(req, row.id)) throw new ApprovalPreflightRefused()
+        await assertReconciliationFence(req)
+        return dispatch()
+      }))
+  } catch (error) {
+    if (error instanceof ApprovalPreflightRefused) return 'review'
+    throw error
+  }
   return 'sent'
 }
 

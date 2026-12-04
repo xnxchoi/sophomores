@@ -37,6 +37,37 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Drift check, before any build: every COPY source of the key-grant Dockerfile must be in the snapshot profile
+      # (scripts/deployment/package.ts) and allowed by its dockerignore. Otherwise Docker fails the build late, or the image
+      # misses a file, so the job fails here instead. Early message only: Docker still fails on any missing source.
+      - name: Key-grant COPY sources are in the snapshot profile
+        run: |
+          python3 - <<'PY'
+          import re, sys
+          ts = open("scripts/deployment/package.ts").read()
+          def arr(name):
+              return re.findall(r'"([^"]+)"', re.search(name + r" = \[(.*?)\];", ts, re.S).group(1))
+          profile = set(arr("keyGrantDirectories") + arr("keyGrantFiles"))
+          copies = []
+          for line in open("deployment/Dockerfile.key-grant"):
+              m = re.match(r"^COPY\s+(.*)$", line.rstrip("\n"), re.I)
+              if not m: continue
+              args = m.group(1).split()
+              if any(a.lower().startswith("--from") for a in args): continue  # copies from another stage, not the context
+              copies += args[:-1]
+          if not copies:
+              print("DRIFT no COPY sources parsed from deployment/Dockerfile.key-grant; the check cannot pass on zero")
+              sys.exit(1)
+          allow = {l[1:] for l in open("deployment/Dockerfile.key-grant.dockerignore").read().splitlines() if l.startswith("!")}
+          bad = []
+          for c in copies:
+              if c not in profile: bad.append(f"{c}: not in the key-grant snapshot profile")
+              if c not in allow and c + "/" not in allow: bad.append(f"{c}: not allowed by the dockerignore")
+          for b in bad: print("DRIFT", b)
+          print(f"COPY sources: {len(copies)}; drift: {len(bad)}")
+          sys.exit(1 if bad else 0)
+          PY
+
       # The key-grant image never builds from the repository root: the context is the key-grant snapshot (the exact
       # allowlist in scripts/deployment/package.ts, profile key-grant), the same approach build-image.yml uses for the app.
       - uses: actions/setup-node@v4

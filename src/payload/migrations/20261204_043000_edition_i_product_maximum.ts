@@ -18,6 +18,6 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
 }
 
 export async function down(_args: MigrateDownArgs): Promise<void> {
-  // The previous application already enforces one. Do not clear a valid
-  // CMS value: a staff-entered 1 is indistinguishable from a backfilled 1.
+  // Rollback intentionally retains the backfilled caps as valid business data.
+  // The previous app enforces one, and a staff-entered 1 is indistinguishable from a backfilled 1.
 }

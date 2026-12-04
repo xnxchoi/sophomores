@@ -11,11 +11,11 @@ const req = (fake = payload()) => ({ payload: fake }) as unknown as PayloadReque
 
 test("a native line is filled and priced server-side; bundle editions carry their event, book-only none", async () => {
   assert.deepEqual(await resolveNativeCartLine(req(), "book", undefined, during),
-    { productID: "book", variantID: "v-book", priceKRW: 35_000, accountLimit: null, eventID: null });
+    { productID: "book", variantID: "v-book", priceKRW: 35_000, accountLimit: null, availableQuantity: 3, eventID: null });
   assert.deepEqual(await resolveNativeCartLine(req(), "personal", null, during),
-    { productID: "personal", variantID: "v-personal", priceKRW: 82_000, accountLimit: 1, eventID: "event-1" });
+    { productID: "personal", variantID: "v-personal", priceKRW: 82_000, accountLimit: 1, availableQuantity: 2, eventID: "event-1" });
   assert.deepEqual(await resolveNativeCartLine(req(), "premium", "v-premium", during),
-    { productID: "premium", variantID: "v-premium", priceKRW: 329_000, accountLimit: 1, eventID: "event-1" });
+    { productID: "premium", variantID: "v-premium", priceKRW: 329_000, accountLimit: 1, availableQuantity: 2, eventID: "event-1" });
 });
 
 test("native cart uses the published product maximum without weakening the bundle allowance", async () => {

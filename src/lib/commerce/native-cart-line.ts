@@ -13,6 +13,7 @@ import { MEMBERSHIP_ACCOUNT_LIMIT } from "./contracts";
  */
 export type NativeCartLine = Readonly<{
   productID: string; variantID: string; priceKRW: number; accountLimit: number | null;
+  availableQuantity: number | null;
   // The allowance namespace input reservations use: a bundle edition (membership and launch ticket) is counted against
   // its event, so it shares the one-membership-per-account allowance; book-only is null (its own per-product allowance).
   eventID: string | null;
@@ -42,7 +43,7 @@ export async function resolveNativeCartLine(req: PayloadRequest, productID: stri
     eventID = relationshipIDOrNull(product.data.event);
     if (!eventID) return null;
   }
-  return { productID, variantID: offer.edition.variantID, priceKRW: offer.priceKRW,
+  return { productID, variantID: offer.edition.variantID, priceKRW: offer.priceKRW, availableQuantity: offer.availableQuantity,
     accountLimit: eventID === null ? offer.maximumPerPerson : Math.min(offer.maximumPerPerson ?? MEMBERSHIP_ACCOUNT_LIMIT, MEMBERSHIP_ACCOUNT_LIMIT), eventID };
 }
 

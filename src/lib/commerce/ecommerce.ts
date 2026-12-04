@@ -137,12 +137,15 @@ export const createSecureCart = (authorizeMutation: (req: PayloadRequest) => Pro
       const membership = reservationAllowance(native.productID, native.eventID) === MEMBERSHIP_RELEASE;
       if (membership && (membershipInCart || item.quantity > MEMBERSHIP_ACCOUNT_LIMIT)) refuse("membership-in-cart");
       membershipInCart ||= membership;
-      if (native.accountLimit !== null && item.quantity > (previousQuantities.get(native.productID) ?? 0)) {
-        // An existing line can be reduced after staff lower its limit. Checkout checks the fresh limit even on that line.
-        if (item.quantity > native.accountLimit) refuse("product-limit-reached");
-        if (!internal && !await accountAllowanceAdmits(req, { customerID: String(owner),
-          productID: native.productID, eventID: native.eventID, quantity: item.quantity, accountLimit: native.accountLimit })) {
-          refuse(membership ? "limit-reached" : "product-limit-reached");
+      // An existing line can be reduced after stock or the limit drops. Checkout still checks fresh availability.
+      if (item.quantity > (previousQuantities.get(native.productID) ?? 0)) {
+        if (native.availableQuantity === null || item.quantity > native.availableQuantity) refuse("offer-unavailable");
+        if (native.accountLimit !== null) {
+          if (item.quantity > native.accountLimit) refuse("product-limit-reached");
+          if (!internal && !await accountAllowanceAdmits(req, { customerID: String(owner),
+            productID: native.productID, eventID: native.eventID, quantity: item.quantity, accountLimit: native.accountLimit })) {
+            refuse(membership ? "limit-reached" : "product-limit-reached");
+          }
         }
       }
       canonicalItems.push({ ...item, variant: native.variantID });
@@ -437,12 +440,14 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
       if (authorizeMutation === assertCommerceCartMutation) {
         await releaseDueBeforeAvailability(req.payload, req);
         assertPrincipalUnchanged(req, principal);
-        if (endpoint.path === "/:id/update-item") {
+        if (endpoint.path === "/:id/add-item" || endpoint.path === "/:id/remove-item" || endpoint.path === "/:id/update-item") {
           const cartID = z.uuid().parse(req.routeParams?.id);
-          if (req.headers.get(CART_EXPECTED_MEMBER_HEADER) !== principal) throw new APIError("Cart member changed", 409);
+          if (endpoint.path === "/:id/update-item" && req.headers.get(CART_EXPECTED_MEMBER_HEADER) !== principal) {
+            throw new APIError("Cart member changed", 409);
+          }
           return inCommerceTransaction(req, async () => {
-            // Payload reads the line before building its full-array update. Take the existing
-            // cart lock before that read so the quantity write cannot replay stale sibling rows.
+            // All three plugin handlers read and replace the full array. Serialize before the read,
+            // not just in the write hook, so none can overwrite another handler's acknowledged edit.
             await lockCommerce(req, [`cart:${cartID}`]);
             assertPrincipalUnchanged(req, principal);
             const response = await endpoint.handler(req);

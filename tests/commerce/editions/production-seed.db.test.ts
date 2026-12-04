@@ -66,7 +66,7 @@ test("the live shop's five editions seed once through Payload, and a rerun or a 
   for (const edition of productionEditions) {
     const product = await db.payload.findByID({ ...local, collection: "products", id: edition.productID });
     assert.deepEqual([product.saleStartsAt, product.saleEndsAt, product.event ?? null, product.maximumPerPerson ?? null],
-      [saleStartsAt, DOORS_AT, edition.bundle ? productionEditionIDs.launchEvent : null, null]);
+      [saleStartsAt, DOORS_AT, edition.bundle ? productionEditionIDs.launchEvent : null, 1]);
     assert.deepEqual(product.images?.map(({ image }) => image), [productionEditionIDs.placeholderImage]);
     const variant = await db.payload.findByID({ ...local, collection: "variants", id: edition.variantID });
     assert.equal(variant.inventory, edition.stock);
@@ -75,7 +75,8 @@ test("the live shop's five editions seed once through Payload, and a rerun or a 
   const during = Date.parse("2026-12-02T00:00:00Z");
   assert.deepEqual(await Promise.all(productionEditions.map((edition) => resolveNativeCartLine(req, edition.productID, null, during))),
     productionEditions.map((edition) => ({ productID: edition.productID, variantID: edition.variantID, priceKRW: edition.priceKRW,
-      accountLimit: edition.bundle ? 1 : null, eventID: edition.bundle ? productionEditionIDs.launchEvent : null })));
+      accountLimit: 1, availableQuantity: edition.bundle ? null : edition.stock,
+      eventID: edition.bundle ? productionEditionIDs.launchEvent : null })));
 
   // Rerun: everything exists, nothing is rewritten; a staff edit to copy survives it.
   const offers = async () => Promise.all(productionEditions.map((edition) => loadCommerceEditionOffer(db.payload, edition.productID, req)));

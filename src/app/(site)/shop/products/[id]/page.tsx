@@ -13,6 +13,9 @@ import type { EditionProduct } from "@/components/commerce/product-page/product-
 import { OsklenProductPage, type RelatedProduct } from "@/components/commerce/osklen-product/osklen-product-page";
 import { loadProductPageDocuments } from "./page-documents";
 import { loadShopEvent } from "../../shop-event";
+import { BagDrawer } from "@/components/commerce/osklen-bag/bag-drawer";
+import { PrivateRoute } from "@/components/auth/private-route";
+import { loadCartProps } from "../../cart/load-cart";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("PageMetadata");
@@ -63,5 +66,6 @@ export default async function ShopProductPage({ params }: { params: Promise<{ id
   return <>
     {staff && <RefreshOnSave />}
     <OsklenProductPage product={product} offer={offer} content={content} related={related} ticketName={ticketName} />
+    <PrivateRoute><BagDrawer {...await loadCartProps()} /></PrivateRoute>
   </>;
 }

@@ -1981,6 +1981,7 @@
     "components_commerce_cart": {
       "estimatedTotalAnnouncement": "예상 합계 {amount}원",
       "contents": "장바구니 상품",
+      "close": "닫기",
       "loading": "장바구니를 불러오고 있어요",
       "empty": "장바구니가 비어 있어요",
       "savedItem": "담은 상품 {number}",

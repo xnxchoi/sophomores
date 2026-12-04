@@ -7,6 +7,7 @@ import { Link } from "@/components/core/Link/Link";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { cn } from "@/lib/utils";
 import { useCartLine } from "../use-cart-line";
+import { openBagFromLink } from "../osklen-bag/_shared/bag-store";
 
 type Unavailable = "editionSoldOut" | "editionAvailabilityUnknown" | null;
 
@@ -40,7 +41,7 @@ function CartControl({ line, title, unavailable }: { line: ReturnType<typeof use
   const cart = useTranslations("Customer.components_commerce_cart");
   const { known, inCart, pending, failure, change } = line;
   if (inCart) return <div className="flex flex-col gap-2">
-    <Link href="/shop/cart" className="group/focus flex h-[42px] w-full items-center justify-center rounded-md bg-foreground text-base font-medium text-background transition-opacity hover:opacity-85">
+    <Link href="/shop/cart" onClick={openBagFromLink} className="group/focus flex h-[42px] w-full items-center justify-center rounded-md bg-foreground text-base font-medium text-background transition-opacity hover:opacity-85">
       <FocusShape>{t("viewCart")}</FocusShape>
     </Link>
     <p className="flex items-center justify-center gap-2 text-[11px] text-muted-foreground">

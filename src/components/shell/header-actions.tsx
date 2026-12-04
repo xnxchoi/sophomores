@@ -24,6 +24,7 @@ import { Suspense, use, type MouseEvent, type ReactNode } from "react";
 import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
 import type { HeaderCartSnapshot } from "@/lib/commerce/header-cart-count.server";
 import { readGuestCartCount, subscribeGuestCart, type GuestCartCount } from "@/lib/commerce/browser-cart";
+import { openBagFromLink } from "@/components/commerce/osklen-bag/_shared/bag-store";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { siteLayer } from "@/constants/site-layers";
 import { Button } from "@/components/core/Button";
@@ -452,7 +453,7 @@ function CartLink({ count, label }: { count: number | null | "loading"; label: s
     <Link
       href="/shop/cart"
       aria-label={count === "loading" ? t("cartLoading") : known ? t("cartCount", { count }) : label}
-      onClick={closeMenu}
+      onClick={(event) => { openBagFromLink(event); closeMenu(event); }}
       className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] whitespace-nowrap no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[opacity,scale] duration-200 active:scale-95 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current")}
     >
       {/* Below md, use the bag icon to keep the control clear of the logo. A positive count sits on its corner. */}

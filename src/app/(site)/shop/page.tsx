@@ -10,6 +10,9 @@ import { readProductPageContent, type ProductPageContent } from "@/components/co
 import { homePageDraftViewer } from "@/lib/teaser/home-page-copy";
 import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
 import { Storefront } from "@/components/commerce/storefront/storefront";
+import { BagDrawer } from "@/components/commerce/osklen-bag/bag-drawer";
+import { PrivateRoute } from "@/components/auth/private-route";
+import { loadCartProps } from "./cart/load-cart";
 import { loadProductPageDocuments } from "./products/[id]/page-documents";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -49,5 +52,6 @@ export default async function ShopPage() {
   return <div className="min-h-dvh bg-background text-foreground">
     {staff && <RefreshOnSave />}
     <Storefront shop={editions} contents={contents} />
+    <PrivateRoute><BagDrawer {...await loadCartProps()} /></PrivateRoute>
   </div>;
 }

@@ -61,6 +61,7 @@ before(async () => {
         // The settings view: its request reads (headers, membership) and the client shell are stubbed like the other page inputs.
         if (parent.endsWith("/account/page.tsx") && specifier === "next-intl/server") return { url: moduleUrl("export async function getTranslations(){return key=>key;}"), shortCircuit: true };
         if (parent.endsWith("/account/page.tsx") && specifier === "next/headers") return { url: moduleUrl("export async function headers(){return new Headers();}"), shortCircuit: true };
+        if (parent.endsWith("/account/page.tsx") && specifier.endsWith("payload-runtime")) return { url: moduleUrl("export function getPayloadMemberRuntime(){return null;}"), shortCircuit: true };
         if (parent.endsWith("/account/page.tsx") && specifier.endsWith("header-state.server")) return { url: moduleUrl(`export async function readHeaderMemberState(){${state}.events.push("membership"); return {state:"signed-in",member:true};}`), shortCircuit: true };
         if (parent.endsWith("/account/page.tsx") && specifier.endsWith("account/account-settings")) return { url: moduleUrl("export function AccountSettings(){return null;}"), shortCircuit: true };
       }

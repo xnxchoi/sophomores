@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth/server";
 import { memberCleanCallbackQuery, memberSignInHref } from "@/lib/member-auth/paths";
 import { readHeaderMemberState } from "@/lib/member-auth/header-state.server";
+import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { ReviewCustomerNoticePage } from "@/components/commerce/review-customer-notice";
 import { AccountSettings, type AccountSettingsLabels } from "@/components/account/account-settings";
@@ -20,6 +21,19 @@ export const metadata = {
 };
 
 const labelKeys = ["title", "accountLabel", "accountDescription", "name", "email", "membership", "member", "notMember", "phoneLabel", "phoneDescription", "phoneVerified", "phoneNotVerified", "registrationLabel", "registrationDescription", "registrationTier", "notProvided", "ordersLabel","ordersDescription", "viewOrders", "securityLabel", "securityDescription", "signOut", "switchAccount", "signingOut", "signOutFailed"] as const;
+
+/** Canonical phone status: the member service's phoneBound, read as the header reads membership. Unknown reads as not verified. */
+async function readPhoneBound(requestHeaders: Headers): Promise<boolean> {
+  try {
+    const runtime = getPayloadMemberRuntime();
+    if (!runtime) return false;
+    const principal = await runtime.toMemberPrincipal(new Request(runtime.config.origin, { headers: requestHeaders }));
+    if (!principal) return false;
+    return (await runtime.service.status(principal)).phoneBound;
+  } catch {
+    return false;
+  }
+}
 
 export default async function MemberAccountStudyPage({
   searchParams
@@ -40,7 +54,9 @@ export default async function MemberAccountStudyPage({
   if (!user) redirect(memberSignInHref(query?.next, query?.error));
   // Membership comes from the existing header helper. Owner, 26 Nov: the signed-in account still shows when that check
   // is unavailable; the membership row is left out then, not guessed.
-  const membership = await readHeaderMemberState(await headers());
+  const requestHeaders = await headers();
+  const membership = await readHeaderMemberState(requestHeaders);
+  const phoneBound = await readPhoneBound(requestHeaders);
   const t = await getTranslations("AccountSettings");
   const labels: AccountSettingsLabels = Object.fromEntries(labelKeys.map(key => [key, t(key)])) as Record<(typeof labelKeys)[number], string>;
   return (
@@ -51,7 +67,7 @@ export default async function MemberAccountStudyPage({
           name: user.name,
           email: user.email,
           phoneLast4: user.phoneNumber ? user.phoneNumber.replace(/\D/g, "").slice(-4) || null : null,
-          phoneNumberVerified: !!user.phoneNumberVerified,
+          phoneNumberVerified: phoneBound,
           ticketTier: user.ticketTier ?? null,
           member: membership.state === "signed-in" ? membership.member : null,
         }}

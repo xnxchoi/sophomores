@@ -367,6 +367,26 @@ cache_ok || die "cache class smoke fails"
 cookie_ok || die "cookie class smoke fails"
 proxy_cookie_ok || die "proxy Cookie smoke fails: a proxy_pass location does not send the filtered Cookie header"
 csp_ok || die "CSP class smoke fails"
+# Post-install cookie probe: one synthetic request per preview host and class, each carrying a fake production session
+# cookie with a unique marker. The ingress must drop it before the app. The app does not log cookies and no echo route
+# exists, so this is absence of the marker in the running app's logs since the probe started. A weak check, not proof.
+cookie_probe_ok() {
+  local mark t0 app total=0 hits url
+  mark="hardy-probe-$(head -c8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  app="$(docker ps --format '{{.Names}}' | grep -E '^sophomores-review-[0-9a-f]{8}$' || true)"
+  [ "$(printf '%s\n' "$app" | grep -c .)" = 1 ] || { say "cookie probe: expected exactly one running app container, found ${app:-none}"; return 1; }
+  t0="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  for url in https://preview.sophomores.co/ https://preview.sophomores.co/_next/static/chunks/hardy-probe.js \
+             https://preview.sophomores.co/api/health https://preview.sophomores.co/shop \
+             https://shop.preview.sophomores.co/ https://shop.preview.sophomores.co/shop; do
+    total=$((total + 1))
+    curl -s -o /dev/null --max-time 10 -H "Cookie: __Secure-better-auth-sophomores-co.session_token=$mark" "$url" || true
+  done
+  hits="$(timeout 30 docker logs --since "$t0" "$app" 2>&1 | grep -c "$mark" || true)"
+  say "cookie probe: $total requests to $app since $t0; marker seen in app logs: ${hits:-0}"
+  [ "${hits:-0}" = 0 ]
+}
+cookie_probe_ok || die "post-install cookie probe failed: the marker reached the app logs, or the app container is not unique"
 say "key-grant-tick.timer after the change: $(systemctl is-active key-grant-tick.timer 2>&1 || true)"
 
 # --- log archive class: the swap script ---------------------------------------------------------------------------

@@ -24,6 +24,7 @@ type ReconciliationInput = { transactionID: string; paymentID: string; cartID?: 
 type ReconciliationOptions = {
   boundedRecheck?: boolean
   widgetApproval?: boolean
+  scheduled?: boolean
   /** Only the provider dispatcher sets this after validating authenticated card evidence. */
   exactPaid?: boolean
   /** The member authorized at a browser entry point. Every read, the work and every reply stay pinned to it. */
@@ -95,7 +96,9 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
     || optionalRelationshipID(reservation.event) !== snapshot.eventID || reservation.releaseID !== snapshot.releaseID || reservation.quantity !== snapshot.quantity
     || (!isVerifiedCommerceWebhook(req) && (reservation.state !== 'reserved' || reservation.order || row.order))) throw new Error('Reservation integrity')
   const identity = paidIdentity ?? { ...tuple, startedAt: await readReconciliationStart(req, row.id) }
-  if (event && !paid) await recordReconciliationEvent(req, identity, event)
+  if (event && !paid && event.type !== 'Transaction.Failed' && event.type !== 'Transaction.ExpiredAbsent') {
+    await recordReconciliationEvent(req, identity, event)
+  }
   // A redelivered cancellation of an attempt already closed by a verified full cancellation changes nothing.
   if (await cancellationVerified(req, input.paymentID, tuple, event)) return reply('already-cancelled', 200)
   if (paid) {
@@ -110,7 +113,7 @@ async function reconcile(req: PayloadRequest, input: ReconciliationInput, kind: 
   const unavailableForSettlement = row.status !== 'pending' || row.order != null || reservation.state !== 'reserved' || reservation.order != null
   const decision = await admitReconciliation(req, identity, kind, req.payload, {
     automatic: Boolean(event && !paid), boundedRecheck: options.boundedRecheck, widgetApproval: options.widgetApproval,
-    quarantineOnly: paid && unavailableForSettlement, exactPaid: options.exactPaid,
+    quarantineOnly: paid && unavailableForSettlement, exactPaid: options.exactPaid, scheduled: options.scheduled,
   })
   if (decision.decision !== 'started') {
     const reason = decision.decision

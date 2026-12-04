@@ -28,3 +28,27 @@ rtk proxy env TOSS_MIGRATION_REHEARSAL=synthetic-disposable python3 scripts/reso
 - The real preview payment journey has not been browser-tested. With the approved Toss TEST widget keys, run a controlled, no-real-charge browser checkout through the Toss card window and order result, then verify refund and replay. Account access for the reviewer is tracked separately in `task_440ccb4753be`. Capture the payment-path PPT from the verified journey, not a fixture or a mock.
 - Keep LIVE keys disabled until the owner approves live readiness and execution separately. Only the authorized operator may use the approved LIVE key pair after those gates. Use an exact-main deployment artifact; branch verification is not release or deployment approval.
 - Measure migration lock duration on a representative populated database before live use. Preview's small table is not a production bound: constraint validation and both non-concurrent index builds hold `ACCESS EXCLUSIVE` on `transactions` until commit.
+
+## Payment re-check runner
+
+A sibling tick uses the existing job runner image, not the key-grant tick or
+its signer. The operator can schedule `node --import tsx scripts/payment-recheck-tick.ts`
+every minute with the app's normal database and Toss settings after a separate
+deployment approval. The command runs one bounded batch; it does not install a
+timer. Stop the timer to roll back operation without reverting settled orders.
+
+- The persisted cursor walks only unlinked pending or processing card attempts
+  under the exact configured Toss key pair. A PostgreSQL session lock excludes
+  overlapping ticks, and the existing reconciliation ledger meters provider reads.
+- An attempt becomes due after the existing 30-minute escalation bound.
+  The tick never sends an approval POST. Exact paid evidence uses the same
+  finalizer as the webhook; exact failed evidence retires the attempt under
+  the same ledger and reservation fences.
+- After the existing 24-hour lifetime, two typed not-found reads can release
+  a hold only when there is no evidence that ordinary approval work could have
+  reached Toss. Generic errors, open authorization, foreign or contradictory
+  evidence do not release stock. An unresolved approval stays held for review.
+  See [Toss webhook states](https://docs.tosspayments.com/en/webhooks) and the
+  [payment-by-order-ID contract](https://docs.tosspayments.com/guides/v2/get-started/llms-quick-reference).
+- This adds no database schema or runtime attestation flag. The synthetic chain
+  is not approval to run the timer against preview or production.

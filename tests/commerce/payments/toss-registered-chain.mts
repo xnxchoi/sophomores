@@ -185,10 +185,14 @@ try {
       await readLegacy()
       await payload.db.migrateDown()
     } else if (phase === 'upgrade') {
-      assert.deepEqual(migrations.slice(-2).map(entry => entry.name), [
-        '20261203_000100_toss_additive', '20261204_000100_toss_key_fingerprint',
-      ])
-      await payload.db.migrate({ migrations: registered })
+      const names = migrations.map(entry => entry.name)
+      const toss = names.indexOf('20261203_000100_toss_additive')
+      const pin = names.indexOf('20261204_000100_toss_key_fingerprint')
+      assert.ok(toss >= 0 && pin > toss)
+      // Keep chronological order but isolate the fingerprint down from unrelated batch rollbacks.
+      // The older Toss migration's isolated up/down is exercised by the SQL rehearsal.
+      await payload.db.migrate({ migrations: registered.slice(0, pin) })
+      await payload.db.migrate({ migrations: registered.slice(pin) })
       await readLegacy()
     } else if (phase === 'settle') {
       const { confirmation, initiateThroughEndpoint, publishFixtureCatalogue } = await import('../core/payment-postgres-fixture')
@@ -321,6 +325,40 @@ try {
           metadata: { customerID: attempt.customerID }, lastTransactionKey: `fixture-${status}-${reversed}`,
           cancels: reversed ? [{ cancelAmount: reversed, cancelStatus: 'DONE' }] : [],
         })
+        const { runPaymentRecheck } = await import('../../../src/lib/commerce/payments/recheck')
+        const age = async (attempt: Awaited<ReturnType<typeof prepare>>) => {
+          await payload.db.pool.query("UPDATE transactions SET created_at=created_at-interval '25 hours' WHERE id=$1", [attempt.transactionID])
+        }
+        const missing = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        const failed = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        const open = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        for (const attempt of [missing, failed, open]) await age(attempt)
+        const routingReads = new Map<string, number>()
+        const recheck = () => runPaymentRecheck(payload, proof, {
+          confirmPayment: async () => assert.fail('A periodic re-check must never confirm a card'),
+          getPayment: async ({ paymentId }) => {
+            routingReads.set(paymentId, (routingReads.get(paymentId) ?? 0) + 1)
+            if (paymentId === missing.paymentID) return { type: 'PAYMENT_NOT_FOUND' }
+            if (paymentId === failed.paymentID) return providerState(failed, 'EXPIRED')
+            if (paymentId === open.paymentID) return providerState(open, 'IN_PROGRESS')
+            return { type: 'PAYMENT_NOT_FOUND' }
+          },
+        })
+        await delay(1100)
+        const sweep = await recheck()
+        assert.equal(sweep.errors, 0)
+        assert.equal(sweep.checked, 3)
+        for (const attempt of [missing, failed]) {
+          assert.equal((await payload.findByID({ collection: 'transactions', id: attempt.transactionID })).status, 'failed')
+          assert.equal((await rowsFor(attempt.transactionID)).reservations[0].state, 'released')
+          assert.equal(routingReads.get(attempt.paymentID), 2)
+        }
+        assert.equal((await rowsFor(open.transactionID)).reservations[0].state, 'reserved')
+        await delay(1100)
+        assert.equal((await recheck()).checked, 1)
+        assert.equal(routingReads.get(missing.paymentID), 2)
+        assert.equal(routingReads.get(open.paymentID), 2)
+        console.log('PASS: periodic re-check releases verified stale card holds, not open authorizations')
         const webhook = (attempt: Awaited<ReturnType<typeof prepare>>, getPayment: () => Promise<unknown>,
           notification?: { status: string; lastTransactionKey: string }) =>
           createAdapterEndpoints({ config: proof, getPayment }).find(e => e.path === '/webhooks')!.handler(
@@ -330,6 +368,7 @@ try {
             }), { payload, user: null, context: {} }) as unknown as Parameters<Endpoint['handler']>[0])
         await delay(1100)
         const lost = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        await payload.db.pool.query("UPDATE transactions SET created_at=created_at-interval '31 minutes' WHERE id=$1", [lost.transactionID])
         let captures = 0
         const lostProvider = {
           getPayment: async () => providerState(lost, captures ? 'DONE' : 'IN_PROGRESS'),
@@ -351,14 +390,17 @@ try {
           assert.equal(mismatched.status, 409)
           assert.equal((await ledger(lost.transactionID)).active?.token, unknown.active?.token)
           await delay(1100)
-          const recovered = await webhook(lost, lostProvider.getPayment)
-          assert.equal(recovered.status, 200)
+          const recovered = await runPaymentRecheck(payload, proof, {
+            confirmPayment: async () => assert.fail('Recovery must not approve twice'),
+            getPayment: async ({ paymentId }) => paymentId === lost.paymentID ? lostProvider.getPayment() : providerState(open, 'IN_PROGRESS'),
+          })
+          assert.deepEqual(recovered, { outcome: 'ran', checked: 2, errors: 0, deferred: 0 })
           assert.equal(captures, 1)
           const recoveredRow = await payload.findByID({ collection: 'transactions', id: lost.transactionID, depth: 0 })
           assert.equal(recoveredRow.status, 'succeeded')
           assert.equal((await ledger(lost.transactionID)).paidRecoveryUsed, 2)
           assert.equal((await (await webhook(lost, lostProvider.getPayment)).json()).outcome, 'already-confirmed')
-          console.log('PASS: browser approval captured with lost response; only fresh exact Paid webhook settles on a new generation')
+          console.log('PASS: periodic recovery settles the lost-response approval without confirming twice')
         } finally { configuredConfirm.handler = originalHandler }
         await delay(1100)
         const partialEvent = await seedEvent(payload, 'Fixture partial-cancellation admissions')

@@ -10,7 +10,7 @@ import { releaseInvalidatedSeats } from '../seat-release'
 import { hasRefundRequest } from './refund'
 import { assertPaymentRollback, inPaymentTransaction, lockCommerce, paymentTransactionToken, readCommerce, relationshipID } from '../_shared/transaction'
 import { isRefundedTestCardPayment, isSettledTestCardPayment } from '../payment-funding'
-import { adapterConfig, parseHistoricalPaymentTransaction, parsePaymentTransaction, providerPayment, readPaymentTransaction,
+import { adapterConfig, hasOrderBacklink, parseHistoricalPaymentTransaction, parsePaymentTransaction, providerPayment, readPaymentTransaction,
   type AdapterDependencies, type HistoricalPaymentTransaction, type PaymentTransaction } from './adapter'
 import { classifyPaymentRisk, minimalPaymentRiskProof, verifiesPartialCancellation } from './proof'
 import { providerPaymentId } from './payment-id'
@@ -22,9 +22,10 @@ import { verifiedCommerceEvent } from './endpoints'
 import { commitPartialRecoveryProof, hasAppliedPartialReversal, recordAppliedPartialReversal } from './accounting'
 
 const inputSchema = z.strictObject({ transactionID: z.uuid(), paymentID: providerPaymentId })
-const failedEvidence = z.object({ id: providerPaymentId, status: z.literal('FAILED'), customer: z.object({ id: z.string() }),
+export const failedEvidence = z.object({ id: providerPaymentId, status: z.literal('FAILED'), customer: z.object({ id: z.string() }),
   currency: z.literal('KRW'), amount: z.object({ total: z.int().positive(), paid: z.literal(0), cancelled: z.literal(0) }),
   disputes: z.array(z.unknown()).length(0).optional() })
+const missingPayment = z.strictObject({ type: z.literal('PAYMENT_NOT_FOUND') })
 type ReviewInput = z.infer<typeof inputSchema>
 const verifiedCancellations = new WeakMap<PayloadRequest, string>()
 export const isVerifiedPaymentCancellation = (req: PayloadRequest, transactionID: string): boolean => verifiedCancellations.get(req) === transactionID
@@ -147,7 +148,9 @@ export async function retireFailedPayment(req: PayloadRequest, input: ReviewInpu
   if (['failed', 'cancelled', 'refunded'].includes(row.status)) return
   // Fetch/debit before opening the financial transaction; current state is still
   // rechecked under the common attempt -> reservation lock order below.
-  const evidence = failedEvidence.parse(await providerPayment(config, deps, input.paymentID, req))
+  const observed = await providerPayment(config, deps, input.paymentID, req)
+  const evidence = verifiedCommerceEvent(req)?.type === 'Transaction.ExpiredAbsent'
+    ? missingPayment.parse(observed) : failedEvidence.parse(observed)
   await inPaymentTransaction(req, async () => {
     await withCommerceWrite(req, async () => {
       await lockCommerce(req, [paidReviewCustomerLock(row.toss.snapshot.customerID)])
@@ -159,8 +162,9 @@ export async function retireFailedPayment(req: PayloadRequest, input: ReviewInpu
       if (current.commerceResolutionConflict) throw new Error('Payment resolution conflict requires review')
       if (['failed', 'cancelled', 'refunded'].includes(current.status)) return
       if (!['pending', 'processing'].includes(current.status) || current.order != null || current.commerceReviewHold) throw new Error('Attempt cannot retire')
-      if (evidence.id !== input.paymentID
-        || evidence.customer.id !== current.toss.snapshot.customerID || evidence.amount.total !== current.amount) throw new Error('Provider mismatch')
+      if (verifiedCommerceEvent(req) && await hasOrderBacklink(req, current.id)) throw new Error('Attempt already links an order')
+      if ('id' in evidence && (evidence.id !== input.paymentID || evidence.customer.id !== current.toss.snapshot.customerID ||
+        evidence.amount.total !== current.amount)) throw new Error('Provider mismatch')
       await assertReconciliationFence(req)
       const evidenceID = `provider-failure:${createHash('sha256').update(JSON.stringify(evidence)).digest('hex')}`
       await releaseReservation({ req, attemptID: row.id, verifiedReason: 'verified-failure', providerEventID: evidenceID })

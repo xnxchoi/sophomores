@@ -14,6 +14,7 @@ COPY deployment/Dockerfile ./deployment/Dockerfile
 COPY src ./src
 COPY messages ./messages
 COPY scripts/key-grant-tick.ts ./scripts/key-grant-tick.ts
+COPY scripts/payment-recheck-tick.ts ./scripts/payment-recheck-tick.ts
 COPY scripts/key-grant-alert.ts ./scripts/key-grant-alert.ts
 COPY scripts/key-grant-queue-read.ts ./scripts/key-grant-queue-read.ts
 COPY scripts/key-grant-rpc-check.ts ./scripts/key-grant-rpc-check.ts

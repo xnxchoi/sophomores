@@ -75,6 +75,8 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   // A quantity write in flight: every row and checkout is busy until it settles (no input is silently dropped).
   const [quantityPending, setQuantityPending] = useState(false);
   const [quantityFailed, setQuantityFailed] = useState(false);
+  // Acknowledged write, reread failed: the cart on screen is stale, so checkout stays closed until a refresh succeeds.
+  const [quantityStale, setQuantityStale] = useState(false);
   const changing = useRef(false);
   const mounted = useRef(false);
   const cartID = cart?.id == null ? undefined : String(cart.id);
@@ -170,7 +172,11 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
       ok = false;
     } finally {
       changing.current = false;
-      if (mounted.current) { setQuantityPending(false); setQuantityFailed(!ok || !synced); }
+      if (mounted.current) {
+        setQuantityPending(false);
+        setQuantityFailed(!ok);
+        setQuantityStale(ok && !synced);
+      }
     }
     return ok && synced;
   }
@@ -193,14 +199,14 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   const publishedSKU = editionProduct?.editionVariantID;
   const cartOwner = typeof cart?.customer === "object" ? cart?.customer?.id : cart?.customer;
   const ownActiveCart = !!cart && cart.status === "active" && memberID !== undefined && cartOwner != null && String(cartOwner) === memberID;
-  const candidate = !!editionCheckoutHref && !!publishedSKU && savedVariant === publishedSKU && !guest && !waiting && !resolving && !busy && !purchased
+  const candidate = !quantityStale && !!editionCheckoutHref && !!publishedSKU && savedVariant === publishedSKU && !guest && !waiting && !resolving && !busy && !purchased
     && Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= editionProduct.maxQuantity
     && localItems.length === 0 && ownActiveCart;
   const stock = editionProduct?.availableQuantity;
   const editionStockReason = !candidate ? null : typeof stock !== "number" || !Number.isSafeInteger(stock)
     ? "editionAvailabilityUnknown" : stock < quantity ? "editionSoldOut" : null;
   const editionCheckout = candidate && !editionStockReason;
-  const checkoutReason: CheckoutReason = waiting ? "loading"
+  const checkoutReason: CheckoutReason = waiting ? "loading" : quantityStale ? "busy"
     : items.length === 0 ? "empty"
     : purchased ? "purchased"
     : items.length > 1 ? "multiple-lines"

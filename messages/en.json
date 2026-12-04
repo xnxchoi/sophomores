@@ -1850,6 +1850,7 @@
       "loadStalled": "We couldn't load your cart.",
       "quantityLabel": "Quantity",
       "quantityFailed": "We couldn't change the quantity. Try again.",
+      "quantityStale": "We saved the quantity, but couldn't refresh the cart. Refresh cart to see it.",
       "shippingRemaining": "Add {amount} KRW to get free shipping.",
       "shippingReached": "Free shipping applies.",
       "shippingProgressLabel": "Free shipping progress",

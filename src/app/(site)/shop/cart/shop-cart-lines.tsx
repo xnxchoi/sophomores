@@ -126,6 +126,9 @@ freeShippingThresholdKRW?: number | null;
     <p className="text-[13px] leading-[1.5]">{t("empty")}</p>
     {local && <div className="-ml-3.5">{local}</div>}
     {status}
+    {osklen && <Link href="/shop" className="group/focus mt-6 inline-flex min-h-8 items-center text-[11px] uppercase tracking-[0.04em] text-foreground underline underline-offset-4 pointer-coarse:min-h-11">
+      <FocusShape className="outline-offset-4">{t("visitShop")}</FocusShape>
+    </Link>}
     {column && <Button variant="bare" type="button" onClick={column.close}
       className="group/focus mt-6 inline-flex min-h-8 items-center text-[11px] uppercase tracking-[0.04em] pointer-coarse:min-h-11">
       <FocusShape className="inline-flex items-center gap-1.5 outline-offset-4"><ArrowLeftIcon aria-hidden="true" className="size-2.5" />{column.back}</FocusShape>

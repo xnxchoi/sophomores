@@ -82,7 +82,7 @@
     ```
 
   - Keep a second copy of the age identity: it is the only key that opens these copies and the Hideaway backups.
-- **Review database (added 4 Dec 2026, branch `hardening/preview-db-review-backup-20261204`):** `sophomores_review` is dumped by the review units above. It holds personal data (the member and phone-verification schemas). Its off-host copy is age-encrypted to the owner's key, like the preview dumps, and kept 60 days on the Mac. **Owner decision:** confirm that this copy, and its retention, is wanted.
+- **Review database (added 4 Dec 2026, branch `hardening/preview-db-review-backup-20261204`):** `sophomores_review` is dumped by the review units above. It holds personal data (the member and phone-verification schemas). Its off-host copy is age-encrypted to the owner's key, like the preview dumps, and kept 60 days on the Mac. **Owner approval, 4 Dec 2026: "Yes, 60 days on the Mac".** The copy is personal data and is encrypted to the owner's key; it is kept 60 days on the Mac, as the preview dumps are.
 - **Install (VPS, needs Courtney's go):** install `preview-db-backup.sh` and the updated `preview-db-backup-alert.sh` to `/usr/local/sbin`, the four review units to `/etc/systemd/system` (`preview-db-review-backup.{service,timer}`, `preview-db-review-restore-check.{service,timer}`), `systemctl daemon-reload`, enable both review timers, then run the review backup once: `sudo systemctl start preview-db-review-backup.service`, check `Result=success`, and `sudo systemctl start preview-db-review-restore-check.service`. The Mac pull picks up `sophomores_review_*.dump.age` with the same script.
 
 ### Install the fixed backup script

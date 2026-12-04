@@ -21,6 +21,31 @@ test('routing reads consume the durable global window and cannot take slots rese
   assert.equal(await admitProviderRoutingRead(f.other()), false)
 })
 
+test('notification routing is capped across requests while a four-call checkout still fits', async () => {
+  const f = await admissionFixture()
+  assert.equal(await admitProviderRoutingRead(f.other(), 'notification'), true)
+  assert.equal(await admitProviderRoutingRead(f.other(), 'notification'), false)
+  assert.equal((await admitReconciliation(f.req, f.identity, 'confirm', f.req.payload, { widgetApproval: true })).decision, 'started')
+  f.advance(1000)
+  assert.equal(await admitProviderRoutingRead(f.other(), 'notification'), true)
+  assert.equal(await admitProviderRoutingRead(f.other(), 'internal'), false)
+  f.advance(1000)
+  let blockedLocks = 0
+  f.setLocksAvailable(key => {
+    if (!key.endsWith('reconciliation-provider-global')) return true
+    blockedLocks++
+    return false
+  })
+  assert.equal(await admitProviderRoutingRead(f.other(), 'notification'), false)
+  assert.equal(await admitProviderRoutingRead(f.other(), 'notification'), false)
+  assert.equal(blockedLocks, 1)
+  f.setLocksAvailable(true)
+  f.advance(1000)
+  f.failCommit()
+  await assert.rejects(admitProviderRoutingRead(f.other(), 'notification'))
+  assert.equal(await admitProviderRoutingRead(f.other(), 'notification'), true)
+})
+
 test('one exact attempt joins; both GETs are reserved and durably debited before use', async () => {
   const f = await admissionFixture()
   assert.equal((await admitReconciliation(f.req, f.identity, 'confirm')).decision, 'started')

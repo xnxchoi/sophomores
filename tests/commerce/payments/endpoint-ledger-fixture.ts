@@ -8,9 +8,19 @@ export function installEndpointLedger(req: PayloadRequest) {
   const find = payload.find, create = payload.create, update = payload.update
   payload.find = (async (args: Parameters<typeof find>[0]) => {
     if (args.collection !== 'commerce-reconciliations') return find(args)
-    const where = args.where as { scope: { equals: string } }
-    const docs = [...rows.values()].filter(row => row.scope === where.scope.equals).map(row => structuredClone(row))
-    return { docs, totalDocs: docs.length }
+    type Clause = { scope?: { equals?: string; contains?: string }; 'state.identity.customerID'?: { equals: string };
+      'state.resolvedAt'?: { exists: boolean } }
+    const where = args.where as Clause & { and?: Clause[] }
+    const clauses = where.and ?? [where]
+    const matches = [...rows.values()].filter(row => clauses.every(clause => {
+      if (clause.scope?.equals !== undefined) return row.scope === clause.scope.equals
+      if (clause.scope?.contains !== undefined) return row.scope.includes(clause.scope.contains)
+      const state = row.state as { identity?: { customerID: string }; resolvedAt?: number }
+      if (clause['state.resolvedAt']) return (state?.resolvedAt !== undefined) === clause['state.resolvedAt'].exists
+      return state?.identity?.customerID === clause['state.identity.customerID']?.equals
+    }))
+    const docs = matches.slice(0, args.limit ?? matches.length).map(row => structuredClone(row))
+    return { docs, totalDocs: matches.length }
   }) as typeof find
   payload.create = (async (args: Parameters<typeof create>[0]) => {
     if (args.collection !== 'commerce-reconciliations') return create(args)

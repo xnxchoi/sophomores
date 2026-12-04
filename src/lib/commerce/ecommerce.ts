@@ -36,6 +36,7 @@ import { isVerifiedCommerceWebhook } from "./payments/endpoints";
 import { isVerifiedPaymentCancellation } from "./payments/review";
 import { isVerifiedOrderRefund, refundableOrderStatuses } from "./order-refund";
 import { runReconciliation, settleIfProviderPaid, withBrowserReturn } from "./payments/admission";
+import { resolvePendingPaidFence } from "./payments/accounting";
 import { tossPaymentKey } from "./toss/browser";
 import { sweepExpiredTransfers } from "./bank-transfer";
 
@@ -295,6 +296,10 @@ function transactionsOverride(defaultCollection: CollectionConfig): CollectionCo
           (order.paymentMode !== "live" && !isTransferDecision(req, orderID, "processing"))))) throw new Error("Commerce settlement requires verified payment");
         const snapshot = purchaseSnapshotSchema.parse(order.commerceSnapshot);
         await settleReservation({ req, attemptID: String(order.commerceAttemptID), orderID });
+        if (doc.paymentMethod === "toss") await resolvePendingPaidFence(req, {
+          transactionID: String(doc.id), paymentID: doc.toss.paymentID, snapshotHash: doc.toss.snapshotHash,
+          customerID: snapshot.customerID, cartID: snapshot.cartID,
+        });
         // The order is paid once this transaction commits: confirm it to the buyer then, never inside it.
         if (!simulated) queueOrderMail(req, "order-confirmation", orderID, doc.customer);
         if (snapshot.eventID === null) return doc;

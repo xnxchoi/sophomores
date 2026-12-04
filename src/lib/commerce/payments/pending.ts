@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { nativeEditionQuantity } from '../contracts'
 import { assertCommerceBrowserRead } from '../access'
 import { hasUnresolvedPaidReview, loadOwnPaidReviewAttempts } from './review'
-import { isClosedByVerifiedCancellation } from './accounting'
+import { hasPendingPaidFence, isClosedByVerifiedCancellation } from './accounting'
 import { paymentIdFromOrderId, providerPaymentId } from './payment-id'
 import type { RefundTerms } from '../refund-policy'
 import { currentRefundTerms } from './refund-terms'
@@ -91,6 +91,8 @@ export function createPendingEndpoint(authorize: (req: PayloadRequest) => Promis
           else throw new Error('Transfer linkage mismatch')
         }
         ordinaryAttempts.push({ transactionID: row.id, paymentID: source.paymentID, cartID: row.cart, productID: item.product,
+          ...(!historical && await hasPendingPaidFence(req, { transactionID: row.id, paymentID: source.paymentID,
+            customerID, cartID: row.cart, snapshotHash: source.snapshotHash }) ? { paidPending: true } : {}),
           ...(historical ? { legacyProvider: true } : {}),
           ...(awaitingOrderID ? { awaitingTransfer: true, orderID: awaitingOrderID } : {}),
           quantity: item.quantity, totalAmount: row.amount, currency: row.currency, status: row.status, orderName: source.snapshot?.orderName?.trim() || null,

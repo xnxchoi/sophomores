@@ -14,12 +14,12 @@ import { adapterConfig, hasOrderBacklink, parseHistoricalPaymentTransaction, par
   type AdapterDependencies, type HistoricalPaymentTransaction, type PaymentTransaction } from './adapter'
 import { classifyPaymentRisk, minimalPaymentRiskProof, verifiesPartialCancellation } from './proof'
 import { providerPaymentId } from './payment-id'
-import { assertReconciliationFence, retainReconciliationRisk, assertOrdinaryReconciliation, readUnresolvedSettlementProof, assertResultIdentity, listPaidReviewCases, listContradictedAttempts, paidReviewCustomerLock, recordVerifiedCancellation, recordPaymentContradiction, isClosedByVerifiedCancellation } from './accounting'
+import { assertReconciliationFence, retainReconciliationRisk, assertOrdinaryReconciliation, readUnresolvedSettlementProof, assertResultIdentity, listPaidReviewCases, listPendingPaidFences, listContradictedAttempts, paidReviewCustomerLock, recordVerifiedCancellation, recordPaymentContradiction, isClosedByVerifiedCancellation } from './accounting'
 import { projectLocalResult } from './result'
 import { acceptsProviderAttempt } from './native-live'
 import { isRetiredInspectionAttempt } from './inspection-retirement'
 import { verifiedCommerceEvent } from './endpoints'
-import { commitPartialRecoveryProof, hasAppliedPartialReversal, recordAppliedPartialReversal } from './accounting'
+import { commitPartialRecoveryProof, hasAppliedPartialReversal, recordAppliedPartialReversal, resolvePendingPaidFence } from './accounting'
 
 const inputSchema = z.strictObject({ transactionID: z.uuid(), paymentID: providerPaymentId })
 export const failedEvidence = z.object({ id: providerPaymentId, status: z.literal('FAILED'), customer: z.object({ id: z.string() }),
@@ -45,12 +45,15 @@ export class PaymentReviewRequired extends APIError {
 }
 
 /**
- * SYSTEM: the purchase fence, under the customer lock. It must see every case row's attempt,
+ * SYSTEM: the purchase fence, under the customer lock. It must see every protected attempt,
  * so member access never filters it; the ledger lookup stays internal.
  * Batch owned case rows; validate the immutable tuple (including snapshot hash) before use.
  */
-export async function loadPaidReviewAttempts(req: PayloadRequest, customerID: string, transactionsSlug = 'transactions') {
-  return loadIdentifiedAttempts(req, customerID, await listPaidReviewCases(req, customerID), transactionsSlug)
+async function loadProtectedPaidAttempts(req: PayloadRequest, customerID: string, transactionsSlug = 'transactions') {
+  const cases = await listPaidReviewCases(req, customerID)
+  const reviewed = new Set(cases.map(identity => identity.transactionID))
+  const pending = (await listPendingPaidFences(req, customerID)).filter(identity => !reviewed.has(identity.transactionID))
+  return loadIdentifiedAttempts(req, customerID, [...cases, ...pending], transactionsSlug)
 }
 
 /**
@@ -118,7 +121,7 @@ export async function assertPurchaseWithoutPaidReview(req: PayloadRequest,
   const allowance = purchaseAllowance(snapshot)
   const related = (prior: PurchaseSnapshot) =>
     prior.cartID === snapshot.cartID || purchaseAllowance(prior) === allowance
-  const attempts = await loadPaidReviewAttempts(req, snapshot.customerID, transactionsSlug)
+  const attempts = await loadProtectedPaidAttempts(req, snapshot.customerID, transactionsSlug)
   for (const row of attempts) {
     // All Signet-bearing releases share one account allowance.
     if (related((row.paymentMethod === 'portone' ? row.portone : row.toss).snapshot) &&
@@ -285,6 +288,7 @@ async function reviewPaymentEvidence(req: PayloadRequest, input: ReviewInput, ev
         // This releases account/event reservations or commitments; the domain
         // deliberately does NOT restock physical products automatically.
         await releaseReservation({ req, attemptID: row.id, verifiedReason: 'confirmed-cancel', providerEventID: evidenceID })
+        await resolvePendingPaidFence(req, tuple)
         if (current.order != null) {
           await revokeOrderBenefits({ req, orderID: relationshipID(current.order),
             providerEventID: evidenceID, reason: 'verified-full-cancellation' })

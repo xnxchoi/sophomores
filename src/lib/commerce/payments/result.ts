@@ -8,7 +8,7 @@ import { commerceSnapshotHash } from '../snapshot-hash'
 import { counter, relationshipID } from '../_shared/transaction'
 import { paymentIdFromOrderId, providerPaymentId } from './payment-id'
 import { AttemptPrincipalChanged, AttemptUnavailable, readOwnedLocalPayment, type LocalPaymentTransaction } from './adapter'
-import { hasPaidReviewCase, hasRetainedSettlementRisk, isClosedByVerifiedCancellation } from './accounting'
+import { hasPaidReviewCase, hasPendingPaidFence, hasRetainedSettlementRisk, isClosedByVerifiedCancellation } from './accounting'
 import type { LocalPaymentResult } from './outcome'
 import { isFundedPayment, isSettledTestCardPayment } from '../payment-funding'
 import { expireOwnedTransferHold } from '../bank-transfer'
@@ -154,6 +154,9 @@ export async function projectLocalResult(req: PayloadRequest, row: LocalPaymentT
     return { outcome: 'review-required', orderID: order.id }
   }
   if (row.status !== 'succeeded' && await hasPaidReviewCase(req, identity)) return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
+  if (row.status !== 'succeeded' && await hasPendingPaidFence(req, identity)) {
+    return { outcome: 'paid-pending', transactionID: row.id, paymentID: source.paymentID, cartID: snapshot.cartID }
+  }
   if (terminalStatus) {
     if (order || reservation.state === 'settled' || reservation.order) return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
     const admissions = await rows(req, 'commerce-admissions', { transaction: { equals: row.id } }, 1)

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { PayloadRequest } from 'payload'
 import { commerceSnapshotHash } from '../../../src/lib/commerce/snapshot-hash'
 import { createPendingEndpoint } from '../../../src/lib/commerce/payments/pending'
+import { pendingPaidScope } from '../../../src/lib/commerce/payments/accounting'
 
 const customerID = '91b6495b-479b-4306-98f1-83b729807aea'
 const otherID = '91b6495b-479b-4306-98f1-83b729807aeb'
@@ -13,13 +14,17 @@ const row = (id = '91b6495b-479b-4306-98f1-83b729807aee') => ({ id, customer: cu
   items: [{ product: productID, quantity: 1 }], toss: { paymentID: id.replaceAll('-', ''), snapshotHash: 'a'.repeat(64),
     prepareKey: 'private-attempt-key', snapshot: { orderName: 'PREVIEW Premium edition', shippingAddress: { addressLine1: 'private address' } } },
   customerEmail: 'private@example.com' })
-function fixture(url = 'http://localhost:3000/api/payments/toss/pending', docs = [row()]) {
+function fixture(url = 'http://localhost:3000/api/payments/toss/pending', docs = [row()],
+  ledger: { scope: string; state: unknown }[] = []) {
   let finds = 0
   let query: unknown
   const req = Object.assign(new Request(url, { headers: { 'sec-fetch-site': 'same-origin' } }), {
-    user: { id: customerID, collection: 'users' }, payload: { find: async (input: { collection: string }) => {
+    user: { id: customerID, collection: 'users' }, payload: { find: async (input: { collection: string; where?: { scope?: { equals?: string } } }) => {
       finds++
-      if (input.collection === 'commerce-reconciliations') return { docs: [], totalDocs: 0 }
+      if (input.collection === 'commerce-reconciliations') {
+        const matches = ledger.filter(record => record.scope === input.where?.scope?.equals)
+        return { docs: matches, totalDocs: matches.length }
+      }
       query = input
       return { docs }
     } },
@@ -42,15 +47,23 @@ test('a historical pending attempt remains visible as review-only, without expos
 })
 
 test('discovery returns every bounded own pending/processing/held attempt with an explicit non-PII projection', async () => {
+  const paid = row()
   const second = { ...row('91b6495b-479b-4306-98f1-83b729807aef'), status: 'processing' }
   const held = { ...row('91b6495b-479b-4306-98f1-83b729807af0'), status: 'succeeded', commerceReviewHold: true }
   const foreign = { ...row('91b6495b-479b-4306-98f1-83b729807af1'), customer: otherID }
-  const f = fixture(`http://localhost:3000/api/payments/toss/pending?productID=${productID}`, [row(), second, held, foreign])
+  const f = fixture(`http://localhost:3000/api/payments/toss/pending?productID=${productID}`, [paid, second, held, foreign], [
+    { scope: pendingPaidScope(paid.id), state: {
+      identity: { transactionID: paid.id, paymentID: paid.toss.paymentID, customerID, cartID, snapshotHash: paid.toss.snapshotHash, startedAt: 1 },
+      eventID: 'private-proof', recordedAt: 2,
+    } },
+  ])
   const result = await createPendingEndpoint(async () => customerID).handler(f.req)
   assert.equal(result.status, 200)
   const data = await result.json()
   assert.equal(data.attempts.length, 3)
-  assert.deepEqual(Object.keys(data.attempts[0]).sort(), ['transactionID', 'paymentID', 'cartID', 'productID', 'quantity', 'totalAmount', 'currency', 'status', 'reviewHold', 'resolutionConflict', 'orderName', 'refundTerms'].sort())
+  assert.deepEqual(Object.keys(data.attempts[0]).sort(), ['transactionID', 'paymentID', 'cartID', 'productID', 'quantity', 'totalAmount', 'currency', 'status', 'reviewHold', 'resolutionConflict', 'orderName', 'refundTerms', 'paidPending'].sort())
+  assert.equal(data.attempts[0].paidPending, true)
+  assert.equal(data.attempts[1].paidPending, undefined)
   // Only the frozen order name leaves the snapshot; the address and keys stay private.
   assert.equal(data.attempts[0].orderName, 'PREVIEW Premium edition')
   // A snapshot that names no product the refund policy knows is not refundable; only the derived terms leave.

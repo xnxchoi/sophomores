@@ -17,6 +17,7 @@ export type ReconciliationIdentity = z.infer<typeof reconciliationIdentitySchema
 export type ReconciliationKind = 'confirm' | 'resume' | 'retire' | 'risk'
 const activeSchema = z.strictObject({ token: z.uuid(), generation: count, kind: z.enum(['confirm', 'resume', 'retire', 'risk']),
   bucket: z.enum(['ordinary', 'risk']), remaining: count, dispatched: count, expiresAt: count,
+  notification: z.literal(true).optional(),
   cancellationRecovery: z.literal(true).optional(), partialRecovery: z.literal(true).optional(),
   paidRecovery: z.literal(true).optional(), expiry: z.literal(true).optional(), state: z.enum(['running', 'unknown']) })
 const retainedProof = z.strictObject({ hash: z.string().regex(/^[a-f0-9]{64}$/),
@@ -34,7 +35,11 @@ export const attemptAccountingSchema = z.strictObject({ identity: reconciliation
 export type AttemptAccounting = z.infer<typeof attemptAccountingSchema>
 export const gateSchema = z.strictObject({ dispatchedAt: z.array(count), reservations: z.array(z.strictObject({ token: z.uuid(), customerID: z.string().min(1), remaining: count, expiresAt: count })) })
 type Gate = z.infer<typeof gateSchema>
-type Scope = { identity: ReconciliationIdentity; token: string; generation: number; payload: PayloadRequest['payload']; poisoned: boolean; riskOnly: boolean }
+type ProviderEvent = { id: string; type: string }
+type Scope = { identity: ReconciliationIdentity; token: string; generation: number; payload: PayloadRequest['payload']; poisoned: boolean; riskOnly: boolean; notification: boolean; event?: ProviderEvent }
+export class NotificationCapacityUnavailable extends KnownLedgerRejection {
+  constructor() { super(new LedgerLockBusy('Notification GET rate limit'), true) }
+}
 const owners = new WeakMap<PayloadRequest, Scope>()
 // Only the verified-webhook dispatcher calls this server boundary. No body/context flag is read.
 const riskCapabilities = new WeakMap<PayloadRequest, { id: string; type: string }>()
@@ -50,6 +55,8 @@ export async function withSignedRiskEvidence<T>(req: PayloadRequest, event: { id
 
 const attemptKey = (id: string) => `reconciliation-attempt:${id}`
 const globalKey = 'reconciliation-provider-global'
+export const providerNotificationScope = 'reconciliation-provider-notifications'
+export const providerNotificationIngressScope = 'reconciliation-provider-notification-ingress'
 export const reconciliationEventScope = (transactionID: string, eventID: string) =>
   `reconciliation-event:${transactionID}:${createHash('sha256').update(eventID).digest('hex')}`
 type LedgerRow = { id: string; state: unknown }
@@ -82,27 +89,61 @@ async function atomic<T>(req: PayloadRequest, payload: PayloadRequest['payload']
   return inLedgerTransaction(local, async () => {
     const adapter = local.payload.db as unknown as PostgresAdapter
     const session = adapter.sessions[String(await local.transactionID)]
-    for (const key of [...new Set(keys)].sort()) {
-      const locked = await session.db.execute(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`commerce:${key}`}, 0)) AS reconciliation_locked`)
-      if (locked.rows[0]?.reconciliation_locked !== true) throw new LedgerLockBusy('Reconciliation busy')
-    }
+    for (const key of [...new Set(keys)].sort()) await tryLedgerLock(local, key)
     const result = await session.db.execute(sql`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::text AS reconciliation_now`)
     const now = count.parse(Number(result.rows[0]?.reconciliation_now))
     return work(local, now)
   })
 }
+
+async function tryLedgerLock(req: PayloadRequest, key: string) {
+  const adapter = req.payload.db as unknown as PostgresAdapter
+  const session = adapter.sessions[String(await req.transactionID)]
+  const locked = await session.db.execute(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`commerce:${key}`}, 0)) AS reconciliation_locked`)
+  if (locked.rows[0]?.reconciliation_locked !== true) throw new LedgerLockBusy('Reconciliation busy')
+}
+
 const cleanGate = (gate: Gate, now: number): Gate => ({ dispatchedAt: gate.dispatchedAt.filter(at => at > now - 1000),
   reservations: gate.reservations.filter(slot => slot.expiresAt > now && slot.remaining > 0) })
+const occupied = (gate: Gate) => gate.dispatchedAt.length + gate.reservations.reduce((sum, slot) => sum + slot.remaining, 0)
 
-/** Routing spends one shared GET slot before transport, without crowding out existing reservations. */
-export async function admitProviderRoutingRead(req: PayloadRequest): Promise<boolean> {
-  return atomic(req, req.payload, [globalKey], async (local, now) => {
-    const row = await read(local, globalKey)
-    const gate = cleanGate(row ? gateSchema.parse(row.state) : { dispatchedAt: [], reservations: [] }, now)
-    if (gate.dispatchedAt.length + gate.reservations.reduce((sum, slot) => sum + slot.remaining, 0) >= policy.globalGetsPerSecond) return false
-    await save(local, globalKey, row, { ...gate, dispatchedAt: [...gate.dispatchedAt, now] })
-    return true
-  })
+/** Notifications share one just-in-time debit per rolling second, including their follow-up GETs. */
+async function debitNotification(local: PayloadRequest, now: number): Promise<boolean> {
+  const notification = await read(local, providerNotificationScope)
+  if (notification && cleanGate(gateSchema.parse(notification.state), now).dispatchedAt.length) return false
+  await tryLedgerLock(local, globalKey)
+  const row = await read(local, globalKey)
+  const gate = cleanGate(row ? gateSchema.parse(row.state) : { dispatchedAt: [], reservations: [] }, now)
+  if (occupied(gate) >= policy.globalGetsPerSecond) return false
+  await save(local, globalKey, row, { ...gate, dispatchedAt: [...gate.dispatchedAt, now] })
+  await save(local, providerNotificationScope, notification, { dispatchedAt: [now], reservations: [] })
+  return true
+}
+
+export async function admitProviderRoutingRead(req: PayloadRequest, source: 'notification' | 'internal' = 'internal'): Promise<boolean> {
+  const notificationRead = source === 'notification'
+  try {
+    if (notificationRead) {
+      // A busy shared ledger still spends ingress admission, not a GET debit.
+      const admitted = await atomic(req, req.payload, [providerNotificationIngressScope], async (local, now) => {
+        const row = await read(local, providerNotificationIngressScope)
+        if (row && cleanGate(gateSchema.parse(row.state), now).dispatchedAt.length) return false
+        await save(local, providerNotificationIngressScope, row, { dispatchedAt: [now], reservations: [] })
+        return true
+      })
+      return admitted && await atomic(req, req.payload, [providerNotificationScope], debitNotification)
+    }
+    return await atomic(req, req.payload, [globalKey], async (local, now) => {
+      const row = await read(local, globalKey)
+      const gate = cleanGate(row ? gateSchema.parse(row.state) : { dispatchedAt: [], reservations: [] }, now)
+      if (occupied(gate) >= policy.globalGetsPerSecond) return false
+      await save(local, globalKey, row, { ...gate, dispatchedAt: [...gate.dispatchedAt, now] })
+      return true
+    })
+  } catch (error) {
+    if (source === 'notification' && error instanceof KnownLedgerRejection && error.busy) return false
+    throw error
+  }
 }
 const freshAttempt = (identity: ReconciliationIdentity): AttemptAccounting => ({ identity, generation: 0, ordinaryUsed: 0,
   riskUsed: 0, nextCheckAt: 0, riskEvents: [], events: [], riskProofs: [] })
@@ -175,13 +216,15 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
   if (await req.transactionID || owners.has(req)) throw new Error('Reconciliation requires its own operation')
   const identity = reconciliationIdentitySchema.parse(raw)
   if (identity.paymentID !== identity.transactionID.replaceAll('-', '') || req.user?.collection !== 'users' || String(req.user.id) !== identity.customerID) throw new Error('Reconciliation owner mismatch')
-  const { verifiedCommerceEvent } = await import('./endpoints')
+  const { verifiedCommerceEvent, isProviderNotification } = await import('./endpoints')
   const event = verifiedCommerceEvent(req)
+  const notification = isProviderNotification(req)
   const paid = kind === 'confirm' && event?.type === 'Transaction.Paid' ? event : undefined
   if (options.quarantineOnly && !paid) throw new Error('Signed Paid required for review admission')
   const token = randomUUID()
+  let notificationEvent: ProviderEvent | undefined
   let result: AdmissionDecision
-  try { result = await atomic(req, ledgerPayload, [attemptKey(identity.transactionID), globalKey,
+  try { result = await atomic(req, ledgerPayload, [attemptKey(identity.transactionID), ...(notification ? [] : [globalKey]),
     ...(kind === 'resume' || kind === 'retire' ? [paidReviewCustomerLock(identity.customerID)] : [])], async (local, now) => {
     const row = await read(local, attemptKey(identity.transactionID))
     let state = row ? attemptAccountingSchema.parse(row.state) : freshAttempt(identity)
@@ -201,9 +244,12 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
         if (marker.token !== state.active!.token || marker.generation !== state.generation || !marker.outcome) throw new Error('Invalid completion marker')
         if (marker.outcome === 'unknown') state = { ...state, active: { ...state.active!, state: 'unknown' }, escalation: 'ownership' }
         if (marker.outcome !== 'unknown' && marker.recordedAt < state.active!.expiresAt) {
-          const gateRow = await read(local, globalKey)
-          const gate = cleanGate(gateSchema.parse(gateRow?.state), now)
-          await save(local, globalKey, gateRow, { ...gate, reservations: gate.reservations.filter(slot => slot.token !== marker.token) })
+          if (!state.active!.notification) {
+            if (notification) await tryLedgerLock(local, globalKey)
+            const gateRow = await read(local, globalKey)
+            const gate = cleanGate(gateSchema.parse(gateRow?.state), now)
+            await save(local, globalKey, gateRow, { ...gate, reservations: gate.reservations.filter(slot => slot.token !== marker.token) })
+          }
           state = { ...state, active: undefined, last: { generation: marker.generation, outcome: marker.outcome },
             nextCheckAt: state.active!.partialRecovery ? state.nextCheckAt
               : marker.recordedAt + policy.recheckDelaysMs[Math.min(state.generation - 1, policy.recheckDelaysMs.length - 1)],
@@ -234,7 +280,7 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
     const recovery = reversalRecovery || paidRecovery || expiry
     if (!recovery && now >= identity.startedAt + policy.lifetimeMs) return decision('lifetime-stop', { ...state, escalation: 'lifetime' })
     if ((kind === 'retire' || kind === 'resume') &&
-        (state.riskProofs.some(item => item.holdOnly) || await hasPaidReviewCase(local, identity))) {
+        (state.riskProofs.some(item => item.holdOnly) || await hasPaidReviewCase(local, identity) || await hasPendingPaidFence(local, identity))) {
       return decision('review-required', { ...state, escalation: 'review' })
     }
     if (!recovery && options.automatic && now >= identity.startedAt + policy.escalationMs && !risk) return decision('review-required', { ...state, escalation: 'unresolved' })
@@ -254,20 +300,25 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
     if (!bucket) return decision('budget-stop', { ...state, escalation: 'budget' })
     const needed = paidRecovery ? 2 : bucket === 'risk' ? 1 : ordinaryNeeded
     const reserveEvent = risk ?? (bucket === 'risk' && paidReserve ? paid : undefined)
-    const gateRow = await read(local, globalKey)
-    const cleaned = cleanGate(gateRow ? gateSchema.parse(gateRow.state) : { dispatchedAt: [], reservations: [] }, now)
-    // Keep dispatched calls charged, but replace the old owner's unused slots atomically with the new token.
-    const gate = { ...cleaned, reservations: cleaned.reservations.filter(slot => slot.token !== previous?.token) }
-    if (gate.reservations.some(slot => slot.customerID === identity.customerID)) return decision('rate-stop')
-    if (gate.dispatchedAt.length + gate.reservations.reduce((sum, slot) => sum + slot.remaining, 0) + needed > policy.globalGetsPerSecond) return decision('rate-stop')
+    // A notice has not booked any transport; don't consume the event marker
+    // until its first debit, so throttled cancellation can still recover.
+    const seenEvent = notification ? undefined : reserveEvent
+    if (notification) notificationEvent = reserveEvent
     const generation = state.generation + 1
     const leaseMs = options.boundedRecheck ? policy.foregroundWaitMs : (needed + 1) * policy.providerDeadlineMs + 60_000
     const expiresAt = recovery ? now + leaseMs : Math.min(now + leaseMs, identity.startedAt + policy.lifetimeMs)
-    await save(local, globalKey, gateRow, { ...gate, reservations: [...gate.reservations, { token, customerID: identity.customerID, remaining: needed, expiresAt }] })
+    if (!notification) {
+      const gateRow = await read(local, globalKey)
+      const cleaned = cleanGate(gateRow ? gateSchema.parse(gateRow.state) : { dispatchedAt: [], reservations: [] }, now)
+      const gate = { ...cleaned, reservations: cleaned.reservations.filter(slot => slot.token !== previous?.token) }
+      if (gate.reservations.some(slot => slot.customerID === identity.customerID) || occupied(gate) + needed > policy.globalGetsPerSecond) return decision('rate-stop')
+      await save(local, globalKey, gateRow, { ...gate, reservations: [...gate.reservations, { token, customerID: identity.customerID, remaining: needed, expiresAt }] })
+    }
     return decision('started', { ...state, escalation: recovery && state.escalation === 'ownership' ? undefined : state.escalation,
-      seenRiskEvents: reserveEvent ? [...(state.seenRiskEvents ?? state.riskEvents.map(event => event.id)), reserveEvent.id].slice(-16) : state.seenRiskEvents,
-      riskEvents: bucket === 'risk' && reserveEvent ? [...state.riskEvents, reserveEvent].slice(-16) : state.riskEvents, generation,
+      seenRiskEvents: seenEvent ? [...(state.seenRiskEvents ?? state.riskEvents.map(event => event.id)), seenEvent.id].slice(-16) : state.seenRiskEvents,
+      riskEvents: bucket === 'risk' && seenEvent ? [...state.riskEvents, seenEvent].slice(-16) : state.riskEvents, generation,
       active: { token, generation, kind, bucket, remaining: needed, dispatched: 0, expiresAt,
+        ...(notification ? { notification: true as const } : {}),
         ...(cancellationRecovery ? { cancellationRecovery: true as const } : {}),
         ...(partialRecovery ? { partialRecovery: true as const } : {}),
         ...(paidRecovery ? { paidRecovery: true as const } : {}),
@@ -276,7 +327,8 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
     if (error instanceof KnownLedgerRejection) return { decision: error.busy ? 'busy' : 'review-required', generation: 0, nextCheckAt: 0 }
     throw error
   }
-  if (result.decision === 'started') owners.set(req, { identity, token, generation: result.generation, payload: ledgerPayload, poisoned: false, riskOnly: result.bucket === 'risk' || options.quarantineOnly === true })
+  if (result.decision === 'started') owners.set(req, { identity, token, generation: result.generation, payload: ledgerPayload,
+    poisoned: false, riskOnly: result.bucket === 'risk' || options.quarantineOnly === true, notification, event: notificationEvent })
   return result
 }
 
@@ -317,6 +369,7 @@ function owner(req: PayloadRequest): Scope {
 function fence(state: AttemptAccounting, scope: Scope, now: number): void {
   exact(state, scope.identity)
   if (!state.active || state.active.token !== scope.token || state.active.generation !== scope.generation || state.active.state !== 'running'
+    || Boolean(state.active.notification) !== scope.notification
     || now >= state.active.expiresAt || (!state.active.cancellationRecovery && !state.active.partialRecovery &&
       !state.active.paidRecovery && !state.active.expiry && now >= state.identity.startedAt + policy.lifetimeMs))
     throw new Error('Reconciliation fence rejected')
@@ -327,26 +380,44 @@ export async function debitProviderGet(req: PayloadRequest, paymentID: string): 
   const scope = owner(req)
   if (paymentID !== scope.identity.paymentID) throw new Error('Reconciliation payment mismatch')
   try {
-    await atomic(req, scope.payload, [attemptKey(scope.identity.transactionID), globalKey], async (local, now) => {
+    const keys = [attemptKey(scope.identity.transactionID), scope.notification ? providerNotificationScope : globalKey]
+    const debit = () => atomic(req, scope.payload, keys, async (local, now) => {
       const row = await read(local, attemptKey(scope.identity.transactionID))
       const state = attemptAccountingSchema.parse(row?.state)
       fence(state, scope, now)
       const active = state.active!
       if (!active.remaining) throw new Error('Operation GET reservation exhausted')
-      const gateRow = await read(local, globalKey)
-      const gate = cleanGate(gateSchema.parse(gateRow?.state), now)
-      const reservation = gate.reservations.find(slot => slot.token === scope.token)
-      if (!reservation?.remaining || gate.dispatchedAt.length >= policy.globalGetsPerSecond) throw new Error('Global GET ceiling')
-      await save(local, globalKey, gateRow, { ...gate, dispatchedAt: [...gate.dispatchedAt, now],
-        reservations: gate.reservations.map(slot => slot.token === scope.token ? { ...slot, remaining: slot.remaining - 1 } : slot) })
+      if (scope.notification) {
+        if (!await debitNotification(local, now)) return false
+      } else {
+        const gateRow = await read(local, globalKey)
+        const gate = cleanGate(gateSchema.parse(gateRow?.state), now)
+        const reservation = gate.reservations.find(slot => slot.token === scope.token)
+        if (!reservation?.remaining || gate.dispatchedAt.length >= policy.globalGetsPerSecond) throw new Error('Global GET ceiling')
+        await save(local, globalKey, gateRow, { ...gate, dispatchedAt: [...gate.dispatchedAt, now],
+          reservations: gate.reservations.map(slot => slot.token === scope.token ? { ...slot, remaining: slot.remaining - 1 } : slot) })
+      }
+      const firstEvent = active.dispatched === 0 ? scope.event : undefined
       await save(local, attemptKey(scope.identity.transactionID), row, { ...state,
+        ...(firstEvent ? { seenRiskEvents: [...(state.seenRiskEvents ?? state.riskEvents.map(event => event.id)), firstEvent.id].slice(-16),
+          ...(active.bucket === 'risk' ? { riskEvents: [...state.riskEvents, firstEvent].slice(-16) } : {}) } : {}),
         ordinaryUsed: state.ordinaryUsed + (active.bucket === 'ordinary' && !active.paidRecovery && !active.expiry ? 1 : 0),
         riskUsed: state.riskUsed + (active.bucket === 'risk' && !active.cancellationRecovery && !active.partialRecovery ? 1 : 0),
         ...(active.cancellationRecovery ? { cancellationRecoveryUsed: (state.cancellationRecoveryUsed ?? 0) + 1 } : {}),
         ...(active.paidRecovery ? { paidRecoveryUsed: (state.paidRecoveryUsed ?? 0) + 1 } : {}),
         ...(active.expiry ? { expiryUsed: (state.expiryUsed ?? 0) + 1 } : {}),
         active: { ...active, remaining: active.remaining - 1, dispatched: active.dispatched + 1 } })
+      return true
     })
+    if (!scope.notification) { await debit(); return }
+    // Never hold the ledger transaction while waiting for the one spare slot.
+    const deadline = performance.now() + 2000
+    while (true) {
+      try { if (await debit()) return }
+      catch (error) { if (!(error instanceof KnownLedgerRejection && error.busy)) throw error }
+      if (performance.now() + 1000 > deadline) throw new NotificationCapacityUnavailable()
+      await delay(1000)
+    }
   } catch (error) { if (!(error instanceof KnownLedgerRejection)) scope.poisoned = true; throw error }
 }
 
@@ -401,7 +472,7 @@ export async function endReconciliation(req: PayloadRequest, outcome: 'completed
   const scope = owners.get(req)
   if (!scope || await req.transactionID) throw new Error('Reconciliation completion unavailable')
   try {
-    return await retryCompletionBusy(() => atomic(req, scope.payload, [attemptKey(scope.identity.transactionID), globalKey], async (local, now) => {
+    return await retryCompletionBusy(() => atomic(req, scope.payload, [attemptKey(scope.identity.transactionID), ...(scope.notification ? [] : [globalKey])], async (local, now) => {
       const row = await read(local, attemptKey(scope.identity.transactionID))
       const state = await catchupRisk(local, attemptAccountingSchema.parse(row?.state))
       exact(state, scope.identity)
@@ -420,9 +491,11 @@ export async function endReconciliation(req: PayloadRequest, outcome: 'completed
         await save(local, attemptKey(scope.identity.transactionID), row, { ...state, active: { ...state.active, state: 'unknown' }, escalation: 'ownership', last: { generation: scope.generation, outcome: 'unknown' } })
         return 'unknown' as const
       }
-      const gateRow = await read(local, globalKey)
-      const gate = cleanGate(gateSchema.parse(gateRow?.state), now)
-      await save(local, globalKey, gateRow, { ...gate, reservations: gate.reservations.filter(slot => slot.token !== scope.token) })
+      if (!scope.notification) {
+        const gateRow = await read(local, globalKey)
+        const gate = cleanGate(gateSchema.parse(gateRow?.state), now)
+        await save(local, globalKey, gateRow, { ...gate, reservations: gate.reservations.filter(slot => slot.token !== scope.token) })
+      }
       const exhausted = state.ordinaryUsed >= policy.ordinaryGets
       await save(local, attemptKey(scope.identity.transactionID), row, { ...state, active: undefined,
         nextCheckAt: state.active.partialRecovery ? state.nextCheckAt
@@ -451,17 +524,36 @@ export async function endReconciliation(req: PayloadRequest, outcome: 'completed
 }
 
 /** Authenticated ingress is independent of GET admission; risk evidence is never pruned. */
-export async function recordReconciliationEvent(req: PayloadRequest, identity: ReconciliationIdentity, event: { id: string; type: string }, openPaidCase = false): Promise<void> {
+export async function recordReconciliationEvent(req: PayloadRequest, identity: ReconciliationIdentity, event: { id: string; type: string },
+  paidProtection?: 'review' | 'pending'): Promise<void> {
   const { verifiedCommerceEvent } = await import('./endpoints')
   const verified = verifiedCommerceEvent(req)
   if (verified?.id !== event.id || verified.type !== event.type ||
-      (openPaidCase && event.type !== 'Transaction.Paid')) throw new Error('Authenticated event required')
+      (paidProtection && event.type !== 'Transaction.Paid')) throw new Error('Authenticated event required')
   const write = () => atomic(req, req.payload, [attemptKey(identity.transactionID),
-    ...(openPaidCase ? [paidReviewCustomerLock(identity.customerID)] : [])], async (local, now) => {
+    ...(paidProtection ? [paidReviewCustomerLock(identity.customerID)] : [])], async (local, now) => {
     const row = await read(local, attemptKey(identity.transactionID))
     const state = row ? attemptAccountingSchema.parse(row.state) : freshAttempt(identity)
     exact(state, identity)
-    if (openPaidCase) await savePaidReviewCase(local, identity, event.id, 'signed-paid-pending', now)
+    if (paidProtection === 'review') await savePaidReviewCase(local, identity, event.id, 'signed-paid-pending', now)
+    if (paidProtection === 'pending') {
+      const scope = pendingPaidScope(identity.transactionID)
+      const previous = await read(local, scope)
+      if (!previous || exactPendingPaidFence(previous, identity).resolvedAt !== undefined) {
+        const { readPaymentTransaction } = await import('./adapter')
+        const current = await readPaymentTransaction(local, identity.paymentID)
+        assertResultIdentity({ transactionID: current.id, paymentID: current.toss.paymentID, snapshotHash: current.toss.snapshotHash,
+          customerID: current.toss.snapshot.customerID, cartID: current.toss.snapshot.cartID }, identity)
+        if (current.status === 'pending' && !current.order) {
+          if (previous) throw new Error('Resolved Pending Paid attempt cannot be pending')
+          await withCommerceWrite(local, () => local.payload.create({ collection: 'commerce-reconciliations', req: local,
+            overrideAccess: true, data: { scope, state: pendingPaidSchema.parse({ identity, eventID: event.id, recordedAt: now }) } }))
+        } else if (current.status !== 'succeeded' && !await isPaidReplayBeforeCancellation(local, identity, event.id)) {
+          // An attempt that closed between routing and ingress cannot use the auto-resolvable fence.
+          await savePaidReviewCase(local, identity, event.id, 'signed-paid-pending', now)
+        }
+      }
+    }
     const historical = state.events.find(item => item.id === event.id)
     if (historical) {
       if (historical.type !== event.type) throw new Error('Webhook identity mismatch')
@@ -484,7 +576,7 @@ export async function recordReconciliationEvent(req: PayloadRequest, identity: R
     await save(local, attemptKey(identity.transactionID), row, { ...state, events: [...state.events, { id: event.id, type: event.type }] })
   })
   // Only replay a known lock rejection; ambiguous ingress commits remain errors.
-  await (openPaidCase ? retryCompletionBusy(write) : write())
+  await (paidProtection ? retryCompletionBusy(write) : write())
 }
 
 export const settlementObservationSchema = z.strictObject({
@@ -541,6 +633,67 @@ export const paidReviewCaseSchema = z.strictObject({
   recordedAt: count,
 })
 export const paidReviewScope = (transactionID: string) => `reconciliation-paid-review:${transactionID}`
+const pendingPaidPrefix = 'reconciliation-paid-pending:'
+export const pendingPaidScope = (transactionID: string) => pendingPaidPrefix + transactionID
+export const pendingPaidSchema = paidReviewCaseSchema.omit({ reason: true }).extend({
+  resolvedAt: count.optional(),
+})
+const pendingPaidResolutions = new WeakMap<PayloadRequest, { scope: string; state: z.infer<typeof pendingPaidSchema> }>()
+
+function exactPendingPaidFence(row: LedgerRow, identity: ResultIdentity) {
+  const state = pendingPaidSchema.parse(row.state)
+  assertResultIdentity(state.identity, identity)
+  return state
+}
+
+export async function hasPendingPaidFence(req: PayloadRequest, identity: ResultIdentity): Promise<boolean> {
+  const row = await read(req, pendingPaidScope(identity.transactionID))
+  if (!row) return false
+  return exactPendingPaidFence(row, identity).resolvedAt === undefined
+}
+
+/** Resolve in the same transaction as exact settlement or verified full cancellation. */
+export async function resolvePendingPaidFence(req: PayloadRequest, identity: ResultIdentity): Promise<void> {
+  if (!await req.transactionID) throw new Error('Pending Paid resolution requires the payment transaction')
+  const scope = pendingPaidScope(identity.transactionID)
+  await lockCommerce(req, [attemptKey(identity.transactionID)])
+  const row = await read(req, scope)
+  if (!row) return
+  const previous = exactPendingPaidFence(row, identity)
+  if (previous.resolvedAt !== undefined) return
+  const state = pendingPaidSchema.parse({ ...previous, resolvedAt: Date.now() })
+  pendingPaidResolutions.set(req, { scope, state })
+  try {
+    await withCommerceWrite(req, () => req.payload.update({ collection: 'commerce-reconciliations', id: row.id,
+      req, overrideAccess: true, data: { state } }))
+  } finally { pendingPaidResolutions.delete(req) }
+}
+
+export function assertPendingPaidWrite(req: PayloadRequest, scope: string, input: unknown, operation: 'create' | 'update'): void {
+  const state = pendingPaidSchema.parse(input)
+  if (scope !== pendingPaidScope(state.identity.transactionID)) throw new Error('Pending Paid scope mismatch')
+  if (operation === 'create' && state.resolvedAt === undefined) return
+  const resolution = pendingPaidResolutions.get(req)
+  if (operation !== 'update' || !resolution || resolution.scope !== scope ||
+      JSON.stringify(resolution.state) !== JSON.stringify(state)) throw new Error('Pending Paid evidence is immutable')
+}
+
+export async function listPendingPaidFences(req: PayloadRequest, customerID: string): Promise<ResultIdentity[]> {
+  const result = await req.payload.find({ collection: 'commerce-reconciliations', req, overrideAccess: true, depth: 0,
+    limit: PAID_REVIEW_LIMIT + 1, where: { and: [
+      { scope: { contains: pendingPaidPrefix } }, { 'state.identity.customerID': { equals: customerID } },
+      { 'state.resolvedAt': { exists: false } },
+    ] } })
+  if (result.docs.length > PAID_REVIEW_LIMIT || (result.totalDocs ?? result.docs.length) !== result.docs.length) {
+    throw new Error('Pending Paid fence list exceeds the bound')
+  }
+  return result.docs.map(row => {
+    const { identity, resolvedAt } = pendingPaidSchema.parse(row.state)
+    if (resolvedAt !== undefined || row.scope !== pendingPaidScope(identity.transactionID) || identity.customerID !== customerID ||
+        identity.paymentID !== identity.transactionID.replaceAll('-', '')) throw new Error('Pending Paid fence identity mismatch')
+    return identity
+  })
+}
 
 // The verified terminal disposition of an attempt. Each distinct verified full
 // cancellation appends one immutable record with the next sequence, written in

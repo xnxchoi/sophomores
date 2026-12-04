@@ -29,6 +29,8 @@ export type CartProps = {
   signedIn: boolean;
   initialCapabilities: Readonly<MemberCapabilities>;
   signInOffInReview: boolean;
+  /** Fixed return context for the cart that renders the account step. */
+  returnTo?: "shop-cart" | "editions-cart";
   copy: { title: string; signInTitle: string; backToCart: string };
   /** Names and prices the cart's edition lines: the server action resolveCartEditions, passed down by loadCartProps. */
   resolveProducts?: (productIDs: string[]) => Promise<readonly CartProduct[]>;
@@ -43,7 +45,7 @@ export type CartProps = {
  * guest cart's write-through once signed in. `frame` lays each step out: the cart page's PageFrame, or the shop's cart
  * panel (shop/cart-panel.tsx), which shows the same steps in stripe.press's cart column.
  */
-export function CartContents({ products, signedIn, initialCapabilities, signInOffInReview, copy, resolveProducts, editionCheckoutHref, salesClosed, frame, cart }: CartProps & {
+export function CartContents({ products, signedIn, initialCapabilities, signInOffInReview, copy, resolveProducts, editionCheckoutHref, salesClosed, returnTo = "shop-cart", frame, cart }: CartProps & {
   frame: (props: { title: string; step: "cart" | "sign-in"; children: ReactNode }) => ReactNode;
   /** The cart itself (default CommerceCart): the shop's cart column lays out its own lines. */
   cart?: (props: { products: readonly CartProduct[]; signedIn: boolean; localPendingFor?: string; onSignIn?: () => void;
@@ -59,7 +61,7 @@ export function CartContents({ products, signedIn, initialCapabilities, signInOf
       className="group/focus -ml-1 mb-6 inline-flex min-h-11 items-center gap-2 px-1 text-xs uppercase tracking-[0.04em] underline decoration-current/40 underline-offset-4 hover:decoration-current">
       <FocusShape className="inline-flex items-center gap-[inherit] outline-offset-4"><ArrowLeftIcon aria-hidden="true" className="size-4" />{copy.backToCart}</FocusShape>
     </Button>
-    <CommerceAccountGate signInOffInReview={signInOffInReview} initialCapabilities={initialCapabilities} returnTo="shop-cart">
+    <CommerceAccountGate signInOffInReview={signInOffInReview} initialCapabilities={initialCapabilities} returnTo={returnTo}>
       <SignedIn onReady={() => { setMember(true); setView("cart"); }} />
     </CommerceAccountGate>
   </> });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createMemberClient, type MemberAuthBrowserApi } from "@/lib/member-auth/client";
 import { assertMemberAuthRequest } from "@/lib/member-auth/server";
 import type { MemberAuthConfig } from "@/lib/member-auth/config";
 import { assertPayloadAuthRequest, createPayloadAuthBefore } from "@/lib/member-auth/payload-policy";
@@ -191,5 +192,30 @@ test("both auth policies pin all callback fields to the caller, without dynamic 
   for (const caller of ["https://outside.invalid/", "/shop/cart?code=x", "/me/orders/private-order", "/#fragment"]) {
     assert.equal(memberSocialReturn(origin, caller), undefined);
     assert.throws(() => assertPayloadAuthRequest(origin, "/sign-in/social", { provider: "google", callbackURL: caller }));
+  }
+});
+
+test("cart social sign-in pins all three callbacks to the cart that started it", async () => {
+  type SocialInput = Parameters<MemberAuthBrowserApi["signIn"]["social"]>[0];
+  const calls: Pick<SocialInput, "provider" | "callbackURL" | "errorCallbackURL" | "newUserCallbackURL">[] = [];
+  const auth: MemberAuthBrowserApi = {
+    emailOtp: { sendVerificationOtp: async () => ({ error: null }) },
+    signIn: {
+      emailOtp: async () => ({ error: null }),
+      magicLink: async () => ({ error: null }),
+      passkey: async () => ({ error: null }),
+      social: async ({ provider, callbackURL, errorCallbackURL, newUserCallbackURL }) => {
+        calls.push({ provider, callbackURL, errorCallbackURL, newUserCallbackURL });
+        return { error: null };
+      },
+    },
+    passkey: { addPasskey: async () => ({ error: null }) },
+    signOut: async () => ({ error: null }),
+  };
+  for (const [context, path] of [["shop-cart", "/shop/cart"], ["editions-cart", "/shop/editions/cart"]] as const) {
+    for (const provider of ["apple", "google"] as const) {
+      await createMemberClient(auth, undefined, context).signInSocial(provider);
+      assert.deepEqual(calls.pop(), { provider, callbackURL: path, errorCallbackURL: path, newUserCallbackURL: path });
+    }
   }
 });

@@ -40,7 +40,7 @@ type CommerceAccountGateProps = {
   /** Checkout page only: show the step indicator and the flat two-column layout. */
   progress?: boolean;
   /** The purchase step Apple and Google sign-in return to (Auth owns the exact paths). */
-  returnTo?: "ticket-checkout" | "shop-cart" | "shop-checkout";
+  returnTo?: "ticket-checkout" | "shop-cart" | "editions-cart" | "shop-checkout";
 };
 
 export function CommerceAccountGate({ signInOffInReview, ...props }: CommerceAccountGateProps) {
@@ -50,7 +50,7 @@ export function CommerceAccountGate({ signInOffInReview, ...props }: CommerceAcc
 
 /** Account flow stays mounted; only fresh authoritative membership reveals commerce. */
 function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmailOnly = false, accountIntroduction, identityCheckDetails, noAccountMessage, progress = false, returnTo = "ticket-checkout",
-  access = returnTo === "shop-cart" ? "account" : returnTo === "shop-checkout" ? "purchase" : "member" }: CommerceAccountGateProps) {
+  access = returnTo === "shop-cart" || returnTo === "editions-cart" ? "account" : returnTo === "shop-checkout" ? "purchase" : "member" }: CommerceAccountGateProps) {
   const headingID = useId();
   const client = useMemo(() => {
     const source = createMemberClient(undefined, undefined, returnTo);

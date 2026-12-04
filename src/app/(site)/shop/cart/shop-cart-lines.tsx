@@ -10,6 +10,7 @@ import { useCommerceCartState, type CartLine } from "@/components/commerce/use-c
 import { useCartColumn } from "@/components/commerce/shop/cart-column";
 import type { CartProduct } from "@/lib/commerce/cart-products";
 import { cn } from "@/lib/utils";
+import { CartSkeleton } from "@/components/commerce/cart-skeleton";
 import { ActionButton, Button } from "@/components/core/Button";
 import { RotateCw } from "lucide-react";
 
@@ -24,8 +25,10 @@ import { RotateCw } from "lucide-react";
  * Their mono becomes our sans. The state is Auth's useCommerceCartState; Checkout is exactly CommerceCart's (signed out,
  * it asks for sign-in first). There is no quantity control: one per account, and the hook has no setter.
  */
-export function ShopCartLines({ products, signedIn, onSignIn, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
+export function ShopCartLines({ products, signedIn, onSignIn, osklen = false, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
   products: readonly CartProduct[]; signedIn: boolean; onSignIn?: () => void;
+/** The drawer's Osklen treatment (the bag drawer passes it); the editions column keeps stripe.press's. */
+osklen?: boolean;
   /** The browser's lines are being added to the account now (CartContents' transfer after sign-in). */
   localPendingFor?: string;
   /** Names and prices edition lines (resolveCartEditions, from loadCartProps); without it they stay unnamed. */
@@ -90,18 +93,24 @@ export function ShopCartLines({ products, signedIn, onSignIn, localPendingFor, r
     </ul>
   </section>;
   if (loadFailed) return <div className="pt-3.5 pl-3.5">
-    <p className="text-[11px] uppercase leading-[1.5] text-muted-foreground">{t("loadStalled")}</p>
-    <Button variant="bare" type="button" onClick={() => void retryLoad()}
-      className="group/focus mt-3 inline-flex min-h-8 items-center text-[11px] uppercase tracking-[0.04em] pointer-coarse:min-h-11">
-      <FocusShape className="outline-offset-4">{t("tryAgain")}</FocusShape>
-    </Button>
+    <p className="text-[13px] leading-[1.5] text-muted-foreground">{t("loadStalled")}</p>
+    {osklen
+      ? <Button variant="bare" type="button" onClick={() => void retryLoad()}
+        className="group/focus mt-4 inline-flex min-h-11 items-center rounded-md bg-foreground px-6 text-base font-medium text-background transition-opacity hover:opacity-85">
+        <FocusShape>{t("tryAgain")}</FocusShape>
+      </Button>
+      : <Button variant="bare" type="button" onClick={() => void retryLoad()}
+        className="group/focus mt-4 inline-flex min-h-11 items-center rounded-[40px] px-4 text-[13px] uppercase tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor]">
+        <FocusShape>{t("tryAgain")}</FocusShape>
+      </Button>}
     {local && <div className="-ml-3.5">{local}</div>}
     <p role="status" className="mt-3 min-h-[18px] text-[11px] leading-[1.5] text-muted-foreground">{feedback}</p>
   </div>;
-  if (waiting) return <div ref={(node) => { root.current = node; }}>
-    <p className="pt-3.5 pl-3.5 text-[11px] uppercase leading-[1.5] text-muted-foreground">{t("loading")}</p>
+  if (waiting) return <div ref={(node) => { root.current = node; }} className="pt-3.5 pl-3.5">
+    <CartSkeleton rows={2} />
     {local}
   </div>;
+
   // Feedback and Refresh whenever the member's cart exists (canRefresh), the empty saved cart included (Review-B, 27 Nov).
   const status = <>
     <p role="status" className="mt-3 min-h-[18px] text-[11px] leading-[1.5] text-muted-foreground">{feedback}</p>

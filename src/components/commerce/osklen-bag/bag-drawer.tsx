@@ -49,7 +49,7 @@ export function BagDrawer(props: CartProps) {
         </header>
         <div data-lenis-prevent="" onClick={closeOnPlainLink} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-6 pb-6">
           <CartContents {...props} frame={({ children }) => children}
-            cart={(cart) => <ShopCartLines {...cart}
+            cart={(cart) => <ShopCartLines {...cart} osklen
               onSignIn={cart.onSignIn ? () => window.location.assign("/shop/cart") : undefined} />} />
         </div>
       </Dialog.Popup>

@@ -47,7 +47,7 @@ export function CommerceCart({ products, wide = false, signedIn = true, onSignIn
         {/* stripe.press spec §6: one short line; the Visit the shop action sits below. */}
         <h2 className="text-xs leading-5">{t("empty")}</h2>
       </div> : <>
-        <ul className="divide-y divide-border border-y border-border">
+        <ul className="divide-y divide-border border-y border-border starting:opacity-0 transition-opacity duration-300 ease-out">
           {lines.map((line, index) => <CartRow key={line.id || index} line={line} number={index + 1}
             disabled={busy || !line.id || purchased} removing={removingLineID !== null && removingLineID === line.id}
             onRemove={() => line.id && void remove(line.id)} />)}

@@ -128,7 +128,8 @@ osklen?: boolean;
     </Button>}
   </div>;
 
-  return <section ref={(node) => { root.current = node; }} aria-label={t("contents")} aria-busy={busy}>
+  return <section ref={(node) => { root.current = node; }} aria-label={t("contents")} aria-busy={busy}
+    className="starting:opacity-0 transition-opacity duration-300 ease-out">
     <ul>
       {lines.map((line, index) => <ShopCartRow key={line.id || index} line={line} number={index + 1}
         disabled={busy || !line.id || purchased} removing={removingLineID !== null && removingLineID === line.id}

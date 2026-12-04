@@ -1,10 +1,10 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Globe, LoaderCircle } from "lucide-react";
 import type { User } from "@/payload-types";
-import { setUserLocale } from "@/lib/i18n/locale";
 import { writeLocaleCookie } from "@/i18n/locales";
 import { SubRouteHeader } from "@/components/settings/SubRouteHeader";
 import { Button } from "@/components/ui/button";
@@ -23,17 +23,21 @@ export default function GeneralSectionClient({ user }: GeneralSectionClientProps
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [attemptedLocale, setAttemptedLocale] = useState<"en" | "ko">(locale);
   const inFlight = useRef(false);
+  const router = useRouter();
+  const [, startTransition] = useTransition();
 
-  const handleSelectLocale = async (target: "en" | "ko") => {
+  const handleSelectLocale = (target: "en" | "ko") => {
     if (inFlight.current) return;
     inFlight.current = true;
     setAttemptedLocale(target);
     setStatus("saving");
 
     try {
-      // Keep the existing browser-cookie fallback if the action cannot respond.
+      // One cookie, scoped to the main host and the shop host together (the footer writes the same one); the refresh
+      // re-renders the server parts in the new language. Review-A, 4 Dec: a server-action write was host-only and
+      // could shadow a later change made on the other host.
       writeLocaleCookie(target);
-      await setUserLocale(target);
+      startTransition(() => router.refresh());
       setStatus("saved");
     } catch {
       setStatus("error");

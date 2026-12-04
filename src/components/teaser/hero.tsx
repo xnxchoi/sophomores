@@ -1,14 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
-import {
-  animate,
-  motion,
-  useMotionValue,
-  useMotionValueEvent,
-  useTransform
-} from "motion/react";
-import { heroStepTiming, noticeMotion } from "@/lib/motion-tokens";
+import { useEffect, useState, type RefObject } from "react";
+import { AnimatePresence, motion, useMotionValueEvent } from "motion/react";
+import { blinkTextMotion } from "@/lib/motion-tokens";
+import { LabelPop, WordLift } from "./word-lift";
 import { SenderText } from "./sender-text";
 import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 import { cn } from "@/lib/utils";
@@ -30,12 +25,16 @@ export function Hero({
   onActive
 }: Props) {
   const content = useTeaserContent();
-  const position = useMotionValue(step);
-
+  // SectionHero: the title shows 350 ms after the last step arrives and hides at once when the scroll leaves it.
+  const [statementShown, setStatementShown] = useState(false);
   useEffect(() => {
-    const controls = animate(position, step, heroStepTiming);
-    return () => controls.stop();
-  }, [step, position]);
+    if (step < 2) {
+      setStatementShown(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setStatementShown(true), blinkTextMotion.heroStatementDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [step]);
 
   const { scrollYProgress: activityProgress } = useLenisScrollProgress(sectionRef, ["start 40%", "end 40%"]);
   // The notices arrive with the hero (its stage past 40 % of the viewport), not on page load far above it.
@@ -44,11 +43,6 @@ export function Hero({
     if (value > 0 && value < 1) onActive?.("hero");
     setArrived(value > 0);
   });
-
-  // The notices come and go as the site's own notices do (shell/site-notices, noticeMotion): each drops in from above
-  // on its step and both lift away together when the statement's step arrives, before it resolves. Blink scrubbed
-  // them on the step position instead (a fade over 1.3-1.8 and a 0.1-0.9 slide).
-  const statementActive = useTransform(position, (value) => value >= 1.7);
 
   return (
     <motion.section
@@ -62,16 +56,32 @@ export function Hero({
         <header className="relative min-h-102.5 p-3 md:min-h-80">
           {/* Below the floating header on phones (spacing-header), so the first card never tucks under the pill. */}
           <div className="absolute top-header right-3 left-3 flex w-auto flex-col gap-2 md:top-20 md:left-auto md:w-(--notification-width)">
-            {/* Above the second, so the second slides out from under it rather than over its text. */}
-            <Notification sender={content.notice1Sender} body={content.notice1Body} shown={arrived && step < 2} order={0} className="relative z-10" />
-            <Notification sender={content.notice2Sender} body={content.notice2Body} shown={arrived && step === 1} order={1} />
+            {/* SectionHero: the notices fade out together when the title's step arrives (Vue "fade", 0.35 s); the first
+                bounces in when the hero arrives (Blink: 5 s after load, at the top of its page), the second bounces in on
+                step 1 and back out above it. */}
+            <motion.div
+              className="flex flex-col gap-2"
+              initial={false}
+              animate={{ opacity: step < 2 ? 1 : 0 }}
+              transition={blinkTextMotion.fade}
+              aria-hidden={step >= 2}
+            >
+              <AnimatePresence initial={false}>
+                {arrived && (
+                  <Notification key="notice-1" sender={content.notice1Sender} body={content.notice1Body} className="relative z-10" />
+                )}
+                {arrived && step >= 1 && (
+                  <Notification key="notice-2" sender={content.notice2Sender} body={content.notice2Body} />
+                )}
+              </AnimatePresence>
+            </motion.div>
           </div>
         </header>
         <h2
           data-hero-statement=""
           className="absolute inset-x-3 top-[calc(50%-100px)] text-center font-teaser-serif text-[40px] leading-[1.35] [text-wrap:balance] md:top-[calc(50%-90px)] md:text-teaser-display teaser-wide:text-[80px]"
         >
-          <BlurText text={content.centerHeadline} active={statementActive} />
+          <BlurText text={content.centerHeadline} active={statementShown} />
         </h2>
       </div>
     </motion.section>
@@ -81,54 +91,41 @@ export function Hero({
 /**
  * A notice from Sophomores, in the site's own notice anatomy and ground (shell/site-notices: a dot, the sender, the
  * line; 14px radius; the muted surface at a quarter of its chroma, 75 %, over a strong blur; inks at 65 % and 90 %),
- * set in Sophomores Sans with Pretendard for Hangul and in sentence case. It enters and leaves with the site notices'
- * motion (noticeMotion); `order` staggers a later card as theirs do.
+ * set in Sophomores Sans with Pretendard for Hangul and in sentence case (owner, 2 Dec). It moves as Blink's
+ * notification does (blinkTextMotion): it bounces in and out (0 -> 1.1 -> 1 over 0.4 s), its sender pops, and its
+ * words lift in one after another.
  */
 function Notification({
   sender,
   body,
-  shown,
-  order,
   className
 }: {
   sender: string;
   body: string;
-  shown: boolean;
-  order: number;
   className?: string;
 }) {
+  const { scale, opacity, duration, ease } = blinkTextMotion.bounce;
   return (
     <motion.div
       data-notification=""
-      aria-hidden={!shown}
       className={cn(
         "flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] px-5 pt-4 pb-4.5 backdrop-blur-md md:min-w-(--notification-width)",
-        !shown && "pointer-events-none",
         className
       )}
-      initial={{ opacity: 0, y: noticeMotion.enterY }}
-      animate={
-        shown
-          ? {
-              opacity: 1,
-              y: 0,
-              transition: {
-                duration: noticeMotion.enter.duration,
-                delay: noticeMotion.enter.delay + order * noticeMotion.enter.stagger,
-                ease: noticeMotion.enter.ease
-              }
-            }
-          : { opacity: 0, y: noticeMotion.exitY, transition: noticeMotion.exit }
-      }
+      initial={{ opacity: 0, scale: 0 }}
+      animate={{ opacity: [...opacity], scale: [...scale], transition: { duration, ease } }}
+      exit={{ opacity: [...opacity].reverse(), scale: [...scale].reverse(), transition: { duration, ease } }}
     >
       <div className="flex items-center gap-2 font-sans text-teaser-caption leading-none text-[oklch(from_var(--foreground)_l_c_h_/_0.65)]">
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
         <span>
-          <SenderText text={sender} />
+          <LabelPop>
+            <SenderText text={sender} />
+          </LabelPop>
         </span>
       </div>
       <p className="font-sans text-teaser-body leading-[1.45] tracking-[-0.01em] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] [text-wrap:pretty] [word-break:keep-all]">
-        {body}
+        <WordLift text={body} />
       </p>
     </motion.div>
   );

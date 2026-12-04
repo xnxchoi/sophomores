@@ -250,7 +250,8 @@ export const Warp = () => {
   useEffect(() => {
     const prev = previousHeroStep.current;
     previousHeroStep.current = heroStep;
-    if (heroStep > prev) {
+    // SectionHero locks only on a one-step advance (`b === S - 1`): a jump of two steps does not lock.
+    if (heroStep === prev + 1) {
       if (heroStep === 2) {
         lockBeat(beatLocks.hero.last);
       } else if (heroStep === 1) {

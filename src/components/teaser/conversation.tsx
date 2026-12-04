@@ -3,160 +3,134 @@
 import { useTranslations } from "next-intl";
 import { SenderText } from "./sender-text";
 import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import {
-  animate,
-  motion,
-  type MotionValue,
-  stagger,
-  useInView,
-  useMotionValue,
-  useMotionValueEvent,
-  useTransform
-} from "motion/react";
+import { useRef } from "react";
+import { AnimatePresence, motion, useMotionValueEvent } from "motion/react";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
-import {
-  conversationPose,
-  type ChapterId
-} from "@/lib/teaser/choreography";
+import { conversationPose, type ChapterId } from "@/lib/teaser/choreography";
 import {
   beatLocks,
   chapterStepTokens,
   sectionLengths,
-  conversationTiming,
-  conversationTyping,
+  conversationTiming
 } from "@/lib/motion-tokens";
 import { lockBeat } from "@/components/shell/site-scroll";
 import { useMobile } from "./use-device-flags";
 import { useSectionSteps, useDisplayedStep } from "./section-steps";
-import {
-  subscribeVisibility,
-  serverSnapshot,
-} from "@/utils/browser/visibility";
+import { LabelPop, WordLift } from "./word-lift";
 
 /**
  * Every text keeps the dark card and white type; the active one is marked only by its sender dot, the one orange
- * accent (owner, 2 Dec: "good take on the active message thing"; replaces Blink's full orange card).
+ * accent (owner, 2 Dec: "good take on the active message thing"; replaces Blink's full orange card). As in Blink, the
+ * first text is never the active one.
  */
 export const dotVariants = {
   inactive: { backgroundColor: "var(--muted-foreground)" },
   active: { backgroundColor: "var(--orange-600)" }
 };
 
-/** Three drawn dots that breathe in turn (Blink typed three periods that blinked). */
+/** Blink's typing dots: three marks pulsing in turn, 0.2 s apart (conversationTiming.typing.dots). */
 export function TypingDots() {
+  const { opacity, scale, times, duration, delays, ease } = conversationTiming.typing.dots;
   return (
     <span aria-hidden="true" className="flex items-center gap-1">
-      {[0, 0.16, 0.32].map((delay) => (
+      {delays.map((delay) => (
         <motion.span
           key={delay}
           className="size-1.5 rounded-full bg-current"
-          animate={{ opacity: [0.3, 1, 0.3] }}
-          transition={{ duration: 1.2, delay, repeat: Infinity, ease: "easeInOut" }}
+          animate={{ opacity: [...opacity], scale: [...scale] }}
+          transition={{ duration, delay, times: [...times], ease, repeat: Infinity }}
         />
       ))}
     </span>
   );
 }
 
-const isVisible = () => document.visibilityState === "visible";
-
 function Message({
   text,
   sender,
   index,
-  count,
-  position,
   step,
   mobile,
-  typed,
-  typing,
   typingLabel
 }: {
   text: string;
   sender: string;
   index: number;
-  count: number;
-  position: MotionValue<number>;
   step: number;
   mobile: boolean;
-  /** This text has had its first forward reveal: it typed (or was passed over) and never types again. */
-  typed: boolean;
-  /** This is the text typing now, on its first forward reveal. */
-  typing: boolean;
   typingLabel?: string;
 }) {
-  const pose = conversationPose(index, count, mobile ? "mobile" : "desktop");
-  const input = pose.x.map((_, at) => at);
-  const x = useTransform(position, input, pose.x);
-  const y = useTransform(position, input, pose.y);
-  const scale = useTransform(position, input, pose.scale);
-  const opacity = useTransform(position, input, pose.opacity);
-  // Characters, not words: the text types itself out on arrival, as the closing line does (narrative.tsx), in place of
-  // Blink's word-by-word lift. Array.from keeps each Hangul syllable whole.
-  const characters = Array.from(text);
-  const active = index === step;
-  const variant = active ? "active" : "inactive";
-  // About 0.9 s for the whole line at most, so it finishes well inside the 1.2 s step clock.
-  const perCharacter = Math.min(conversationTyping.perCharacterMax, conversationTyping.lineMax / Math.max(1, characters.length));
+  const distance = step - index;
+  const pose = conversationPose(index, distance, mobile ? "mobile" : "desktop");
+  // Blink's strategy-card states: active (index > 0 on its own step), away (one or more steps back, text at 50 %) and
+  // far away (two or more back, text at 20 %).
+  const active = index > 0 && distance === 0;
+  const ink = distance >= 2 ? 0.2 : distance === 1 ? 0.5 : 1;
+  const { appear, move, colour, labelEase, typing } = conversationTiming;
   return (
     <motion.article
-      className="absolute top-1/2 left-1/2 flex w-[calc(100vw-36px)] max-w-[396px] flex-col gap-3 rounded-[14px] bg-gris-700 text-foreground px-5 pt-4.5 pb-5 md:w-[396px] short:max-md:gap-2.5 short:max-md:px-4 short:max-md:pt-3.5 short:max-md:pb-4"
-      style={{ x, y, scale, opacity }}
+      className="absolute top-1/2 left-1/2 w-[calc(100vw-36px)] max-w-[396px] md:w-[396px]"
+      initial={false}
+      animate={{ x: `${pose.x}%`, y: `${pose.y}%`, scale: pose.scale }}
+      transition={move}
     >
-      <div className="flex items-center gap-2 font-sans text-sm leading-none text-muted-foreground max-lg:text-xs">
-        {/* The dot hands over with the move: the arriving text's turns orange as the one before fades to neutral. */}
-        <motion.span
-          aria-hidden="true"
-          className="size-1.5 shrink-0 rounded-full"
-          initial={false}
-          animate={dotVariants[variant]}
-          transition={conversationTiming.dot}
-        />
-        <span>
-          <SenderText text={sender} />
-        </span>
-      </div>
-      <p
-        className="font-sans text-teaser-body leading-[1.45] tracking-[-0.01em] [text-wrap:pretty] [word-break:keep-all] md:text-[21px] md:leading-[1.4]"
+      <motion.div
+        className="flex flex-col gap-3 rounded-[14px] bg-gris-700 text-foreground px-5 pt-4.5 pb-5 short:max-md:gap-2.5 short:max-md:px-4 short:max-md:pt-3.5 short:max-md:pb-4"
+        initial={{ opacity: 0, scale: 0 }}
+        animate={{ opacity: [...appear.opacity], scale: [...appear.scale], transition: { duration: appear.duration, ease: appear.ease } }}
+        exit={{
+          opacity: [...appear.opacity].reverse(),
+          scale: [...appear.scale].reverse(),
+          transition: { duration: appear.duration, ease: appear.ease }
+        }}
       >
-        <span className="sr-only">{text}</span>
-        {characters.map((character, characterIndex) => (
+        <motion.div
+          className="flex items-center gap-2 font-sans text-sm leading-none text-muted-foreground max-lg:text-xs"
+          animate={{ opacity: distance >= 1 ? ink : 1 }}
+          transition={colour}
+        >
           <motion.span
-            // The key changes once, on the text's first forward reveal: it types then, and never again (scrolling back
-            // or handing over mid-line keeps what is on screen instead of retyping or popping it).
-            key={`${characterIndex}-${typed}`}
             aria-hidden="true"
-            initial={typing ? { opacity: 0 } : false}
-            animate={{ opacity: 1 }}
-            transition={{
-              duration: conversationTyping.characterFade,
-              delay: stagger(perCharacter, { startDelay: conversationTyping.startDelay })(characterIndex, characters.length)
-            }}
-          >
-            {character}
-          </motion.span>
-        ))}
-      </p>
+            className="size-1.5 shrink-0 rounded-full"
+            initial={false}
+            animate={dotVariants[active ? "active" : "inactive"]}
+            transition={colour}
+          />
+          <LabelPop ease={labelEase}>
+            <SenderText text={sender} />
+          </LabelPop>
+        </motion.div>
+        <motion.p
+          className="font-sans text-teaser-body leading-[1.45] tracking-[-0.01em] [text-wrap:pretty] [word-break:keep-all] md:text-[21px] md:leading-[1.4]"
+          animate={{ opacity: ink }}
+          transition={colour}
+        >
+          <WordLift text={text} />
+        </motion.p>
+      </motion.div>
       {typingLabel && (
-        <p
+        <motion.p
           role="img"
           aria-label={typingLabel}
           className="absolute top-[calc(100%+20px)] left-5 text-gris-500"
+          initial={{ opacity: 0, y: typing.enter.y[0] }}
+          animate={{ opacity: [...typing.enter.opacity], y: [...typing.enter.y] }}
+          transition={{ duration: typing.enter.duration, times: [...typing.enter.times], ease: typing.enter.ease }}
         >
           <TypingDots />
-        </p>
+        </motion.p>
       )}
     </motion.article>
   );
 }
 
 /**
- * The texts (Blink SectionStrategy mechanics):
- * Section height is 300vh with a sticky 100dvh stage.
- * Equal slices across 4 messages.
- * Messages advance one by one on Blink's clock (1200 ms).
- * Last message holds the page with Blink's 3s beat lock, unless the completion hold already holds it there.
+ * The texts (Blink SectionStrategy, ported exactly; owner, 5 Dec):
+ * Section height is 300vh with a sticky 100dvh stage, equal slices across the texts.
+ * The shown step advances one at a time on Blink's 1.2 s clock; texts up to it are on the stage, each bouncing in on
+ * its step and back out when the scroll returns. Each moves to its place over 0.8 s and dims as it falls back; its
+ * words lift in when it appears. The active text (not the first) types the next one, unless it is the last.
+ * Reaching the last text holds the page with Blink's 3 s beat lock, which a wheel after 200 ms releases.
  */
 export function Conversation({
   onActive
@@ -169,13 +143,6 @@ export function Conversation({
     if (value > 0 && value < 1) onActive("texts");
   });
   const mobile = useMobile();
-  const inView = useInView(ref);
-  const visible = useSyncExternalStore(
-    subscribeVisibility,
-    isVisible,
-    serverSnapshot,
-  );
-  const activeViewport = inView && visible;
 
   const content = useTeaserContent();
   const t = useTranslations("PreLaunch");
@@ -192,18 +159,6 @@ export function Conversation({
     () => lockBeat(beatLocks.texts.last)
   );
 
-  // The furthest text revealed while the stage is on screen: each text types once, on its first forward reveal.
-  const [typedThrough, setTypedThrough] = useState(-1);
-  if (activeViewport && displayedStep > typedThrough) setTypedThrough(displayedStep);
-
-  const position = useMotionValue(displayedStep);
-  useEffect(() => {
-    const controls = animate(position, displayedStep, conversationTiming.move);
-    return () => controls.stop();
-  }, [displayedStep, position]);
-
-  const typing = activeViewport && displayedStep < texts.length - 1;
-
   return (
     <section
       ref={ref}
@@ -215,17 +170,21 @@ export function Conversation({
       aria-label={chapterLabel}
     >
       <div className="sticky top-0 h-dvh overflow-hidden relative">
-        {texts.map((text, index) => (
-          <Message
-            key={index}
-            {...{ text, index, position, step: displayedStep, mobile }}
-            typed={index <= typedThrough}
-            typing={index === typedThrough}
-            count={texts.length}
-            sender={content.notice1Sender}
-            typingLabel={typing && index === displayedStep ? t("typing") : undefined}
-          />
-        ))}
+        <AnimatePresence initial={false}>
+          {texts.slice(0, displayedStep + 1).map((text, index) => (
+            <Message
+              key={index}
+              text={text}
+              index={index}
+              step={displayedStep}
+              mobile={mobile}
+              sender={content.notice1Sender}
+              typingLabel={
+                index > 0 && index === displayedStep && index < texts.length - 1 ? t("typing") : undefined
+              }
+            />
+          ))}
+        </AnimatePresence>
       </div>
     </section>
   );

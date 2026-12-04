@@ -149,20 +149,17 @@ export const warpReversedTiming = {
 } as const;
 
 /**
- * Blur-word headings (hero statement, closing heading): the words resolve out of a blur as one wave, reading order, each
- * on the same ease-out, each starting a little after the one before. The gaps shrink along the line (`staggerEase`), so
- * the wave reads as one gesture rather than a metronome, and the whole line has landed by `stagger` × words.
- * Was: every word started together and later words just moved more slowly (0.2 s per word, up to 2.2 s, ease-in-out),
- * which read late and smeared (motion audit, 2 Dec; owner: "fix everything").
+ * Blur-word headings (hero statement, closing heading): Blink's `text-animation` (blur 12px, 20px below, transparent ->
+ * none), as on .hero__title / .people__title / .contacts__text spans. Every word starts at once on ease-in-out; word n
+ * runs (n - 1) x 0.2 s, so the first word appears at once and the later ones resolve more slowly, up to 2.2 s (the
+ * twelfth). Hidden again at once (Blink's v-show). blink.capital CSS, read live 5 Dec; owner, 5 Dec: port Blink exactly.
  */
 export const blurWordTiming = {
   hiddenBlurPx: 12,
   hiddenY: 20,
-  duration: 0.9,
-  stagger: 0.07,
-  staggerEase: "easeOut",
-  exitDuration: 0.55,
-  ease: motionTokens.easing.smooth
+  perWord: 0.2,
+  maxDuration: 2.2,
+  ease: [0.42, 0, 0.58, 1] as const
 } as const;
 
 /**
@@ -209,12 +206,31 @@ export const footerFlameLayers = {
 } as const;
 
 /**
- * The texts (teaser/conversation.tsx). `move` is each step's re-pose (unchanged, 0.45 s); the sender dot's colour
- * hand-over rides the same move, so the orange leaves one text as it reaches the next.
+ * The texts (teaser/conversation.tsx), as blink.capital's SectionStrategy moves its cards (CSS read live 5 Dec; owner,
+ * 5 Dec: port Blink exactly):
+ * - `move`: a card's place changes over 0.8 s on cubic-bezier(.5,0,0,1) (.strategy__card transition).
+ * - `appear`: a card bounces in when its step arrives, and back out when the scroll returns (TransitionGroup
+ *   "bounce-alt": scale 0 -> 1.1 -> 1 with its opacity over 0.8 s, ease-in-out).
+ * - `colour`: a card dims as it moves away (.35 s ease-in-out); `labelEase`: its sender pops on ease-out.
+ * - `typing`: the typing line drops in over 0.8 s (hidden, 20 px up, for the first half); its dots pulse over 0.8 s,
+ *   0.2 s apart, opacity .5 -> 1 and scale 1 -> 1.1 for the first half.
  */
 export const conversationTiming = {
-  move: { duration: 0.45, ease: [0.25, 1, 0.5, 1] as const },
-  dot: { duration: 0.45, ease: [0.25, 1, 0.5, 1] as const }
+  move: { duration: 0.8, ease: [0.5, 0, 0, 1] as const },
+  appear: { scale: [0, 1.1, 1], opacity: [0, 1, 1], duration: 0.8, ease: [0.42, 0, 0.58, 1] as const },
+  colour: { duration: 0.35, ease: [0.42, 0, 0.58, 1] as const },
+  labelEase: [0, 0, 0.58, 1] as const,
+  typing: {
+    enter: { y: [-20, -20, 0], opacity: [0, 0, 1], times: [0, 0.5, 1], duration: 0.8, ease: [0.42, 0, 0.58, 1] as const },
+    dots: {
+      opacity: [0.5, 1, 1, 0.5],
+      scale: [1, 1.1, 1.1, 1],
+      times: [0, 0.25, 0.5, 1],
+      duration: 0.8,
+      delays: [0, 0.2, 0.4],
+      ease: [0.25, 0.1, 0.25, 1] as const
+    }
+  }
 } as const;
 
 /**
@@ -229,19 +245,24 @@ export const noticeMotion = {
   exit: { duration: 0.2, ease: [0.4, 0, 0.2, 1] as const }
 } as const;
 
-/** The hero's step position tween (teaser/hero.tsx), which the statement's reveal reads; unchanged values. */
-export const heroStepTiming = { duration: 0.5, ease: [0.25, 1, 0.5, 1] as const } as const;
-
 /**
- * The texts' line typing (teaser/conversation.tsx): each character fades in on a stagger after `startDelay`, the whole
- * line taking at most `lineMax` (unchanged values, moved here from the component).
+ * blink.capital's shared text and notice motion (its CSS, read live 5 Dec; owner, 5 Dec: port Blink exactly):
+ * - `wordLift` (text-animation-alt): each word of a notice or a text rises 20 px out of transparent over 0.2 s,
+ *   ease-in-out, word n starting n x 0.05 s in.
+ * - `labelPop` (bounce-in-text): a notice's or text's sender label scales 0 -> 1.25 -> 1 over 0.3 s after 0.1 s.
+ * - `bounce` (Vue transition "bounce", bounce-in): a notice scales 0 -> 1.1 -> 1 with its opacity over 0.4 s,
+ *   ease-in-out, and leaves on the same keyframes reversed.
+ * - `fade` (Vue transition "fade"): the hero's notices leave together, opacity over 0.35 s ease-in-out.
+ * - `heroStatementDelayMs`: SectionHero shows its title 350 ms after the last step arrives, and hides it at once.
  */
-export const conversationTyping = {
-  startDelay: 0.15,
-  perCharacterMax: 0.03,
-  lineMax: 0.9,
-  characterFade: 0.01
+export const blinkTextMotion = {
+  wordLift: { y: 20, duration: 0.2, perWordDelay: 0.05, ease: [0.42, 0, 0.58, 1] as const },
+  labelPop: { scale: [0, 1.25, 1], duration: 0.3, delay: 0.1, ease: [0.42, 0, 0.58, 1] as const },
+  bounce: { scale: [0, 1.1, 1], opacity: [0, 1, 1], duration: 0.4, ease: [0.42, 0, 0.58, 1] as const },
+  fade: { duration: 0.35, ease: [0.42, 0, 0.58, 1] as const },
+  heroStatementDelayMs: 350
 } as const;
+
 
 /**
  * Take a light (teaser/narrative.tsx Invitation): the line types out, the flame lights, and the event summary and the

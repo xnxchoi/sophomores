@@ -23,6 +23,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     outputs:
       image: ${{ steps.ref.outputs.image }}@${{ steps.push.outputs.digest }}
     steps:
@@ -73,3 +74,17 @@ jobs:
           IMAGE: ${{ steps.ref.outputs.image }}@${{ steps.push.outputs.digest }}
         run: |
           echo "Image digest for deploy: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: v3.1.6
+
+      # Keyless attestation of the release: this image digest, bound to the commit it was built from and to this
+      # workflow's identity. deployment/ops/deploy-release.sh verifies it on the VPS before it migrates or swaps.
+      - name: Attest the release
+        env:
+          IMAGE: ${{ steps.ref.outputs.image }}@${{ steps.push.outputs.digest }}
+          WORKFLOW: ${{ github.workflow_ref }}
+        run: |
+          printf '{"commit":"%s","workflow":"%s","run":"%s"}\n' "$GITHUB_SHA" "$WORKFLOW" "$GITHUB_RUN_ID" > release-predicate.json
+          cosign attest --yes --type https://sophomores.co/attestations/release/v1 --predicate release-predicate.json "$IMAGE"

@@ -138,7 +138,43 @@ echo "release labels: app '$app_rev' migrate '$mig_rev'"
 [[ "$mig_rev" =~ ^[0-9a-f]{40}$ ]] || die "the migrate image has no release label; nothing migrated"
 [ "$app_rev" = "$mig_rev" ] || die "the migrate image is not from the app's release; nothing migrated"
 
+# Provenance, checked on this host before anything is backed up or migrated: cosign verifies the keyless attestation
+# of each digest (signed by this repository's build workflows, through GitHub's OIDC issuer), and the attested commit
+# must equal the release label of that image. So each digest is a build of this commit, not any image in the repo.
+COSIGN=/usr/local/bin/cosign
+PREDICATE_TYPE=https://sophomores.co/attestations/release/v1
+OIDC_ISSUER=https://token.actions.githubusercontent.com
+APP_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/(build-image|deploy)\.yml@refs/'
+MIGRATE_IDENTITY='^https://github\.com/xnxchoi/sophomores/\.github/workflows/build-key-grant-image\.yml@refs/'
+verify_attested() { # $1 image@sha256 digest, $2 certificate identity regexp, $3 expected commit
+  local ref="$1" ident="$2" commit="$3" out
+  [ -x "$COSIGN" ] || { echo "cosign is not installed at $COSIGN"; return 1; }
+  out="$(timeout 180 "$COSIGN" verify-attestation --type "$PREDICATE_TYPE" --certificate-identity-regexp "$ident" \
+    --certificate-oidc-issuer "$OIDC_ISSUER" "$ref" 2>/dev/null)" || return 1
+  printf '%s' "$out" | python3 -c '
+import sys, json, base64
+ref_hex, commit = sys.argv[1], sys.argv[2]
+text, dec, ok = sys.stdin.read(), json.JSONDecoder(), False
+i = 0
+while True:
+    while i < len(text) and text[i].isspace(): i += 1
+    if i >= len(text): break
+    env, i = dec.raw_decode(text, i)
+    try:
+        st = json.loads(base64.b64decode(env["payload"]))
+    except Exception:
+        continue
+    subjects = [x.get("digest", {}).get("sha256") for x in st.get("subject", [])]
+    if ref_hex in subjects and st.get("predicate", {}).get("commit") == commit:
+        ok = True
+sys.exit(0 if ok else 1)' "${ref##*@sha256:}" "$commit"
+}
+
 newest_backup() { find "$BACKUP_DIR" -maxdepth 1 -type f -name "$BACKUP_GLOB" -printf '%f\n' | sort | tail -1; }
+
+step "provenance"
+verify_attested "$APP_IMAGE" "$APP_IDENTITY" "$app_rev" || die "the app image has no attestation for its commit; nothing migrated"
+verify_attested "$MIGRATE_IMAGE" "$MIGRATE_IDENTITY" "$mig_rev" || die "the migrate image has no attestation for its commit; nothing migrated"
 
 step "back up database"
 before="$(newest_backup)"

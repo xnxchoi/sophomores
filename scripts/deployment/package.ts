@@ -147,6 +147,7 @@ const keyGrantFiles = [
   "deployment/Dockerfile.key-grant",
   "deployment/Dockerfile.key-grant.dockerignore",
   "scripts/key-grant-tick.ts",
+  "scripts/payment-recheck-tick.ts",
   "scripts/key-grant-alert.ts",
   "scripts/key-grant-queue-read.ts",
   "scripts/key-grant-rpc-check.ts",

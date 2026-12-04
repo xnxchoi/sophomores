@@ -3,6 +3,19 @@ import test from "node:test";
 import { APIError, type Payload, type PayloadRequest } from "payload";
 import { buildCommerceSnapshot, commerceProductSchema, commercePublicationSchema, loadCommerceOffer } from "../../../src/lib/commerce/catalogue";
 import { localPayloadConfig } from "../../fixtures/commerce/local-payload-config";
+import { publishedCommerceDisclosureSchema } from "../../../src/lib/commerce/disclosures";
+
+test("seller disclosure accepts Korean mobile and existing business contact formats", () => {
+  const policy = { effectiveDate: "2020-01-01", sections: [{ heading: "Fixture", paragraphs: ["Fixture"] }] };
+  const accepts = (phone: string) => publishedCommerceDisclosureSchema.safeParse({
+    seller: { name: "Fixture", registrationNumber: "123-45-67890", representative: "Fixture", address: "Fixture", phone },
+    policies: { terms: policy, privacy: policy, refund: policy },
+  }).success;
+  for (const phone of ["01012345678", "011-123-4567", "+82 10 1234 5678", "02-1234-5678", "070-1234-5678", "080-123-4567", "1588-1234"]) {
+    assert.equal(accepts(phone), true, phone);
+  }
+  for (const phone of ["012-1234-5678", "010-123-45", "+1 202 555 0100"]) assert.equal(accepts(phone), false, phone);
+});
 
 test("catalogue does not invent shipping fees, stock, approval or dispatch facts", () => {
   const doc = { id: "p", title: "Coin", _status: "published", publicationApproved: true, event: "e", saleStartsAt: "2026-01-01T00:00:00Z", saleEndsAt: "2027-01-01T00:00:00Z", dispatchSchedule: "Owner-approved schedule", shippingFeeKRW: 0, reservedQuantity: 0, inventory: 2, priceInKRWEnabled: true, priceInKRW: 1000, updatedAt: "v1", description: "Physical coin", images: [{ image: "img" }] };

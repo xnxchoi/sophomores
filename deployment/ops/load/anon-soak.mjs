@@ -26,7 +26,7 @@ const ROUTES = [
   "/pre-launch",                                     // the teaser
   "/shop",
   "/shop/editions",
-  // "/shop/editions/<edition-id>",                 // product page: the edition id comes from the one-off DB
+  "/shop/products/c3a51e07-5d2b-4f6e-9a41-7e0b2d6f1001", // product page: Book only, the seeded Edition I product (coordinator, 5 Dec)
 ];
 const REPORT_DIR = "/var/lib/sophomores-ops/soak";
 const PG_CONTAINER = "sophomores-review-pg";

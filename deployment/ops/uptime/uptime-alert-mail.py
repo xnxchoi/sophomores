@@ -3,25 +3,36 @@
 
   uptime-alert-mail.py deliver     one pass, run every minute by uptime-alert-mail.timer as user uptime-alert
 
-Reads only the spool written by uptime-monitor.py. Each slot file is validated against the fixed schema (kind from the
-set; integer counts within bounds; no other keys). Anything else is deleted and counted as unrecognised. At most one
-email per kind per hour: a further alert of a kind mailed within the hour is deleted and counted as suppressed, and the
-next email for that kind says how many were suppressed. A slot is deleted only after its email is accepted. Delivery is
-bounded (30 s); a failure stops the pass and the next pass retries. SMTP settings come from the environment
-(EnvironmentFile, not in the repo). Prints one fixed JSON line; never a credential, an address or an error message.
+Ownership: the spool (/var/lib/sophomores-uptime/spool) is written by uptime-monitor (root) and read and removed by this
+user through the group uptime-alert; the mailer's own state lives in /var/lib/sophomores-uptime-mail (this user only).
+One pass at a time (flock). Each spool entry is taken only if its name matches the published pattern, it is a regular
+file (lstat, no symlink, opened with O_NOFOLLOW), and it is at most 1 KiB; anything else is deleted and counted as
+unrecognised. The entry's fields must match the fixed schema (kind from the set; integer counts within bounds; no other
+keys). At most one email per kind per hour: the send time is recorded durably BEFORE the SMTP call, and a failed send
+restores the previous value. A slot is deleted only after its email is accepted. The whole pass has a 45 s wall-clock
+budget; SMTP has its own 30 s bound. A failure stops the pass and the next pass retries. SMTP settings come from the
+environment (EnvironmentFile, not in the repo). Prints one fixed JSON line; never a credential, an address or an error.
 """
-import json, os, smtplib, ssl, sys, time
+import fcntl, json, os, re, smtplib, ssl, stat, sys, time
 from email.message import EmailMessage
 
-BASE = "/var/lib/sophomores-uptime"
-SPOOL = os.path.join(BASE, "spool")
-STATE = os.path.join(BASE, "state", "mail.json")
+SPOOL = "/var/lib/sophomores-uptime/spool"
+STATE_DIR = "/var/lib/sophomores-uptime-mail"
+STATE = os.path.join(STATE_DIR, "mail.json")
+LOCK = os.path.join(STATE_DIR, "deliver.lock")
 HOUR = 3600
+BUDGET = 45
+MAX_BYTES = 1024
+NAME_RE = re.compile(r"^\d{13}-[0-9a-f]{8}\.alert\.json$")
 KINDS = {
     "ready_failed": ("Preview readiness check failing",
-                     "The preview readiness check (/api/health/ready) has failed on 3 consecutive minutes."),
+                     "The preview readiness check (/api/health/ready) is failing: not 200 JSON, a redirect, or no answer."),
     "five_xx": ("Preview 5xx rate high",
                 "Preview nginx answered at least 5% 5xx over 5 minutes, with 20 or more requests."),
+    "logs_unreadable": ("Preview log check unreadable",
+                        "The nginx log check for preview failed or could not scope its lines. Nothing is assumed healthy."),
+    "restart_unreadable": ("Preview app status unreadable",
+                           "The preview app container could not be found once, or its restart count could not be read."),
     "app_restarted": ("Preview app restarted",
                       "The preview app container restarted at least twice within 15 minutes."),
 }
@@ -32,24 +43,43 @@ ALLOWED_KEYS = {"kind", "count", "requests"}
 def load_state():
     try:
         with open(STATE) as f:
-            return json.load(f)
+            st = json.load(f)
+        if isinstance(st.get("last"), dict) and isinstance(st.get("suppressed"), dict):
+            return st
     except FileNotFoundError:
-        return {"last": {}, "suppressed": {}}
+        pass
+    return {"last": {}, "suppressed": {}}
 
 
 def save_state(st):
-    os.makedirs(os.path.dirname(STATE), mode=0o700, exist_ok=True)
-    tmp = STATE + ".tmp"
-    with open(tmp, "w") as f:
+    os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+    tmp = os.path.join(STATE_DIR, ".mail.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
         json.dump(st, f)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, STATE)
 
 
-def validate(path):
+def read_entry(name):
+    """The validated alert dict, or None (unrecognised)."""
+    if not NAME_RE.match(name):
+        return None
+    path = os.path.join(SPOOL, name)
     try:
-        with open(path) as f:
-            a = json.load(f)
-    except (OSError, ValueError):
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    with os.fdopen(fd, "rb") as f:
+        raw = f.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        return None
+    try:
+        a = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
         return None
     if not isinstance(a, dict) or set(a) - ALLOWED_KEYS or a.get("kind") not in KINDS:
         return None
@@ -72,15 +102,27 @@ def send(subject, body):
 
 
 def deliver():
+    os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+    lock = os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print(json.dumps({"outcome": "busy"}))
+        return 0
+    started = time.monotonic()
     st = load_state()
     now = int(time.time())
-    counts = {"mailed": 0, "suppressed": 0, "unrecognised": 0, "retry": 0}
-    names = sorted(os.listdir(SPOOL)) if os.path.isdir(SPOOL) else []
+    counts = {"mailed": 0, "suppressed": 0, "unrecognised": 0, "retry": 0, "budget_stop": 0}
+    names = sorted(n for n in os.listdir(SPOOL)) if os.path.isdir(SPOOL) else []
     for name in names:
+        if time.monotonic() - started > BUDGET:
+            counts["budget_stop"] = 1
+            break
         path = os.path.join(SPOOL, name)
-        alert = validate(path)
+        alert = read_entry(name)
         if alert is None:
-            os.unlink(path)
+            if NAME_RE.match(name):
+                os.unlink(path)
             counts["unrecognised"] += 1
             continue
         kind = alert["kind"]
@@ -90,15 +132,23 @@ def deliver():
             counts["suppressed"] += 1
             continue
         subject, text = KINDS[kind]
-        earlier = st["suppressed"].pop(kind, 0)
+        earlier = st["suppressed"].get(kind, 0)
         body = text + ("\n\nSuppressed since the last email: %d" % earlier if earlier else "")
+        before = (st["last"].get(kind), earlier)
+        st["last"][kind] = now          # durable before the SMTP call
+        st["suppressed"][kind] = 0
+        save_state(st)
         try:
             send("[Sophomores] " + subject, body)
         except Exception:
-            st["suppressed"][kind] = st["suppressed"].get(kind, 0) + earlier
+            if before[0] is None:
+                st["last"].pop(kind, None)
+            else:
+                st["last"][kind] = before[0]
+            st["suppressed"][kind] = before[1]
+            save_state(st)
             counts["retry"] += 1
             break
-        st["last"][kind] = now
         os.unlink(path)
         counts["mailed"] += 1
     save_state(st)

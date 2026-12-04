@@ -2,18 +2,20 @@
 
 This file mirrors the owner's master plan doc (https://claude.ai/artifact/Ak29Kvx4FVwerrDPwJWHBE, tab "Plan"). The doc leads; the coordinator updates both on every landing and every owner decision. The plan as it stood on 29 Nov is in [plan-archive-20261129.md](plan-archive-20261129.md). Rules and History below are unchanged.
 
-Updated 4 Dec 2026.
+Updated 4 Dec 2026, evening.
 
-**Where we are:** preview.sophomores.co runs main: Toss checkout on test keys, Osklen /shop, the stripe.press editions shop at /shop/editions, key grants on Polygon, nightly backups. Edition I is Fri 18 Dec. sophomores.co goes live last.
+**Where we are:** preview.sophomores.co runs main: Toss checkout on test keys, Osklen /shop, the stripe.press editions shop at /shop/editions, key grants on Polygon, nightly backups, and the entry gate (theme and language before entering). Edition I is Fri 18 Dec. sophomores.co goes live last.
 
 ## Waiting for the owner
 
 | # | Decision | Until he answers |
 |---|---|---|
-| 1 | Which site Toss reviews: preview with a reviewer login, or move to sophomores.co early for the review | Prepare preview with a reviewer login |
-| 2 | Check the Toss Quick Open merchant profile and MID match the five editions | Application waits on this |
-| 3 | Cover art file (whole wrap: back, spine, front) | Build as if it exists; the placeholder fills in |
-| 4 | Second approver for signer recovery (optional), named in Payload admin | Owner approves recoveries alone (ADR-0027) |
+| 1 | Set up shop.sophomores.co for the Toss review now (test keys only)? He named shop.sophomores.co as the site Toss reviews | Preview stays the only commerce host |
+| 2 | Final policy text (terms, privacy, refund) for the reviewed site. Preview shows labelled test text | Preview test text, current refund rule |
+| 3 | 404 desktop layout: keep Hideaway's overlapping NOT/IS artwork, or re-lay it out | Original artwork stays |
+| 4 | Check the Toss Quick Open merchant profile and MID match the five editions | Application waits on this |
+| 5 | Cover art file (whole wrap: back, spine, front) | Build as if it exists; the placeholder fills in |
+| 6 | Second approver for signer recovery (optional), named in Payload admin | Owner approves recoveries alone (ADR-0027) |
 
 ## Launch
 
@@ -21,8 +23,8 @@ Updated 4 Dec 2026.
 
 | When | Milestone | State |
 |---|---|---|
-| by 8 Dec (target) | Real test checkout, refund and replay on preview | Not run yet |
-| by 8 Dec (target) | Payment re-check job, card-hold expiry, approval race fixed | Toss lane, mech/payment-hardening-20261204 |
+| by 8 Dec (target) | Real test checkout, refund and replay on preview, with quantity (Book only, max 4) | Blocked: checkout still closed for a signed-in cart; read-only probe running on preview |
+| by 8 Dec (target) | Payment re-check job, card-hold expiry, approval race | Code on main and rehearsed; the timer is installed only on the coordinator's go |
 | by 9 Dec (target) | Toss review application with the PowerPoint from the real journey | Owner submits; coordinator prepares the deck |
 | by 12 Dec (target) | Live test stage: about 10 keys, live invites, staff QR check on a real phone | After the test checkout |
 | when Toss issues keys | Live keys on; move to sophomores.co | Owner's go |
@@ -33,30 +35,29 @@ Updated 4 Dec 2026.
 
 | Workstream | Done | Now | Next |
 |---|---|---|---|
-| Payments (Toss) | Toss checkout, refunds via Toss cancel, test fence, key-pair pin, bank-transfer holds | Re-check job, card-hold expiry, approval race, PortOne removal | Real test checkout |
-| Shop | Osklen /shop; stripe.press /shop/editions; five editions; shop subdomain | Hamlet: Osklen product page, editions pages, old-link redirects | Osklen listing, search, bag and payment design; editions cart |
-| Sign-in | Social sign-in, email code, one sign-in across apex and shop, preview gate | AMW: per-visitor lookup limit, consent confirmation, email reissue | Editions-cart sign-in paths |
-| Keys and tickets | Polygon grants on; tick job fixed; cheaper gas check; seat release on refund | AMW: ticket email after a grant | Grant at payment; live test stage; staff QR test; guest cap as a setting |
+| Payments (Toss) | Toss checkout, refunds via Toss cancel, test fence, key-pair pin, bank-transfer holds, re-check job, card-hold expiry, approval lock through the POST, PortOne removed | Preview policy text from the current refund rule; DB pool timeouts | Real test checkout; re-check timer install; move Payload config out of src/lib/commerce |
+| Shop | Osklen /shop; stripe.press /shop/editions and its cart; five editions; shop subdomain; open-cart checkout fix | Hamlet: checkout recheck after the probe; remove debug logs in the editions scene; delete the unused ticket study | Osklen listing, search, bag and payment design |
+| Sign-in | Social sign-in, email code, one sign-in across apex and shop, preview gate, per-address lookup limit, editions-cart sign-in | AMW: consent confirmation, email reissue | None |
+| Keys and tickets | Polygon grants on; tick job fixed; cheaper gas check; seat release on refund; ticket email catch-up sweep | None | Grant at payment; live test stage; staff QR test; guest cap as a setting |
 | NFC card | Verifier and tap handoff on main, off; tags ordered | None | First-tap welcome page; card reader and print route (owner) |
 | Content (CMS) | Events, interface copy, Unsplash placeholders, Korean-first admin | None | Part II fields; drafts and access audit; setlist slot numbers |
-| Site shell and teaser | Teaser, Warp header, failure states, motion audit | None | Site-wide error page |
+| Site shell and teaser | Teaser, Warp header, failure states, motion audit, root error boundary, entry gate, 404 on the Hideaway source, Korean font split by page (120 subsets, versioned folder) | Shelly: live entry-gate check and font bytes on preview | None |
 | Korean | Audit batches 1–21; owner review batch 1 | Shelly: UX-writing foundation (Toss, Kakao, Samsung) | One full pass on that foundation |
-| Ops and security | Keys-only SSH, backups and restore check, readiness check, CI on every push | Hardy: nginx client-address fix and proxy pin | Migrations in the deploy; CSP; untrack working files |
+| Ops and security | Keys-only SSH, backups and restore check, readiness check, CI on every push, migrations inside the deploy runner, nginx real-IP trust retired, .tmp packets untracked | Hardy: static-asset cache headers (Review-A); preview seed rerun. Review-B: security review of main | CSP; trusted-peer cutover; nginx-only listener before public |
 
 ## Open risks
 
 | Risk | Size | State |
 |---|---|---|
-| No real checkout has run end to end on preview | High | First milestone |
-| No payment re-check or card-hold expiry | High | Toss lane |
-| Approval race: locks released before the Toss confirm | Medium | Toss lane |
-| Account lookup limit shared by all visitors | Medium | AMW |
-| nginx trusts Cloudflare-range addresses; no domain uses Cloudflare | Medium | Hardy |
-| Toss webhook can use up the site-wide provider limit | Medium | Open |
-| No content security policy on most pages | Medium | Open |
-| Migrations run by hand before each deploy | Medium | Open |
-| Working files committed to the public repo | Medium | Open |
-| No site-wide error page; DB connections have no timeouts | Low | Open |
+| No real checkout has run end to end on preview | High | Checkout still closed for a signed-in cart; probe running |
+| Reviewed site (shop.sophomores.co) does not exist yet; preview policies are test text | High | Owner items 1 and 2 |
+| Approval race: locks released before the Toss confirm | Low | Fixed on main and rehearsed; not yet run against live Toss TEST |
+| Toss webhook can use up the site-wide provider limit | Medium | Open; in Review-B's security pass |
+| No content security policy on most pages | Medium | Open; in Review-B's security pass |
+| Trusted-peer cutover for client addresses not active | Medium | Hardy (VPS-OPS.md:245) |
+| Main DB pool has no general connection or statement timeout | Low | Toss lane proposes bounds |
+| Payload global and plugin config live in src/lib/commerce, against the placement rule | Low | After the test checkout |
+| Debug logs in the editions scene ([PGDBG]) | Low | Hamlet |
 
 ## Owner decisions since 29 Nov
 

@@ -97,12 +97,17 @@ function CommerceSession({ children, verified, onSessionExpired, identityCheckDe
   </CommerceProvider>;
 }
 
+const commerceAPI = {
+  cartsFetchQuery: { select: { customer: true, status: true, createdAt: true, purchasedAt: true } },
+};
+
 /** The one cart/payment provider configuration, shared by checkout and the cart page (which shows the cart to everyone). */
 export function CommerceProvider({ children }: { children: ReactNode }) {
   // Address books are closed; the plugin client fetches one for every signed-in user regardless, so it reads the
   // constant empty list (ecommerce.ts noAddressBook) instead of a refused collection that throws in the browser. The
   // prop is typed as a collection slug; the provider only joins it into a REST path.
   return <EcommerceProvider customersSlug="users" addressesSlug={NO_ADDRESS_BOOK_PATH as CollectionSlug} debug={false} enableVariants={false} syncLocalStorage={false}
+    api={commerceAPI}
     currenciesConfig={{ defaultCurrency: "KRW", supportedCurrencies: [{ code: "KRW", decimals: 0, label: "Korean Won", symbol: "₩" }] }}
     paymentMethods={[{ name: "toss", label: "Card", initiatePayment: true, confirmOrder: true }]}>
     {children}

@@ -264,6 +264,8 @@ try {
         assert.equal((await rowsFor(transfer.transactionID)).reservations[0].state, 'released')
         await publishFixtureCatalogue(payload)
         const customer = await seedNativeCart(payload, await seedMember(payload), editions[0], null, 4, 3)
+        const createdAt = new Date(Date.now() - 8 * 86_400_000).toISOString()
+        await payload.db.updateOne({ collection: 'carts', id: customer.cartID, data: { createdAt } })
         const { withCommerceWrite } = await import('../../../src/lib/commerce/access')
         const proof = { mode: 'live' as const, origin: 'http://localhost:3000',
           clientKey: 'live_gck_FAKEONLY001', secretKey: 'live_gsk_FAKEONLY002', localTestCheckout: false }
@@ -272,8 +274,16 @@ try {
         const cartReq = await createLocalReq({ user: customer.user }, payload)
         const stale = await readNativeCheckout(cartReq)
         assert.equal(stale?.quote.quantity, 3)
-        const cart = await payload.findByID({ collection: 'carts', id: customer.cartID, req: cartReq, overrideAccess: false, depth: 0 })
+        const cart = await payload.findByID({ collection: 'carts', id: customer.cartID, req: cartReq, overrideAccess: false, depth: 0,
+          select: { items: true, subtotal: true, customer: true, status: true, createdAt: true, purchasedAt: true } })
+        assert.equal(cart.createdAt, createdAt)
+        assert.equal(cart.customer, customer.customerID)
+        assert.equal(cart.status, 'active')
         assert.equal(cart.items?.length, 1)
+        const readCartStatus = (select: { status: true } | { purchasedAt: false }) => payload.findByID({
+          collection: 'carts', id: customer.cartID, req: cartReq, overrideAccess: false, depth: 0, select,
+        })
+        assert.equal((await readCartStatus({ status: true })).status, 'active')
         await withCommerceWrite(cartReq, () => payload.update({ collection: 'carts', id: customer.cartID,
           req: cartReq, data: { items: cart.items!.map(line => ({ ...line, quantity: 4 })) } }))
         const declined = await initiateThroughEndpoint(payload, customer.user, { cartID: customer.cartID,
@@ -304,6 +314,8 @@ try {
         assert.equal(response.status, 200)
         const result = await response.json()
         assert.equal((await readOrderDetail({ payload, user: customer.user }, result.orderID))?.kind, 'receipt')
+        assert.equal((await readCartStatus({ status: true })).status, 'purchased')
+        assert.equal((await readCartStatus({ purchasedAt: false })).status, undefined)
         const replay = await confirm.runAdmitted()
         assert.equal((await replay.json()).orderID, result.orderID)
         const settled = await payload.findByID({ collection: 'commerce-reservations', id: reservation.docs[0].id, depth: 0 })

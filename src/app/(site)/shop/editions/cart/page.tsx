@@ -13,14 +13,14 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * /shop/editions/cart: the cart under /shop/editions, in stripe.press's cart column (owner, 4 Dec: under /shop/editions
  * everything is stripe.press, cart included). The same steps as /shop/cart (ShopCartPanel over CartContents), read the same
- * way. A member's cart is private: the page is guarded by PrivateRoute, and it sends its sign-in step to /shop/cart, where
- * the account fields render (inPlace). The proxy's private, no-store path for this address is AMW's (efb48d4bc).
+ * way. A member's cart is private: the page is guarded by PrivateRoute. Its sign-in step opens in place and returns here
+ * (returnTo="editions-cart", AMW's key); the account step renders on this guarded page.
  */
 export default async function EditionsCartPage() {
   await connection();
   return <PrivateRoute>
     <main className="min-h-dvh px-[30px] pt-24 pb-24 text-foreground md:ml-auto md:w-[40%] max-md:px-4">
-      <ShopCartPanel inPlace {...await loadCartProps()} />
+      <ShopCartPanel returnTo="editions-cart" {...await loadCartProps()} />
     </main>
   </PrivateRoute>;
 }

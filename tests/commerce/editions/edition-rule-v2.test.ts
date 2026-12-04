@@ -13,8 +13,8 @@ test("rule v2 prices and perks for the line-up, while v1 records keep their own 
   const lineUp = [["book-only", 35_000, perks(false, false, false)], ["personal", 82_000, perks(false, false)],
     ["privee", 189_000, perks(true, false)], ["premium", 329_000, perks(false, false)], ["sur-mesure", 399_000, perks(false, true)]] as const;
   for (const [kind, price, included] of lineUp) {
-    const rule = resolveEditionRule(kind, price);
-    assert.deepEqual(rule, { editionRuleVersion: 2, editionKind: kind, maximumQuantity: 1, editionEntitlements: included });
+    const rule = resolveEditionRule(kind, price, 1);
+    assert.deepEqual(rule, { editionRuleVersion: 3, editionKind: kind, maximumQuantity: 1, editionEntitlements: included });
     assert.equal(resolveEditionRule(kind, price + 1), null, kind + " at any other price is not the rule");
     assert.equal(matchesRecordedEditionRule({ ...rule!, unitAmount: price }), true);
   }

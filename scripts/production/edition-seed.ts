@@ -179,7 +179,8 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
     for (const edition of productionEditions) {
       const desired = {
         product: { id: edition.productID, title: edition.title, description: edition.description, _status: "published",
-          publicationApproved: true, commerceModel: "native-edition-v2", images: [{ image: image.id }], variantTypes: [typeID],
+          publicationApproved: true, commerceModel: "native-edition-v2", maximumPerPerson: 1,
+          images: [{ image: image.id }], variantTypes: [typeID],
           saleStartsAt: options.saleStartsAt, saleEndsAt, ...(edition.bundle ? { event: event.id } : {}) },
         option: { id: edition.optionID, label: edition.title, value: edition.kind, variantType: typeID },
         variant: { id: edition.variantID, product: edition.productID, options: [edition.optionID], _status: "published",
@@ -281,7 +282,7 @@ export async function seedProductionEditions(req: PayloadRequest, options: Editi
     edition.offer = offer && perks && { title: offer.title, priceKRW: offer.priceKRW, maximumQuantity: offer.maximumQuantity,
       editionRuleVersion: offer.editionRuleVersion, ...perks };
     if (!offer || !perks) edition.problem = "no published offer: the shop can't show or sell it (see drift)";
-    else if (offer.editionKind !== edition.kind || offer.priceKRW !== expected.priceKRW || offer.maximumQuantity !== 1
+    else if (offer.editionKind !== edition.kind || offer.priceKRW !== expected.priceKRW
       || !isDeepStrictEqual(perks, editionPerks(expected.entitlements)) || offer.purchaseReady !== false) {
       edition.problem = "the published offer does not match the current edition rule";
     }

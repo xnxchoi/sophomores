@@ -44,7 +44,7 @@ export async function seedEvent(payload: Payload, name: string) {
   });
 }
 
-export async function seedNativeCart(payload: Payload, user: TypedUser, edition: Edition, eventID: string | null, maximumPerPerson?: number | null) {
+export async function seedNativeCart(payload: Payload, user: TypedUser, edition: Edition, eventID: string | null, maximumPerPerson?: number | null, quantity = 1) {
   const mediaID = await seed(payload, "media", { filename: `${randomUUID()}.png`, mimeType: "image/png" });
   const variantTypeID = await seed(payload, "variantTypes", { name: "edition", label: "Edition" });
   const optionID = await seed(payload, "variantOptions", { variantType: variantTypeID, label: edition.title, value: edition.kind });
@@ -62,8 +62,8 @@ export async function seedNativeCart(payload: Payload, user: TypedUser, edition:
     priceInKRWEnabled: true, priceInKRW: edition.price, inventory: 10,
   });
   const cartID = await seed(payload, "carts", {
-    customer: String(user.id), currency: "KRW", subtotal: edition.price,
-    items: [{ id: randomUUID(), product: productID, variant: variantID, quantity: 1 }],
+    customer: String(user.id), currency: "KRW", subtotal: edition.price * quantity,
+    items: [{ id: randomUUID(), product: productID, variant: variantID, quantity }],
   });
   const offer = await loadCommerceEditionOffer(payload, productID);
   if (!offer) {
@@ -72,10 +72,10 @@ export async function seedNativeCart(payload: Payload, user: TypedUser, edition:
       : JSON.stringify(found.editions.map(row => ({ key: row.value, price: row.priceKRW })))}`);
   }
   assert.deepEqual([offer.productID, offer.title, offer.edition.variantID, offer.priceKRW, offer.maximumQuantity,
-    offer.editionEntitlements], [productID, edition.title, variantID, edition.price, 1,
+    offer.editionEntitlements], [productID, edition.title, variantID, edition.price, edition.bundle ? 1 : maximumPerPerson ?? Number.MAX_SAFE_INTEGER,
     { membershipSignet: edition.bundle, freeLaunchTicket: edition.bundle, privateBlend: false, cardCustomization: false }]);
   return { user, customerID: String(user.id), productID, eventID, cartID, variantID, optionID, edition, offer,
-    total: edition.price + shippingAmount };
+    total: edition.price * quantity + shippingAmount };
 }
 
 export type NativeCart = Awaited<ReturnType<typeof seedNativeCart>>;

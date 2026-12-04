@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MEMBERSHIP_ACCOUNT_LIMIT, nativeEditionQuantity } from "./contracts";
 
 // Keep recorded rule versions immutable. A new policy gets a new version: v1 orders keep validating against v1.
 const editionRuleV1 = {
@@ -21,7 +22,7 @@ const editionRuleV2 = {
 } as const;
 
 /** The rule version every new offer is quoted under. */
-export const CURRENT_EDITION_RULE_VERSION = 2;
+export const CURRENT_EDITION_RULE_VERSION = 3;
 
 const v1Kind = z.enum(["book-only", "personal", "premium"]);
 const editionKind = z.enum(["book-only", "personal", "privee", "premium", "sur-mesure"]);
@@ -33,9 +34,9 @@ const v2Entitlements = z.strictObject({
 });
 
 export const editionRuleFacts = {
-  editionRuleVersion: z.union([z.literal(1), z.literal(2)]),
+  editionRuleVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   editionKind,
-  maximumQuantity: z.literal(1),
+  maximumQuantity: nativeEditionQuantity,
   editionEntitlements: z.union([v1Entitlements, v2Entitlements]),
 };
 
@@ -49,7 +50,7 @@ export function editionPerks(recorded: Readonly<{ membershipSignet: boolean; fre
 }
 
 /** Today's rule for a published edition option and price: null when the option or price isn't the current rule's. */
-export function resolveEditionRule(optionValue: string, priceKRW: number) {
+export function resolveEditionRule(optionValue: string, priceKRW: number, maximumPerPerson?: number | null) {
   const kind = editionKind.safeParse(optionValue);
   if (!kind.success) return null;
   const rule = editionRuleV2[kind.data];
@@ -57,7 +58,7 @@ export function resolveEditionRule(optionValue: string, priceKRW: number) {
   return {
     editionRuleVersion: CURRENT_EDITION_RULE_VERSION,
     editionKind: kind.data,
-    maximumQuantity: 1,
+    maximumQuantity: rule.entitlements.membershipSignet ? MEMBERSHIP_ACCOUNT_LIMIT : maximumPerPerson ?? Number.MAX_SAFE_INTEGER,
     editionEntitlements: { ...rule.entitlements },
   } as const;
 }
@@ -67,6 +68,7 @@ type EditionRuleFacts = z.infer<z.ZodObject<typeof editionRuleFacts>>;
 /** A recorded quote, snapshot or receipt matches the rule version it names: price, kind set and the exact perk shape. */
 export function matchesRecordedEditionRule(facts: EditionRuleFacts & { unitAmount: number }) {
   const included = facts.editionEntitlements;
+  if ((facts.editionRuleVersion !== 3 || included.membershipSignet) && facts.maximumQuantity !== 1) return false;
   if (facts.editionRuleVersion === 1) {
     const kind = v1Kind.safeParse(facts.editionKind);
     if (!kind.success || "privateBlend" in included || "cardCustomization" in included) return false;

@@ -153,14 +153,14 @@ export async function buildCommerceSnapshot({ req, cart, shippingAddress, allowN
     items: z.array(z.object({ product: relation, quantity: z.int().min(1), variant: relation.nullish(), ticketKind: z.unknown().optional() })).length(1) }).parse(cart);
   const item = parsed.items[0];
   if (!item || parsed.purchasedAt || req.user?.collection !== "users" || String(req.user.id) !== parsed.customer) throw new Error("Cart is not available");
-  const quantityError = cartQuantityError({ ...item, productID: item.product });
-  if (quantityError) throw new Error(quantityError);
   if (item.variant != null) {
     if (item.ticketKind != null) throw new Error("Offer is not available");
     if (!allowNativeEditions) rejectHeldNativeCheckout(req);
     const { buildNativePurchaseSnapshot } = await import("./native-edition-purchase");
-    return buildNativePurchaseSnapshot(req, { cartID: parsed.id, productID: item.product, variantID: item.variant, shippingAddress });
+    return buildNativePurchaseSnapshot(req, { cartID: parsed.id, productID: item.product, variantID: item.variant, quantity: item.quantity, shippingAddress });
   }
+  const quantityError = cartQuantityError({ ...item, productID: item.product });
+  if (quantityError) throw new Error(quantityError);
   const offer = await loadCommerceCatalogue({ req, productID: item.product });
   if (!offer?.ticketTarget || (item.ticketKind != null && item.ticketKind !== SHARED_GUEST_CART_KIND) ||
     item.quantity > offer.availableQuantity || item.quantity > offer.maximumQuantity) throw new Error("Offer is not available");

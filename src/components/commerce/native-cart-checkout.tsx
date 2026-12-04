@@ -38,7 +38,7 @@ export function NativeCartCheckout({ quote, productName, editionLabel, viewerID,
       <p className="mt-5 text-balance text-[clamp(1.65rem,2.8vw,2.5rem)] leading-[1.06] tracking-[-0.04em] [overflow-wrap:anywhere]">{productName}</p>
       <p className="mt-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{editionLabel}</p>
       <dl className="mt-6 grid gap-2 border-t border-border pt-4 text-sm tabular-nums">
-        <div className="flex justify-between gap-4"><dt>{cart("subtotal")}</dt><dd>{money(quote.unitAmount)}</dd></div>
+        <div className="flex justify-between gap-4"><dt>{cart("subtotal")}</dt><dd>{money(quote.unitAmount * quote.quantity)}</dd></div>
         <div className="flex justify-between gap-4"><dt>{cart("shipping")}</dt><dd>{money(quote.shippingAmount)}</dd></div>
         <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-foreground pt-3"><dt className="font-medium">{t("total")}</dt><dd className="text-[clamp(1.75rem,3vw,2.5rem)] leading-none tracking-[-0.045em]">{money(quote.totalAmount)}</dd></div>
       </dl>

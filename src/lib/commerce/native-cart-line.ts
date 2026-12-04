@@ -43,7 +43,7 @@ export async function resolveNativeCartLine(req: PayloadRequest, productID: stri
     if (!eventID) return null;
   }
   return { productID, variantID: offer.edition.variantID, priceKRW: offer.priceKRW,
-    accountLimit: eventID === null ? offer.maximumPerPerson : MEMBERSHIP_ACCOUNT_LIMIT, eventID };
+    accountLimit: eventID === null ? offer.maximumPerPerson : Math.min(offer.maximumPerPerson ?? MEMBERSHIP_ACCOUNT_LIMIT, MEMBERSHIP_ACCOUNT_LIMIT), eventID };
 }
 
 function relationshipIDOrNull(value: unknown): string | null {

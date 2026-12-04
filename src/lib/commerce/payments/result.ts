@@ -1,7 +1,7 @@
 import { APIError, type CollectionSlug, type Endpoint, type PayloadRequest, type Where } from 'payload'
 import { z } from 'zod'
 import { assertCommerceBrowserRead } from '../access'
-import { shippingAddressSchema } from '../contracts'
+import { nativeEditionQuantity, shippingAddressSchema } from '../contracts'
 import { optionalRelationshipID, purchaseAllowance, purchaseSnapshotSchema } from '../purchase-snapshot'
 import { sameTicketTarget } from '../event-tickets'
 import { commerceSnapshotHash } from '../snapshot-hash'
@@ -24,7 +24,7 @@ const orderAddressSchema = shippingAddressSchema.omit({ recipientName: true, del
 const orderSchema = z.object({ id: z.uuid(), customer: relation, commerceVersion: z.literal('commerce-v1'),
   commerceAttemptID: z.uuid(), commerceSnapshot: purchaseSnapshotSchema, transactions: z.array(relation).length(1),
   amount: z.int().positive(), currency: z.literal('KRW'), status: z.enum(['awaiting-transfer', 'processing', 'completed', 'cancelled', 'refunded', 'held']),
-  items: z.array(z.object({ product: relation, quantity: z.int().min(1).max(3), variant: relation.nullish() })).length(1),
+  items: z.array(z.object({ product: relation, quantity: nativeEditionQuantity, variant: relation.nullish() })).length(1),
   shippingAddress: orderAddressSchema })
 const response = (status: number, result: LocalPaymentResult) => Response.json(result, { status, headers: {
   'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
@@ -76,8 +76,8 @@ function validateOrder(raw: Row, row: LocalPaymentTransaction) {
 async function settlementEvidence(req: PayloadRequest, row: LocalPaymentTransaction, orderID: string): Promise<boolean> {
   const source = row.paymentMethod === 'portone' ? row.portone : row.toss
   const snapshot = source.snapshot
-  const admissions = await rows(req, 'commerce-admissions', { order: { equals: orderID } }, snapshot.quantity + 1)
   const count = snapshot.eventID === null ? 0 : snapshot.quantity
+  const admissions = await rows(req, 'commerce-admissions', { order: { equals: orderID } }, count + 1)
   if (admissions.length !== count || new Set(admissions.map(a => a.unit)).size !== count) throw new Error('Grant cardinality')
   for (const admission of admissions) {
     if (snapshot.version === 3 && (admission.ticketTier !== 'guest' || admission.claimedAccount != null ||
@@ -144,7 +144,7 @@ export async function projectLocalResult(req: PayloadRequest, row: LocalPaymentT
         (raw.paymentProvider !== expectedProvider && (row.paymentMethod === 'portone' || raw.paymentProvider != null)) ||
         raw.paymentMode !== source.paymentMode || raw.paymentMethod !== row.checkoutMethod ||
         (raw.paymentMode === 'manual' ? raw.paymentMethod !== 'bank-transfer' : raw.paymentMethod !== 'card')) throw new Error('Transfer linkage')
-    const admissions = await rows(req, 'commerce-admissions', { transaction: { equals: row.id } }, 1)
+    const admissions = await rows(req, 'commerce-admissions', { transaction: { equals: row.id } }, snapshot.eventID === null ? 1 : snapshot.quantity + 1)
     if (!admissions.length && order.status === 'awaiting-transfer' && row.status === 'processing' && reservation.state === 'reserved') {
       return { outcome: 'awaiting-transfer', transactionID: row.id, paymentID: source.paymentID, cartID: snapshot.cartID, orderID: order.id }
     }
@@ -156,7 +156,7 @@ export async function projectLocalResult(req: PayloadRequest, row: LocalPaymentT
   if (row.status !== 'succeeded' && await hasPaidReviewCase(req, identity)) return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
   if (terminalStatus) {
     if (order || reservation.state === 'settled' || reservation.order) return { outcome: 'review-required', ...(order ? { orderID: order.id } : {}) }
-    const admissions = await rows(req, 'commerce-admissions', { transaction: { equals: row.id } }, snapshot.quantity + 1)
+    const admissions = await rows(req, 'commerce-admissions', { transaction: { equals: row.id } }, 1)
     if (admissions.length) return { outcome: 'review-required' }
     return { outcome: 'local-terminal', status: terminalStatus }
   }

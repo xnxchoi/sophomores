@@ -42,7 +42,9 @@ export function cartProductsFrom(offer: CommerceOffer | null, editions: Commerce
   if (editions?.status === "displayable") for (const { product, offer: edition } of editions.products) {
     if (products.some((known) => known.productID === product.productID)) continue;
     products.push({ productID: product.productID, kind: "edition", editionVariantID: edition.edition.variantID, title: product.title, image: firstImage(product.images, product.title),
-      unitPriceKRW: edition.priceKRW, shippingKRW: null, maxQuantity: 1, availableQuantity: edition.availableQuantity,
+      unitPriceKRW: edition.priceKRW, shippingKRW: null,
+      maxQuantity: edition.availableQuantity === null || edition.availableQuantity === 0 ? edition.maximumQuantity : Math.min(edition.maximumQuantity, edition.availableQuantity),
+      availableQuantity: edition.availableQuantity,
       productHref: "/shop/products/" + encodeURIComponent(product.productID) });
   }
   return products;

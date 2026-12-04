@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { APIError, type PayloadRequest, type GroupField, type CollectionSlug } from 'payload'
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import { z } from 'zod'
-import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, shippingAddressSchema } from '../contracts'
+import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, nativeEditionQuantity, shippingAddressSchema } from '../contracts'
 import { nativeCheckoutQuote, sameNativeCheckoutQuote } from '../native-checkout-quote'
 import { acceptsProviderAttempt, canRecordTestCard, canSettleTestCard, nativeProductionCheckoutState } from './native-live'
 import { placeAwaitingTransfer } from '../bank-transfer'
@@ -39,7 +39,7 @@ const transactionBase = z.object({
   order: relation.nullish(), commerceReviewHold: z.boolean().optional().default(false),
   commerceResolutionConflict: z.boolean().optional().default(false),
   customer: relation, cart: relation, amount: z.int().positive(), currency: z.literal('KRW'),
-  items: z.array(z.object({ product: relation, quantity: z.int().min(1).max(3), variant: relation.nullish() })).length(1),
+  items: z.array(z.object({ product: relation, quantity: nativeEditionQuantity, variant: relation.nullish() })).length(1),
 })
 const savedAttempt = z.object({ paymentID: providerPaymentId, prepareKey: z.string().regex(/^[a-f0-9]{64}$/),
   paymentMode: z.enum(['test','live','manual']).nullish(), snapshot: purchaseSnapshotSchema, snapshotHash: z.string().regex(/^[a-f0-9]{64}$/) })

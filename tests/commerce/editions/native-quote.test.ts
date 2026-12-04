@@ -114,8 +114,8 @@ for (const [editionKind, productTitle, priceKRW, bundle] of [
     assert.equal(published.productID, productID);
     assert.equal(published.title, productTitle);
     assert.equal(published.priceKRW, priceKRW);
-    assert.equal(published.maximumQuantity, 1);
-    assert.equal(published.editionRuleVersion, 2);
+    assert.equal(published.maximumQuantity, published.editionEntitlements.membershipSignet ? 1 : Number.MAX_SAFE_INTEGER);
+    assert.equal(published.editionRuleVersion, 3);
     assert.equal(published.purchaseReady, false);
     assert.deepEqual(published.editionEntitlements, { membershipSignet: bundle, freeLaunchTicket: bundle, privateBlend: false, cardCustomization: false });
     const quoted = await quote();

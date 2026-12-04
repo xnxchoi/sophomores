@@ -19,11 +19,12 @@ export const MEMBERSHIP_ACCOUNT_LIMIT = 1;
 /** A blank product maximum imposes no additional per-account limit. */
 export const productMaximumPerPersonSchema = z.int().positive().nullish();
 /**
- * Storage holds at most three units per order (`commerce-reservations.quantity`,
- * `commerce-admissions.unit`, and every attempt parser), so a recorded limit or
- * quantity outside 1–3 is refused everywhere, not only further down.
+ * Admission-backed purchases allocate at most three units in the admission ledger.
  */
 export const MAX_ORDER_UNITS = 3;
+// Physical-only editions do not allocate per-unit admissions. Their limit is
+// the product's allowance and stock, not the admission ledger's unit bound.
+export const nativeEditionQuantity = z.int().positive();
 
 /** Public claim rejections are deliberately paired with their HTTP status. */
 export const guestClaimRejectionSchema = z.discriminatedUnion("code", [
@@ -65,13 +66,13 @@ export type GuestCheckoutQuote = Readonly<z.infer<typeof guestCheckoutQuoteSchem
  * No customer ID and no address.
  */
 export const nativeCheckoutQuoteSchema = z.strictObject({
-  cartID: z.uuid(), productID: z.uuid(), variantID: identifier, quantity: z.literal(1), currency: z.literal("KRW"),
+  cartID: z.uuid(), productID: z.uuid(), variantID: identifier, quantity: nativeEditionQuantity, currency: z.literal("KRW"),
   unitAmount: z.int().min(1).max(Number.MAX_SAFE_INTEGER), shippingAmount: amount,
   totalAmount: z.int().min(1).max(Number.MAX_SAFE_INTEGER),
   productVersion: identifier, variantVersion: identifier, disclosureRevision: identifier,
   termsRevision: identifier, fulfillmentRevision: identifier, benefitRevision: identifier,
   refundTerms: refundTermsSchema,
-}).refine((quote) => quote.totalAmount === quote.unitAmount + quote.shippingAmount);
+}).refine((quote) => quote.totalAmount === quote.unitAmount * quote.quantity + quote.shippingAmount);
 export type NativeCheckoutQuote = Readonly<z.infer<typeof nativeCheckoutQuoteSchema>>;
 
 // Version the disclosure without duplicating the checkout email in a snapshot.

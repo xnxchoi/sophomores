@@ -3,10 +3,11 @@ import { z } from "zod";
 import { commercePublicationSchema } from "./catalogue";
 import { commerceEditionVariantSchema, loadCommerceEditionOffer } from "./editions";
 import { editionRuleFacts, matchesRecordedEditionRule } from "./edition-rules";
+import { nativeEditionQuantity } from "./contracts";
 
 const id = z.string().trim().min(1).max(128);
 const revision = z.string().trim().min(1).max(128);
-const selectionSchema = z.strictObject({ productID: id, variantID: id });
+const selectionSchema = z.strictObject({ productID: id, variantID: id, quantity: nativeEditionQuantity.default(1) });
 type NativeSelection = Readonly<z.infer<typeof selectionSchema>>;
 
 const operationalTerms = z.strictObject({
@@ -27,11 +28,11 @@ export const nativeEditionQuoteSchema = z.strictObject({
     label: z.string().trim().min(1).max(200), variantVersion: revision,
   }),
   termsRevision: revision, disclosureRevision: revision, fulfillmentRevision: revision, benefitRevision: revision,
-  quantity: z.literal(1), currency: z.literal("KRW"), shippingCountry: z.literal("KR"),
+  quantity: nativeEditionQuantity, currency: z.literal("KRW"), shippingCountry: z.literal("KR"),
   unitAmount: z.int().min(1), shippingAmount: z.int().min(0), totalAmount: z.int().min(1),
 }).refine((quote) => quote.releaseID === quote.productID &&
-  Number.isSafeInteger(quote.unitAmount + quote.shippingAmount) &&
-  quote.totalAmount === quote.unitAmount + quote.shippingAmount && matchesRecordedEditionRule(quote));
+  quote.quantity <= quote.maximumQuantity && Number.isSafeInteger(quote.unitAmount * quote.quantity + quote.shippingAmount) &&
+  quote.totalAmount === quote.unitAmount * quote.quantity + quote.shippingAmount && matchesRecordedEditionRule(quote));
 export type NativeEditionQuote = Readonly<z.infer<typeof nativeEditionQuoteSchema>>;
 
 /** Internal authority only. Return terms from the revisioned SKU record only if the authenticated buyer is eligible. */
@@ -45,7 +46,7 @@ export async function readNativeEditionQuote(
   const user = req.user;
   if (!selection.success || !Number.isFinite(now) || user?.collection !== "users" ||
     user.emailVerified !== true || user.membershipStatus === "suspended") return null;
-  const { productID, variantID } = selection.data;
+  const { productID, variantID, quantity } = selection.data;
   const terms = operationalTerms.safeParse(await readApprovedTerms(req, selection.data));
   if (!terms.success || terms.data.productID !== productID || terms.data.variantID !== variantID ||
     now < Date.parse(terms.data.saleStartsAt) || now >= Date.parse(terms.data.saleEndsAt)) return null;
@@ -55,7 +56,8 @@ export async function readNativeEditionQuote(
   }));
   if (!approval.success || !approval.data.shippingCountries.includes(terms.data.shippingCountry)) return null;
   const offer = await loadCommerceEditionOffer(req.payload, productID, req);
-  if (!offer || offer.edition.variantID !== variantID || offer.availableQuantity === null || offer.availableQuantity < 1) return null;
+  if (!offer || offer.edition.variantID !== variantID || offer.availableQuantity === null ||
+      offer.availableQuantity < quantity || quantity > offer.maximumQuantity) return null;
   const { edition, title, editionRuleVersion, editionKind, maximumQuantity, editionEntitlements } = offer;
   const variants = await req.payload.find({
     collection: "variants", draft: false, depth: 0, limit: 1, overrideAccess: true, req,
@@ -76,8 +78,8 @@ export async function readNativeEditionQuote(
     productVersion: offer.productVersion, publicationVersion: approval.data.updatedAt,
     edition, editionRuleVersion, editionKind, maximumQuantity, editionEntitlements,
     termsRevision, disclosureRevision, fulfillmentRevision, benefitRevision,
-    quantity: 1, currency: "KRW", shippingCountry: terms.data.shippingCountry,
-    unitAmount: offer.priceKRW, shippingAmount, totalAmount: offer.priceKRW + shippingAmount,
+    quantity, currency: "KRW", shippingCountry: terms.data.shippingCountry,
+    unitAmount: offer.priceKRW, shippingAmount, totalAmount: offer.priceKRW * quantity + shippingAmount,
   });
   return quote.success ? quote.data : null;
 }

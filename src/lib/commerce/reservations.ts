@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { PayloadRequest } from "payload";
-import { MAX_ORDER_UNITS, MEMBERSHIP_RELEASE, productMaximumPerPersonSchema } from "./contracts";
+import { MAX_ORDER_UNITS, MEMBERSHIP_ACCOUNT_LIMIT, MEMBERSHIP_RELEASE, productMaximumPerPersonSchema } from "./contracts";
 import { keyGrantStates, MEMBER_EVENT_GRANT, memberEventGrantOperationKey, parseKeyGrantTarget } from "./keys/contracts";
 import { assertGuestSponsorMembership } from "./membership";
 import { optionalRelationshipID, purchaseSnapshotSchema, reservationAllowance, type PurchaseSnapshot } from "./purchase-snapshot";
@@ -187,7 +187,10 @@ export async function accountAllowanceAdmits(req: PayloadRequest, { customerID, 
 export async function reservePurchase(input: ReservationInput): Promise<CommerceDocument> {
   const { req, attemptID, customerID, productID, eventID, releaseID, quantity, accountLimit, snapshotHash, variantID } = input;
   // The limit is the rule recorded in the hashed server snapshot, not a global constant.
-  if (!Number.isSafeInteger(accountLimit) || accountLimit < 1 || accountLimit > MAX_ORDER_UNITS || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > accountLimit) throw new Error("Purchase quantity exceeds the recorded account limit");
+  const physicalOnly = variantID != null && eventID === null;
+  if (!Number.isSafeInteger(accountLimit) || accountLimit < 1 || (!physicalOnly && accountLimit > MAX_ORDER_UNITS) ||
+      (variantID != null && eventID !== null && accountLimit !== MEMBERSHIP_ACCOUNT_LIMIT) ||
+      !Number.isSafeInteger(quantity) || quantity < 1 || quantity > accountLimit) throw new Error("Purchase quantity exceeds the recorded account limit");
   // Commerce v1 sells the membership token only: one allowance per account, across products.
   const ticket = input.ticketTarget === undefined ? null : guestTicketTarget.parse(input.ticketTarget);
   const memberTicket = input.memberTicketTarget === undefined ? null : sharedTicketTarget.parse(input.memberTicketTarget);

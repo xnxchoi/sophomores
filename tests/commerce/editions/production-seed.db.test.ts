@@ -54,7 +54,7 @@ test("the live shop's five editions seed once through Payload, and a rerun or a 
   assert.deepEqual([applied.applied, applied.status], [true, "complete"]);
   assert.deepEqual(applied.editions.map((edition) => edition.offer), productionEditions.map((edition) => ({
     title: edition.title, priceKRW: edition.priceKRW, maximumQuantity: 1,
-    editionRuleVersion: 2, ...edition.entitlements })));
+    editionRuleVersion: 3, ...edition.entitlements })));
   const media = await db.payload.findByID({ ...local, collection: "media", id: productionEditionIDs.placeholderImage });
   assert.equal(media.filename, PLACEHOLDER_FILENAME);
   // Configuring an existing event sets only its Unlock target: its cutoff and (un)approval stay as they were.

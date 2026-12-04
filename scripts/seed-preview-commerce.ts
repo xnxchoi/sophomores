@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
+import { pathToFileURL } from "node:url";
 import type { PostgresAdapter } from "@payloadcms/db-postgres";
 import type { SanitizedConfig } from "payload";
 import { z } from "zod";
@@ -8,6 +9,8 @@ import { loadTossConfig } from "../src/lib/commerce/toss/config";
 import { canSettleTestCard } from "../src/lib/commerce/payments/native-live";
 import { isStaffEmail } from "../src/lib/auth/staff-email";
 import { inClaimTransaction, lockCommerce } from "../src/lib/commerce/_shared/transaction";
+import { REFUND_CUTOFF_DAYS, refundCutoff } from "../src/lib/commerce/refund-policy";
+import { EDITION_I_EVENT_ID } from "../src/lib/commerce/keys/unlock/edition-i";
 
 const previewOrigin = "https://preview.sophomores.co";
 const editionPrefix = "c3a51e07-5d2b-4f6e-9a41-7e0b2d6f";
@@ -49,6 +52,19 @@ async function previewPolicies(effectiveDate: string) {
   return { terms: policy("terms"), privacy: policy("privacy"), refund: policy("refund") };
 }
 
+const refundDeadline = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+const previewGuestRule = `게스트 티켓은 Part I 시작 ${REFUND_CUTOFF_DAYS}일 전까지 환불을 요청할 수 있습니다.`;
+export function previewRefundPolicy(effectiveDate: string, partIStartsAt: unknown) {
+  const cutoff = refundCutoff(partIStartsAt);
+  return { effectiveDate, sections: [{ heading: notice, paragraphs: [
+    cutoff === null ? previewGuestRule : `${previewGuestRule} 이번 행사의 환불 마감은 ${refundDeadline.format(cutoff)}(한국 시간)입니다.`,
+    "책 단품은 반품과 환불이 가능합니다. 맞춤 제작하는 멤버십 포함 에디션은 구매자 사정으로 환불할 수 없습니다.",
+    "법령에 따른 구매자의 권리는 이 안내로 제한되지 않습니다.",
+  ] }] };
+}
+
 // node --import tsx scripts/seed-preview-commerce.ts --apply <existing-preview-super-admin-uuid>
 async function main() {
   const [mode, staffID, ...rest] = process.argv.slice(2);
@@ -78,20 +94,30 @@ async function main() {
     const local = { req, depth: 0, draft: false, overrideAccess: false } as const;
     // This boundary awaits native COMMIT; Payload's commitTransaction can swallow a failure.
     const changes = await inClaimTransaction(req, async () => {
-      await lockCommerce(req, ["seed-preview-commerce", ...productIDs.map((id) => `product:${id}`)]);
+      await lockCommerce(req, ["seed-preview-commerce", `event:${EDITION_I_EVENT_ID}`, ...productIDs.map((id) => `product:${id}`)]);
       const stored = await payload.findGlobal({ ...local, slug: "commerce-publication" });
       const draft = await payload.findGlobal({ ...local, slug: "commerce-publication", draft: true });
       const existing = commercePublicationSchema.safeParse(stored);
       const effectiveDate = existing.success ? existing.data.disclosure.policies.terms.effectiveDate : today;
-      const publication = commercePublicationSchema.parse({
+      const event = await payload.findByID({ ...local, collection: "commerce-events", id: EDITION_I_EVENT_ID, disableErrors: true,
+        select: { partIStartsAt: true } });
+      // Compare against the previous seed to identify its exact output, not as a source for new refund copy.
+      const policies = await previewPolicies(effectiveDate);
+      const priorSeed = commercePublicationSchema.parse({
         _status: "published", publicationApproved: true, physicalProductApproved: true,
         fulfillmentReady: true, addressRetentionApproved: true, shippingCountries: ["KR"],
-        disclosure: { seller: commerceDisclosure.seller, policies: await previewPolicies(effectiveDate) },
+        disclosure: { seller: commerceDisclosure.seller, policies },
       });
-      if (existing.success ? !isDeepStrictEqual(existing.data, publication) :
+      const refund = previewRefundPolicy(effectiveDate, event?.partIStartsAt);
+      const publication = { ...priorSeed, disclosure: { ...priorSeed.disclosure, policies: { ...policies, refund } } };
+      const canRefreshRefund = existing.success && isDeepStrictEqual(existing.data, priorSeed);
+      if (existing.success ? !isDeepStrictEqual(existing.data, publication) && !canRefreshRefund :
         [stored, draft].some((doc) => doc._status === "published" || doc.disclosure != null ||
           doc.shippingCountries?.length || doc.publicationApproved || doc.physicalProductApproved ||
           doc.fulfillmentReady || doc.addressRetentionApproved)) throw new Error("Existing publication was not made by this seed");
+      if (canRefreshRefund && !isDeepStrictEqual(commercePublicationSchema.safeParse(draft).data, existing.data)) {
+        throw new Error("Preview policy has a separate draft");
+      }
       const products = await Promise.all(productIDs.map((id) => payload.findByID({ ...local, collection: "products", id })));
       if (products.some((product) => product.commerceModel !== "native-edition-v2" ||
         product._status !== "published" || product.publicationApproved !== true ||
@@ -116,8 +142,8 @@ async function main() {
           ...(changeMaximum ? { maximumPerPerson: bookOnly.maximumPerPerson } : {}), _status: "published" } });
         updated++;
       }
-      if (!existing.success) await payload.updateGlobal({ ...local, slug: "commerce-publication", data: publication });
-      return { publicationCreated: !existing.success, productsUpdated: updated, effectiveDate, bookOnlyAvailableAfterHolds };
+      if (!existing.success || canRefreshRefund) await payload.updateGlobal({ ...local, slug: "commerce-publication", data: publication });
+      return { publicationCreated: !existing.success, publicationUpdated: canRefreshRefund, productsUpdated: updated, effectiveDate, bookOnlyAvailableAfterHolds };
     });
     if (changes.bookOnlyAvailableAfterHolds === null) {
       console.warn("Preview Book only: could not verify available stock for the published SKU; no stock changed.");
@@ -133,7 +159,7 @@ async function main() {
   }
 }
 
-main().catch(() => {
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) void main().catch(() => {
   // Driver and Payload errors can contain connection data or unpublished disclosure fields.
   console.error("Preview commerce seed stopped; check the preview target, staff account, and existing publication and shipping data.");
   process.exitCode = 1;

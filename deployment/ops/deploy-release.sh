@@ -166,32 +166,33 @@ else
   REF_PIN=()
 fi
 verify_attested() { # $1 image@sha256 digest, $2 certificate identity regexp, $3 release label (the commit)
-  local ref="$1" ident="$2" label="$3" out commit
+  # One verification, pinned to the label: cosign checks the certificate's own commit claim against the label, and its
+  # output is the only source for the attested commit. Every attestation for this digest must carry a commit that equals
+  # the label; one without a commit, or with another commit, is a refusal. No separate signed-commit guess is used.
+  local ref="$1" ident="$2" label="$3" out
   [ -x "$COSIGN" ] || { echo "cosign is not installed at $COSIGN"; return 1; }
   out="$(timeout 180 "$COSIGN" verify-attestation --type "$PREDICATE_TYPE" --certificate-identity-regexp "$ident" \
-    --certificate-oidc-issuer "$OIDC_ISSUER" "${COSIGN_REPO_PIN[@]}" "${REF_PIN[@]}" "$ref" 2>/dev/null)" || return 1
-  commit="$(printf '%s' "$out" | python3 -c '
+    --certificate-oidc-issuer "$OIDC_ISSUER" "${COSIGN_REPO_PIN[@]}" "${REF_PIN[@]}" \
+    --certificate-github-workflow-sha "$label" "$ref" 2>/dev/null)" || return 1
+  printf '%s' "$out" | python3 -c '
 import sys, json, base64
-ref_hex = sys.argv[1]
-text, dec, commits = sys.stdin.read(), json.JSONDecoder(), set()
-i = 0
+ref_hex, label = sys.argv[1], sys.argv[2]
+text, dec = sys.stdin.read(), json.JSONDecoder()
+found, i = 0, 0
 while True:
     while i < len(text) and text[i].isspace(): i += 1
     if i >= len(text): break
-    env, i = dec.raw_decode(text, i)
     try:
+        env, i = dec.raw_decode(text, i)
         st = json.loads(base64.b64decode(env["payload"]))
     except Exception:
-        continue
+        sys.exit(1)
     subjects = [x.get("digest", {}).get("sha256") for x in st.get("subject", [])]
-    if ref_hex in subjects and st.get("predicate", {}).get("commit"):
-        commits.add(st["predicate"]["commit"])
-if len(commits) != 1: sys.exit(1)
-print(next(iter(commits)))' "${ref##*@sha256:}")" || return 1
-  [ "$commit" = "$label" ] || return 1
-  timeout 180 "$COSIGN" verify-attestation --type "$PREDICATE_TYPE" --certificate-identity-regexp "$ident" \
-    --certificate-oidc-issuer "$OIDC_ISSUER" "${COSIGN_REPO_PIN[@]}" "${REF_PIN[@]}" \
-    --certificate-github-workflow-sha "$commit" "$ref" >/dev/null 2>&1 || return 1
+    if ref_hex not in subjects: continue
+    commit = st.get("predicate", {}).get("commit")
+    if commit != label: sys.exit(1)
+    found += 1
+sys.exit(0 if found else 1)' "${ref##*@sha256:}" "$label"
 }
 
 newest_backup() { find "$BACKUP_DIR" -maxdepth 1 -type f -name "$BACKUP_GLOB" -printf '%f\n' | sort | tail -1; }

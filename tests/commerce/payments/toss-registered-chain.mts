@@ -497,7 +497,15 @@ try {
         let captures = 0
         const lostProvider = {
           getPayment: async () => providerState(lost, captures ? 'DONE' : 'IN_PROGRESS'),
-          confirmPayment: async () => { captures++; throw new Error('Fixture: captured, then response lost') },
+          confirmPayment: async () => {
+            // Another connection models staff editing the reserved product.
+            // Its lock must be unavailable while the approval is in flight.
+            const contender = await payload.db.pool.query(
+              'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired', [`commerce:product:${lost.productID}`])
+            assert.equal(contender.rows[0]?.acquired, false, 'Approval released the reserved product lock')
+            captures++
+            throw new Error('Fixture: captured, then response lost')
+          },
         }
         const lostConfirm = await confirmation(payload, lost, { providerConfig: proof,
           expectedAmount: lost.expectedAmount, provider: lostProvider })
@@ -510,6 +518,9 @@ try {
           const unknown = await ledger(lost.transactionID)
           assert.equal(unknown.active?.state, 'unknown')
           assert.equal(captures, 1)
+          const after = await payload.db.pool.query(
+            'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired', [`commerce:product:${lost.productID}`])
+          assert.equal(after.rows[0]?.acquired, true, 'Lost approval response left a product lock held')
           assert.equal((await (await lostConfirm.runBrowser('fixture-card-recovery')).json()).outcome, 'ownership-unknown')
           const mismatched = await webhook(lost, async () => ({ ...providerState(lost, 'DONE'), customer: { id: 'wrong' } }))
           assert.equal(mismatched.status, 409)
@@ -527,6 +538,33 @@ try {
           assert.equal((await (await webhook(lost, lostProvider.getPayment)).json()).outcome, 'already-confirmed')
           console.log('PASS: periodic recovery settles the lost-response approval without confirming twice')
         } finally { configuredConfirm.handler = originalHandler }
+        await delay(1100)
+        const contended = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[0], null))
+        let contendedApprovals = 0
+        const contendedConfirmation = await confirmation(payload, contended, { providerConfig: proof,
+          expectedAmount: contended.expectedAmount, provider: {
+            getPayment: async () => providerState(contended, 'IN_PROGRESS'),
+            confirmPayment: async () => { contendedApprovals++; throw new Error('Unexpected approval') },
+          } })
+        const competingProduct = await payload.db.pool.connect()
+        try {
+          await competingProduct.query('BEGIN')
+          await competingProduct.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`commerce:product:${contended.productID}`])
+          const started = performance.now()
+          const result = await contendedConfirmation.runBrowser('fixture-card-recovery')
+          assert.ok(performance.now() - started < 8_000, 'Contended approval must not wait for the provider deadline')
+          assert.equal(result.status, 409)
+          assert.deepEqual(await result.json(), { outcome: 'review-required' })
+          assert.equal(contendedApprovals, 0)
+          const customerLock = await payload.db.pool.query(
+            'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired', [`commerce:paid-review-customer:${contended.customerID}`])
+          assert.equal(customerLock.rows[0]?.acquired, true, 'Preflight refusal must release the customer lock')
+          assert.equal((await ledger(contended.transactionID)).active, undefined)
+          assert.equal((await rowsFor(contended.transactionID)).reservations[0].state, 'reserved')
+        } finally {
+          try { await competingProduct.query('ROLLBACK') } finally { competingProduct.release() }
+        }
+        console.log('PASS: contended product refuses approval before POST and releases the customer lock')
         await delay(1100)
         const partialEvent = await seedEvent(payload, 'Fixture partial-cancellation admissions')
         const partial = await prepare(await seedNativeCart(payload, await seedMember(payload), editions[1], partialEvent))

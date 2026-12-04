@@ -283,16 +283,29 @@ export async function admitReconciliation(req: PayloadRequest, raw: Reconciliati
 export const hasReconciliationOwner = (req: PayloadRequest): boolean => owners.has(req)
 
 /** A timed-out transport may still be running. Its operation remains fenced/unknown. */
-export async function accountedProviderGet(req: PayloadRequest, paymentID: string, get: () => Promise<unknown>): Promise<unknown> {
+export async function accountedProviderGet<T>(req: PayloadRequest, paymentID: string, get: () => Promise<T>,
+  dispatchWithin?: (dispatch: () => Promise<T>) => Promise<T>): Promise<T> {
+  // The debit commits independently before a caller takes any effect locks.
   await debitProviderGet(req, paymentID)
   const scope = owner(req)
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let dispatched = false
+  const dispatch = async () => {
+    owner(req)
+    if (dispatched) throw new Error('Provider operation already dispatched')
+    dispatched = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await Promise.race([get(), new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Provider GET outcome unknown')), policy.providerDeadlineMs)
+      })])
+    } finally { if (timer) clearTimeout(timer) }
+  }
   try {
-    return await Promise.race([Promise.resolve().then(get), new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Provider GET outcome unknown')), policy.providerDeadlineMs)
-    })])
-  } catch (error) { if (!(error instanceof CompletedProviderResponse)) scope.poisoned = true; throw error }
-  finally { if (timer) clearTimeout(timer) }
+    return await (dispatchWithin ? dispatchWithin(dispatch) : dispatch())
+  } catch (error) {
+    if (dispatched && !(error instanceof CompletedProviderResponse)) scope.poisoned = true
+    throw error
+  }
 }
 
 function owner(req: PayloadRequest): Scope {

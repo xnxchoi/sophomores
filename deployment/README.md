@@ -5,9 +5,8 @@
 The owner selected the existing VPS and wants Hideaway taken down as Sophomores
 is deployed, rather than kept as a permanent parallel application. This records
 the deployment direction; it does not execute a stage or establish readiness.
-The existing [commerce/site launch plan](../docs/reference/commerce-launch-plan.md)
-remains governing: deployment is its final milestone, not a replacement plan,
-permission to omit unfinished functionality, or a marketing-only shortcut.
+The [current Sophomores plan](../docs/qa/auth-payment-nfc/consolidation.md) governs delivery.
+Deployment remains its final milestone, not permission to omit unfinished functionality.
 The fallback is **the currently running Hideaway installation**, not its newer,
 unconfirmed source. Record its image ID/digest, tag and observed time; a tag or
 Git version alone is not a recovery point.
@@ -24,11 +23,11 @@ an application, Nginx and PostgreSQL. Refresh that map before deciding what can
 stop. Do not assume sunsetting Hideaway authorizes interrupting LOSTINSEOUL or
 removing infrastructure Sophomores still needs.
 
-### Current planning checkpoint
+### Historical planning checkpoint (2026-11-12)
 
 - **2026-11-12 navigation update:** source/delivery checkpoint `701b1b8`,
   administrative dispatch base `1c77931`; exact delivered G1/B/S1 identities and
-  current ownership belong to the [single registry panel](../docs/To-Do%20List.md#current-maintenance-checkpoint).
+  ownership at that date are in the [archived registry](../docs/archive/planning-20261117/to-do-list.original.md#current-maintenance-checkpoint).
   Historical `30c947d`/catalogue-WIP observations are not current source identity.
   Recheck owner WIP before any future freeze (on 2026-11-12 no checkout showed
   `messages/en.json` dirty); this update inspects no credentials and creates no

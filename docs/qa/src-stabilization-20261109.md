@@ -4,7 +4,7 @@
 
 **Updated 2026-11-10 · CHECKPOINT COMPLETE; approved asset copies done, handoff ready for compaction.** This is the current
 commerce implementation checkpoint; historical checkpoints below remain evidence,
-not post-change acceptance. Contract: [approved commerce plan](../reference/commerce-launch-plan.md).
+not post-change acceptance. Contract: [approved commerce plan](../archive/planning-20261117/commerce-launch-plan.original.md).
 
 ### Compaction handoff — resume here
 
@@ -644,7 +644,7 @@ checkpoint after these notes supersedes their fixture/placeholder/no-request sta
 **Remaining / fragile final-pass gates — not included in this acceptance**
 - The owner revised the intended sale to shipped physical collectible coins with
   an event-invitation ownership benefit and a maximum of three per person. The
-  [current commerce launch plan](../reference/commerce-launch-plan.md) records the
+  [current commerce launch plan](../archive/planning-20261117/commerce-launch-plan.original.md) records the
   revised offer, address-search recommendation and queued payment branches.
   Current ticket-order TEST acceptance does not establish coin fulfillment,
   cumulative purchase limits or physical-goods returns readiness.

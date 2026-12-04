@@ -20,10 +20,10 @@ in [product-sales-page](../product-sales-page/README.md), widened here to the wh
 commerce section. The PG reviewer gets their own journey in this plan, rather than
 a single gap.
 
-**What still governs.** The [commerce launch plan](../commerce-launch-plan.md) and
-the [To-Do registry](../../To-Do%20List.md) stay in charge of delivery. This folder
-maps its flows onto their milestones and task IDs. It is not a parallel plan, and it
-does not reorder the launch critical path.
+**What governs now.** The [current Sophomores plan](../../qa/auth-payment-nfc/consolidation.md)
+governs delivery. The milestone and task IDs in this folder refer to the archived
+[launch plan](../../archive/planning-20261117/commerce-launch-plan.original.md)
+and [To-Do registry](../../archive/planning-20261117/to-do-list.original.md).
 
 ## The levels
 

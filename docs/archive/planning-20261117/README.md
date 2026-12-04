@@ -3,8 +3,8 @@
 These are byte-exact captures of plan and navigation inputs before DOC-01 consolidation on
 2026-11-17. They preserve requirements, owner decisions, failed reviews and dated
 evidence. They are historical records, not additional active plans or execution
-authority. Migration is still pending; until it lands, the original paths retain
-their existing authority.
+authority. The To-Do List and Commerce launch plan are retired; the
+[current Sophomores plan](../../qa/auth-payment-nfc/consolidation.md) governs delivery.
 
 | Capture | Original path | Relative-link base |
 | --- | --- | --- |

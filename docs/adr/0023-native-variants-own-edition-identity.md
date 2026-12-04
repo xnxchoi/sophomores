@@ -1,8 +1,10 @@
 # ADR-0023: Native variants own edition identity
 
 **Date**: 2026-11-18
-**Status**: accepted technical direction for scoped source design; not configuration, schema execution or purchase activation PortOne parts superseded by ADR-0047 (Toss Payments directly, 2026-12-02).
+**Status**: accepted and implemented in source: native variants determine SKU identity in checkout and are recorded in settlement and receipts (`bb23c7792`, `9b7f03537`). The five-edition rules are in `25bf45ac5`. ADR-0034 supersedes the legacy-preservation direction below, and ADR-0047 supersedes the old payment-provider path. This is not evidence of live sales.
 **Deciders**: Coordinator under ADR-0015 delegated technical discretion; retained Auth source assessment; Main Maintenance ADR custody
+
+The original decision and context below are retained as history. Use the status above for current scope.
 
 ## Context
 

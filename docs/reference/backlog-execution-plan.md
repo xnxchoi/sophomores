@@ -1,16 +1,16 @@
 # Backlog execution plan — isolated, resource-admitted local slices
 
-**2026-11-12 handoff compaction.** The [To-Do registry](../To-Do%20List.md)
-is the sole active progress/ownership panel, including exact delivered identities.
+**2026-11-12 handoff compaction.** The [To-Do registry](../archive/planning-20261117/to-do-list.original.md)
+was the progress and ownership panel for this historical handoff.
 This file owns bounded scope/dependencies/acceptance and stable routes, not a second
 tracker. [Original plan](../archive/handoff-20261112/backlog-execution-plan.original.md)
 retains complete historical specifications, routing output and failed approaches.
-The [commerce launch plan](commerce-launch-plan.md) governs; deployment stays final.
+The [commerce launch plan](../archive/planning-20261117/commerce-launch-plan.original.md) governed that handoff. See the [current Sophomores plan](../qa/auth-payment-nfc/consolidation.md) for active delivery.
 
 ## Loop contract
 
-**Now:** the owner resumed feature dispatch on 2026-11-12. Current handoff
-assignment states live in the [registry](../To-Do%20List.md#current-maintenance-checkpoint);
+**Historical checkpoint:** the owner resumed feature dispatch on 2026-11-12. Then-current handoff
+assignment states live in the [registry](../archive/planning-20261117/to-do-list.original.md#current-maintenance-checkpoint);
 the [preparation plan](../qa/handoff-prep-20261112/plan.md) and its executor contracts
 restricted those executors only (no nested reviewers, app workloads, commits or
 pushes). They do not restrict custodian review, scoped administrative commits,

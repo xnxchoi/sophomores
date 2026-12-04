@@ -1,7 +1,7 @@
 # ADR-0035: Single membership token per account
 
 **Date**: 2026-11-22 (decided 20–22 Nov)
-**Status**: accepted (owner) for the scope; account-scoped enforcement is with the Auth lane and under review
+**Status**: accepted and implemented in source. The reservation ledger shares one membership allowance per account across products and releases (`24552c5c9`, `bb23c7792`), separate from book-only and Guest Ticket allowances. This records source enforcement, not a live chain audit.
 **Deciders**: owner; Auth lane implements; written by Maintenance on coordinator dispatch
 
 ## Context
@@ -28,6 +28,6 @@ An account holds at most one membership token (Signet). The rule covers the memb
 ### Negative
 - The rule must be enforced per account across releases, not per order.
 
-### Risks
-- Codex found on 22 Nov that the membership limit was not yet account-scoped across releases. The Auth lane is fixing it; until then the server-side enforcement is not proven.
-- Customer copy in `messages/en.json` still says "coin" in nine strings; each should show the product's name.
+### Evidence
+
+The cross-product reservation case in `tests/commerce/domain/reservations.test.ts` exercises the shared allowance. The server also refuses a new membership reservation while an earlier membership grant is still live. Guest Ticket and book-only reservations use separate allowances.

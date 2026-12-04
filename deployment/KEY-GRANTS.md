@@ -117,10 +117,7 @@ lock refusals, parks, over-cap, fences) still mails at once, at most once per ki
 **Next, in order:** (1) grant as soon as a payment settles, with the tick kept as the catch-up; (2) if grant volume
 grows, consider a maintained relayer such as OpenZeppelin Relayer for nonce, gas-bump and retry handling.
 
-**POL budget:** a grant uses about 261,000 gas: about 0.074 POL at a busy 283 gwei, about 0.008–0.026 POL at 30–100
-gwei. The preflight refuses once the signer's balance falls below one per-transaction cap
-(`KEY_GRANT_POLYGON_MAX_COST_WEI`, 1.34 POL, the USD 0.10 budget in ADR-0026). Only the balance above the cap is
-spendable: 1.86 POL leaves about 0.52 POL, about 7 grants at busy gas or roughly 20–60 at normal gas.
+**POL budget:** preflight checks both confirmed and pending balances against the estimated cost of one likely-high grant, not the full per-transaction cap (`64fd3d160`). It samples 20 recent blocks, takes the higher of mean base fee plus two standard deviations or the latest base fee after two 12.5% increases, and adds the highest 90th-percentile priority fee in the sample. It budgets 350,000 gas plus a 50% margin and clips the result to `KEY_GRANT_POLYGON_MAX_COST_WEI`. If no base fees are returned, it uses the full cap. This is a balance check, not a separate reserve; every send still has to meet the approved cap (ADR-0026).
 
 ## Env keys (names only)
 | Key | Where | Default | Notes |
@@ -144,7 +141,7 @@ Use the normal guarded scheduled unit with the approved build, its dedicated sig
 fee cap and the public settings above in `config/key-job.env`. The live switch belongs only in
 `config/scheduled.env`; it is not inherited from the web app. No supervised first-run permit or preliminary
 purchase is a prerequisite. Before opening the queue, each live tick automatically checks chain 137, the signer's
-confirmed and pending POL against one transaction's approved cap, and grant-only authority on **both** pinned locks
+confirmed and pending POL against the preflight estimate described above, and grant-only authority on **both** pinned locks
 (no default admin, lock-manager or ownership; expected versions and no Signet role hook). A refusal exits without
 accessing the queue or broadcasting. The adapter still simulates each grant and enforces its gas/fee caps.
 These are runtime checks, not a report of the current balance, roles, installation or timer state.
@@ -167,8 +164,8 @@ identifiers or file references, never key material.
 - **Cap:** USD 0.10 per transaction (ADR-0026) as wei, `floor(0.10 / POL_USD × 10^18)`. At POL USD 0.074805
   (2 Dec) that is `1336809036829089024` (about 1.34 POL). A grant actually costs about 261,000 gas × the gas price: at
   283 gwei (2 Dec) about 0.074 POL, under USD 0.01.
-- **Signer balance:** each tick refuses with `insufficient_pol` while the signer's confirmed or pending POL is below
-  one cap. Keep at least the cap plus the expected grants' gas in `0x2CDb…5336`.
+- **Signer balance:** each tick refuses with `insufficient_pol` if either the confirmed or pending balance is below
+  the preflight estimate above. Fund the expected grants and allow for fee variation.
 - **Files:** `KJ/signer/polygon-key-granter.env` from `~/.config/sphmrs/polygon-key-granter.env`
   (`UNLOCK_LIVE_GRANTER_PRIVATE_KEY`, `UNLOCK_LIVE_GRANTER_ADDRESS`) and `KJ/rpc/polygon-rpc.env` from
   `~/.config/sphmrs/polygon-rpc.env` (`KEY_GRANT_POLYGON_RPC_URL`), each 1000:1000 0600.
@@ -333,7 +330,7 @@ done by the owner from the wallet that manages the Signet lock. Nothing on our h
   - `rpc_file_missing`, `rpc_file_symlink`, `rpc_file_not_regular`, `rpc_file_not_owner_only`, `rpc_file_unparsable`, `rpc_url_not_allowed`: the RPC file is absent, unsafe or not the Alchemy shape; `scripts/key-grant-rpc-check.ts` gives the same code.
   - `no_budget`: `KEY_GRANT_POLYGON_MAX_COST_WEI` is missing or invalid.
   - `edition_config_refused`: the configured wallet, event ID or lock set does not match the Edition I pins above.
-  - `insufficient_pol`: confirmed or pending POL is below the approved cap for one transaction.
+  - `insufficient_pol`: confirmed or pending POL is below the preflight estimate above.
   - `chain_mismatch`, `lock_version_mismatch`, `role_hook_set`, `signer_authority_refused`: unexpected chain, lock or signer authority.
   - `preflight_rpc_unavailable`: a required read failed; the next tick rechecks without relying on an earlier pass.
   - `signer_refused`: the signer file is missing, has the wrong mode, or holds the wrong key.

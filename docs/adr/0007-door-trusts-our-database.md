@@ -1,8 +1,10 @@
 # ADR-0007: The door checks our admissions list; guests show the QR key Unlock emails them, with an audited staff fallback
 
 **Date**: 2026-11-15
-**Status**: accepted (owner, 2026-11-15); the door half is superseded by ADR-0012 (2026-11-16): check-in runs on Events by Unlock
+**Status**: superseded. ADR-0012 replaces our admissions-list check-in; the owner confirmed Unlock as the sole check-in authority (`78b9f18d0`). The buyer receives guest QRs under ADR-0014 (`d1c633f3e`); the later desk recheck is governed by ADR-0045 (`e8e9c75ce`), not this ADR.
 **Deciders**: owner
+
+The original decision and context below are retained as history. Use the status above for current scope.
 
 ## Context
 

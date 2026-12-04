@@ -7,14 +7,13 @@ D1–D5 clarifications and physical-NFC activation proposal. The owner has not
 approved every detail of the earlier packet. Settled business rules below are
 owner decisions; architecture choices and acceptance work are labeled separately.
 
-The [commerce launch plan](commerce-launch-plan.md) remains the governing delivery
-plan. This supplement revises its admission/account policy, not its financial,
+The [commerce launch plan](../archive/planning-20261117/commerce-launch-plan.original.md) was the governing delivery plan for this historical packet. This supplement revises its admission/account policy, not its financial,
 shipping, public-auth, provider, recovery or deployment gates. Existing code may
 be replaced where necessary to deliver the agreed behavior; preserving its current
 shape is not a business constraint. No reset, destructive rewrite or remote action
 is authorized by that flexibility.
 
-Source task list: [owner To-Do List](<../To-Do List.md>),
+Source task list: [owner To-Do List](../archive/planning-20261117/to-do-list.original.md),
 lines 28–35. Tickets/accounts, Unlock exploration, wallet/NFC goals and purchase UI
 remain represented; none is deleted or marked implemented. Original routing IDs
 1a, 1b, 2 and 3 map to the execution slices below. NFC extends those workstreams.

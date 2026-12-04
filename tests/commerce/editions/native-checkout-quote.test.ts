@@ -34,7 +34,7 @@ const activeCart = { id: cartID, customer: "buyer", status: "active", currency: 
   items: [{ id: "line", product: productID, variant: "v", quantity: 1 }] };
 const address = { country: "KR", recipientName: "Fixture", phone: "01012345678", postalCode: "12345", addressLine1: "Fixture" } as const;
 
-function fixture({ approvedPublication = publication, carts = [activeCart], savedProduct = product } = {}) {
+function fixture({ approvedPublication = publication, carts = [activeCart], savedProduct = product, productMissing = false } = {}) {
   const req = {
     user: { collection: "users", id: "buyer", emailVerified: true },
     payload: {
@@ -45,7 +45,7 @@ function fixture({ approvedPublication = publication, carts = [activeCart], save
         if (args.collection === "carts") return { docs: carts };
         const rows = {
           orders: [],
-          products: [{ ...savedProduct, reservedQuantity: 0 }],
+          products: productMissing ? [] : [{ ...savedProduct, reservedQuantity: 0 }],
           variants: [sku],
           variantOptions: [{ id: "o", variantType: "type", label: "Chosen Edition", value: "book-only", updatedAt: "o1" }],
         };
@@ -86,6 +86,7 @@ test("checkout distinguishes an empty bag, an ended sale, and unreadable purchas
       savedProduct: { ...product, saleEndsAt },
     }).req), { kind: "unavailable" });
   }
+  assert.deepEqual(await readNativeCheckoutStateForMember(fixture({ productMissing: true }).req), { kind: "unavailable" });
   assert.deepEqual(await readNativeCheckoutStateForMember(fixture({
     carts: [{ ...activeCart, items: [{ ...activeCart.items[0]!, variant: "other" }] }],
   }).req), { kind: "unavailable" });

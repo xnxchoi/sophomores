@@ -2,6 +2,7 @@ import messages from "../../../../../messages/en.json";
 import { getLocale, getTranslations } from "next-intl/server";
 import { connection } from "next/server";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { createLocalReq, getPayload } from "payload";
 import config from "@payload-config";
 import { PageFrame } from "@/components/commerce/page-frame";
@@ -60,6 +61,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     }
   }
   if (nativeID) {
+    let unpublished = false;
     try {
       const payload = await getPayload({ config });
       // A native product goes only to E1's display projection, never into the legacy cart or settlement.
@@ -68,10 +70,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         // The ticket's name is its event's own (owner, 29 Nov: event wording from the event record).
         const event = await loadShopEvent(payload, [nativeID], await getLocale()).catch(() => null);
         native = { title: catalogue.product.title, offer: edition, ticketName: event?.ticketName ?? null };
-      } else if (catalogue.status === "unavailable" && catalogue.reason === "product-unpublished") fallback = "closed";
+      } else unpublished = catalogue.status === "unavailable" && catalogue.reason === "product-unpublished";
     } catch {
       console.error("Published checkout information is unavailable.");
     }
+    if (unpublished) redirect("/shop/editions");
   }
 
   const checkoutState = cartCheckout ? await readNativeCheckoutState() : "disabled";

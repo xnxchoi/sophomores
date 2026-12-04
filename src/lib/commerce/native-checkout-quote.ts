@@ -65,7 +65,6 @@ export async function readNativeCheckoutStateForMember(req: PayloadRequest): Pro
   if (!line) return { kind: "empty" };
   const storedProduct = await findNativeEditionProduct(req, line.product);
   if (req.user?.collection !== "users" || String(req.user.id) !== viewerID) return { kind: "unavailable" };
-  if (storedProduct === undefined) return { kind: "closed" };
   const product = nativeEditionProductSchema.safeParse(storedProduct);
   if (!product.success || product.data.id !== line.product) return { kind: "unavailable" };
   const startsAt = Date.parse(product.data.saleStartsAt);

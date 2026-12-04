@@ -1,5 +1,7 @@
 # Preview VPS operations
 
+Current state of the VPS (containers, scripts, locks, networks) is in [VPS-STATE.md](VPS-STATE.md); the write log is there too.
+
 **Host:** `hideawayseoul.com` (Ubuntu 24.04, 3.9 GiB). It serves preview.sophomores.co, the retired Hideaway holder page and the key-grant job.
 
 **Access:** as `deploy`, with its SSH key, then `sudo`.

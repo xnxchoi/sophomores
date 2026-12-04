@@ -10,8 +10,10 @@ import { isStaffEmail } from "../src/lib/auth/staff-email";
 import { inClaimTransaction, lockCommerce } from "../src/lib/commerce/_shared/transaction";
 
 const previewOrigin = "https://preview.sophomores.co";
-const productIDs = ["1001", "1002", "1003", "1004", "1005"]
-  .map((suffix) => `c3a51e07-5d2b-4f6e-9a41-7e0b2d6f${suffix}`);
+const editionPrefix = "c3a51e07-5d2b-4f6e-9a41-7e0b2d6f";
+const productIDs = ["1001", "1002", "1003", "1004", "1005"].map((suffix) => `${editionPrefix}${suffix}`);
+const bookOnly = { productID: `${editionPrefix}1001`, variantID: `${editionPrefix}3001`, maximumPerPerson: 4 } as const;
+const stockCounters = z.object({ inventory: z.int().nonnegative(), reservedQuantity: z.int().nonnegative() });
 const notice = "Preview test text, not final policy";
 const shipping = { shippingFeeKRW: 3000, dispatchSchedule: "Ships 18 Dec" };
 const policyHeadings = {
@@ -97,18 +99,34 @@ async function main() {
         (product.dispatchSchedule?.trim() && product.dispatchSchedule !== shipping.dispatchSchedule))) {
         throw new Error("Unexpected Edition I publication or shipping data");
       }
+      // Reservations and staff stock adjustments use the product lock held above.
+      const { docs: bookSKUs } = await payload.find({ ...local, collection: "variants", limit: 2, pagination: false,
+        where: { product: { equals: bookOnly.productID }, _status: { equals: "published" }, publicationApproved: { equals: true } },
+        select: { inventory: true },
+      });
+      const bookStock = stockCounters.safeParse({ inventory: bookSKUs[0]?.inventory,
+        reservedQuantity: products.find((product) => product.id === bookOnly.productID)?.reservedQuantity });
+      const bookOnlyAvailableAfterHolds = bookSKUs.length === 1 && bookSKUs[0]?.id === bookOnly.variantID && bookStock.success
+        ? Math.max(0, bookStock.data.inventory - bookStock.data.reservedQuantity) : null;
       let updated = 0;
       for (const product of products) {
-        if (product.shippingFeeKRW === shipping.shippingFeeKRW && product.dispatchSchedule === shipping.dispatchSchedule) continue;
-        await payload.update({ ...local, collection: "products", id: product.id, data: { ...shipping, _status: "published" } });
+        const changeMaximum = product.id === bookOnly.productID && product.maximumPerPerson !== bookOnly.maximumPerPerson;
+        if (!changeMaximum && product.shippingFeeKRW === shipping.shippingFeeKRW && product.dispatchSchedule === shipping.dispatchSchedule) continue;
+        await payload.update({ ...local, collection: "products", id: product.id, data: { ...shipping,
+          ...(changeMaximum ? { maximumPerPerson: bookOnly.maximumPerPerson } : {}), _status: "published" } });
         updated++;
       }
       if (!existing.success) await payload.updateGlobal({ ...local, slug: "commerce-publication", data: publication });
-      return { publicationCreated: !existing.success, productsUpdated: updated, effectiveDate };
+      return { publicationCreated: !existing.success, productsUpdated: updated, effectiveDate, bookOnlyAvailableAfterHolds };
     });
+    if (changes.bookOnlyAvailableAfterHolds === null) {
+      console.warn("Preview Book only: could not verify available stock for the published SKU; no stock changed.");
+    } else if (changes.bookOnlyAvailableAfterHolds < bookOnly.maximumPerPerson) {
+      console.warn(`Preview Book only: only ${changes.bookOnlyAvailableAfterHolds} units available after holds; no stock changed.`);
+    }
     console.log(JSON.stringify({ target: "preview", ...changes, previewTestValues: {
       approvals: ["publication", "physical product", "fulfillment", "address retention"],
-      shippingCountries: ["KR"], policies: notice, ...shipping,
+      shippingCountries: ["KR"], policies: notice, bookOnlyMaximumPerPerson: bookOnly.maximumPerPerson, ...shipping,
     } }));
   } finally {
     await payload.destroy();

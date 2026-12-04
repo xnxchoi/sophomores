@@ -1680,19 +1680,19 @@
       "help": "도움말"
     },
     "app_site_me_settings_general_page_client": {
-      "languageSetToEnglish": "언어를 영어로 설정했어요.",
+      "languageSetToEnglish": "언어를 영어로 바꿨어요.",
       "general": "일반",
       "language": "언어",
-      "english": "영어",
+      "english": "English",
       "defaultInterfaceAndCommunication": "화면과 안내에 사용하는 기본 언어",
       "themeAtmosphere": "테마",
       "cinematicDark": "시네마틱 다크",
       "deepNeutralPaletteOptimizedForHighDynamicRangeDisplays": "어두운 무채색이에요.",
       "fixed": "고정",
-      "languageSetKorean": "언어를 한국어로 설정했어요.",
-      "koreanEventInformation": "한국어 행사 안내 및 알림",
+      "languageSetKorean": "언어를 한국어로 바꿨어요.",
+      "koreanEventInformation": "한국어 행사 안내와 알림",
       "languageFallback": "한국어 번역이 없는 화면 문구는 영어로 보여요.",
-      "korean": "",
+      "korean": "한국어",
       "languageSaving": "언어를 바꾸는 중…",
       "browserLanguageUpdated": "이 브라우저의 언어를 바꿨어요.",
       "languageChangeUnconfirmed": "언어가 바뀌었는지 확인하지 못했어요. 다시 시도해주세요.",
@@ -1723,7 +1723,7 @@
       "signOutOtherDevices": "다른 기기에서 로그아웃하기",
       "signingOutOtherDevices": "로그아웃하는 중…",
       "authenticationMethods": "인증 방법",
-      "emailOTPMagicLink": "이메일 인증 코드 및 로그인 링크",
+      "emailOTPMagicLink": "이메일 인증 코드와 로그인 링크",
       "googleAccount": "Google 계정",
       "singleSignOnViaGoogleIdentity": "Google 계정으로 로그인",
       "linked": "연결됨",
@@ -1997,7 +1997,7 @@
         "title": "상품 안내"
       },
       "help": {
-        "title": "다른 도움이 필요하세요?",
+        "title": "다른 도움이 필요한가요?",
         "link": "도움말 보기"
       },
       "orders": {

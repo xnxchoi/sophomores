@@ -489,7 +489,8 @@
     "messageConfirmationSuccess": "소식 받기를 확인했어요.",
     "messageConfirmationInvalid": "이 링크는 더 이상 쓸 수 없어요.",
     "messageConfirmationRetry": "소식 받기를 확인하지 못했어요. 다시 시도해주세요.",
-    "submitFailed": "사전 등록을 저장하지 못했어요. 다시 시도해주세요."
+    "submitFailed": "사전 등록을 저장하지 못했어요. 다시 시도해주세요.",
+    "backToBeginning": "처음으로 ↑"
   },
   "Staff": {
     "bankTransfer": {
@@ -1583,7 +1584,15 @@
       "signingOut": "로그아웃하는 중…",
       "accountDetails": "계정 정보",
       "displayName": "이름",
-      "notProvided": "정보 없음"
+      "notProvided": "정보 없음",
+      "membershipStatus": {
+        "applicant": "승인 대기",
+        "invited": "초대됨",
+        "approved": "승인됨",
+        "staff": "스태프",
+        "waitlist": "대기자 명단",
+        "suspended": "이용 정지"
+      }
     },
     "app_site_me_settings_addresses_page": {
       "title": "배송지",
@@ -1655,7 +1664,6 @@
       "removePasskeyAction": "삭제하기",
       "noPasskeyRecordsShown": "표시할 패스키 기록이 없어요.",
       "sessionRecords": "세션 기록",
-      "sessionRecordsDescription": "이 화면을 열 때 불러온 기록이에요.",
       "recordedIpAddress": "기록된 IP 주소",
       "recordNotProvided": "정보 없음",
       "recordCreated": "기록 생성일",

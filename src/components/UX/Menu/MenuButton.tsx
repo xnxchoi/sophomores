@@ -178,7 +178,9 @@ const t = useTranslations("Customer.menuButton");
       className={cn(
         "rp_btn relative flex h-6 max-md:h-8! phone:h-7! items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs backdrop-blur-[var(--header-button-blur,24px)] outline-none",
         "leading-[140%] font-normal tracking-[-0.01em]",
-        "overflow-hidden transition-[border-color,background-color] duration-300 ease-out-power3 hover:border-current! hover:bg-transparent! data-[state=true]:border-current! data-[state=true]:bg-transparent!",
+        // A 44 px target around the pill without changing it (AGENTS touch rule; Hamlet's pass, 4 Dec: it measured 37 × 32).
+        "after:absolute after:top-1/2 after:left-1/2 after:h-full after:min-h-11 after:w-full after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']",
+        "transition-[border-color,background-color] duration-300 ease-out-power3 hover:border-current! hover:bg-transparent! data-[state=true]:border-current! data-[state=true]:bg-transparent!",
         className
       )}
       style={{
@@ -198,9 +200,11 @@ const t = useTranslations("Customer.menuButton");
       <span aria-hidden="true" className="invisible text-xs font-[350] tracking-[-0.01em] whitespace-nowrap">
         {t("menu")}
       </span>
+      {/* The labels slide inside this clip; the pill itself no longer clips, so its ::after target can reach 44 px. */}
+      <span className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden rounded-full">
       <m.span
         ref={menuTextRef}
-        className="menu__button-text absolute block h-full text-xs font-[350] leading-[21px] max-md:leading-[30px]! phone:leading-[26px]! tracking-[-0.01em] text-center"
+        className="menu__button-text absolute block h-full whitespace-nowrap text-xs font-[350] leading-[21px] max-md:leading-[30px]! phone:leading-[26px]! tracking-[-0.01em] text-center"
         data-themed="color"
         aria-hidden="false"
         data-toggle="ON"
@@ -211,7 +215,7 @@ const t = useTranslations("Customer.menuButton");
       <m.span
         style={{ y: closeY }}
         ref={closeTextRef}
-        className="menu__button-close absolute flex! h-full items-center text-xs font-[350] leading-[21px] tracking-[-0.01em] text-center max-md:leading-[30px]! phone:leading-[26px]!"
+        className="menu__button-close absolute flex! h-full items-center whitespace-nowrap text-xs font-[350] leading-[21px] tracking-[-0.01em] text-center max-md:leading-[30px]! phone:leading-[26px]!"
         aria-hidden="true"
       >
         <span data-themed="color" data-toggle="OFF">
@@ -241,6 +245,7 @@ const t = useTranslations("Customer.menuButton");
           </svg>
         </m.span>
       </m.span>
+      </span>
     </MotionPillButton>
   );
 };

@@ -2,15 +2,15 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useTransition } from "react";
-import { setUserLocale } from "@/lib/i18n/locale";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/core/Button";
-import { locales, type Locale } from "@/i18n/locales";
+import { locales, writeLocaleCookie, type Locale } from "@/i18n/locales";
+import { useRouter } from "next/navigation";
 
 /**
  * The footer's language switch, ported from The Hideaway's footer LocaleSwitch (Shells/Footer/LocaleSwitch.tsx).
- * It sets the same NEXT_LOCALE cookie as Settings > General (setUserLocale); the server action returns the page in
- * the new language in one round trip (Next docs, cookies: "Understanding Cookie Behavior in Server Functions").
+ * It writes the NEXT_LOCALE cookie for both hosts (writeLocaleCookie) and refreshes the route, so the page comes back in
+ * the new language in place. The earlier server action left the shop host unchanged on preview (Hamlet's pass, 4 Dec).
  * Nothing changes until a visitor picks a language, so a choice saved in Settings stays until they pick again.
  * Core Button (owner, 27 Nov: buttons go through it, so the cursor reacts), styled as The Hideaway's small text; each is a
  * 44 px target around the label.
@@ -36,6 +36,7 @@ export function FooterLocaleSwitch() {
 function LocaleButton({ locale }: { locale: Locale }) {
   const t = useTranslations("Interface.seller");
   const current = useLocale();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const active = current === locale;
   return (
@@ -45,7 +46,10 @@ function LocaleButton({ locale }: { locale: Locale }) {
       lang={locale}
       aria-pressed={active}
       disabled={pending || active}
-      onClick={() => startTransition(() => setUserLocale(locale))}
+      onClick={() => {
+        writeLocaleCookie(locale);
+        startTransition(() => router.refresh());
+      }}
       className={cn(
         // bg-transparent holds through Arc's ghost hover and press grounds, which would show as grey chips on the footer.
         // 9 px: the footer's floor (owner, 28 Nov: about a third of its size). No ground-coloured halo: it was cut from

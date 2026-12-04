@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { Globe, LoaderCircle } from "lucide-react";
 import type { User } from "@/payload-types";
 import { setUserLocale } from "@/lib/i18n/locale";
+import { writeLocaleCookie } from "@/i18n/locales";
 import { SubRouteHeader } from "@/components/settings/SubRouteHeader";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -31,7 +32,7 @@ export default function GeneralSectionClient({ user }: GeneralSectionClientProps
 
     try {
       // Keep the existing browser-cookie fallback if the action cannot respond.
-      document.cookie = `NEXT_LOCALE=${target}; path=/; max-age=31536000; SameSite=Lax`;
+      writeLocaleCookie(target);
       await setUserLocale(target);
       setStatus("saved");
     } catch {

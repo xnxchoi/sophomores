@@ -10,6 +10,7 @@ import { sectionHeightVh } from "@/lib/teaser/step-motion";
 import { useFooterPlayback } from "@/hooks/use-footer-playback";
 import { useTeaserContent } from "./content-provider";
 import { Button } from "@/components/core/Button";
+import { useTranslations } from "next-intl";
 import { footerFlameLayers, invitationTiming } from "@/lib/motion-tokens";
 
 export { Hero } from "./hero";
@@ -63,6 +64,7 @@ export function Invitation({
   renderBackdrop?: (active: boolean) => ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
+  const t = useTranslations("PreLaunch");
   const content = useTeaserContent();
   const footerPlayback = useFooterPlayback(ref);
   const navigateHome = useHomeNavigation();
@@ -156,7 +158,7 @@ export function Invitation({
           href="#problem"
           onClick={navigateHome}
         >
-          Back to the beginning ↑
+          {t("backToBeginning")}
         </Link>
         <span>{content.footerDomain}</span>
       </footer>

@@ -489,7 +489,8 @@
     "messageConfirmationSuccess": "You confirmed your updates.",
     "messageConfirmationInvalid": "This link is no longer valid.",
     "messageConfirmationRetry": "We couldn’t confirm your updates. Try again.",
-    "submitFailed": "We couldn't save your sign-up. Try again."
+    "submitFailed": "We couldn't save your sign-up. Try again.",
+    "backToBeginning": "Back to the beginning ↑"
   },
   "Staff": {
     "bankTransfer": {
@@ -1583,7 +1584,15 @@
       "signingOut": "Signing out…",
       "accountDetails": "Account details",
       "displayName": "Name",
-      "notProvided": "Not provided"
+      "notProvided": "Not provided",
+      "membershipStatus": {
+        "applicant": "Applicant",
+        "invited": "Invited",
+        "approved": "Approved",
+        "staff": "Staff",
+        "waitlist": "Waitlisted",
+        "suspended": "Suspended"
+      }
     },
     "app_site_me_settings_addresses_page": {
       "title": "Addresses",
@@ -1655,7 +1664,6 @@
       "removePasskeyAction": "Remove",
       "noPasskeyRecordsShown": "No passkey records to display.",
       "sessionRecords": "Session records",
-      "sessionRecordsDescription": "These records were loaded when this view opened.",
       "recordedIpAddress": "Recorded IP address",
       "recordNotProvided": "Not provided",
       "recordCreated": "Record created",

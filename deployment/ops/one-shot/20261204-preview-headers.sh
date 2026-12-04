@@ -17,7 +17,7 @@ export TZ=Asia/Seoul
 H=/var/lib/sophomores-ops/preview-vps-20261015/sophomores-preview.conf   # host side of the single-file bind mount
 C=/etc/nginx/sites-enabled/sophomores-preview.conf                       # container side
 BASE_SHA=d12104476de576d6354009f9d53b596771c1d934b5e71fdcad25295ebb7477bf # live candidate v3 (7bdf79c95), read 4 Dec 02:16 UTC
-NEW_SHA=59142cdae6bb8ed62457593a3ed40f78854387a5c64c74cde59c77c0fdd39b7a # the fixed file (f6349b183 + 769182664)
+NEW_SHA=e63c4bf5d9b56613bad05a14df5ea0a1726208677c10bbfed2b85b9e4fe95a43 # the fixed file (f6349b183 + 769182664)
 OPS=/var/lib/sophomores-ops/preview-headers-20261204
 RUN="$OPS/$(date -u +%Y%m%dT%H%M%SZ)"
 ORIG="$RUN/sophomores-preview.conf.orig"; RECEIPT="$RUN/receipt.txt"

@@ -8,7 +8,7 @@ import { LazyMotion, domAnimation } from "motion/react";
 import { CursorProvider, DeviceProvider } from "@/providers/RP_Pro";
 import { SiteErrorView } from "./(site)/_site-error/site-error-view";
 import { cn } from "@/lib/utils";
-import { message, NarcissianNectare, Pretendard } from "../../fonts";
+import { message, NarcissianNectare } from "../../fonts";
 
 type Copy = { locale: "en" | "ko"; messages: AbstractIntlMessages };
 
@@ -62,7 +62,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
     <html
       lang={copy.locale}
       data-theme="dark"
-      className={cn("dark", message.variable, NarcissianNectare.variable, Pretendard.variable)}
+      className={cn("dark", message.variable, NarcissianNectare.variable)}
     >
       <body className="bg-background text-foreground">
         <NextIntlClientProvider locale={copy.locale} messages={copy.messages}>

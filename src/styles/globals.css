@@ -8,6 +8,8 @@
 @import "./sophomores-palette.css";
 @import "./shadow-theme.css";
 @import "./teaser-theme.css";
+/* Korean behind Helvetica: Pretendard GOV Variable, split by unicode-range (see the file). */
+@import "./pretendard-gov-subset.css";
 /* Keep site discovery explicit and exclude the separate authentication entry. */
 @source "../app/(site)";
 @source "../components";
@@ -91,8 +93,9 @@
      get the sans. Use tabular-nums where digits must line up. tests/quality/styling/no-mono.test.ts guards it.
    - heading: the sans stack (owner, 23 Nov: "Headings follow the same rule - Helvetica with Pretendard
      fallback"); it was Geist Mono. Display-size titles use font-display instead.
-   Pretendard loads once, through fonts.ts (--font-pretendard). */
+   Pretendard is the official dynamic subset (pretendard-gov-subset.css): only the chunks a page's Hangul needs load. */
 @theme inline {
+  --font-pretendard: "Pretendard GOV Variable";
   --font-sans:
     "Sophomores Sans", "Helvetica Neue", Helvetica, var(--font-pretendard), Arial,
     sans-serif;

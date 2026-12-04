@@ -10,7 +10,7 @@ import { VerificationMessages } from "@/components/Authentication/phone-verifica
 import { verificationCatalogues } from "@/lib/phone-verification/messages.server";
 import { accountSheetNamespaces } from "@/i18n/client-namespaces";
 import { CursorProvider, DeviceProvider, HAStoreProvider } from "@/providers/RP_Pro";
-import { message, NarcissianNectare, Pretendard } from "../../../fonts";
+import { message, NarcissianNectare } from "../../../fonts";
 
 // No loading boundary: a streaming fallback requires JS to reveal the form.
 export default async function NfcRootLayout({ children }: { children: ReactNode }) {
@@ -19,7 +19,7 @@ export default async function NfcRootLayout({ children }: { children: ReactNode 
   return (
     <html
       lang={locale}
-      className={cn("dark", message.variable, NarcissianNectare.variable, Pretendard.variable)}
+      className={cn("dark", message.variable, NarcissianNectare.variable)}
       data-theme="dark"
     >
       <body className="bg-background text-foreground">

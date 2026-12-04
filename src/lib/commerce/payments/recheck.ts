@@ -2,8 +2,8 @@ import { createLocalReq, type Payload } from 'payload'
 import { z } from 'zod'
 import { withCommerceWrite } from '../access'
 import { createCommerce, findCommerce, inCommerceTransaction, updateCommerce } from '../_shared/transaction'
-import { tossKeyFingerprint, type TossConfig } from '../toss/config'
-import type { AdapterDependencies } from './adapter'
+import { tossKeyFingerprint } from '../toss/config'
+import { adapterConfig, type AdapterDependencies } from './adapter'
 import { reconcileProviderPayment } from './endpoints'
 import { paymentIdFromOrderId } from './payment-id'
 import { reconciliationPolicy } from './policy'
@@ -14,8 +14,9 @@ const batchSize = 12
 const tickMs = 25_000
 
 /** One bounded batch under the runner's cross-host lock, independently of the grant signer. */
-export async function runPaymentRecheck(payload: Payload, config: TossConfig, deps: AdapterDependencies = {}, now = Date.now) {
+export async function runPaymentRecheck(payload: Payload, deps: AdapterDependencies = {}, now = Date.now) {
   const req = await createLocalReq({}, payload)
+  const config = adapterConfig(deps, req)
   const started = now()
   const previous = await findCommerce(req, 'commerce-reconciliations', 'scope', paymentRecheckScope)
   const after = previous ? paymentRecheckState.parse(previous.state).after : null
@@ -32,7 +33,7 @@ export async function runPaymentRecheck(payload: Payload, config: TossConfig, de
   for (const row of found.docs) {
     if (now() - started >= tickMs) break
     try {
-      const response = await reconcileProviderPayment(await createLocalReq({}, payload), paymentIdFromOrderId(row.id), { ...deps, config }, undefined, true)
+      const response = await reconcileProviderPayment(await createLocalReq({}, payload), paymentIdFromOrderId(row.id), deps, undefined, true)
       // Only the shared transport ceiling stops the batch. A broken attempt must
       // not block the cursor and starve later attempts.
       if (response.status === 503 && (await response.json()).outcome === 'rate-stop') break

@@ -172,7 +172,6 @@ export default function SecuritySectionClient({
           <h2 id="security-sessions-heading" className="font-heading text-xl tracking-tight">{t("sessionRecords")}</h2>
           <span className="font-sans text-xs text-muted-foreground">{t("displayedRecordCount", { count: sessions.length })}</span>
         </div>
-        <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">{t("sessionRecordsDescription")}</p>
         {sessions.length > 0 ? (
           <ul className="mt-6 divide-y divide-border border-y border-border">
             {sessions.map((sess) => (

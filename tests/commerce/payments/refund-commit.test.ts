@@ -37,6 +37,7 @@ test("staff refund sends the cancellation only after the native refund-request c
     let cancels = 0;
     let reconciles = 0;
     Object.assign(req.payload, {
+      logger: { warn: () => {} },
       findByID: async ({ collection }: { collection: string }) => {
         if (collection === "transactions") return row;
         assert.equal(collection, "orders");
@@ -63,7 +64,7 @@ test("staff refund sends the cancellation only after the native refund-request c
       reconcile: async () => { reconciles++; },
     } });
     if (commitAcknowledged) assert.deepEqual(await refund(), { outcome: "requested" });
-    else await assert.rejects(refund, /Payment transaction outcome unknown/);
+    else assert.deepEqual(await refund(), { outcome: "record-unconfirmed" });
     assert.equal(writes, 1);
     assert.equal(cancels, Number(commitAcknowledged));
     assert.equal(reconciles, Number(commitAcknowledged));

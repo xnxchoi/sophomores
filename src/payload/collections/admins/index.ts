@@ -63,7 +63,6 @@ export const Admins: CollectionConfig = {
         { label: staffLabel.teamViewOnly, value: "viewer" }
       ],
       required: true,
-      admin: { description: staffLabel.adminRoleDescription }
     },
     {
       // Setlist curator authority is granted, never derived: provisioning from a

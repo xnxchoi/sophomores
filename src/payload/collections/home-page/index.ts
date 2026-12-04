@@ -423,8 +423,7 @@ export const HomePage: CollectionConfig = {
               labels: { singular: staffLabel.storyCard, plural: staffLabel.storyCards },
               admin: {
                 condition: () => false,
-                description: staffLabel.retiredCopyDescription,
-              },
+                },
               fields: [
                 {
                   name: "title",
@@ -459,8 +458,7 @@ export const HomePage: CollectionConfig = {
               labels: { singular: staffLabel.chatMessage, plural: staffLabel.chatMessages },
               admin: {
                 condition: () => false,
-                description: staffLabel.retiredCopyDescription,
-              },
+                },
               fields: [
                 {
                   name: "from",
@@ -488,7 +486,6 @@ export const HomePage: CollectionConfig = {
               minRows: 0,
               maxRows: 3,
               labels: { singular: staffLabel.orbitStage, plural: staffLabel.orbitStages },
-              admin: { description: staffLabel.orbitStagesDescription },
               fields: [
                 {
                   name: "title",
@@ -513,7 +510,6 @@ export const HomePage: CollectionConfig = {
               name: "orbitReturn",
               type: "text",
               localized: true,
-              admin: { description: staffLabel.orbitReturnDescription },
             },
             {
               // Not "texts": its table would be home_page_texts, the name Payload's Postgres adapter reserves for a
@@ -523,7 +519,6 @@ export const HomePage: CollectionConfig = {
               minRows: 0,
               maxRows: 6,
               labels: { singular: staffLabel.storyText, plural: staffLabel.storyTexts },
-              admin: { description: staffLabel.storyTextsDescription },
               fields: [
                 {
                   name: "text",
@@ -537,43 +532,36 @@ export const HomePage: CollectionConfig = {
               name: "commentaryLine1",
               type: "textarea",
               localized: true,
-              admin: { description: staffLabel.commentaryDescription },
             },
             {
               name: "closingHeadline",
               type: "textarea",
               localized: true,
-              admin: { description: staffLabel.closingHeadlineDescription },
             },
             {
               name: "lightLine",
               type: "text",
               localized: true,
-              admin: { description: staffLabel.lightLineDescription },
             },
             {
               name: "eventPitch",
               type: "textarea",
               localized: true,
-              admin: { description: staffLabel.eventPitchDescription },
             },
             {
               name: "ticketsOpenLabel",
               type: "text",
               localized: true,
-              admin: { description: staffLabel.ticketsOpenLabelDescription },
             },
             {
               name: "perksLine",
               type: "text",
               localized: true,
-              admin: { description: staffLabel.perksLineDescription },
             },
             {
               name: "preRegisterLabel",
               type: "text",
               localized: true,
-              admin: { description: staffLabel.preRegisterLabelDescription },
             },
           ],
         },
@@ -589,7 +577,7 @@ export const HomePage: CollectionConfig = {
               defaultValue:
                 "Experienced Enough To Know Better. Curious Enough To Go Anyway.",
               required: true,
-                  admin: { condition: () => false, description: staffLabel.retiredCopyDescription },
+                  admin: { condition: () => false },
             },
             {
               name: "values",
@@ -615,7 +603,7 @@ export const HomePage: CollectionConfig = {
               localized: true,
               defaultValue: "Go ahead, take a light...",
               required: true,
-                  admin: { condition: () => false, description: staffLabel.retiredCopyDescription },
+                  admin: { condition: () => false },
             },
             {
               type: "row",
@@ -626,7 +614,7 @@ export const HomePage: CollectionConfig = {
                   localized: true,
                   defaultValue: "The first invitation",
                   required: true,
-                  admin: { condition: () => false, description: staffLabel.retiredCopyDescription },
+                  admin: { condition: () => false },
                 },
                 {
                   name: "rsvpButtonSubtext",
@@ -634,7 +622,7 @@ export const HomePage: CollectionConfig = {
                   localized: true,
                   defaultValue: "In ~10 days",
                   required: true,
-                  admin: { condition: () => false, description: staffLabel.retiredCopyDescription },
+                  admin: { condition: () => false },
                 },
               ],
             },

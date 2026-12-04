@@ -28,8 +28,7 @@ export const BusinessInfo: GlobalConfig = {
     { name: "customerServiceEmail", type: "email", label: label.customerServiceEmail },
     // Korean e-commerce disclosure: the hosting service provider (호스팅서비스 제공자). Optional, so the other facts still
     // count as complete without it; the footer prints it once it is filled.
-    { name: "hostingProvider", type: "text", localized: true, label: label.hostingProvider,
-      admin: { description: label.hostingProviderDescription } },
+    { name: "hostingProvider", type: "text", localized: true, label: label.hostingProvider },
     { name: "terms", type: "richText", label: label.termsOfUse, editor: policyEditor, localized: true },
     { name: "privacy", type: "richText", label: label.privacyPolicy, editor: policyEditor, localized: true },
     { name: "refund", type: "richText", label: label.refundShippingPolicy, editor: policyEditor, localized: true },

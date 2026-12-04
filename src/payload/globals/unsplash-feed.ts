@@ -19,10 +19,9 @@ export const UnsplashFeed: GlobalConfig = {
     // The owner's mood collection (Hideaway's UNSPLASH_COLLECTION_ID).
     { name: "collectionID", type: "text", defaultValue: "ss4mf7XDnBo", label: label.unsplashCollectionID,
       admin: { description: label.unsplashCollectionIDHelp } },
-    { name: "refreshHours", type: "number", defaultValue: 24, min: 1, max: 720, label: label.unsplashRefreshHours,
-      admin: { description: label.unsplashRefreshHoursHelp } },
+    { name: "refreshHours", type: "number", defaultValue: 24, min: 1, max: 720, label: label.unsplashRefreshHours },
     // Which empty image fields take a photo from the feed (owner, 4 Dec); each record can override its own.
-    { name: "placeholders", type: "group", label: label.unsplashPlaceholders, admin: { description: label.unsplashPlaceholdersHelp },
+    { name: "placeholders", type: "group", label: label.unsplashPlaceholders,
       fields: [
         { name: "eventHeroImage", type: "checkbox", defaultValue: true, label: label.unsplashPlaceholderEventHeroImage },
         { name: "productStageArt", type: "checkbox", defaultValue: true, label: label.unsplashPlaceholderProductStageArt },

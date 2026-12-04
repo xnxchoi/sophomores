@@ -35,20 +35,20 @@ export const ProductPageFields: Field[] = [{
   fields: [
     { name: "editingLanguage", type: "ui", admin: { components: { Field: "@/payload/admin/localization/editing-language#EditingLanguage" } } },
     { type: "collapsible", label: label.productSectionShelf, fields: [
-      { name: "shelfTitle", type: "text", localized: true, maxLength: 60, label: label.productShelfTitle, admin: where(label.productShelfTitleHelp, label.productShelfTitleEmpty) },
-      { name: "shelfOrder", type: "number", label: label.productShelfOrder, admin: where(label.productShelfOrderHelp),
+      { name: "shelfTitle", type: "text", localized: true, maxLength: 60, label: label.productShelfTitle, admin: { placeholder: label.productShelfTitleEmpty } },
+      { name: "shelfOrder", type: "number", label: label.productShelfOrder,
         validate: (value: unknown) => value == null || Number.isSafeInteger(value) || "Use a whole number" },
-      { name: "stageArt", type: "upload", relationTo: "media", label: label.productStageArt, admin: where(label.productStageArtHelp) },
+      { name: "stageArt", type: "upload", relationTo: "media", label: label.productStageArt },
       placeholderField("stageArtPlaceholder", label.placeholderStageArt),
-      placeholderField("photosPlaceholder", label.placeholderPhotos, label.productPhotosPlaceholderHelp),
+      placeholderField("photosPlaceholder", label.placeholderPhotos),
     ] },
     { type: "collapsible", label: label.productSectionTop, fields: [
-      { name: "kicker", type: "text", localized: true, maxLength: 40, label: label.productKicker, admin: where(label.productKickerHelp) },
-      { name: "byline", type: "text", localized: true, maxLength: 120, label: label.productByline, admin: where(label.productBylineHelp) },
-      { name: "longDescription", type: "richText", localized: true, editor: proseEditor, label: label.productLongDescription, admin: where(label.productLongDescriptionHelp) },
+      { name: "kicker", type: "text", localized: true, maxLength: 40, label: label.productKicker },
+      { name: "byline", type: "text", localized: true, maxLength: 120, label: label.productByline },
+      { name: "longDescription", type: "richText", localized: true, editor: proseEditor, label: label.productLongDescription },
     ] },
     { type: "collapsible", label: label.productSectionBuy, fields: [
-      { name: "formats", type: "array", maxRows: 4, label: label.productOtherFormats, admin: where(label.productOtherFormatsHelp), fields: [
+      { name: "formats", type: "array", maxRows: 4, label: label.productOtherFormats, fields: [
         { name: "label", type: "text", localized: true, label: label.productLinkLabel },
         { name: "url", type: "text", validate: httpsOnly, label: label.productLinkURL },
         { name: "note", type: "text", localized: true, label: label.productFormatNote },
@@ -66,15 +66,15 @@ export const ProductPageFields: Field[] = [{
       ] },
     ] },
     { type: "collapsible", label: label.productSectionAbout, fields: [
-      { name: "about", type: "group", label: label.productAbout, admin: where(label.productAboutHelp), fields: [
-        { name: "heading", type: "text", localized: true, maxLength: 40, label: label.productAboutHeading, admin: where(label.productAboutHeadingHelp, english.Customer.components_commerce_book_offer.aboutTheAuthor) },
+      { name: "about", type: "group", label: label.productAbout, fields: [
+        { name: "heading", type: "text", localized: true, maxLength: 40, label: label.productAboutHeading, admin: { placeholder: english.Customer.components_commerce_book_offer.aboutTheAuthor } },
         { name: "body", type: "richText", localized: true, editor: proseEditor, label: label.productAboutText },
         { name: "links", type: "array", maxRows: 6, label: label.productAboutLinks, fields: [
           { name: "label", type: "text", localized: true, label: label.productLinkLabel },
           { name: "url", type: "text", required: true, validate: httpsOnly, label: label.productLinkURL },
         ] },
       ] },
-      { name: "praise", type: "array", maxRows: 8, label: label.productPraise, admin: where(label.productPraiseHelp), fields: [
+      { name: "praise", type: "array", maxRows: 8, label: label.productPraise, fields: [
         { name: "quote", type: "textarea", localized: true, maxLength: 600, label: label.productPraiseQuote },
         { name: "name", type: "text", localized: true, label: label.productPraiseName },
         { name: "role", type: "text", localized: true, label: label.productPraiseRole },
@@ -82,31 +82,30 @@ export const ProductPageFields: Field[] = [{
       ] },
     ] },
     { type: "collapsible", label: label.productSectionColophon, fields: [
-      { name: "details", type: "group", label: label.productDetails, admin: where(label.productDetailsHelp), fields: [
+      { name: "details", type: "group", label: label.productDetails, fields: [
         { name: "trimWidthMM", type: "number", validate: oneDecimal, label: label.productTrimWidth },
         { name: "trimHeightMM", type: "number", validate: oneDecimal, label: label.productTrimHeight },
         { name: "spineMM", type: "number", validate: oneDecimal, label: label.productSpine },
         { name: "weightG", type: "number", validate: wholeNumber, label: label.productWeight },
         { name: "pages", type: "number", validate: wholeNumber, label: label.productPages, admin: where(label.productPagesHelp) },
         // stripe.press's folios: the reading bar, the spread address and its link number these first pages i, ii, iii….
-        { name: "romanCount", type: "number", validate: wholeNumber, label: label.productRomanPages,
-          admin: { description: label.productRomanPagesHelp } },
+        { name: "romanCount", type: "number", validate: wholeNumber, label: label.productRomanPages },
         { name: "words", type: "number", validate: wholeNumber, label: label.productWords },
       ] },
-      { name: "typefaces", type: "array", label: label.productTypefaces, admin: where(label.productColophonListHelp), fields: [
+      { name: "typefaces", type: "array", label: label.productTypefaces, fields: [
         { name: "name", type: "text", required: true, label: label.productPraiseName },
         { name: "foundry", type: "text", label: label.productFoundry },
       ] },
-      { name: "materials", type: "array", label: label.productMaterials, admin: where(label.productColophonListHelp), fields: [{ name: "item", type: "text", localized: true, label: label.productListItem }] },
-      { name: "techniques", type: "array", label: label.productTechniques, admin: where(label.productColophonListHelp), fields: [{ name: "item", type: "text", localized: true, label: label.productListItem }] },
-      { name: "gallery", type: "array", maxRows: 12, label: label.productGallery, admin: where(label.productGalleryHelp), fields: [
+      { name: "materials", type: "array", label: label.productMaterials, fields: [{ name: "item", type: "text", localized: true, label: label.productListItem }] },
+      { name: "techniques", type: "array", label: label.productTechniques, fields: [{ name: "item", type: "text", localized: true, label: label.productListItem }] },
+      { name: "gallery", type: "array", maxRows: 12, label: label.productGallery, fields: [
         { name: "image", type: "upload", relationTo: "media", required: true, label: label.productGalleryImage },
         { name: "caption", type: "text", localized: true, label: label.productGalleryCaption },
       ] },
     ] },
     { type: "collapsible", label: label.productSectionBook, fields: [
       { name: "book", type: "group", label: label.productBook, admin: where(label.productBookHelp), fields: [
-        { name: "coverDiffuse", type: "upload", relationTo: "media", label: label.productBookCoverArt, admin: where(label.productBookCoverArtHelp) },
+        { name: "coverDiffuse", type: "upload", relationTo: "media", label: label.productBookCoverArt },
         { name: "coverBumpBase", type: "upload", relationTo: "media", label: label.productBookGrainBump, admin: where(label.productBookGrainBumpHelp) },
         { name: "coverBumpCustom", type: "upload", relationTo: "media", label: label.productBookEmbossBump, admin: where(label.productBookEmbossBumpHelp) },
         { name: "coverFoil", type: "upload", relationTo: "media", label: label.productBookFoilMask, admin: where(label.productBookFoilMaskHelp) },
@@ -114,12 +113,12 @@ export const ProductPageFields: Field[] = [{
         { name: "coverGlitter", type: "upload", relationTo: "media", label: label.productBookGlitterTile, admin: where(label.productBookGlitterTileHelp) },
         // Owner, 30 Nov: one Edition I cover, told apart by material and a sticker. Each edition's finish and sticker
         // are its own; empty fields take the edition's default (resolved in code by the edition: shop/edition-finish.ts).
-        { name: "finish", type: "select", label: label.productBookFinish, admin: where(label.productBookFinishHelp), options: [
+        { name: "finish", type: "select", label: label.productBookFinish, options: [
           { label: label.productBookFinishPaper, value: "paper" },
           { label: label.productBookFinishCloth, value: "cloth" },
           { label: label.productBookFinishGloss, value: "gloss" },
         ] },
-        { name: "sticker", type: "group", label: label.productBookSticker, admin: where(label.productBookStickerHelp), fields: [
+        { name: "sticker", type: "group", label: label.productBookSticker, fields: [
           { name: "text", type: "text", maxLength: 12, label: label.productBookStickerText, admin: where(label.productBookStickerTextHelp) },
           { name: "image", type: "upload", relationTo: "media", label: label.productBookStickerImage, admin: where(label.productBookStickerImageHelp) },
           { name: "off", type: "checkbox", label: label.productBookStickerOff, admin: where(label.productBookStickerOffHelp) },

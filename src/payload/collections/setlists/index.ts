@@ -158,7 +158,7 @@ export const Setlists: CollectionConfig = {
       orderable: true,
       defaultLimit: 0,
       label: staffLabel.runningOrder,
-      admin: { description: staffLabel.runningOrderDescription, defaultColumns: ["track"] }
+      admin: { defaultColumns: ["track"] }
     },
     {
       name: "tracks",

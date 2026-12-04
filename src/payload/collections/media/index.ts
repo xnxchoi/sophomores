@@ -30,7 +30,7 @@ export const ContentMedia: CollectionConfig = {
       value ?? (siblingData as { unsplash?: { imageURL?: string | null } } | undefined)?.unsplash?.imageURL ?? value] } },
     {
       name: "unsplash", type: "group", label: label.mediaUnsplash,
-      admin: { readOnly: true, description: label.mediaUnsplashHelp, condition: (data) => Boolean(data?.unsplash?.photoID) },
+      admin: { readOnly: true, condition: (data) => Boolean(data?.unsplash?.photoID) },
       fields: [
         // The photo's Unsplash ID: one record per photo (the feed adds only IDs it doesn't have).
         { name: "photoID", type: "text", unique: true, index: true, label: label.mediaUnsplashPhotoID },

@@ -45,11 +45,18 @@ after(() => {
     else process.env[key] = value;
   }
 });
+let nextSendTime = Date.now();
 const post = (path: string, body: object, requestOrigin = origin) =>
   auth.handler(new Request(origin + "/api/auth" + path, {
     method: "POST", headers: { "content-type": "application/json", origin: requestOrigin }, body: JSON.stringify(body),
   }));
-const otp = (email: string) => post("/email-otp/send-verification-otp", { email, type: "sign-in" });
+async function otp(email: string) {
+  const now = Date.now;
+  nextSendTime += 31_000;
+  Date.now = () => nextSendTime;
+  try { return await post("/email-otp/send-verification-otp", { email, type: "sign-in" }); }
+  finally { Date.now = now; }
+}
 const magic = (email: string, callbackURL = "/vault") => post("/sign-in/magic-link", { email, callbackURL });
 
 test("review auth sends nothing to customers or unlisted domain mailboxes; member discovery is disabled", async () => {

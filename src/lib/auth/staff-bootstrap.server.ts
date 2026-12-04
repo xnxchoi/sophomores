@@ -20,7 +20,8 @@ export async function ensureStaffAuthUser(adapter: InternalAdapter, email: unkno
   if (!address || !staff(address)) return "not-staff";
   if (await adapter.findUserByEmail(address)) return "exists";
   try {
-    await adapter.createUser({ email: address, name: accountDisplayName(address), emailVerified: false });
+    const created = await adapter.createUser({ email: address, name: accountDisplayName(address), emailVerified: false });
+    if (!created) throw new Error("Staff sign-in user was not created.");
     return "created";
   } catch (error) {
     // Two sends at once: the other one created it.

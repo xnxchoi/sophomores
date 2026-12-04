@@ -1,8 +1,9 @@
+import { vaultEmailHeader } from "@/lib/auth/cms-login";
 import { betterAuthOptions } from "@/lib/auth/options";
 import { limitNormalizedEmailCodeSend, MEMBER_EMAIL_CODE_SEND_PATH, MEMBER_MAGIC_LINK_SEND_PATH, normalizeMemberEmailEntryRequest } from "@/lib/member-auth/email-entry";
 import { authHandlerFailed, authUnavailable, memberJson, memberSafeAuthRedirect } from "@/lib/member-auth/http";
 import { getPayload } from "@/payload";
-import { withEmailCodeDelivery } from "@/lib/member-auth/email-code-delivery.server";
+import { withEmailCodeDelivery, withVaultEmailDelivery } from "@/lib/member-auth/email-code-delivery.server";
 import { clearAppleProfile, restoreAppleProfile, stashAppleProfile } from "@/lib/member-auth/apple-profile.server";
 import { authMode, getPreviewConfig, isPreviewHost } from "@/lib/preview-auth/runtime";
 import { cookieToken, verifySession } from "@/lib/preview-auth/session";
@@ -90,15 +91,20 @@ export async function POST(request: Request) {
     const result = await protectedMagicLink(request, url);
     if (result) return result;
   }
-  // The send result now reflects account/transport state. Use the same bounded
-  // origin and non-spoofable SDK rate-limit ingress as account discovery.
-  const send = await normalizeMemberEmailEntryRequest(request, 5000, betterAuthOptions.baseURL, MEMBER_EMAIL_CODE_SEND_PATH);
-  if (send instanceof Response) return send;
-  if (send === request) {
-    const link = await normalizeMemberEmailEntryRequest(request, 5000, betterAuthOptions.baseURL, MEMBER_MAGIC_LINK_SEND_PATH);
-    return link instanceof Response ? link : handle(link);
-  }
-  const limited = limitNormalizedEmailCodeSend(send);
-  if (limited) return limited;
-  return withEmailCodeDelivery(() => handle(send));
+  // Only the Vault form requests the staff-only, generic delivery contract.
+  // The marker grants no authority; the running policy still checks origin and staff eligibility.
+  const vault = request.headers.get(vaultEmailHeader) === "1" &&
+    (url.pathname === `/api/auth${MEMBER_EMAIL_CODE_SEND_PATH}` || url.pathname === `/api/auth${MEMBER_MAGIC_LINK_SEND_PATH}`);
+  const send = async () => {
+    const normalized = await normalizeMemberEmailEntryRequest(request, 5000, betterAuthOptions.baseURL, MEMBER_EMAIL_CODE_SEND_PATH);
+    if (normalized instanceof Response) return normalized;
+    if (normalized === request) {
+      const link = await normalizeMemberEmailEntryRequest(request, 5000, betterAuthOptions.baseURL, MEMBER_MAGIC_LINK_SEND_PATH);
+      return link instanceof Response ? link : handle(link);
+    }
+    const limited = limitNormalizedEmailCodeSend(normalized);
+    if (limited) return limited;
+    return vault ? handle(normalized) : withEmailCodeDelivery(() => handle(normalized));
+  };
+  return vault ? withVaultEmailDelivery(send) : send();
 }

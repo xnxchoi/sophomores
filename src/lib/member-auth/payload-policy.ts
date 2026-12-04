@@ -14,6 +14,7 @@ import { configuredRequestOrigin } from "../phone-verification/server/local-requ
 import { ensureStaffAuthUser } from "../auth/staff-bootstrap.server";
 import { isStaffAddress } from "../auth/staff";
 import { logAuthFailure } from "../auth/failure-log";
+import { isVaultEmailSend, markVaultEmailRefused } from "./email-code-delivery.server";
 import { hitWindow, windowTable } from "@/utils/server/fixed-window";
 
 const allowedPaths = new Set([
@@ -119,6 +120,7 @@ export function createPayloadAuthBefore(origin: string,
       const email = memberCode ? normalizeLoginEmail(raw) : z.email().safeParse(raw).data;
       if (email) {
         const address = email.toLowerCase();
+        const vault = isVaultEmailSend();
         if (memberCode) {
           // Supplement the ingress and SDK bounds without retaining raw addresses.
           const key = createHash("sha256").update(address).digest("hex");
@@ -128,17 +130,26 @@ export function createPayloadAuthBefore(origin: string,
           if (retry !== null) throw new APIError("TOO_MANY_REQUESTS",
             { code: "RATE_LIMITED", message: "Too many requests. Try again shortly." }, { "Retry-After": String(retry), "Cache-Control": "private, no-store" });
         }
+        const staff = isStaffAddress(address, origin);
+        if (vault && !staff) {
+          markVaultEmailRefused("refused-not-staff");
+          return memberCode ? { success: true } : { status: true };
+        }
         if (!review) {
           const adapter = context.context.internalAdapter;
           let bootstrapped = false;
-          if (context.request?.method === "POST") {
+          if (staff && context.request?.method === "POST") {
             try {
               const result = await ensureStaffAuthUser({
                 findUserByEmail: (value) => adapter.findUserByEmail(value),
                 createUser: (user) => adapter.createUser(user, { method: "staff-bootstrap" } as never),
-              }, address, (value) => isStaffAddress(value, origin));
+              }, address, () => staff);
               bootstrapped = result !== "not-staff";
             } catch (error) {
+              if (vault) {
+                markVaultEmailRefused("bootstrap-failed");
+                return memberCode ? { success: true } : { status: true };
+              }
               logAuthFailure("Staff sign-in bootstrap failed.", error);
             }
           }

@@ -653,10 +653,9 @@
     },
     "staffLoginForm": {
       "useYourSophomoresCoEmailAddress": "@sophomores.co 이메일 주소를 입력해주십시오.",
-      "couldNotSendTheSignInCodeTry": "로그인 코드를 보내지 못했습니다. 다시 시도해주십시오.",
+      "couldNotSendTheSignInEmailTryAgain": "",
       "enterThe6CharacterCode": "6자리 코드를 입력해주십시오.",
       "thatCodeWasNotAcceptedTryAgainOr": "입력한 코드로 로그인하지 못했습니다. 다시 입력하거나 새 코드를 받아주십시오.",
-      "couldNotSendTheMagicLinkTryAgain": "매직 링크를 보내지 못했습니다. 다시 시도해주십시오.",
       "magicLinkSentOpenItInThisBrowser": "매직 링크를 보냈습니다. 이 브라우저에서 열어주십시오.",
       "sendingCode": "코드 전송 중…",
       "verifyingCode": "코드 확인 중…",

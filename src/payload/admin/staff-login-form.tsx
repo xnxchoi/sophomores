@@ -5,8 +5,11 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
-import { cmsAdminCallbackPath } from "@/lib/auth/cms-login";
+import { cmsAdminCallbackPath, vaultEmailHeader } from "@/lib/auth/cms-login";
 import { z } from "zod";
+
+const vaultEmailReceipt = z.object({ delivered: z.literal(true) });
+const vaultEmailOptions = { headers: { [vaultEmailHeader]: "1" } };
 
 type PendingAction = "send-code" | "verify-code" | "magic-link" | null;
 type Feedback = { kind: "error" | "notice"; message: string; field?: "email" | "otp" } | null;
@@ -55,16 +58,16 @@ export function StaffLoginForm({ nextPath, available }: {
     setPending("send-code");
     setFeedback(null);
     try {
-      const result = await authClient.emailOtp.sendVerificationOtp({ email: value, type: "sign-in" });
-      if (result.error) {
-        setFeedback({ kind: "error", message: t("couldNotSendTheSignInCodeTry") });
+      const result = await authClient.emailOtp.sendVerificationOtp({ email: value, type: "sign-in", fetchOptions: vaultEmailOptions });
+      if (result.error || !vaultEmailReceipt.safeParse(result.data).success) {
+        setFeedback({ kind: "error", message: t("couldNotSendTheSignInEmailTryAgain") });
         return;
       }
       setEmail(value);
       setOtp("");
       setCodeSent(true);
     } catch {
-      setFeedback({ kind: "error", message: t("couldNotSendTheSignInCodeTry") });
+      setFeedback({ kind: "error", message: t("couldNotSendTheSignInEmailTryAgain") });
     } finally {
       pendingRef.current = null;
       setPending(null);
@@ -109,15 +112,16 @@ export function StaffLoginForm({ nextPath, available }: {
       const result = await authClient.signIn.magicLink({
         email: value,
         callbackURL: cmsAdminCallbackPath,
-        newUserCallbackURL: cmsAdminCallbackPath
+        newUserCallbackURL: cmsAdminCallbackPath,
+        fetchOptions: vaultEmailOptions
       });
-      if (result.error) {
-        setFeedback({ kind: "error", message: t("couldNotSendTheMagicLinkTryAgain") });
+      if (result.error || !vaultEmailReceipt.safeParse(result.data).success) {
+        setFeedback({ kind: "error", message: t("couldNotSendTheSignInEmailTryAgain") });
         return;
       }
       setFeedback({ kind: "notice", message: t("magicLinkSentOpenItInThisBrowser") });
     } catch {
-      setFeedback({ kind: "error", message: t("couldNotSendTheMagicLinkTryAgain") });
+      setFeedback({ kind: "error", message: t("couldNotSendTheSignInEmailTryAgain") });
     } finally {
       pendingRef.current = null;
       setPending(null);

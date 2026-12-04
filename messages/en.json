@@ -921,7 +921,7 @@
       "productRomanPages": "Roman-numbered pages",
       "productRomanPagesHelp": "Front-matter pages numbered i, ii, iii before page 1. Leave empty if there are none.",
       "productInclusions": "Also included",
-      "productInclusionsHelp": "Rows under [ Included ] on the product page, after The book (and, for a bundle, Membership and one ticket, named on the event's Ticket tab). For what this edition adds. Empty: only those rows.",
+      "productInclusionsHelp": "Rows under [ Included ] on the product page, after The book. For a bundle, Membership and one ticket follow, and the ticket's name comes from the event's Ticket tab. Use this for what this edition adds. Empty: only those rows.",
       "productPageHelp": "Everything on this product's page in the shop, grouped by where it shows.",
       "editingLanguage": "You're editing the {language} version. Text fields change only this language; numbers, links and images are shared by both.",
       "productSectionShelf": "Shop shelf",

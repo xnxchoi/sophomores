@@ -417,6 +417,7 @@ let jumpScale = new THREE.Vector3();
 let jumpEuler = new THREE.Euler();
 let debugFrame = 0;
 let COPY_DEBUG_BOOK_INDEX = (() => {
+  if (process.env.NODE_ENV === "production") return -1;
   let param = new URLSearchParams(window.location.search).get("copydbg");
   if (param == null) {
     return -1;
@@ -3626,14 +3627,14 @@ let Book = React.memo(({
             let degreesPerRadian = 180 / Math.PI;
             let exceedsThreshold = positionJump > jumpDebug.posThreshold || rotationJumpDeg > jumpDebug.rotThresholdDeg;
             let traceMessage = `[lf] f${debugFrame} sp=${scrollProgressRef.current.toFixed(4)} ${jumpPoseTerms.mode} y=${worldPosY.toFixed(3)} dy=${worldPosY - prevJumpSample.py >= 0 ? "+" : ""}${(worldPosY - prevJumpSample.py).toFixed(3)} z=${worldPosZ.toFixed(2)} dz=${worldPosZ - prevJumpSample.pz >= 0 ? "+" : ""}${(worldPosZ - prevJumpSample.pz).toFixed(2)} x=${worldPosX.toFixed(2)} dx=${worldPosX - prevJumpSample.px >= 0 ? "+" : ""}${(worldPosX - prevJumpSample.px).toFixed(2)} rot=(${(jumpEuler.x * degreesPerRadian).toFixed(1)},${(jumpEuler.y * degreesPerRadian).toFixed(1)},${(jumpEuler.z * degreesPerRadian).toFixed(1)}) dRot=${rotationJumpDeg.toFixed(2)}deg | rotT=${jumpPoseTerms.rotT.toFixed(3)} raw=${jumpPoseTerms.rawRotT.toFixed(3)} spineB=${jumpPoseTerms.spineB.toFixed(3)} xBl=${jumpPoseTerms.xBlend.toFixed(3)} joinT=${jumpPoseTerms.joinT.toFixed(3)} selfT=${jumpPoseTerms.selfT.toFixed(3)} asmT=${jumpPoseTerms.asmT.toFixed(3)} nby=${jumpPoseTerms.nby.toFixed(3)} exitEase=${jumpPoseTerms.exitA} | bpy=${jumpPoseTerms.bpy.toFixed(3)} cny=${jumpPoseTerms.cny.toFixed(3)} liDrop=${jumpPoseTerms.liDrop.toFixed(3)} oyl=${jumpPoseTerms.oyl.toFixed(3)} liP=${jumpPoseTerms.liP.toFixed(3)} sprog=${jumpPoseTerms.sprog.toFixed(3)} pfy=${jumpPoseTerms.pfy.toFixed(4)} pitch=${jumpPoseTerms.pitch.toFixed(3)}${exceedsThreshold ? "   <<<< JUMP" : ""}`;
-            console.log(traceMessage);
+            if (process.env.NODE_ENV !== "production") console.log(traceMessage);
             jumpDebug.events.push(traceMessage);
           }
           if (positionJump > jumpDebug.posThreshold || rotationJumpDeg > jumpDebug.rotThresholdDeg) {
             jumpEuler.setFromQuaternion(jumpQuat, "XYZ");
             let degPerRad = 180 / Math.PI;
             let jumpMessage = `[bookjump] f${debugFrame} shelf${jumpPoseTerms.shelf}${jumpPoseTerms.isLF ? "(last-featured)" : ""} id=${config.id} |dpos|=${positionJump.toFixed(2)} d=(${(worldPosX - prevJumpSample.px).toFixed(2)},${(worldPosY - prevJumpSample.py).toFixed(2)},${(worldPosZ - prevJumpSample.pz).toFixed(2)}) |drot|=${rotationJumpDeg.toFixed(1)}deg | scroll=${scrollProgressRef.current.toFixed(4)} mode=${jumpPoseTerms.mode} rotT=${jumpPoseTerms.rotT.toFixed(3)} spineB=${jumpPoseTerms.spineB.toFixed(2)} xBl=${jumpPoseTerms.xBlend.toFixed(2)} joinT=${jumpPoseTerms.joinT.toFixed(3)} selfT=${jumpPoseTerms.selfT.toFixed(3)} asmT=${jumpPoseTerms.asmT.toFixed(3)} | world pos=(${worldPosX.toFixed(2)},${worldPosY.toFixed(2)},${worldPosZ.toFixed(2)}) rot=(${(jumpEuler.x * degPerRad).toFixed(1)},${(jumpEuler.y * degPerRad).toFixed(1)},${(jumpEuler.z * degPerRad).toFixed(1)}) | nby=${jumpPoseTerms.nby.toFixed(2)} exitEase=${jumpPoseTerms.exitA} bsp=${jumpPoseTerms.bsp.toFixed(3)} boost=${jumpPoseTerms.boost.toFixed(2)} | bpy=${jumpPoseTerms.bpy.toFixed(3)} cny=${jumpPoseTerms.cny.toFixed(3)} liDrop=${jumpPoseTerms.liDrop.toFixed(3)} oyl=${jumpPoseTerms.oyl.toFixed(3)} liP=${jumpPoseTerms.liP.toFixed(3)} sprog=${jumpPoseTerms.sprog.toFixed(3)} pfy=${jumpPoseTerms.pfy.toFixed(4)} pitch=${jumpPoseTerms.pitch.toFixed(3)}`;
-            console.log(jumpMessage);
+            if (process.env.NODE_ENV !== "production") console.log(jumpMessage);
             jumpDebug.events.push(jumpMessage);
             jumpDebugRecoveryRef.current = {
               left: jumpDebug.recoveryFrames,

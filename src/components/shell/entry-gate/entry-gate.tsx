@@ -32,6 +32,17 @@ export function EntryGate({ show, children }: { show: boolean; children: ReactNo
   const pathname = usePathname();
   const [open, setOpen] = useState(() => show && !entryGateSkips(pathname));
   useScrollLock(open);
+  // Once the gate is gone and the page is no longer inert, focus goes to the page itself (its main landmark, else its
+  // first heading), not to the document body.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (open || !wasOpen.current) return;
+    wasOpen.current = false;
+    const target = document.querySelector<HTMLElement>("main") ?? document.querySelector<HTMLElement>("h1");
+    if (!target) return;
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  }, [open]);
   return (
     <>
       <div className="contents" inert={open}>
@@ -133,12 +144,6 @@ function Gate({ onEntered }: { onEntered: () => void }) {
         { duration: 0.95, ease: [0.76, 0, 0.24, 1] }
       );
     }
-    // Focus goes to the page itself, not to the document body, when the gate is gone.
-    const main = document.querySelector<HTMLElement>("main");
-    if (main) {
-      if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
-      main.focus({ preventScroll: true });
-    }
     onEntered();
   };
 
@@ -209,7 +214,16 @@ function Gate({ onEntered }: { onEntered: () => void }) {
             ]}
           />
         </div>
-        <ActionButton type="submit" variant="primary" size="sm" className="sm:min-w-28" disabled={leaving !== null}>
+        {/* Busy (and still focusable) while a language change is on its way back; Enter waits for it. */}
+        <ActionButton
+          type="submit"
+          variant="primary"
+          size="sm"
+          className="sm:min-w-28 aria-disabled:opacity-60"
+          aria-disabled={languagePending}
+          aria-busy={languagePending}
+          disabled={leaving !== null}
+        >
           {t("enter")}
         </ActionButton>
       </form>

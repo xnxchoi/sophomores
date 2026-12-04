@@ -95,6 +95,10 @@ export function Missing() {
       ctx.translate((canvass.width - m * y) / 2, (canvass.height - g * y) / 2),
       (ctx.fillStyle = PALETTE.rouge700.hex),
       ctx.fill(path));
+    // The copy is taken, so the on-screen SVG leaves, as the original did (a 1 s fade, gsap autoAlpha 0 in the
+    // EXIT that commit c452f08a removed). Otherwise the grey page SVG stays on top of the header.
+    svgEl.style.transition = "opacity 1s cubic-bezier(0.77, 0, 0.175, 1)";
+    svgEl.style.opacity = "0";
     const txttr = new CanvasTexture(canvass);
 
     const mat = new ShaderMaterial({

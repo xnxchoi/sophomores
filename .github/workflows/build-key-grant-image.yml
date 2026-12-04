@@ -37,14 +37,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The Dockerfile's own ignore file (deployment/Dockerfile.key-grant.dockerignore) allowlists the context:
-      # package files, patches, src, messages and the four key-job scripts. No env file or node_modules goes in.
+      # The key-grant image never builds from the repository root: the context is the key-grant snapshot (the exact
+      # allowlist in scripts/deployment/package.ts, profile key-grant), the same approach build-image.yml uses for the app.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies (for the snapshot tool only)
+        run: corepack enable && corepack install && pnpm install --frozen-lockfile
+
+      - name: Allowlisted key-grant source snapshot
+        run: node --import tsx scripts/deployment/ci-snapshot.ts "ci-${GITHUB_SHA}" key-grant
+
       - name: Build and push linux/amd64
         id: push
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: deployment/Dockerfile.key-grant
+          context: .deployment/runs/ci-${{ github.sha }}/source
+          file: .deployment/runs/ci-${{ github.sha }}/source/deployment/Dockerfile.key-grant
           platforms: linux/amd64
           build-args: RELEASE_ID=${{ github.sha }}
           tags: ${{ steps.ref.outputs.image }}:${{ github.sha }}

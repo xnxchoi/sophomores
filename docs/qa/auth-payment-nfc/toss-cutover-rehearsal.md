@@ -20,6 +20,19 @@ rtk proxy env TOSS_MIGRATION_REHEARSAL=synthetic-disposable python3 scripts/reso
 - The registered harness is drafted to run the repository's migration chain from the pinned predecessor, compare the prior application's receipt and transaction reads before and after upgrade and pre-write rollback, then use the candidate's reservation, reconciliation, settlement, receipt and replay paths with synthetic evidence. Its post-write check exercises only the original Toss migration's down, not the key-fingerprint migration's down. Keep the guarded receipt and cleanup evidence. It is not a browser walkthrough, an end-to-end provider check, a crash-recovery test or production rollback proof.
 - Before a Toss write, the prerelease rollback may use the prior application with provider starts still disabled and keep the additive schema, or use reviewed down. The enum additions intentionally remain after down. After a Toss write, use a payment-preserving recovery plan; do not run down, reopen PortOne selling, or declare an image-only rollback safe. Obtain separate approval before any non-fixture action.
 
+The checkout preflight holds reservation locks through the bounded Toss approval
+POST (`f781a0bed`, `b35a0afaf`). The disposable rehearsal checks that the reserved
+product lock stays held during approval, preflight contention sends no POST, and
+a lost approval response releases the locks and can recover without a second
+POST. It also checks that a disabled opt-in or changed ticket target detected in
+preflight refuses approval. The locks do not span read-back or a deployment;
+this does not prove behavior across a settings change during a process restart.
+
+The guarded registered rehearsal passed on landed revision `d55c9a154`, including
+the approval checks, bounded re-check, and expiry of verified stale card holds.
+The run used synthetic evidence and a disposable database; it did not start the
+timer or contact Toss.
+
 ## Pre-live checklist
 
 The preview-only commerce seed publishes marked test policy text from the draft
@@ -30,9 +43,8 @@ For real sales, the owner approves the final Terms, Privacy and Refund policies,
 actual shipping fee and dispatch, and the publication, product, fulfillment and
 retention approvals. The preview seed is not run against production.
 
-- Close the checkout approval race in `src/lib/commerce/payments/admission.ts`: the local reservation eligibility locks are released before the Toss approval POST. Prove the behavior if shared-event opt-in or the ticket target changes during that interval. The disposable rehearsal covers changes before preflight, not concurrent changes during approval.
 - Verify the actual Toss Quick Open merchant profile and MID, and obtain Toss's eligibility decision for the existing catalogue. Keep the owner-approved all-editions scope; FAQ examples such as advance payment and NFTs do not classify any edition or authorize hiding features.
-- Run the guarded migration rehearsal against the landed main revision. Check chronological ordering of the two Toss migrations without assuming they are adjacent, then exercise the key-fingerprint migration's down against a pinned attempt and verify that it refuses without changing the fingerprint or payment records. The current post-write check exercises only the older Toss migration.
+- Exercise the key-fingerprint migration's down against a pinned attempt and verify that it refuses without changing the fingerprint or payment records. The registered rehearsal checks chronological ordering without assuming adjacency, but its post-write check exercises only the older Toss migration.
 - The real preview payment journey has not been browser-tested. With the approved Toss TEST widget keys, run a controlled, no-real-charge browser checkout through the Toss card window and order result, then verify refund and replay. Account access for the reviewer is tracked separately in `task_440ccb4753be`. Capture the payment-path PPT from the verified journey, not a fixture or a mock.
 - Keep LIVE keys disabled until the owner approves live readiness and execution separately. Only the authorized operator may use the approved LIVE key pair after those gates. Use an exact-main deployment artifact; branch verification is not release or deployment approval.
 - Measure migration lock duration on a representative populated database before live use. Preview's small table is not a production bound: constraint validation and both non-concurrent index builds hold `ACCESS EXCLUSIVE` on `transactions` until commit.

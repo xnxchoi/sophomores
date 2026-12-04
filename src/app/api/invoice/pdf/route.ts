@@ -1,13 +1,14 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { denyReviewCustomerOperation } from "@/lib/auth/review-editor-policy";
 import { createReceiptPdfHandler } from "@/lib/commerce/receipt/http";
+import { authenticateCommerceMember } from "@/lib/commerce/access";
 import { getPayload } from "@/payload";
 
 export const runtime = "nodejs";
 
 const download = createReceiptPdfHandler(async (request) => {
   const payload = await getPayload();
-  const { user } = await payload.auth({ headers: request.headers });
+  const user = await authenticateCommerceMember(payload, request.headers);
   return user ? { payload, user } : null;
 }, async (receipt) => {
   const [{ renderReceiptPdf }, locale, t] = await Promise.all([

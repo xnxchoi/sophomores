@@ -3,7 +3,6 @@
 import { siteLayer } from "@/constants/site-layers";
 import { MenuButton } from "@/components/UX/Menu/MenuButton";
 import { DarkmodeButton } from "@/components/UX/DarkMode/Darkmode";
-import { LocaleToggle } from "@/components/shell/locale-toggle";
 import { useFrameState, useRPStore } from "@/providers/RP_Pro";
 import { useIsMobile } from "@/providers/MiddleMan";
 import { useThemeLocked } from "@/providers/Theme";
@@ -680,13 +679,6 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
           {!posts && !themeLocked && (
             <HitArea className="max-[480px]:hidden phone:hidden">
               <DarkmodeButton />
-            </HitArea>
-          )}
-          {/* The language, on every page (owner, 4 Dec: "language should be much better accessible"); a held theme
-              doesn't hide it. Touch phones and narrow fine-pointer windows get it in the controlbar. */}
-          {!posts && (
-            <HitArea className="max-[480px]:hidden phone:hidden">
-              <LocaleToggle />
             </HitArea>
           )}
         </m.div>

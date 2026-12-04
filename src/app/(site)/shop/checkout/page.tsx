@@ -2,6 +2,7 @@ import messages from "../../../../../messages/en.json";
 import { getLocale, getTranslations } from "next-intl/server";
 import { connection } from "next/server";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { createLocalReq, getPayload } from "payload";
 import config from "@payload-config";
 import { PageFrame } from "@/components/commerce/page-frame";
@@ -12,7 +13,10 @@ import { NativeCheckoutSummary } from "@/components/commerce/book-offer";
 import { loadShopEvent } from "../shop-event";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { NativeCartCheckout } from "@/components/commerce/native-cart-checkout";
-import { readNativeCheckout, type NativeCheckout } from "@/lib/commerce/native-checkout-quote";
+import { readNativeCheckoutStateForMember, type NativeCheckout } from "@/lib/commerce/native-checkout-quote";
+import { authenticateCommerceMember } from "@/lib/commerce/access";
+import { MEMBER_SHOP_CHECKOUT_PATH, memberSignInHref } from "@/lib/member-auth/paths";
+import { ReviewCustomerNotice } from "@/components/commerce/review-customer-notice";
 import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { readNativeCheckoutState } from "./readiness";
@@ -29,32 +33,35 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   const t = await getTranslations("Customer.app_site_shop_checkout_page");
   const offerCopy = await getTranslations("Customer.components_commerce_offer");
   const retry = await getTranslations("InlineRetry");
-  let loadFailed = false;
+  const reviewCopy = isReviewCopyRequest();
+  let fallback: "signed-out" | "empty" | "closed" | "unavailable" = "unavailable";
   const requested = (await searchParams)?.product;
   const nativeID = typeof requested === "string" && requested ? requested : null;
   let native: { title: string; offer: CommerceEditionOffer; ticketName: string | null } | null = null;
   let cartCheckout: NativeCheckout | null = null;
   let bankTransferAvailable = false;
-  if (!nativeID && !isReviewCopyRequest()) {
+  if (!nativeID && !reviewCopy) {
     try {
       const payload = await getPayload({ config });
-      const requestHeaders = await headers();
       // MEMBER: the verified session is the only viewer; its own active cart is read with its own access.
-      const { user } = await payload.auth({ headers: requestHeaders });
-      if (user?.collection === "users") {
+      const requestHeaders = await headers();
+      const user = await authenticateCommerceMember(payload, requestHeaders);
+      if (!user) fallback = "signed-out";
+      else {
         const req = await createLocalReq({ req: { headers: requestHeaders }, user }, payload);
-        cartCheckout = await readNativeCheckout(req);
-        if (cartCheckout) {
+        const state = await readNativeCheckoutStateForMember(req);
+        if (state.kind === "ready") {
+          cartCheckout = state.checkout;
           try { bankTransferAvailable = (await readBankTransferSettings(payload, req)).enabled; }
           catch { console.error("Bank transfer settings could not be read."); }
-        }
+        } else fallback = state.kind;
       }
     } catch {
-      loadFailed = true;
       console.error("Published checkout information is unavailable.");
     }
   }
   if (nativeID) {
+    let unpublished = false;
     try {
       const payload = await getPayload({ config });
       // A native product goes only to E1's display projection, never into the legacy cart or settlement.
@@ -63,11 +70,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         // The ticket's name is its event's own (owner, 29 Nov: event wording from the event record).
         const event = await loadShopEvent(payload, [nativeID], await getLocale()).catch(() => null);
         native = { title: catalogue.product.title, offer: edition, ticketName: event?.ticketName ?? null };
-      }
+      } else unpublished = catalogue.status === "unavailable" && catalogue.reason === "product-unpublished";
     } catch {
-      loadFailed = true;
       console.error("Published checkout information is unavailable.");
     }
+    if (unpublished) redirect("/shop/editions");
   }
 
   const checkoutState = cartCheckout ? await readNativeCheckoutState() : "disabled";
@@ -80,13 +87,18 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
 
     {native ? <NativeCheckoutSummary title={native.title} offer={native.offer} ticketName={native.ticketName} /> : cartCheckout ? <NativeCartCheckout {...cartCheckout}
       payOpen={checkoutState !== "disabled"} inspection={checkoutState === "inspection"} bankTransferAvailable={bankTransferAvailable}
-      initialCapabilities={await loadPublicMemberCapabilities()} signInOffInReview={isReviewCopyRequest()} />
-      // A failed load is the shared LoadFailure, retried in place (Review-B); a closed offer says what is true.
-      : loadFailed ? <section aria-labelledby="checkout-unavailable-heading">
+      initialCapabilities={await loadPublicMemberCapabilities()} signInOffInReview={reviewCopy} />
+      : reviewCopy && !nativeID ? <ReviewCustomerNotice />
+      : fallback === "unavailable" ? <section aria-labelledby="checkout-unavailable-heading">
         <LoadFailure title={t("loadFailedTitle")} titleId="checkout-unavailable-heading" retry="refresh"
           retryLabel={retry("retry")} pendingLabel={retry("retrying")} />
       </section> : <section aria-labelledby="checkout-unavailable-heading" className="border-t border-border pt-6">
-        <h2 id="checkout-unavailable-heading" className="text-2xl">{offerCopy("purchasingIsNotOpen")}</h2>
+        <h2 id="checkout-unavailable-heading" className="text-2xl">{fallback === "signed-out" ? t("signInTitle")
+          : fallback === "empty" ? t("emptyBagTitle") : offerCopy("purchasingIsNotOpen")}</h2>
+        {fallback !== "closed" && <Link href={fallback === "signed-out" ? memberSignInHref(MEMBER_SHOP_CHECKOUT_PATH) : "/shop"}
+          prefetch={false} className="group/focus mt-3 inline-flex min-h-12 items-center text-sm underline underline-offset-4">
+          <FocusShape className="outline-offset-4">{fallback === "signed-out" ? t("signIn") : t("backToShop")}</FocusShape>
+        </Link>}
       </section>}
 
     {/* One quiet row at the foot (spec §7); terms, privacy and refunds stay in the business footer. */}

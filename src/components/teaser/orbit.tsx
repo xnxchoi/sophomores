@@ -11,7 +11,6 @@ import type { ChapterId } from "@/lib/teaser/choreography";
 import {
   beatLocks,
   chapterStepTokens,
-  orbitCompletion,
   orbitRotationTokens,
   orbitTextTiming,
   sectionLengths
@@ -19,7 +18,7 @@ import {
 import { lockBeat } from "@/components/shell/site-scroll";
 import { cn } from "@/lib/utils";
 import { useTeaserChapters, useTeaserContent } from "./content-provider";
-import { useCompletionHold, useSectionSteps, useDisplayedStep } from "./section-steps";
+import { useSectionSteps, useDisplayedStep } from "./section-steps";
 
 /** The stage line's enter and exit, flipped by the step direction (custom: 1 forward, -1 back). */
 const orbitLineVariants = {
@@ -84,27 +83,14 @@ export function Orbit({ onActive }: { onActive: (id: ChapterId) => void }) {
     if (value > 0 && value < 1) onActive("orbit");
   });
 
-  const { step: scrollStep, active, progressMotion, scrollYForStep } = useSectionSteps(ref, steps);
+  const { step: scrollStep, active } = useSectionSteps(ref, steps);
 
-  const { shown: displayedStep, direction, skipWait } = useDisplayedStep(
+  const { shown: displayedStep, direction } = useDisplayedStep(
     scrollStep,
     active,
     { duration: chapterStepTokens.orbit, steps },
     () => lockBeat(beatLocks.orbit.last)
   );
-
-  // The page holds at an end stage until the stage has caught up and the ring has settled (orbitCompletion).
-  useCompletionHold({
-    progressMotion,
-    steps,
-    shown: displayedStep,
-    scrollYForStep,
-    stepMs: chapterStepTokens.orbit,
-    settleMs: orbitCompletion.settleMs,
-    gestureGraceMs: orbitCompletion.gestureGraceMs,
-    wheelGapMs: orbitCompletion.wheelGapMs,
-    skipWait
-  });
 
   const rotateDeg = (-360 * displayedStep) / Math.max(1, stages.length);
 

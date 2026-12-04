@@ -2378,15 +2378,11 @@ let BookStack = ({
     let book = detailBookIndex != null ? books[detailBookIndex] : undefined;
     let lastLeaf = book?.pageCount ? Math.ceil(book.pageCount / 2) : 0;
     if (direction === "forward" && lookInsidePageIndexRef.current < lastLeaf) {
-      console.log(`[PGDBG] handleLookInsideTurnComplete forward: index ${lookInsidePageIndexRef.current}→${lookInsidePageIndexRef.current + 1} (lastLeaf=${lastLeaf})`);
       (0, soundBridge.z)("forward", velocity);
       setLookInsidePageIndex(e => e + 1);
     } else if (direction === "backward" && lookInsidePageIndexRef.current > 0) {
-      console.log(`[PGDBG] handleLookInsideTurnComplete backward: index ${lookInsidePageIndexRef.current}→${lookInsidePageIndexRef.current - 1}`);
       (0, soundBridge.z)("backward", velocity);
       setLookInsidePageIndex(e => e - 1);
-    } else {
-      console.log(`[PGDBG] handleLookInsideTurnComplete BLOCKED dir=${direction} index=${lookInsidePageIndexRef.current} lastLeaf=${lastLeaf}`);
     }
   }, [setLookInsidePageIndex, detailBookIndex, books]);
   let onLookInsideFlip = useCallback((direction, count) => {

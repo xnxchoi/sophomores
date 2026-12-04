@@ -11,7 +11,7 @@ export TZ=Asia/Seoul
 H=/var/lib/sophomores-ops/preview-vps-20261015/sophomores-preview.conf   # host side of the single-file bind mount
 C=/etc/nginx/sites-enabled/sophomores-preview.conf                       # container side
 BASE_SHA=e63c4bf5d9b56613bad05a14df5ea0a1726208677c10bbfed2b85b9e4fe95a43 # live conf, = main 4644b1b2f (read by Hardy 4 Dec)
-NEW_SHA=dd405e06f2c6cf9af032b88066bc37f96476c62aa60b58f828143b36eb91e35b # the file with the asset map and static location (this branch)
+NEW_SHA=9251ae34ef2e69365014b8234889a1256c464702543791a5919ecdd38a491166 # the file with the asset map and static location (this branch)
 OPS=/var/lib/sophomores-ops/preview-assets-20261204
 RUN="$OPS/$(date -u +%Y%m%dT%H%M%SZ)"
 ORIG="$RUN/sophomores-preview.conf.orig"; RECEIPT="$RUN/receipt.txt"
@@ -108,7 +108,9 @@ if [ "$hm" -ge 410 ] && [ "$hm" -lt 450 ]; then echo "preview-assets: FAIL: back
 install -d -m 700 "$OPS"
 mkdir -m 700 "$RUN" || { echo "preview-assets: FAIL: run folder $RUN exists"; exit 1; }
 say "run $RUN; TZ=$TZ; baseline $BASE_SHA; target $NEW_SHA"
-exec 8>/run/lock/sophomores-preview.lock 9>/run/lock/hideaway-nginx-tls.lock
+exec 6>/var/lib/sophomores-deploy/preview/lock 8>/run/lock/sophomores-preview.lock 9>/run/lock/hideaway-nginx-tls.lock
+flock -w 60 6 || die "preview deploy lock busy"
+[ ! -e /var/lib/sophomores-deploy/preview/state.json ] || die "a preview deploy is unresolved (state.json present)"
 flock -w 60 8 || die "preview lock busy"
 flock -w 60 9 || die "TLS lock busy"
 { [ -f "$H" ] && [ ! -L "$H" ]; } || die "$H is not a regular file"
@@ -122,6 +124,7 @@ nxi cmp -s "$C" - < "$H" || die "host and container copies differ"
 cp -p "$H" "$ORIG"
 [ "$(sha "$ORIG")" = "$BASE_SHA" ] || die "baseline copy does not match"
 say "preconditions pass; key-grant timer: $(systemctl is-active key-grant-tick.timer 2>&1)"
+nx nginx -t >/dev/null 2>&1 || die "baseline nginx -t fails; nothing written"
 say "baseline: $(nx nginx -t 2>&1 | tail -1)"
 [ "$(code https://preview.sophomores.co/api/health/ready)" = 200 ] || die "readiness is not 200 before the change; nothing written"
 

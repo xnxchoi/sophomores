@@ -129,7 +129,35 @@ function inspect(root: string, relative: string): Entry[] {
   }
 }
 
-function manifest(root: string): Entry[] {
+export type SnapshotProfile = "app" | "key-grant";
+
+// The key-grant image's build inputs: exactly the COPY lines of deployment/Dockerfile.key-grant, which its own
+// dockerignore allowlists. No app-root or proxy requirement applies to this image.
+const keyGrantDirectories = ["src", "messages"];
+const keyGrantFiles = [
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "patches/payload.patch",
+  "patches/next-transition-router@0.2.11.patch",
+  "tsconfig.json",
+  "fonts.ts",
+  "cssVariables.ts",
+  "deployment/Dockerfile",
+  "deployment/Dockerfile.key-grant",
+  "deployment/Dockerfile.key-grant.dockerignore",
+  "scripts/key-grant-tick.ts",
+  "scripts/payment-recheck-tick.ts",
+  "scripts/key-grant-alert.ts",
+  "scripts/key-grant-queue-read.ts",
+  "scripts/key-grant-rpc-check.ts",
+  "scripts/key-grant-reconcile-one.ts"
+];
+const keyGrantMandatory = new Set([...keyGrantDirectories, ...keyGrantFiles]);
+
+function manifest(root: string, profile: SnapshotProfile = "app"): Entry[] {
+  if (profile === "key-grant")
+    return entriesFor(root, keyGrantDirectories, keyGrantFiles, keyGrantMandatory);
   const src = fs.lstatSync(path.join(root, "src"), { throwIfNoEntry: false });
   if (src?.isSymbolicLink()) throw new Error("Symlink build input rejected: src");
   if (src && !src.isDirectory()) throw new Error("Unexpected build input type (directory): src");
@@ -157,6 +185,15 @@ function manifest(root: string): Entry[] {
   const selectedMandatory = srcProfile
     ? new Set([...mandatory].filter((relative) => relative !== "app" && relative !== "proxy.ts").concat(["src", "messages", ...workspacePatches]))
     : mandatory;
+  return entriesFor(root, selectedDirectories, selectedFiles, selectedMandatory);
+}
+
+function entriesFor(
+  root: string,
+  selectedDirectories: readonly string[],
+  selectedFiles: readonly string[],
+  selectedMandatory: ReadonlySet<string>
+): Entry[] {
   return [...selectedDirectories, ...selectedFiles]
     .flatMap((relative) => {
       const absolute = path.join(root, relative);
@@ -187,8 +224,11 @@ function fingerprint(entries: Entry[]): string {
 }
 
 /** Only selected build inputs contribute; ignored workspace/private files never enter the context. */
-export function sourceFingerprint(root: string): string {
-  return fingerprint(manifest(fs.realpathSync(root)));
+export function sourceFingerprint(
+  root: string,
+  profile: SnapshotProfile = "app"
+): string {
+  return fingerprint(manifest(fs.realpathSync(root), profile));
 }
 
 function prepareDestination(root: string, destination: string): void {
@@ -244,7 +284,8 @@ function copyEntry(root: string, destination: string, entry: Entry): void {
 /** Creates an exclusive local snapshot; never executes a build or accesses the network. */
 export function snapshotSource(
   root: string,
-  destination: string
+  destination: string,
+  profile: SnapshotProfile = "app"
 ): { fingerprint: string } {
   if (!path.isAbsolute(destination))
     throw new Error("Snapshot destination must be absolute");
@@ -253,7 +294,7 @@ export function snapshotSource(
     canonicalRoot,
     path.relative(path.resolve(root), destination)
   );
-  const entries = manifest(canonicalRoot);
+  const entries = manifest(canonicalRoot, profile);
   const before = fingerprint(entries);
   prepareDestination(canonicalRoot, canonicalDestination);
   try {
@@ -261,8 +302,8 @@ export function snapshotSource(
       copyEntry(canonicalRoot, canonicalDestination, entry)
     );
     if (
-      sourceFingerprint(canonicalRoot) !== before ||
-      sourceFingerprint(canonicalDestination) !== before
+      sourceFingerprint(canonicalRoot, profile) !== before ||
+      sourceFingerprint(canonicalDestination, profile) !== before
     ) {
       throw new Error(
         "Source changed during snapshot; retry after edits have stopped"

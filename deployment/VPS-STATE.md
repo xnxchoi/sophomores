@@ -8,9 +8,9 @@ is in the write log below and in [VPS-OPS.md](VPS-OPS.md). A line marked *unveri
 | Script | Installed sha256 (12) | From |
 |---|---|---|
 | `sophomores-deploy-release` | `4f563082c3f3` | main, deployment/ops/deploy-release.sh |
-| `sophomores-deploy-swap` | `68a3445c60ab` | main d54e3cbeb |
+| `sophomores-deploy-swap` | `3fa199d8a514` | 5 Dec 2026, deployment/ops/deploy-swap.sh (log archive, fail-open), installed by the combined install |
 
-Previous copies, kept by name: `sophomores-deploy-release.bak-20261204-1210`, `sophomores-deploy-swap.bak-20261204-1317`.
+Previous copies, kept by name: `sophomores-deploy-release.bak-20261204-1210`, `sophomores-deploy-swap.bak-20261204-1317`.  The pre-5 Dec swap (sha `68a3445c60ab`) was replaced by the combined install; no backup of it was kept under a name.
 
 ## Containers
 
@@ -36,7 +36,8 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 ## Live config
 
 - nginx `live.json`: the headers candidate (bind mount added). Captured original: `live.json.orig` in the headers run folder.
-- Preview conf: installed as sha `9251ae34…` (cache headers, from main), live on the host and in the nginx container (same inode). Installed by the coordinator with `20261204-preview-assets.sh` on 5 Dec 2026; nginx `-t` ok, reloaded, public checks pass. Pre-cache sha was `e63c4bf5…`. The combined installer (`20261205-preview-combined.sh`, branch `hardening/preview-combined-install-20261205-v2`, commit `726bd64ed`) expects `9251ae34…` as its base; it is not installed.
+- Preview conf: installed as sha `c53ce595…` (cache headers, cookie strip, CSP report-only; from `hardening/preview-combined-install-20261205-v2`, commit `25189836c`), live on the host and in the nginx container (same inode). Before it: `9251ae34…` (cache headers, installed by the coordinator 5 Dec); pre-cache `e63c4bf5…`.
+- Preview nginx: recreated on pinned image `sha256:88227e2b…` with the njs file and nginx.conf mounts (`/var/lib/sophomores-ops/preview-nginx-20261205/`).
 - Live app: `TRUSTED_PROXY_LISTENER_ORIGIN` is set; `TRUSTED_PROXY_PEER_ADDRESS` is not set.
 
 ## Locks and deploy state
@@ -57,6 +58,8 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 
 One line per VPS write, newest first.
 
+- 5 Dec 2026, 02:06 KST (run folder `run-20261204T170626Z`, UTC): combined preview install by the coordinator with `20261205-preview-combined.sh` (commit `25189836c`). PASS: conf `c53ce595` (same inode host and container); nginx recreated on pinned image `88227e2b` with njs; cache smoke ok; cookie class ok; 11 proxy locations, 0 bad; CSP report-only on /shop; cookie probe 6/6 answered, marker count 0; swap `3fa199d8` installed; key-grant timer active. The first attempt refused correctly while a key-grant tick was activating; retried between ticks. Staging cleaned. Receipt: `/var/lib/sophomores-ops/preview-nginx-20261205/run-20261204T170626Z/receipt.txt` (the run folder is kept; it holds pin.json and the staged njs and nginx.conf that are mounted).
+- 5 Dec 2026 (earlier, a failed run on 562cab7c1): rolled back cleanly at the cookie smoke. Cause: SIGPIPE from `printf | grep -q` under pipefail; fixed in `25189836c`. Rollback restored conf `9251ae34` in the same inode, compose, image and baseline HTTP.
 - 5 Dec 2026 (time not recorded in this lane; coordinator run): cache headers installed with `deployment/ops/one-shot/20261204-preview-assets.sh` (BASE e63c4bf5, NEW 9251ae34), by the coordinator, not by the VPS lane. Result PASS: conf 9251ae34 live (same inode on host and in container), nginx `-t` ok, reloaded, public checks pass, gated 401 is `private, no-store`. Key-grant timer active. Staging folder removed. Hardy's read-only status before it: `e63c4bf5`, swap `68a3445c`.
 - 4 Dec 2026 15:44 KST: preview commerce seed run once (`scripts/seed-preview-commerce.ts --apply <admin UUID>`) from the key-grant image, exit 0. Writes: publication global, 5 product updates (preview DB only). Log: `/var/log/sophomores-deploy/preview/20261204T064443Z-seed-preview-commerce.log`.
 - 4 Dec 2026 13:17 KST: `sophomores-deploy-swap` installed from main d54e3cbeb, under the preview lock; previous kept as `.bak-20261204-1317`.

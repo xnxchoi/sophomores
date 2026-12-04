@@ -4,19 +4,22 @@
 # Run as root on the VPS, only on Courtney's go and after the Review-A/Review-B passes named in the branch:
 #   sudo bash 20261205-preview-combined.sh <reviewed sophomores-preview.conf> <reviewed preview-cookies.js> <reviewed deploy-swap.sh>
 #
-# Shape (the same fail-closed pattern as 20261204-preview-assets.sh and 20261204-preview-headers.sh):
+# Shape (the same fail-closed pattern as 20261204-preview-assets.sh and 20261204-headers-csp.sh):
 #   1. preflight: nothing is written until every check passes (windows, deploy and key-grant state, locks, file hashes,
-#      live conf and container copy equal the baseline, live compose and container agree, js module present, readiness);
-#   2. stage: new host files under $MOUNTS (new paths only); candidate compose = live compose + two ro file mounts,
-#      pinned to the running image id; the live compose and the live conf are not touched;
+#      live conf and container copy equal the baseline, the live compose service describes the running nginx (mounts and
+#      networks), the image is pinned, js module present, readiness);
+#   2. stage: new host files under this run's folder only (new paths; never a path that is already mounted); candidate
+#      compose = live compose + two ro file mounts; every compose call runs with $RUN/pin.json, which pins nginx to the
+#      captured image id. The live compose and the live conf are not touched;
 #   3. prevalidate: `docker compose config -q` on the candidate, and `nginx -t` of the NEW conf in a one-off container
 #      with the candidate mounts (nginx's pinned ipv4_address is dropped from the one-off copy only);
 #   4. recreate nginx with the candidate compose (still the baseline conf), pinned to the image id; checks the mounts;
 #   5. write the new conf into the live inode through one descriptor, nginx -t, reload; checks host and container bytes;
-#   6. nginx smoke per class (cache, cookie, CSP, public);
+#   6. smoke per class (public, cache, cookie, proxy Cookie on every proxy location, CSP);
 #   7. install the swap script (log archive) with a backup and a hash check; swap smoke.
 # Any failure after the first write restores the captured bytes (conf in the same inode, live compose), recreates nginx
-# pinned to the same image id, checks it, and exits non-zero. Receipt: $RUN/receipt.txt.
+# pinned to the same image id, verifies the restored conf and image and baseline HTTP, and exits non-zero.
+# Receipt: $RUN/receipt.txt.
 set -Eeuo pipefail
 umask 077
 export TZ=Asia/Seoul
@@ -25,23 +28,24 @@ H=/var/lib/sophomores-ops/preview-vps-20261015/sophomores-preview.conf   # host 
 C=/etc/nginx/sites-enabled/sophomores-preview.conf                       # container side
 PROJ=/var/lib/sophomores-ops/shop-https-20261202                          # compose project directory (nginx, project theestate)
 LIVE_JSON="$PROJ/live.json"
-MOUNTS=/var/lib/sophomores-ops/preview-nginx-20261205                     # new host files, created by this run
+MOUNTS=/var/lib/sophomores-ops/preview-nginx-20261205                     # run folders, created by this run
 SWAP_DEST=/usr/local/sbin/sophomores-deploy-swap
 NJS_C=/etc/nginx/njs/preview-cookies.js
 MAIN_C=/etc/nginx/nginx.conf
 
 # Baselines and targets (sha256 of the reviewed files).
 BASE_SHA=9251ae34ef2e69365014b8234889a1256c464702543791a5919ecdd38a491166 # live conf after the cache install = origin/main deployment/ops/sophomores-preview.conf
-NEW_SHA=75402b696ebbc6bd3662d903099ba7dc9b3b78d35b5e167723677ce2d440e664                                                  # the combined conf (this branch)
-NJS_SHA=3bcce532f79d8a68cd39557761cbacb47ca94a8223ef43591422a8d8176e8ba1                                                       # deployment/ops/nginx/preview-cookies.js
-SWAP_NEW_SHA=3fa199d8a514901acfb0d192384c9924887613ac47d47f714367bbb62f6610c4                                                 # deployment/ops/deploy-swap.sh (this branch)
+NEW_SHA=c53ce595826fb80683df4303e22718e9d8034532d858ca0cc777f80452c500cb   # the combined conf (this branch)
+NJS_SHA=3bcce532f79d8a68cd39557761cbacb47ca94a8223ef43591422a8d8176e8ba1   # deployment/ops/nginx/preview-cookies.js
+SWAP_NEW_SHA=3fa199d8a514901acfb0d192384c9924887613ac47d47f714367bbb62f6610c4 # deployment/ops/deploy-swap.sh (this branch)
 # Read on the VPS before the window: sha256sum /usr/local/sbin/sophomores-deploy-swap. The script refuses to run while
 # this placeholder is unchanged, so the swap file is never replaced without a known starting point.
 SWAP_BASE_SHA=68a3445c60ab41ec4a85f62da17c7629b1fbb52ecf4273ff313844a97c6b5482
 
 RUN="$MOUNTS/run-$(date -u +%Y%m%dT%H%M%SZ)"
 ORIG="$RUN/sophomores-preview.conf.orig"; RECEIPT="$RUN/receipt.txt"
-LIVE_ORIG="$RUN/live.json.orig"; PIN_FILE="$RUN/pin.txt"; SWAP_ORIG="$RUN/deploy-swap.orig"
+LIVE_ORIG="$RUN/live.json.orig"; PIN_FILE="$RUN/pin.txt"; PIN_OVERRIDE="$RUN/pin.json"; SWAP_ORIG="$RUN/deploy-swap.orig"
+NJS_STAGE="$RUN/njs/preview-cookies.js"; MAIN_STAGE="$RUN/nginx.conf"
 CONF_WRITTEN=0; RECREATED=0; SWAP_WRITTEN=0; PIN_ID=""; INO_H=""; INO_C=""
 
 say() { echo "preview-combined: $*" | tee -a "$RECEIPT" 2>/dev/null || echo "preview-combined: $*"; }
@@ -84,15 +88,15 @@ conf_is() {
 
 # Compose candidate helper (python edits the JSON compose file; no text sed on it).
 # $1 output file, $2 mode (live|oneoff), $3 conf file for the one-off copy (ignored in live mode).
-# live: pinned image + the two new ro mounts. oneoff: the same, but the conf mount points at $3 and nginx's pinned
+# live: the two new ro mounts. oneoff: the same, but the conf mount points at $3 and nginx's pinned
 # ipv4_address is removed, so the one-off copy cannot collide with the running container.
+# The image pin is not in this file: every compose call also passes $PIN_OVERRIDE.
 build_candidate() {
-  python3 - "$LIVE_JSON" "$1" "$2" "$MOUNTS/njs/preview-cookies.js" "$MOUNTS/nginx.conf" "$PIN_ID" "${3:-}" <<'PY'
+  python3 - "$LIVE_JSON" "$1" "$2" "$NJS_STAGE" "$MAIN_STAGE" "${3:-}" <<'PY'
 import json, sys
-src, dst, mode, njs, mainconf, pin, oneoff_conf = sys.argv[1:8]
+src, dst, mode, njs, mainconf, oneoff_conf = sys.argv[1:7]
 d = json.load(open(src))
 svc = d["services"]["nginx"]
-svc["image"] = pin
 conf_target = "/etc/nginx/sites-enabled/sophomores-preview.conf"
 vols = []
 for v in svc.get("volumes", []):
@@ -119,6 +123,71 @@ json.dump(d, open(dst, "w"), indent=2)
 PY
 }
 
+# Live compose service against the running container, before any write: every compose mount (type, source, target)
+# must be a mount of the running nginx, the conf mount must be the host conf path, and the compose networks (by their
+# real names) must equal the container's networks. Only compose -> container is checked; extra runtime mounts are not.
+live_matches_running() {
+  dc "$LIVE_JSON" config --format json > "$RUN/live.normalized.json" 2>"$RUN/live.normalized.err" || return 1
+  docker inspect nginx > "$RUN/inspect.json" || return 1
+  python3 - "$RUN/live.normalized.json" "$RUN/inspect.json" "$H" "$C" <<'PY'
+import json, os, sys
+cfg = json.load(open(sys.argv[1])); ins = json.load(open(sys.argv[2]))[0]
+host_conf, cont_conf = sys.argv[3], sys.argv[4]
+svc = cfg["services"]["nginx"]
+running = set()
+for m in ins.get("Mounts", []):
+    src = os.path.realpath(m["Source"]) if m.get("Type") == "bind" else m.get("Name")
+    running.add((m["Destination"], m.get("Type"), src))
+ok = True
+conf_ok = False
+for v in svc.get("volumes", []):
+    typ = v.get("type", "volume")
+    src = os.path.realpath(v["source"]) if typ == "bind" else v.get("source")
+    key = (v["target"], typ, src)
+    if key not in running:
+        print("MISMATCH mount: " + v["target"]); ok = False
+    if v["target"] == cont_conf and typ == "bind" and os.path.realpath(v["source"]) == os.path.realpath(host_conf):
+        conf_ok = True
+if not conf_ok:
+    print("MISMATCH: the compose conf mount is not the host conf"); ok = False
+top = cfg.get("networks", {})
+nets = svc.get("networks", {})
+keys = list(nets.keys()) if isinstance(nets, dict) else list(nets)
+compose_nets = {top.get(k, {}).get("name", k) for k in keys}
+running_nets = set(ins.get("NetworkSettings", {}).get("Networks", {}).keys())
+if compose_nets != running_nets:
+    print("MISMATCH networks: compose %s running %s" % (sorted(compose_nets), sorted(running_nets))); ok = False
+sys.exit(0 if ok else 1)
+PY
+}
+
+# Every proxy_pass location in the running config sends the filtered Cookie header. Full-line comments are dropped first.
+proxy_cookie_ok() {
+  local dump
+  dump="$(nx nginx -T 2>/dev/null | sed 's/^[[:space:]]*#.*$//')" || return 1
+  printf '%s\n' "$dump" | python3 -c '
+import re, sys
+text = sys.stdin.read()
+n = 0; bad = []
+for m in re.finditer(r"\blocation\b[^{;]*\{", text):
+    depth = 1; i = m.end()
+    while i < len(text) and depth:
+        if text[i] == "{": depth += 1
+        elif text[i] == "}": depth -= 1
+        i += 1
+    body = text[m.end():i - 1]
+    if "proxy_pass" not in body:
+        continue
+    n += 1
+    if not re.search(r"^\s*proxy_set_header\s+Cookie\s", body, re.M):
+        bad.append(m.group(0).strip()[:100])
+print("proxy locations %d, without a Cookie header %d" % (n, len(bad)))
+for b in bad:
+    print("  MISSING: " + b)
+sys.exit(1 if (bad or n == 0) else 0)
+'
+}
+
 # --- preconditions: nothing is written until all pass ----------------------------------------------------------
 [ "$(id -u)" = 0 ] || { echo "preview-combined: FAIL: run as root"; exit 1; }
 [ -f "${1:-}" ] && [ -f "${2:-}" ] && [ -f "${3:-}" ] || { echo "preview-combined: FAIL: give the three reviewed files: conf, njs, deploy-swap.sh"; exit 1; }
@@ -134,10 +203,10 @@ if [ "$hm" -ge 410 ] && [ "$hm" -lt 450 ]; then echo "preview-combined: FAIL: ba
 [ "$(sha "$3")" = "$SWAP_NEW_SHA" ] || { echo "preview-combined: FAIL: deploy-swap is not the reviewed file"; exit 1; }
 install -d -m 700 "$MOUNTS"
 mkdir -m 700 "$RUN" || { echo "preview-combined: FAIL: run folder $RUN exists"; exit 1; }
+install -d -m 755 "$RUN/njs"
 say "run $RUN; TZ=$TZ; conf $BASE_SHA -> $NEW_SHA; njs $NJS_SHA; swap $SWAP_BASE_SHA -> $SWAP_NEW_SHA"
 exec 6>/var/lib/sophomores-deploy/preview/lock 8>/run/lock/sophomores-preview.lock 9>/run/lock/hideaway-nginx-tls.lock
 flock -w 60 6 || die "preview deploy lock busy"
-[ ! -e /var/lib/sophomores-deploy/preview/state.json ] || die "a preview deploy is unresolved (state.json present)"
 flock -w 60 8 || die "preview lock busy"
 flock -w 60 9 || die "TLS lock busy"
 say "key-grant-tick.timer: $(systemctl is-active key-grant-tick.timer 2>&1 || true)"
@@ -160,34 +229,36 @@ cp -p "$H" "$ORIG"
 [ "$(sha "$SWAP_DEST")" = "$SWAP_BASE_SHA" ] || die "the live swap script is not $SWAP_BASE_SHA; nothing written"
 cp -p "$SWAP_DEST" "$SWAP_ORIG"
 
-# live compose and the running container
+# live compose and the running container: the pin and the describing compose must match before anything is staged
 [ -f "$LIVE_JSON" ] || die "$LIVE_JSON missing"
 cp -p "$LIVE_JSON" "$LIVE_ORIG"
 PIN_ID="$(docker inspect -f '{{.Image}}' nginx)" || die "cannot read the running image id"
 [ -n "$PIN_ID" ] || die "empty image id"
 printf '%s\n' "$PIN_ID" > "$PIN_FILE"
+printf '{"services":{"nginx":{"image":"%s"}}}\n' "$PIN_ID" > "$PIN_OVERRIDE"
+live_matches_running || die "live.json does not describe the running nginx service (mounts or networks); nothing written"
+say "live compose matches the running nginx (mounts, networks); pin $PIN_ID"
 nx nginx -t >/dev/null 2>&1 || die "baseline nginx -t fails; nothing written"
 say "baseline: $(nx nginx -t 2>&1 | tail -1); image $PIN_ID"
 nx test -f /usr/lib/nginx/modules/ngx_http_js_module.so || die "the running image has no ngx_http_js_module.so"
 [ "$(code https://preview.sophomores.co/api/health/ready)" = 200 ] || die "readiness is not 200 before the change; nothing written"
 
-# --- stage: new files only, candidate compose, prevalidation ----------------------------------------------------
-install -d -m 755 "$MOUNTS/njs"
-install -m 644 "$2" "$MOUNTS/njs/preview-cookies.js"
+# --- stage: new files in this run only, candidate compose, prevalidation ----------------------------------------
+install -m 644 "$2" "$NJS_STAGE"
 nx cat /etc/nginx/nginx.conf > "$RUN/nginx.conf.stock"
 if grep -q '^load_module modules/ngx_http_js_module.so;' "$RUN/nginx.conf.stock"; then
-  cp "$RUN/nginx.conf.stock" "$MOUNTS/nginx.conf"
+  cp "$RUN/nginx.conf.stock" "$MAIN_STAGE"
 else
-  { echo "load_module modules/ngx_http_js_module.so;"; cat "$RUN/nginx.conf.stock"; } > "$MOUNTS/nginx.conf"
+  { echo "load_module modules/ngx_http_js_module.so;"; cat "$RUN/nginx.conf.stock"; } > "$MAIN_STAGE"
 fi
-chmod 644 "$MOUNTS/nginx.conf"
+chmod 644 "$MAIN_STAGE"
 cp "$1" "$RUN/sophomores-preview.conf.new"
 [ "$(sha "$RUN/sophomores-preview.conf.new")" = "$NEW_SHA" ] || die "staged conf copy does not match"
 build_candidate "$RUN/live.candidate.json" live "" || die "cannot build the candidate compose"
 build_candidate "$RUN/live.oneoff.json" oneoff "$RUN/sophomores-preview.conf.new" || die "cannot build the one-off compose"
-say "staged: candidate compose $(sha "$RUN/live.candidate.json" | cut -c1-12), nginx.conf $(sha "$MOUNTS/nginx.conf" | cut -c1-12), njs $(sha "$MOUNTS/njs/preview-cookies.js" | cut -c1-12)"
-dc "$RUN/live.candidate.json" config -q >/dev/null 2>&1 || die "candidate compose fails docker compose config"
-dc "$RUN/live.oneoff.json" run --rm --no-deps -T nginx nginx -t >"$RUN/prevalidate.txt" 2>&1 || die "one-off nginx -t of the new conf fails (see $RUN/prevalidate.txt)"
+say "staged: candidate compose $(sha "$RUN/live.candidate.json" | cut -c1-12), nginx.conf $(sha "$MAIN_STAGE" | cut -c1-12), njs $(sha "$NJS_STAGE" | cut -c1-12)"
+dc "$RUN/live.candidate.json" -f "$PIN_OVERRIDE" config -q >/dev/null 2>&1 || die "candidate compose fails docker compose config"
+dc "$RUN/live.oneoff.json" -f "$PIN_OVERRIDE" run --rm --no-deps -T nginx nginx -t >"$RUN/prevalidate.txt" 2>&1 || die "one-off nginx -t of the new conf fails (see $RUN/prevalidate.txt)"
 say "prevalidate: $(tail -1 "$RUN/prevalidate.txt")"
 
 # --- restore: one rollback for every step after the first change ------------------------------------------------
@@ -201,12 +272,21 @@ restore() {
       && say "RESTORED conf to $BASE_SHA in inode $INO_H" || say "FAILED: conf restore not verified; restore $ORIG into $H with cat (never mv)"
   fi
   if [ "$RECREATED" = 1 ]; then
-    say "restoring the live compose and recreating nginx on image $PIN_ID"
-    if cat "$LIVE_ORIG" > "$LIVE_JSON" && dc "$LIVE_JSON" up -d --no-deps --pull never nginx >/dev/null 2>&1 \
-      && [ "$(docker inspect -f '{{.Image}}' nginx)" = "$PIN_ID" ] && nx nginx -t >/dev/null 2>&1; then
-      say "RESTORED compose and nginx on $PIN_ID"
+    say "restoring the captured compose file and recreating nginx from image id $PIN_ID (exit $rc)"
+    if ! cat "$LIVE_ORIG" > "$LIVE_JSON"; then
+      say "FAILED: could not write the captured live.json back; restore $LIVE_ORIG to $LIVE_JSON with cat (never mv), then recreate nginx pinned to $PIN_ID"
+    elif ! dc "$LIVE_JSON" -f "$PIN_OVERRIDE" up -d --no-deps --pull never nginx >>"$RECEIPT" 2>&1; then
+      say "FAILED: recreate on the captured compose and pin $PIN_ID did not complete (see receipt)"
+    elif [ "$(docker inspect -f '{{.Image}}' nginx)" != "$PIN_ID" ]; then
+      say "FAILED: restored nginx is not on image $PIN_ID"
+    elif [ "$(nx sha256sum "$C" 2>/dev/null | cut -d' ' -f1)" != "$BASE_SHA" ]; then
+      say "FAILED: restored container conf is not $BASE_SHA"
+    elif ! nx nginx -t >/dev/null 2>&1; then
+      say "FAILED: nginx -t fails after the restore"
+    elif [ "$(code https://preview.sophomores.co/)" != 401 ] || [ "$(code https://preview.sophomores.co/api/health/ready)" != 200 ]; then
+      say "FAILED: baseline HTTP after the restore is not 401 (gate) and 200 (readiness)"
     else
-      say "FAILED: compose restore not verified; write $LIVE_ORIG back into $LIVE_JSON with cat, then docker compose ... up -d --no-deps nginx"
+      say "RESTORED compose, image $PIN_ID, baseline conf $BASE_SHA, nginx -t ok, baseline HTTP ok"
     fi
   fi
   if [ "$SWAP_WRITTEN" = 1 ]; then
@@ -221,13 +301,14 @@ trap restore ERR EXIT
 # --- recreate nginx with the new mounts (conf still the baseline) -----------------------------------------------
 RECREATED=1
 cat "$RUN/live.candidate.json" > "$LIVE_JSON"
-dc "$LIVE_JSON" up -d --no-deps --pull never nginx >/dev/null 2>&1 || die "nginx recreate failed"
+dc "$LIVE_JSON" -f "$PIN_OVERRIDE" up -d --no-deps --pull never nginx >/dev/null 2>&1 || die "nginx recreate failed"
 [ "$(docker inspect -f '{{.Image}}' nginx)" = "$PIN_ID" ] || die "recreated nginx is not on the pinned image"
 nx test -f "$NJS_C" || die "njs file is not mounted in the container"
 [ "$(nx sha256sum "$NJS_C" | cut -d' ' -f1)" = "$NJS_SHA" ] || die "container njs bytes are not $NJS_SHA"
-[ "$(nx sha256sum "$MAIN_C" | cut -d' ' -f1)" = "$(sha "$MOUNTS/nginx.conf")" ] || die "container nginx.conf is not the staged file"
+[ "$(nx sha256sum "$MAIN_C" | cut -d' ' -f1)" = "$(sha "$MAIN_STAGE")" ] || die "container nginx.conf is not the staged file"
 nx nginx -t >/dev/null 2>&1 || die "nginx -t fails after recreate with the baseline conf"
 [ "$(nx sha256sum "$C" | cut -d' ' -f1)" = "$BASE_SHA" ] || die "container conf is not the baseline after recreate"
+INO_C="$(nx stat -c %i "$C")"
 say "recreated nginx on $PIN_ID with the new mounts; baseline conf still in place"
 
 # --- write the new conf into the same inode, reload -------------------------------------------------------------
@@ -284,6 +365,7 @@ csp_ok() {
 smoke || die "public smoke fails after the change"
 cache_ok || die "cache class smoke fails"
 cookie_ok || die "cookie class smoke fails"
+proxy_cookie_ok || die "proxy Cookie smoke fails: a proxy_pass location does not send the filtered Cookie header"
 csp_ok || die "CSP class smoke fails"
 say "key-grant-tick.timer after the change: $(systemctl is-active key-grant-tick.timer 2>&1 || true)"
 

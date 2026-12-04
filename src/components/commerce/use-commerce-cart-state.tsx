@@ -293,7 +293,7 @@ export function useCommerceCartState({ signedIn, products: loaded, resolveProduc
   }
 
   return {
-    lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityRevision, resolvingDetails: resolving, busy, feedback, purchased,
+    lines, waiting, loadFailed, retryLoad, changeQuantity, quantityFailed, quantityStale, quantityRevision, resolvingDetails: resolving, busy, feedback, purchased,
     subtotalKRW: quoted ? subtotal : edition ? (edition.unitPriceKRW ?? 0) * edition.quantity : null,
     shippingKRW: quoted ? membership.shippingKRW : null, totalKRW: quoted ? total : null,
     checkoutAvailable: editionCheckout, editionStockReason, checkoutReason, checkoutHref: editionCheckout ? editionCheckoutHref : null,

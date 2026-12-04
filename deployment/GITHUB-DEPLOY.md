@@ -51,6 +51,10 @@ Environments (Settings → Environments), each with its own secrets and variable
 - `GHCR_READ_TOKEN` is optional. Leave it unset for a public package; for a private package, use a token
   with `read:packages` only so the VPS can pull the image.
 
+## OPEN follow-up: provenance on the privileged path
+
+`sophomores-deploy-release` does not yet verify its digests on the VPS, so a direct sudo caller can pass any digest in the repository. The workflow checks the migrate digest against the key-grant receipt in GitHub before it calls the release. Planned (option A, cosign keyless): attest both images in the build workflows, install cosign on the VPS, verify the attestation for the commit inside the release. Open, not installed; see [VPS-OPS.md](VPS-OPS.md), "Deploy: migrate, then swap".
+
 ## What goes on the VPS (Maintenance, on Courtney's GO)
 
 1. Make two users, `deploy-preview` and `deploy-production`. Put key A's public half in `deploy-preview`'s

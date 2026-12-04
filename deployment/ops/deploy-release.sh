@@ -77,7 +77,7 @@ d() { timeout --kill-after=10 "${DOCKER_TIMEOUT:-120}" docker "$@"; }
 # Log redaction, applied to everything the migrate containers print before it reaches the log: the exact values of the
 # two migration-env variables (the DB URI and the payload secret), then URLs and long hex. Nothing is written raw.
 redact() {
-  awk -v envf="$REDACT_FILE" 'BEGIN { while ((getline l < envf) > 0) { if (length(l) >= 4) sec[++n] = l } close(envf) }
+  awk -v envf="$REDACT_FILE" 'BEGIN { while ((getline l < envf) > 0) sec[++n] = l; close(envf) }
     { for (k = 1; k <= n; k++) while ((p = index($0, sec[k])) > 0) $0 = substr($0, 1, p - 1) "<secret>" substr($0, p + length(sec[k])); print }' \
     | sed -E 's#[A-Za-z][A-Za-z0-9+.-]*://[^[:space:]]*#<url>#g; s#[0-9a-fA-F]{32,}#<hex>#g'
 }
@@ -106,12 +106,17 @@ grep -E '^(DATABASE_URI|PAYLOAD_SECRET)=' "$ENV_FILE" > "$MIGRATE_ENV"
 
 # The values the log must never show: the whole URI, the payload secret, and the DB user and password printed on their own.
 REDACT_FILE="$(mktemp "$STATE_DIR/redact.XXXXXX")"
+# Percent-decoding, so an encoded credential (%40 for @, say) is redacted in its plain form too.
+urldecode() { local s="${1//+/ }"; printf '%b' "${s//%/\\x}"; }
 db_uri="$(sed -n 's/^DATABASE_URI=//p' "$MIGRATE_ENV")"
 pl_secret="$(sed -n 's/^PAYLOAD_SECRET=//p' "$MIGRATE_ENV")"
 userinfo="${db_uri#*://}"; userinfo="${userinfo%%@*}"
 db_user="${userinfo%%:*}"; db_pass=""
 [[ "$userinfo" == *:* ]] && db_pass="${userinfo#*:}"
-printf '%s\n' "$db_uri" "$pl_secret" "$db_user" "$db_pass" | awk 'length($0) >= 4' > "$REDACT_FILE"
+{
+  printf '%s\n' "$db_uri" "$pl_secret" "$db_user" "$db_pass"
+  printf '%s\n' "$(urldecode "$db_uri")" "$(urldecode "$db_user")" "$(urldecode "$db_pass")" "$(urldecode "$pl_secret")"
+} | awk 'length($0) > 0 { print length($0) "\t" $0 }' | sort -u | sort -rn -k1,1 | cut -f2- > "$REDACT_FILE"
 unset db_uri pl_secret userinfo db_user db_pass
 
 step "pull images"

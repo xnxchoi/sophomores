@@ -139,6 +139,7 @@ sudo docker start sophomores-review-<live>             # 3. start the app again;
 - **The order is always migrate first, then the app.** New code expects the new columns, and additive migrations are safe for the old app.
 - **Migrations must stay additive and compatible with the serving image.** When the swap rolls back, the previous app keeps serving on the migrated database; a destructive or renaming migration breaks it. Review every migration on that basis before it ships.
 - No deploy, swap or recovery can overlap the run: the one lock covers backup, migrate and swap.
+- **OPEN follow-up, provenance on the privileged path:** `sophomores-deploy-release` does not yet verify its digests against a trust anchor on the VPS. A direct sudo caller can pass any digest in the repository. The deploy workflow checks the migrate digest against the key-grant receipt before it calls the release, but that check runs in GitHub, not on the VPS. Planned, option A (cosign keyless): attest the app and key-grant images in `build-image.yml` and `build-key-grant-image.yml`, install cosign on the VPS, and verify the attestation for this commit inside `deploy-release`. Not installed. It needs Courtney's go and a real GitHub build to test.
 - Re-running after a failure is safe: every step checks again, and `migrate` on a migrated database changes nothing.
 
 Run it as `deploy` on the VPS. The registry token is optional (a public package needs none); for a private package, pipe a `read:packages` token on stdin:

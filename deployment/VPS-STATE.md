@@ -36,7 +36,7 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 ## Live config
 
 - nginx `live.json`: the headers candidate (bind mount added). Captured original: `live.json.orig` in the headers run folder.
-- Preview conf: installed as sha `e63c4bf5…`, checked read-only at 13:31 KST. The `main` one-shot's `NEW_SHA` matches it (fix on main as `bde42a91d`).
+- Preview conf: installed as sha `9251ae34…` (cache headers, from main), live on the host and in the nginx container (same inode). Installed by the coordinator with `20261204-preview-assets.sh` on 5 Dec 2026; nginx `-t` ok, reloaded, public checks pass. Pre-cache sha was `e63c4bf5…`. The combined installer (`20261205-preview-combined.sh`, branch `hardening/preview-combined-install-20261205-v2`, commit `726bd64ed`) expects `9251ae34…` as its base; it is not installed.
 - Live app: `TRUSTED_PROXY_LISTENER_ORIGIN` is set; `TRUSTED_PROXY_PEER_ADDRESS` is not set.
 
 ## Locks and deploy state
@@ -57,6 +57,7 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 
 One line per VPS write, newest first.
 
+- 5 Dec 2026 (time not recorded in this lane; coordinator run): cache headers installed with `deployment/ops/one-shot/20261204-preview-assets.sh` (BASE e63c4bf5, NEW 9251ae34), by the coordinator, not by the VPS lane. Result PASS: conf 9251ae34 live (same inode on host and in container), nginx `-t` ok, reloaded, public checks pass, gated 401 is `private, no-store`. Key-grant timer active. Staging folder removed. Hardy's read-only status before it: `e63c4bf5`, swap `68a3445c`.
 - 4 Dec 2026 15:44 KST: preview commerce seed run once (`scripts/seed-preview-commerce.ts --apply <admin UUID>`) from the key-grant image, exit 0. Writes: publication global, 5 product updates (preview DB only). Log: `/var/log/sophomores-deploy/preview/20261204T064443Z-seed-preview-commerce.log`.
 - 4 Dec 2026 13:17 KST: `sophomores-deploy-swap` installed from main d54e3cbeb, under the preview lock; previous kept as `.bak-20261204-1317`.
 - 4 Dec 2026 12:09 KST: `sophomores-deploy-release` installed from main (4f563082), under the preview lock; previous kept as `.bak-20261204-1210`.

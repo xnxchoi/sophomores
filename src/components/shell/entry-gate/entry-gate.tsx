@@ -221,7 +221,6 @@ function Gate({ onEntered }: { onEntered: () => void }) {
           size="sm"
           className="sm:min-w-28 aria-disabled:opacity-60"
           aria-disabled={languagePending}
-          aria-busy={languagePending}
           disabled={leaving !== null}
         >
           {t("enter")}

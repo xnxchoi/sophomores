@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMotionValueEvent, type MotionValue } from "motion/react";
-import { holdForCompletion, isNavigating } from "@/components/shell/site-scroll";
+import { isNavigating } from "@/components/shell/site-scroll";
 import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 
 export type SectionStepsResult = {
@@ -132,92 +132,4 @@ export function useDisplayedStep(
 
   const skipWait = useCallback(() => advanceRef.current(), []);
   return { shown: state.shown, direction: state.direction, skipWait };
-}
-
-/**
- * Holds the page at a chapter's end step until the displayed step has caught up and settled (site-scroll
- * holdForCompletion). The display runs on its own clock, slower than a scroll crosses the section: without this a
- * normal wheel left the orbit mid-turn on stage 2 and the texts on text 3 of 4, and a flick skipped the last step.
- * When the scroll reaches an end step (the last going down, the first going up) before the display has, the page holds
- * there; a new gesture skips what is left of the clock's wait (`skipWait`), and the hold ends `settleMs` after the
- * display reaches the step (or after the longest the clock could take).
- */
-export function useCompletionHold({
-  progressMotion,
-  steps,
-  shown,
-  scrollYForStep,
-  stepMs,
-  settleMs,
-  gestureGraceMs,
-  wheelGapMs,
-  skipWait
-}: {
-  progressMotion: MotionValue<number>;
-  steps: number;
-  shown: number;
-  scrollYForStep: (stepIndex: number) => number;
-  stepMs: number;
-  settleMs: number;
-  gestureGraceMs: number;
-  wheelGapMs: number;
-  skipWait: () => void;
-}) {
-  const shownRef = useRef(shown);
-  const previous = useRef<number | null>(null);
-  const hold = useRef<{ target: number; release: () => void; timer: number | null } | null>(null);
-  const endHold = useCallback(() => {
-    const current = hold.current;
-    hold.current = null;
-    if (!current) return;
-    if (current.timer !== null) window.clearTimeout(current.timer);
-    current.release();
-  }, []);
-
-  useMotionValueEvent(progressMotion, "change", (value) => {
-    const before = previous.current;
-    previous.current = value;
-    if (hold.current || steps < 2) return;
-    // A fast flick can cross the whole end slice between two frames; crossing out of the section counts as reaching
-    // that end step, so the hold still catches it (and snaps back into the slice).
-    const crossedOut =
-      before !== null && ((value >= 1 && before < 1 && before > 0) || (value <= 0 && before > 0 && before < 1));
-    if (!crossedOut && (value <= 0 || value >= 1)) return;
-    const step = crossedOut
-      ? value >= 1 ? steps - 1 : 0
-      : Math.min(Math.max(Math.floor(value * steps), 0), steps - 1);
-    const atEnd = step === 0 || step === steps - 1;
-    if (!atEnd || shownRef.current === step) return;
-    const entry: { target: number; release: () => void; timer: number | null } = {
-      target: step,
-      release: () => {},
-      timer: null
-    };
-    const release = holdForCompletion({
-      snapTo: scrollYForStep(step),
-      // A key, a press or navigation can end the hold from outside; forget it then, so the next arrival holds again.
-      onRelease: () => {
-        if (entry.timer !== null) window.clearTimeout(entry.timer);
-        if (hold.current === entry) hold.current = null;
-      },
-      onGesture: skipWait,
-      gestureGraceMs,
-      wheelGapMs
-    });
-    if (!release) return;
-    entry.release = release;
-    // The longest it can take: one clock wait (more than one step behind turns straight to the step), then the settle.
-    entry.timer = window.setTimeout(endHold, stepMs + settleMs);
-    hold.current = entry;
-  });
-
-  useEffect(() => {
-    shownRef.current = shown;
-    const current = hold.current;
-    if (!current || shown !== current.target) return;
-    if (current.timer !== null) window.clearTimeout(current.timer);
-    current.timer = window.setTimeout(endHold, settleMs);
-  }, [shown, settleMs, endHold]);
-
-  useEffect(() => endHold, [endHold]);
 }

@@ -66,7 +66,6 @@ export default async function MemberAccountStudyPage({
         data={{
           name: user.name,
           email: user.email,
-          phoneLast4: user.phoneNumber ? user.phoneNumber.replace(/\D/g, "").slice(-4) || null : null,
           phoneNumberVerified: phoneBound,
           ticketTier: user.ticketTier ?? null,
           member: membership.state === "signed-in" ? membership.member : null,

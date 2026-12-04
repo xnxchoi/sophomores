@@ -43,8 +43,7 @@ export interface AccountSettingsLabels {
 export interface AccountSettingsData {
   name: string;
   email: string;
-  /** The last four digits only, masked on the server; the full number never reaches the client. */
-  phoneLast4: string | null;
+  /** The canonical phoneBound status. No digits are shown until an authoritative suffix is provided. */
   phoneNumberVerified: boolean;
   /** null when the membership check is unavailable: the row is left out rather than guessed. */
   member: boolean | null;
@@ -110,7 +109,7 @@ export function AccountSettings({ labels, data }: { labels: AccountSettingsLabel
       content: (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4 text-sm">
           <span className="min-w-0">
-            {data.phoneLast4 && data.phoneNumberVerified ? <>{labels.phoneVerified} · •••• {data.phoneLast4}</> : labels.phoneNotVerified}
+            {data.phoneNumberVerified ? labels.phoneVerified : labels.phoneNotVerified}
           </span>
         </div>
       ),

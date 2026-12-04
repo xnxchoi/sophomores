@@ -12,6 +12,7 @@ const disabled = { emailOtp: false, magicLink: false, google: false, apple: fals
 const harness = {
   config: config as PayloadMemberConfig | null,
   error: null as unknown,
+  phoneBound: true,
   events: [] as string[],
   flags: Object.freeze({ emailOtp: true, magicLink: true, google: false, apple: false, kakao: false, passkey: true }),
   connect: async () => {},
@@ -61,7 +62,8 @@ before(async () => {
         // The settings view: its request reads (headers, membership) and the client shell are stubbed like the other page inputs.
         if (parent.endsWith("/account/page.tsx") && specifier === "next-intl/server") return { url: moduleUrl("export async function getTranslations(){return key=>key;}"), shortCircuit: true };
         if (parent.endsWith("/account/page.tsx") && specifier === "next/headers") return { url: moduleUrl("export async function headers(){return new Headers();}"), shortCircuit: true };
-        if (parent.endsWith("/account/page.tsx") && specifier.endsWith("payload-runtime")) return { url: moduleUrl("export function getPayloadMemberRuntime(){return null;}"), shortCircuit: true };
+        // The canonical phone status: phoneBound from the member service, with no legacy phone number on the user.
+        if (parent.endsWith("/account/page.tsx") && specifier.endsWith("payload-runtime")) return { url: moduleUrl(`export function getPayloadMemberRuntime(){return {config:{origin:"http://localhost:3000"},toMemberPrincipal:async()=>({userId:"member"}),service:{status:async()=>({phoneBound:${state}.phoneBound})}};}`), shortCircuit: true };
         if (parent.endsWith("/account/page.tsx") && specifier.endsWith("header-state.server")) return { url: moduleUrl(`export async function readHeaderMemberState(){${state}.events.push("membership"); return {state:"signed-in",member:true};}`), shortCircuit: true };
         if (parent.endsWith("/account/page.tsx") && specifier.endsWith("account/account-settings")) return { url: moduleUrl("export function AccountSettings(){return null;}"), shortCircuit: true };
       }
@@ -173,8 +175,11 @@ test("account awaits the request boundary before projecting props", async () => 
   assert.deepEqual(harness.events, ["connection", "membership"]);
   const settings = (entry.props as { children: ReactElement }).children;
   assert.ok(typeof settings.type === "function" && settings.type.name === "AccountSettings");
-  const props = settings.props as { data: { member: boolean | null } };
+  const props = settings.props as { data: { member: boolean | null; phoneNumberVerified: boolean; phoneLast4?: unknown } };
   assert.equal(props.data.member, true);
+  // Bound with no legacy phone number on the user: verified from phoneBound alone, and no digits are passed.
+  assert.equal(props.data.phoneNumberVerified, true);
+  assert.equal(props.data.phoneLast4, undefined);
   assert.doesNotMatch(JSON.stringify(props), /secret|databaseUrl|verificationSecret|synthetic/);
 });
 

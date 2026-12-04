@@ -89,7 +89,7 @@ def preview_environment():
         'PAYLOAD_SECRET': 'synthetic-local-preview-build-not-a-runtime-secret',
         'BETTER_AUTH_SECRET': 'synthetic-local-preview-auth-not-a-runtime-secret',
         'MEMBER_AUTH_MODE': 'disabled', 'PHONE_VERIFICATION_MODE': 'disabled',
-        'PORTONE_PAYMENT_MODE': 'disabled',
+        'TOSS_PAYMENT_MODE': 'disabled',
     }
 
 

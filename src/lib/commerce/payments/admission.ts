@@ -293,7 +293,7 @@ async function isLinkedTestTransfer(req: PayloadRequest, order: NonNullable<Awai
 }
 
 /**
- * A verified full cancellation is terminal, so PortOne is answered 200 for it and for its redeliveries: retrying cannot
+ * A verified full cancellation is terminal, so Toss is answered 200 for it and for its redeliveries: retrying cannot
  * change it (coordinator, 24 Nov). Unverified, partial or ambiguous cancellations keep their non-2xx answer.
  */
 async function cancellationVerified(req: PayloadRequest, paymentID: string, tuple: Parameters<typeof isClosedByVerifiedCancellation>[1],

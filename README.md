@@ -8,8 +8,7 @@ Last updated: 2026-10-27.
 ## Current development and contribution reference
 
 Generated from `package.json`, `tests/run-unit.mjs`, installed package engine
-metadata, and the referenced source scripts. Verified: **2026-11-06**. The
-PortOne SDK installation added no package script. This section
+metadata, and the referenced source scripts. Verified: **2026-11-06**. This section
 supersedes older setup/test-discovery assumptions retained below.
 
 ### Prerequisites and setup
@@ -62,7 +61,7 @@ the clean environment returned by `preview_environment()` in
 `scripts/preview-build.py`, not the caller's provider or database settings.
 Set `HOSTNAME=127.0.0.1`, `PORT=3217`, and
 `NEXT_PUBLIC_SERVER_URL=http://127.0.0.1:3217` in that environment. This keeps
-`PREVIEW_AUTH_MODE=public`, member auth, phone verification, and PortOne
+`PREVIEW_AUTH_MODE=public`, member auth, phone verification, and Toss
 disabled, and PostgreSQL pointed at the intentionally disconnected
 `127.0.0.1:1` endpoint. A smoke can check a static asset and an HTML 404; it
 does not establish database-backed page or provider behavior. The ordinary
@@ -144,37 +143,14 @@ No repository-wide formatter or pre-commit package script is currently declared;
 Prettier and `.prettierrc` exist, but do not imply an installed hook. Follow the
 [deployment runbook](deployment/README.md) for release preparation; pushing,
 publishing, provider changes, and live deployment require separate approval.
-### PortOne checkout: current scope
 
-The official browser/server SDKs are installed; checkout, server reconciliation,
-signed webhook and result UI are wired but **disabled, sandbox-only, and not
-live-ready**. Prepare now accepts `{ quantity, attemptId: UUID }`, persists a
-unique retry identity plus owner/context fingerprint, and returns a required
-`recovered` flag so an existing attempt never automatically replays the SDK.
-Partial reversals/disputes enter sticky `held` status, including signed dispute
-events and a fresh stored-state check after provider lookup. The additive
-`20261106_000000_payment_safety` migration was separately approved and applied
-to the existing local database. Real-adapter unique-index, retry/CAS and hold-race
-checks passed with synthetic provider facts and narrowly cleaned fixture records.
+### Toss checkout
 
-Approved same-entity seller data and the owner's public mobile contact are now
-present. Policies remain unpublished; that mobile contact does not satisfy the
-unchanged non-mobile checkout gate; its selected-PG requirement remains unverified.
-Explicit same-ID resume has bounded local acceptance, not provider acceptance.
-Approved offer/policies, reviewed TEST channel and real provider acceptance remain
-outstanding. See the [current integration runbook and next steps](docs/deployment/member-auth.local.md#portone-checkout--current-source-scope-2026-11-06)
-and [backend map](docs/CODEMAPS/backend.md#portone-checkout-slice--updated-2026-11-06).
-Installation alone does not establish payment, provider or deployment acceptance.
-
-The owner supplied the event offer directly. Its current details and unpublished
-Korean/English copy are in the [commerce working draft](docs/reference/commerce-policy-drafts.md#current-offer-direction--user-supplied-unpublished).
-The fillable ticket briefs are no longer the input workflow; the draft does not
-authorize policy publication or payment activation.
-
-The dedicated database suite uses `PORTONE_PAYLOAD_DATABASE_TESTS=1` and is excluded
-from ordinary discovery and the generic three-suite `--database` selection; see
-the runbook before executing it. Local Postgres now binds only to `127.0.0.1:4141`,
-preserving its existing volume and credentials.
+Toss Payments owns new card payments under
+[ADR-0047](docs/adr/0047-payments-through-toss-directly.md). Historical payment
+records retain their original provider. See the
+[Toss cutover rehearsal and pre-live checklist](docs/qa/auth-payment-nfc/toss-cutover-rehearsal.md)
+for proof boundaries.
 
 ### UI composition: current scope and focused checks
 

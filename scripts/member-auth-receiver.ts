@@ -30,7 +30,7 @@ export function receiverProcessEnvironment(env: Environment): NodeJS.ProcessEnv 
     "PHONE_VERIFICATION_RECIPIENT", "PHONE_VERIFICATION_ZOHO_ACCOUNT_ID",
     "PHONE_VERIFICATION_CARRIER_POLICY", "PHONE_VERIFICATION_ALLOW_LEGACY_ZOHO_ARC",
     "PHONE_VERIFICATION_RECEIVER_HEALTH_DIRECTORY",
-    // The preview sandbox runtime: its supervisor's attestation (never the PortOne or review settings) and the private
+    // The preview sandbox runtime: its supervisor's attestation (never payment or review settings) and the private
     // OAuth file outside the read-only app tree.
     "PREVIEW_RUNTIME", "PHONE_VERIFICATION_RECEIVER_SECRETS_FILE", "PHONE_VERIFICATION_PREVIEW_ATTESTATION"
   ]);

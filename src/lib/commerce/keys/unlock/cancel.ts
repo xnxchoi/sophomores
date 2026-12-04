@@ -15,7 +15,7 @@ import { beyondAncestryCap, createSignerTransactions, replacementFee } from "./t
  * - Only a lock manager may call it (`_onlyLockManager`), which is the separate
  *   cancel authority. `cancelAndRefund` is also callable by the key's owner,
  *   key manager or an approved address, and pays a refund computed from the
- *   lock's price out of the lock; the KRW refund is PortOne's, so the on-chain
+ *   lock's price out of the lock; the KRW refund is handled by the payment provider, so the on-chain
  *   refund here is an explicit zero.
  * - It expires the key at the block's timestamp, keeps the ownership record
  *   (token and owner stay readable as evidence), clears the original duration

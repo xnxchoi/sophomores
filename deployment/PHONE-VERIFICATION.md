@@ -324,12 +324,12 @@ Owner, 24 Nov 2026: "We have staff with uplus and kt, we'll test on preview" and
 
 One authority governs the trial, for issuing and for binding: main's sandbox
 runtime (`isSandboxRuntime`: exactly `PREVIEW_RUNTIME=sandbox`, no
-`REVIEW_OWNER_EMAIL`, PortOne test mode on the pinned TEST store and channel),
+`REVIEW_OWNER_EMAIL`),
 production phone mode, and origin exactly `https://preview.sophomores.co`.
 
 - **Issuing.** The receiver service checks that profile and hands its child only
   `PHONE_VERIFICATION_PREVIEW_ATTESTATION`: an HMAC under the phone state secret over
-  the preview origin and mailbox. No PortOne or review setting reaches the child. The
+  the preview origin and mailbox. No payment or review setting reaches the child. The
   child refuses the trial policy without a matching attestation. The service always
   replaces any attestation it was given.
 - **Binding.** Member repositories consume a trial proof only under the same
@@ -413,7 +413,6 @@ docker run -d --name sphmrs-preview-phone-receiver --restart on-failure:5 --init
 |---|---|---|---|
 | `PREVIEW_RUNTIME` | yes | yes | `sandbox` |
 | `REVIEW_OWNER_EMAIL` | must be unset | must be unset | — |
-| `PORTONE_PAYMENT_MODE`, `PORTONE_STORE_ID`, `PORTONE_CHANNEL_KEY`, `PORTONE_SANDBOX_TEST_STORE_ID`, `PORTONE_SANDBOX_TEST_CHANNEL_KEY` | service only (identifiers; never the API or webhook secret) | yes | the app's sandbox values |
 | `MEMBER_AUTH_ORIGIN` | no | yes | `https://preview.sophomores.co` |
 | `PHONE_VERIFICATION_MODE` | yes | yes | `production` |
 | `PHONE_VERIFICATION_TRANSPORT` | yes | yes | `zoho-poll` |

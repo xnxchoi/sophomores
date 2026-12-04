@@ -30,7 +30,7 @@ function admit() {
   Object.assign(process.env, {
     NODE_ENV: "development", DATABASE_URI: databaseURI, PAYLOAD_SECRET: randomBytes(48).toString("hex"),
     BETTER_AUTH_URL: "http://127.0.0.1:3000", NEXT_PUBLIC_SERVER_URL: "http://127.0.0.1:3000",
-    PORTONE_PAYMENT_MODE: "disabled", NEXT_TELEMETRY_DISABLED: "1", TMPDIR: lease, DISABLE_PAYLOAD_HMR: "true",
+    TOSS_PAYMENT_MODE: "disabled", NEXT_TELEMETRY_DISABLED: "1", TMPDIR: lease, DISABLE_PAYLOAD_HMR: "true",
   });
 }
 

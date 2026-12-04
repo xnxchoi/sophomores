@@ -68,7 +68,8 @@ function admit() {
   requireFixture(process.argv.length === 3 && ["--seed-disposable-preview", "--seed-edition-offers", "--open-edition-sale"].includes(process.argv[2])
     && process.env.DATABASE_URI === databaseURI
     && process.env.NODE_ENV === "development"
-    && (!process.env.PORTONE_PAYMENT_MODE || process.env.PORTONE_PAYMENT_MODE === "disabled"),
+    && ((!process.env.TOSS_PAYMENT_MODE || process.env.TOSS_PAYMENT_MODE === "disabled") &&
+      (!process.env.TOSS_LOCAL_TEST || process.env.TOSS_LOCAL_TEST === "disabled")),
   "Refusing to seed: use the exact admitted disposable preview lease and explicit seed flag.");
   const uid = process.getuid?.();
   const root = lstatSync(lease);
@@ -95,7 +96,7 @@ function admit() {
   Object.assign(process.env, {
     NODE_ENV: "development", DATABASE_URI: databaseURI, PAYLOAD_SECRET: randomBytes(48).toString("hex"),
     BETTER_AUTH_URL: "http://127.0.0.1:3000", NEXT_PUBLIC_SERVER_URL: "http://127.0.0.1:3000",
-    PORTONE_PAYMENT_MODE: "disabled", NEXT_TELEMETRY_DISABLED: "1", TMPDIR: lease,
+    TOSS_PAYMENT_MODE: "disabled", NEXT_TELEMETRY_DISABLED: "1", TMPDIR: lease,
     DISABLE_PAYLOAD_HMR: "true",
   });
   return { data, started, systemID };

@@ -37,7 +37,7 @@ export async function loadCartProps(): Promise<CartProps> {
     resolveProducts: resolveCartEditions, editionCheckoutHref, salesClosed: salesClosed() || !editionCheckoutHref };
 }
 
-/** Payments off (PORTONE_PAYMENT_MODE unset or "disabled", or unreadable): the cart shows Checkout disabled, with the
+/** Payments off (TOSS_PAYMENT_MODE unset or "disabled", or unreadable): the cart shows Checkout disabled, with the
  * reason, up front (owner: unavailable actions are disabled and marked before the click). Display only; the checkout's
  * own server fences still decide. */
 function salesClosed() {

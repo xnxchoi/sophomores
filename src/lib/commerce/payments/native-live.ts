@@ -1,22 +1,9 @@
 import { isReviewEditorProfile, isSandboxRuntime, reviewEditorOrigin, staffAuthOrigin } from '../../auth/review-editor-policy'
 import { getPayloadMemberRuntime } from '../../member-auth/payload-runtime'
 import { productionOrigin } from '../../phone-verification/server/config'
-import { isPinnedSandboxClient, keyMode, loadTossConfig, tossKeyFingerprint, type TossConfig } from '../toss/config'
+import { isPinnedSandboxClient, loadTossConfig, tossKeyFingerprint, type TossConfig } from '../toss/config'
 
 type Environment = Readonly<Record<string, string | undefined>>
-
-// For the private operator preflight only: failures name fields, never their values or parser errors.
-export function nativeLiveChannelDiagnostic(env: Environment): string {
-  const missing = ['TOSS_PAYMENT_MODE', 'TOSS_ORIGIN', 'TOSS_CLIENT_KEY', 'TOSS_SECRET_KEY'].filter(key => !env[key]?.trim())
-  if (missing.length) return 'Missing server settings: ' + missing.join(', ')
-  if (env.TOSS_PAYMENT_MODE !== 'live') return 'TOSS_PAYMENT_MODE is not live.'
-  try {
-    const channel = loadTossConfig(env)
-    if (!channel || productionOrigin(channel.origin) !== channel.origin || keyMode(channel.clientKey) !== 'live' ||
-      isPinnedSandboxClient(channel, env)) return 'Toss origin or keys are not eligible for live checkout.'
-    return 'Live Toss server settings are structurally valid.'
-  } catch { return 'Invalid Toss server settings; check the configured origin and key formats.' }
-}
 
 const productionHosts = new Set(['sophomores.co', 'www.sophomores.co', 'shop.sophomores.co'])
 function isProductionHost(value?: string | null): boolean {

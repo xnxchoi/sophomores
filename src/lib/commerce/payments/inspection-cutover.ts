@@ -46,7 +46,7 @@ const inputSchema = z.strictObject({ after: z.uuid().optional() })
 const reply = (status: number, body: unknown) => Response.json(body, { status,
   headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } })
 
-/** Bounded operator-led cutover, not a browser/cart flow and never a PortOne API call. */
+/** Bounded operator-led cutover, not a browser/cart flow and never a provider API call. */
 export const inspectionCutoverEndpoint: Endpoint = {
   path: '/commerce/payments/inspection-cutover', method: 'post', handler: async req => {
     try {

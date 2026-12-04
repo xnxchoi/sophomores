@@ -70,7 +70,7 @@ export const CommerceReconciliations: CollectionConfig = {
     else if (scope === seatSweepScope) seatSweepSchema.parse(data.state)
     else if (scope === paymentRecheckScope) paymentRecheckState.parse(data.state)
     else if (scope.startsWith('reconciliation-refund-request:')) {
-      // Staff refund (portone/refund.ts): written once, before PortOne is asked to cancel.
+      // Staff refund (payments/refund.ts): written once, before Toss is asked to cancel.
       if (operation !== 'create') throw new Error('Refund request is immutable')
       const request = refundRequestSchema.parse(data.state)
       if (scope !== refundRequestScope(request.transactionID)) throw new Error('Refund request scope mismatch')

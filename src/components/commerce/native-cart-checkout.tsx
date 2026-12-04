@@ -22,7 +22,7 @@ type NativeCartCheckoutProps = {
   inspection?: boolean;
   bankTransferAvailable?: boolean;
   initialCapabilities: Readonly<MemberCapabilities>; signInOffInReview: boolean;
-  /** The synthetic fixture's SDK stand-in (as CommercePayment's own seam); production uses PortOne's. */
+  /** The synthetic fixture's SDK stand-in (as CommercePayment's own seam); production uses Toss. */
   requestPayment?: ComponentProps<typeof CommercePayment>["requestPayment"];
 };
 

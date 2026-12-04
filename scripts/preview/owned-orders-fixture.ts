@@ -30,7 +30,7 @@ const capturePath = join(root, "orders-preview-email.json");
 const fixtureLock = 54621390;
 const allowedEnvironment = new Set([
   "PATH", "HOME", "PWD", "SHLVL", "_", "LANG", "LC_ALL", "TZ", "NODE_OPTIONS",
-  "NODE_ENV", "DATABASE_URI", "PORTONE_PAYMENT_MODE", "PAYLOAD_SECRET", "BETTER_AUTH_SECRET",
+  "NODE_ENV", "DATABASE_URI", "TOSS_PAYMENT_MODE", "PAYLOAD_SECRET", "BETTER_AUTH_SECRET",
   "BETTER_AUTH_URL", "NEXT_PUBLIC_SERVER_URL", "SPHMRS_PREVIEW_CHECKOUT", "SPHMRS_PREVIEW_CLUSTER_SYSTEM_ID",
   "NEXT_TELEMETRY_DISABLED", "DISABLE_PAYLOAD_HMR", "TMPDIR",
   // macOS adds these locale keys to every process (Python adds LC_CTYPE too, e.g. resource-guard).
@@ -55,7 +55,7 @@ async function preflight(origin: string) {
   assert.equal(process.env.DATABASE_URI, uri);
   assert.equal(process.env.BETTER_AUTH_URL, origin);
   assert.equal(process.env.NEXT_PUBLIC_SERVER_URL, origin);
-  assert.ok(!process.env.PORTONE_PAYMENT_MODE || process.env.PORTONE_PAYMENT_MODE === "disabled");
+  assert.ok(!process.env.TOSS_PAYMENT_MODE || process.env.TOSS_PAYMENT_MODE === "disabled");
   assert.ok((process.env.PAYLOAD_SECRET?.length ?? 0) >= 32);
   assert.ok((process.env.BETTER_AUTH_SECRET?.length ?? 0) >= 32);
   const checkout = process.env.SPHMRS_PREVIEW_CHECKOUT;

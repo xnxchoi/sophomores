@@ -92,7 +92,7 @@ assume a mutable tag alone reproduces the installation.
    unconditional full test command still fails on those known failures. Preserve
    functional/security checks and make any release-policy disposition explicit;
    no build, test, typecheck or migration was run during this inventory.
-4. **Commerce/provider acceptance:** PortOne configuration remains disabled or
+4. **Commerce/provider acceptance:** Toss configuration remains disabled or
    sandbox only; CMS publication and actual product/fulfillment/policy approval
    gates remain. No CMS database state or provider was queried. A previous local
    TEST success is not acceptance of public registration, current plugin checkout,

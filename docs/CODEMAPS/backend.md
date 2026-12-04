@@ -50,6 +50,9 @@ Ported auth screens do not call these routes. `isSixDigitCode` only checks shape
 <!-- AUTO-GENERATED: portone-checkout-map BEGIN -->
 ## PortOne checkout slice — updated 2026-11-06
 
+Historical inventory only. [ADR-0047](../adr/0047-payments-through-toss-directly.md)
+supersedes these routes and SDK dependencies.
+
 Generated from the payment route files, `../../src/lib`,
 `../../src/lib`, and `package.json`.
 
@@ -116,6 +119,6 @@ above is unchanged; these are the current checkout entry points:
 - Synthetic actual-component fixture only: `rtk proxy node
   tests/support/composition-preview.mjs --checkout --check`; omit `--check` for
   loopback port **3082**. No provider/device proof. See
-  [the local runbook](../deployment/member-auth.local.md#portone-checkout--current-source-scope-2026-11-06).
+  [the historical local runbook](../deployment/member-auth.local.md#portone-checkout--historical-source-scope-2026-11-09).
   The runbook owns the next-step plan; this map is current source inventory only.
 <!-- AUTO-GENERATED: portone-checkout-map END -->

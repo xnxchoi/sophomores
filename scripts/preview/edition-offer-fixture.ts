@@ -83,7 +83,8 @@ export async function openPreviewEditionSale(req: PayloadRequest, now = new Date
   const edition = editions[0];
   const id = seedID(`010${edition.suffix}`);
   const local = { req, overrideAccess: true, depth: 0 } as const;
-  requireFixture(!process.env.PORTONE_PAYMENT_MODE || process.env.PORTONE_PAYMENT_MODE === "disabled",
+  requireFixture((!process.env.TOSS_PAYMENT_MODE || process.env.TOSS_PAYMENT_MODE === "disabled") &&
+    (!process.env.TOSS_LOCAL_TEST || process.env.TOSS_LOCAL_TEST === "disabled"),
     "Payments must stay disabled while a preview edition is on sale.");
   await inCommerceTransaction(req, async () => {
     await lockCommerce(req, ["preview-edition-offers"]);

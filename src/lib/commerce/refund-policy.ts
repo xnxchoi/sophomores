@@ -32,7 +32,7 @@ export function refundPolicy(snapshot: unknown): RefundPolicy {
 
 /**
  * Owner, 24 Nov (relayed): "Refund is only possible 3 days prior." Staff refunds close this long before the event's
- * Part I start. A cancellation made in PortOne's console after it is still reconciled (S1): it has happened.
+ * Part I start. A cancellation made in the provider console after it is still reconciled (S1): it has happened.
  */
 export const REFUND_CUTOFF_DAYS = 3;
 const dayMs = 24 * 60 * 60 * 1000;

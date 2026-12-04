@@ -189,7 +189,9 @@ does not install dependencies, mock status responses, or submit delivery actions
 Stop the local dev server before running a production build; simultaneous builds
 can invalidate Turbopack's live development graph. Restart the preview afterward.
 
-## PortOne checkout — current source scope (2026-11-09)
+## PortOne checkout — historical source scope (2026-11-09)
+
+Archived evidence, not current setup instructions. Toss supersedes this integration under [ADR-0047](../adr/0047-payments-through-toss-directly.md).
 
 ### Historical code-only KPN checkpoint — before TEST activation approval
 

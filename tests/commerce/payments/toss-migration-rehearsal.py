@@ -161,7 +161,7 @@ def registered_chain(pg_bin, root, sql):
         "BETTER_AUTH_SECRET": "isolated-fixture-auth-proof-not-a-real-secret",
         "NEXT_PUBLIC_SERVER_URL": "http://localhost:3000", "DISABLE_PAYLOAD_HMR": "true",
         "TOSS_MIGRATION_REHEARSAL": "synthetic-disposable", "TOSS_PAYMENT_MODE": "disabled",
-        "PORTONE_PAYMENT_MODE": "disabled", "MEMBER_AUTH_MODE": "disabled", "PHONE_VERIFICATION_MODE": "disabled",
+        "MEMBER_AUTH_MODE": "disabled", "PHONE_VERIFICATION_MODE": "disabled",
         "DATABASE_URI": "postgresql://toss_fixture_owner@127.0.0.1/toss_chain?"
                         + urlencode({"host": str(root / "s"), "port": 58329}),
     }

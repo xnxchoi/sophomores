@@ -93,7 +93,7 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
         if (row.status !== 'pending') return statusOnly()
         // Held native attempts retain status; only the live checkout authority may reopen the SDK.
         if (row.toss.snapshot.version === 2 && !canStartNativePayment(deps, config)) return statusOnly()
-        // The terms shown beside Resume must still apply, re-derived now (Review-B r3). If not, nothing opens and PortOne
+        // The terms shown beside Resume must still apply, re-derived now (Review-B r3). If not, nothing opens and Toss
         // isn't asked: the page shows the new terms and waits for a new press.
         const terms = await currentRefundTerms(req, row.toss.snapshot)
         if (!sameRefundTerms(input.refundTerms, terms)) return response(200, { message: 'Refund terms changed', outcome: 'terms-changed',

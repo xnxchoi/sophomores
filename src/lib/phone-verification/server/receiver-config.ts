@@ -26,7 +26,7 @@ export function receiverOAuthConfig(secrets: Environment) {
 export const PREVIEW_SANDBOX_ORIGIN = 'https://preview.sophomores.co';
 
 /**
- * The receiver never holds the PortOne or review settings that make up the sandbox profile. Its supervisor
+ * The receiver never holds payment credentials or review settings. Its supervisor
  * (scripts/phone-verification-receiver-service.ts) checks the full profile with isSandboxRuntime and hands the child
  * only this attestation: an HMAC under the phone state secret over the preview origin and mailbox.
  */

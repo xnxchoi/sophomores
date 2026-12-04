@@ -64,7 +64,7 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, ex
   const fulfillment = data.fulfillment as { status?: string } | undefined;
   const status = fulfillment?.status ?? "pending";
   const choices = status === "pending" ? ["packed"] : status === "packed" ? ["shipped"] : status === "shipped" ? ["delivered", "return-requested"] : status === "delivered" ? ["return-requested"] : status === "return-requested" ? ["returned"] : [];
-  // What staff may refund: the server decides again (portone/refund.ts); this only hides the button.
+  // What staff may refund: the server decides again (payments/refund.ts); this only hides the button.
   const policy = refundPolicy(data.commerceSnapshot);
   const refundOpen = (data.status === "processing" || data.status === "completed") && !data.transferConfirmedAt && data.paymentMethod !== "bank-transfer";
   const dispositionOptions = [{ label: t("doNotRestock"), value: "do-not-restock" }, { label: t("restock"), value: "restock" }];

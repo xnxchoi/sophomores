@@ -2,7 +2,7 @@ import type { PayloadRequest } from "payload";
 import { withCommerceWrite } from "./access";
 import { lockCommerce, readCommerce, updateCommerce } from "./_shared/transaction";
 
-// Request-private, like the transaction's verified-cancellation capability (portone/review.ts): only a verified full
+// Request-private, like the transaction's verified-cancellation capability (payments/review.ts): only a verified full
 // cancellation on this request may move this one order to refunded. Serializable request data and generic REST or CMS
 // writes cannot forge it.
 const verifiedRefunds = new WeakMap<PayloadRequest, string>();

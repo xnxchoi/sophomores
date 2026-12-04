@@ -1,4 +1,5 @@
 import { APIError, type PayloadRequest } from 'payload'
+import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { inCommerceTransaction, lockCommerce, readCommerce, relationshipID, paymentTransactionOutcome } from '../_shared/transaction'
 import { adapterConfig, assertPrincipalUnchanged, assertReservedCardCanSettle, hasOrderBacklink, providerPayment, readOwnedPaymentTransaction, readPaymentTransaction, readSettlementProof, type AdapterDependencies } from './adapter'
 import { admitReconciliation, endReconciliation, hasReconciliationOwner, recordReconciliationEvent, readReconciliationStart, recordPaidReviewCase, hasPaidReviewCase, isPaidReplayBeforeCancellation, isClosedByVerifiedCancellation, type ReconciliationKind } from './accounting'
@@ -206,6 +207,7 @@ const recoverableAuthorization = z.object({
 })
 
 class ApprovalPreflightRefused extends Error {}
+const approvalPreflightMs = 5_000
 
 async function confirmBrowserReturn(req: PayloadRequest, paymentID: string, deps: AdapterDependencies, webhook: boolean): Promise<'mismatch' | 'sent' | 'review'> {
   if (webhook) return 'sent'
@@ -226,17 +228,27 @@ async function confirmBrowserReturn(req: PayloadRequest, paymentID: string, deps
     customerID: row.toss.snapshot.customerID, cartID: row.toss.snapshot.cartID }
   const confirm = deps.confirmPayment ?? ((input, key) => confirmTossPayment(config, input, key))
   const input = { paymentKey: proof.paymentKey, orderId: paymentID, amount: row.amount }
+  const preflightDeadline = performance.now() + approvalPreflightMs
   try {
     await accountedProviderGet(req, paymentID, () => confirm(input, `confirm:${row.id}`), dispatch =>
       inCommerceTransaction(req, async () => {
         // Match review's lock order. Keep the preflight locks through the bounded
         // POST, but never over the authoritative read-back or local finalization.
-        await lockCommerce(req, [paidReviewCustomerLock(identity.customerID)])
-        const current = await assertReservedCardCanSettle(req, row, config).catch(() => null)
-        if (!current || current.status !== 'pending' || current.amount !== input.amount ||
-          await hasRetainedSettlementRisk(req, identity) || await hasPaidReviewCase(req, identity) ||
-          await hasOrderBacklink(req, row.id)) throw new ApprovalPreflightRefused()
-        await assertReconciliationFence(req)
+        try {
+          const db = req.payload.db as PostgresAdapter
+          const tx = db.sessions[String(await req.transactionID)]?.db
+          if (!tx || performance.now() >= preflightDeadline) throw new Error('Approval preflight unavailable')
+          // Bound SQL waits on this connection without changing the pool or the finalizer.
+          await tx.execute(sql`SET LOCAL lock_timeout = '1s'`)
+          await tx.execute(sql`SET LOCAL statement_timeout = '2s'`)
+          await lockCommerce(req, [paidReviewCustomerLock(identity.customerID)])
+          const current = await assertReservedCardCanSettle(req, row, config)
+          if (current.status !== 'pending' || current.amount !== input.amount ||
+            await hasRetainedSettlementRisk(req, identity) || await hasPaidReviewCase(req, identity) ||
+            await hasOrderBacklink(req, row.id)) throw new Error('Approval preflight refused')
+          await assertReconciliationFence(req)
+        } catch { throw new ApprovalPreflightRefused() }
+        if (performance.now() >= preflightDeadline) throw new ApprovalPreflightRefused()
         return dispatch()
       }))
   } catch (error) {

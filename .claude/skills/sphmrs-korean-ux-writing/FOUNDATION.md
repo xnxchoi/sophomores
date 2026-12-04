@@ -25,6 +25,18 @@ Per the owner's 1 Dec rule, an [INF] line is an illustration. It is not approved
 
 ---
 
+## 0. Diagnosis: what is wrong with our Korean (owner-confirmed, 4 Dec 2026)
+
+The owner confirmed this assessment ("You actually made a perfect assessment of what I had issues with"). Every rule below exists to fix one of these seven. They share one root: copy written from the English text and a rulebook instead of from what the screen needs to say and how heavy that moment is.
+
+1. **Translated, not written.** Clause order, subjects and nouns follow the English: noun piles, 의/에 대한 chains, subjects Korean drops (본인의, 이 페이지에서), passives (되었습니다, ~를 통해), long relative clauses ending in 이에요. Grammatical, but no Korean writer builds it that way.
+2. **Register by blanket rule, not by moment.** "Customers 해요, staff 합니다" was applied everywhere. Real Korean mixes endings by surface and weight: headings, labels and statuses often have no ending; greetings, legal text, receipts and emails carry 합니다 (환영합니다, not 환영해요); in-flow guidance and errors use 해요; staff field help is often a bare note.
+3. **Saying what nobody needs.** Blurbs restating the heading, "choose X" beside the control, screen narration, "this doesn't do X" disclaimers, written to cover ourselves.
+4. **Fixing the surface, not the cause.** Rewording endings on lines that should be deleted; find-and-replace rules (및→와, 취소→취소하기) applied without judgement.
+5. **Dictionary words, not used words.** 이동 혜택, 자리표시, 펼침면, 참가자 식별 정보, 분위기; brand names translated (Apple 지갑).
+6. **System order, not reader order.** Explaining the mechanism step by step instead of what the reader gets and does. Often the English is already wrong, and translation compounds it.
+7. **Instructions that don't sound like a person.** 「메시지 앱을 직접 열어 … 발송하세요」, "Select and copy the link above".
+
 ## 1. One-page summary: ten rules that fix most of today's failures
 
 0. **Delete filler lines; don't rewrite them.** Before touching an ending, ask whether the line should exist. Delete it, in English too, when it restates the heading, lists what the section holds, tells people to "choose X" beside the obvious control, describes a mood or a setting that can't be changed, narrates the screen, adds an unasked disclaimer, or shows a preview or developer caveat. Keep it only if, without it, the reader couldn't act or would be misled. Owner, 4 Dec, on pass-1 rewrites of such lines: "이에요 was NOT the fucking problem./ Delete this shit. English too", then "same feedback applies to most of the rest".

@@ -9,6 +9,7 @@ Owner, 4 Dec 2026, verbatim: "There is a general lack of direction; research bes
 
 ## Read before you write
 1. Read `FOUNDATION.md` in this folder in full the first time in a session.
+   - § 0 is the owner-confirmed diagnosis: the seven ways our Korean goes wrong. Read it first.
    - § 1 has rule 0 (delete filler first) and the ten rules that fix most failures.
    - § 3 has every rule, with its check and example.
    - § 4 lists the defaults the owner can override.

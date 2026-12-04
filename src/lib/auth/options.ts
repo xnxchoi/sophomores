@@ -1,6 +1,6 @@
 import { memberSocialProviders, memberTrustedOrigins, readySocialProviders } from "@/lib/auth/social-providers";
 import { MEMBER_EMAIL_CODE_SEND_PATH, memberEmailCodeRateLimit, memberEmailEntry } from "@/lib/member-auth/email-entry";
-import { sendTrackedEmailCode } from "@/lib/member-auth/email-code-delivery.server";
+import { isVaultEmailSend, markVaultEmailRefused, sendTrackedEmailCode, sendVaultEmail } from "@/lib/member-auth/email-code-delivery.server";
 import { generateRandomString } from "better-auth/crypto";
 import { APIError } from "better-auth/api";
 import { passkey } from "@better-auth/passkey";
@@ -94,10 +94,15 @@ export function createBetterAuthPlugins(
         if (isReviewEditorProfile(origin)) assertReviewEditorRecipient(origin, email);
         else if (!(await ctx?.context.internalAdapter.findUserByEmail(email.toLowerCase()))) return;
         // The same staff-address rule as sign-in, so the configured first super admin gets the CMS link.
-        if (!adminMagicLinkAllowed(email, url, (address) => isStaffAddress(address, origin))) return;
-        const mailer = "mailer" in delivery ? delivery.mailer : getAuthMailer();
-        if (!mailer) throw new Error("Email delivery is unavailable.");
-        await mailer({ type: "magic-link", email, url, locale: requestLocale(ctx) });
+        if (!adminMagicLinkAllowed(email, url, (address) => isStaffAddress(address, origin))) {
+          markVaultEmailRefused("refused-not-staff");
+          return;
+        }
+        await sendVaultEmail(async () => {
+          const mailer = "mailer" in delivery ? delivery.mailer : getAuthMailer();
+          if (!mailer) throw new Error("Email delivery is unavailable.");
+          await mailer({ type: "magic-link", email, url, locale: requestLocale(ctx) });
+        });
       }
     }),
     // 3. Email OTP fallback
@@ -110,7 +115,7 @@ export function createBetterAuthPlugins(
       disableSignUp: !isReviewEditorProfile(origin),
       rateLimit: { window: 60, max: 3 },
       changeEmail: { enabled: false },
-      sendVerificationOTP: ({ email, otp, type }, ctx) => sendTrackedEmailCode(async () => {
+      sendVerificationOTP: ({ email, otp, type }, ctx) => (isVaultEmailSend() ? sendVaultEmail : sendTrackedEmailCode)(async () => {
         if (isReviewEditorProfile(origin)) assertReviewEditorRecipient(origin, email);
         if (type !== "sign-in")
           throw new Error("This verification flow is unavailable.");
@@ -161,6 +166,12 @@ export const betterAuthOptions = {
       [MEMBER_EMAIL_ENTRY_PATH]: false }
   },
   telemetry: { enabled: false },
+  // SDK log messages and arguments can contain addresses, callbacks, and database values.
+  logger: { level: "warn", log: (level) => {
+    logAuthFailure("Better Auth diagnostic.", undefined, level === "error" ? console.error : console.warn);
+  } },
+  // Let untyped errors reach our route's sanitized catch, not Better Call's raw console fallback.
+  onAPIError: { throw: true },
   user: {
     changeEmail: { enabled: false },
     deleteUser: { enabled: false },

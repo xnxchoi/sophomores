@@ -24,6 +24,7 @@ export interface AccountSettingsLabels {
   phoneDescription: string;
   phoneVerified: string;
   phoneNotVerified: string;
+  verifyPhone: string;
   ordersLabel: string;
   ordersDescription: string;
   viewOrders: string;
@@ -111,6 +112,8 @@ export function AccountSettings({ labels, data }: { labels: AccountSettingsLabel
           <span className="min-w-0">
             {data.phoneNumberVerified ? labels.phoneVerified : labels.phoneNotVerified}
           </span>
+          {/* Signed in, phone not bound: sign-in finishes the account's setup inline (its phone step), then returns here. */}
+          {!data.phoneNumberVerified && <Link href={memberSignInHref("/account")} className="inline-flex min-h-11 items-center underline underline-offset-4">{labels.verifyPhone}</Link>}
         </div>
       ),
     },

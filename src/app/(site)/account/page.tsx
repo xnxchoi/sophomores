@@ -20,7 +20,7 @@ export const metadata = {
   robots: { index: false, follow: false }
 };
 
-const labelKeys = ["title", "accountLabel", "accountDescription", "name", "email", "membership", "member", "notMember", "phoneLabel", "phoneDescription", "phoneVerified", "phoneNotVerified", "registrationLabel", "registrationDescription", "registrationTier", "notProvided", "ordersLabel","ordersDescription", "viewOrders", "securityLabel", "securityDescription", "signOut", "switchAccount", "signingOut", "signOutFailed"] as const;
+const labelKeys = ["title", "accountLabel", "accountDescription", "name", "email", "membership", "member", "notMember", "phoneLabel", "phoneDescription", "phoneVerified", "phoneNotVerified", "verifyPhone", "registrationLabel", "registrationDescription", "registrationTier", "notProvided", "ordersLabel","ordersDescription", "viewOrders", "securityLabel", "securityDescription", "signOut", "switchAccount", "signingOut", "signOutFailed"] as const;
 
 /** Canonical phone status: the member service's phoneBound, read as the header reads membership. Unknown reads as not verified. */
 async function readPhoneBound(requestHeaders: Headers): Promise<boolean> {

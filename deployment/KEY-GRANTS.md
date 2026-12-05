@@ -146,6 +146,34 @@ confirmed and pending POL against the preflight estimate described above, and gr
 accessing the queue or broadcasting. The adapter still simulates each grant and enforces its gas/fee caps.
 These are runtime checks, not a report of the current balance, roles, installation or timer state.
 
+## Production takes the key job (6 Dec; coordinator's go, msg_dd11d73e86e9)
+
+There is one grant signer, and its nonce lock (`key-signer:<account>`) and nonce floor live in one database
+(`src/lib/commerce/keys/worker.ts`). Two databases can't see each other's in-flight nonces, so preview and production
+never both run a tick. The key job is **repointed** to production, and preview stops granting. Its owed preview intents
+stay unsent; they are test orders on a retiring host.
+
+- **What changes:** three files only. `guard.conf` `DBNET=sophomores-production-db`; `config/key-job.env` uses the
+  production key-job role `sophomores_production_key_job` (limit 4, made by installer B), production's
+  `PAYLOAD_SECRET`/`BETTER_AUTH_SECRET`, the same pins and the same fee cap; `config/queue-read.env` uses the read role
+  `sophomores_key_grant_read`, now on the production database. kj-guard, the units, timer, fence, signer and RPC files
+  and the mailer are unchanged.
+- **How:** `deployment/ops/one-shot/20261206-key-job-production.sh`.
+  - `--check` is read only.
+  - `--apply` takes a backup, disables the timer, and proves both units dead. It then takes a **preview drain
+    receipt**: anything submitted, ambiguous or in flight for the signer means back off, restore the timer and retry
+    later. With LIVE off the tick prints `off` before loading anything, so preview's sends could never reconcile
+    afterwards. Next it creates the read role, swaps the files and takes the production receipt. The timer stays
+    disabled.
+  - `--go-live` is run on the coordinator's go: receipt again, then the timer.
+- **Back to preview** only if a production receipt shows nothing in flight. Otherwise keep LIVE off and stay pointed at
+  production so its sends still reconcile.
+- **`kj-guard unfence`** restarts Docker, which now interrupts production too: owner approval first.
+- **Toss stays TEST on production:** a TEST payment never funds itself. A production order gets its key (real POL)
+  only after staff record the funds as received.
+- **A second signer** for a separate preview tick would need three things: a mechanism change (the signer address is
+  pinned), the key-granter role on both locks from the owner's wallet, and POL funding.
+
 ## Preview go-live (owner, 2 Dec: "Live grants? Switch on polygon")
 
 The guarded units above are the only way the tick runs; this lists what preview needs on top of them. Values are public

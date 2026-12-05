@@ -1642,7 +1642,7 @@
     },
     "app_site_me_settings_addresses_page": {
       "title": "Addresses",
-      "description": "Save the addresses you send to. Your default fills in at checkout.",
+      "description": "Save the addresses you send to, and choose a default.",
       "listLabel": "Saved addresses",
       "empty": "You haven’t saved an address yet.",
       "add": "Add address",

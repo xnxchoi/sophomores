@@ -74,10 +74,10 @@ export function StaffLoginForm({ nextPath, available }: {
     }
   }
 
-  async function verifyCode() {
+  async function verifyCode(input: string) {
     if (!available || pendingRef.current) return;
     const value = staffEmail();
-    const code = otp.trim().toUpperCase();
+    const code = input.trim().toUpperCase();
     if (!value) return;
     if (!/^[A-Z0-9]{6}$/.test(code)) {
       setFeedback({ kind: "error", message: t("enterThe6CharacterCode"), field: "otp" });
@@ -136,7 +136,7 @@ export function StaffLoginForm({ nextPath, available }: {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (codeSent) void verifyCode();
+        if (codeSent) void verifyCode(otp);
         else void sendCode();
       }}
     >
@@ -158,6 +158,15 @@ export function StaffLoginForm({ nextPath, available }: {
             type="text"
             value={otp}
             onChange={(event) => { setOtp(event.target.value.toUpperCase()); setFeedback(null); }}
+            onPaste={(event) => {
+              const compact = event.clipboardData.getData("text").replace(/[\s-]/g, "");
+              if (!/^[A-Za-z0-9]{6}$/.test(compact)) return;
+              event.preventDefault();
+              if (!available || pendingRef.current) return;
+              const code = compact.toUpperCase();
+              setOtp(code);
+              void verifyCode(code);
+            }}
             autoComplete="one-time-code"
             autoCapitalize="characters"
             autoCorrect="off"

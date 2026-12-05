@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isTransientDatabaseError, retryTickProbe } from "./tick-availability";
 import type { Payload, PayloadRequest, Where } from "payload";
 import { withCommerceWrite } from "../access";
 import { matchesFrozenEventTicket, sameTicketTarget, sharedEventTicketsEnabled, sharedTicketTarget } from "../event-tickets";
@@ -115,7 +116,9 @@ async function* due(payload: Payload, selection: Record<string, unknown>, now: (
     while (seen.size < MAX_ROWS) {
       if (pastDeadline(deadline, now)) return; // no new page query after the tick's deadline
       const where = typeof phase.where === "function" ? phase.where() : phase.where;
-      const found = await payload.find({ collection: "commerce-key-grant-intents" as never, where: where as never, sort: phase.sort, limit: PAGE, depth: 0, overrideAccess: true });
+      const found = await retryTickProbe(() => payload.find({ collection: "commerce-key-grant-intents" as never,
+        where: where as never, sort: phase.sort, limit: PAGE, depth: 0, overrideAccess: true }),
+      (error) => deadline !== undefined && now().getTime() + 5_000 <= deadline && isTransientDatabaseError(error));
       const fresh = (found.docs as unknown as CommerceDocument[]).filter((doc) => !seen.has(doc.id));
       if (!fresh.length) break; // phase exhausted, or only rows this pass could not move
       for (const doc of fresh) { seen.add(doc.id); if (inScope(scope, doc.id)) yield doc; }

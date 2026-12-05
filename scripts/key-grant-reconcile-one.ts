@@ -58,12 +58,14 @@ async function run() {
   const payload = await getPayload({
     config: { ...config, typescript: { ...config.typescript, autoGenerate: false }, logger: logger as SanitizedConfig["logger"],
       admin: { ...config.admin, importMap: { ...config.admin.importMap, autoGenerate: false } } },
-    disableOnInit: true,
+    disableDBConnect: true, disableOnInit: true,
   });
+  let pool: PostgresAdapter["pool"] | undefined;
   try {
     const db = payload.db as unknown as PostgresAdapter;
-    if (db.name !== "postgres" || !db.pool) throw new Error("Unexpected database adapter");
-    const client = await db.pool.connect();
+    const { connectKeyJob } = await import("../src/lib/commerce/keys/tick-availability");
+    pool = await connectKeyJob(db);
+    const client = await pool.connect();
     try {
       const { rows } = await client.query("SELECT pg_try_advisory_lock(hashtext($1)) AS ok", [RUN_LOCK]);
       if (rows[0]?.ok !== true) throw new Refusal("tick_running");
@@ -76,7 +78,7 @@ async function run() {
       client.release();
     }
   } finally {
-    await payload.destroy();
+    try { await payload.destroy(); } finally { await pool?.end(); }
   }
 }
 

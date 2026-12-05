@@ -1,3 +1,4 @@
+import { postgresPoolLimits } from "@/payload/postgres-pool-limits";
 import { Pool } from 'pg';
 import { bindablePhonePolicies } from '@/lib/member-auth/phone-policies';
 import { preLaunchPhoneProofs } from '@/lib/pre-launch/phone-proof.server';
@@ -20,7 +21,7 @@ const preLaunch: PreLaunchProofs = {
 };
 
 export function createLocalVerificationRuntime(config: LocalVerificationConfig) {
-  const pool = new Pool({ connectionString: config.databaseUrl, max: 4, connectionTimeoutMillis: 2000,
+  const pool = new Pool({ connectionString: config.databaseUrl, max: postgresPoolLimits.phone, connectionTimeoutMillis: 2000,
     statement_timeout: 5000, lock_timeout: 1000, query_timeout: 6000,
     idleTimeoutMillis: 5000, allowExitOnIdle: true });
   // Idle connection errors must be handled without leaking connection strings.

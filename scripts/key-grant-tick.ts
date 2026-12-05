@@ -19,6 +19,8 @@ import type { editionIPreflight } from "../src/lib/commerce/keys/unlock/edition-
  * stderr line, {"event":"seat_sweep_failed","count":n}; the tick still exits 0 and the next tick retries.
  */
 const RUN_LOCK = "sphmrs:key-grant-tick:v1";
+const startedAt = Date.now();
+let scheduled = false;
 
 /** A known, fixed precondition failure: its code is printed, never a message. */
 class TickRefusal extends Error {
@@ -35,6 +37,7 @@ async function tick() {
   // inherits one. Refused before Payload, the signer or the RPC load.
   let runScope: ReturnType<typeof polygon.keyGrantRunScope>;
   try { runScope = polygon.keyGrantRunScope(process.env); } catch (error) { throw new TickRefusal(error instanceof polygon.KeyGrantRunModeError ? error.code : "mode_invalid"); }
+  scheduled = runScope.mode === "scheduled";
   const alerts = await loadAlerts();
   alertLog = alerts.createTickAlertLog(alerts.alertSpoolDir(), (line) => writeSync(2, line + "\n"));
   if (process.env.PAYLOAD_DROP_DATABASE || process.env.PAYLOAD_MIGRATING) throw new Error("Unexpected database mode");
@@ -73,47 +76,69 @@ async function tick() {
   const payload = await getPayload({
     config: { ...config, typescript: { ...config.typescript, autoGenerate: false }, logger: logger as SanitizedConfig["logger"],
       admin: { ...config.admin, importMap: { ...config.admin.importMap, autoGenerate: false } } },
-    disableOnInit: true,
+    disableDBConnect: true, disableOnInit: true,
   });
+  const db = payload.db as unknown as PostgresAdapter;
+  const { connectKeyJob, isTransientDatabaseError, retryTickProbe } = await import("../src/lib/commerce/keys/tick-availability");
+  let pool: PostgresAdapter["pool"] | undefined;
   try {
-    const db = payload.db as unknown as PostgresAdapter;
-    if (db.name !== "postgres" || !db.pool) throw new Error("Unexpected database adapter");
-    const pool = db.pool;
+    const connected = pool = await connectKeyJob(db);
     // One tick at a time across processes and hosts: a session-level advisory lock on its own connection.
-    const acquire = async () => {
-      const client = await pool.connect();
+    const acquire = () => retryTickProbe(async () => {
+      const client = await connected.connect();
       try {
         const { rows } = await client.query("SELECT pg_try_advisory_lock(hashtext($1)) AS ok", [RUN_LOCK]);
         if (rows[0]?.ok !== true) { client.release(); return null; }
-      } catch (error) { client.release(); throw error; }
-      return async () => {
-        try { await client.query("SELECT pg_advisory_unlock(hashtext($1))", [RUN_LOCK]); } finally { client.release(); }
-      };
-    };
+      } catch (error) { client.release(true); throw error; }
+      // Ending the session releases its lock without a second fallible SQL call.
+      return async () => { client.release(true); };
+    }, isTransientDatabaseError);
     // Alert lines go to stderr synchronously and into the durable alert spool (KEY_GRANT_ALERT_SPOOL), which the
     // separate mailer delivers; the spool writes finish before the result is printed (Review-A, 25 Nov).
     try { return await runKeyGrantTick({ payload, grant, acquire, log: alertLog.log, ...(runScope.mode === "first-run" ? { scope: runScope.intents } : {}) }); } finally { await alertLog.settled(); }
   } finally {
-    await payload.destroy();
+    try { await payload.destroy(); } finally { await pool?.end(); }
   }
 }
 
-function errorSummary(error: unknown): { name: string; code?: string; message: string } {
-  const redact = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "<url>").replace(/(0x)?[0-9a-f]{32,}/gi, "<hex>").slice(0, 240);
-  if (!(error instanceof Error)) return { name: typeof error, message: "" };
-  const code = (error as { code?: unknown }).code;
-  return { name: error.name, ...(typeof code === "string" || typeof code === "number" ? { code: String(code) } : {}), message: redact(error.message) };
+async function recordAvailability(failure?: import("../src/lib/commerce/keys/tick-availability").TransientTickReason) {
+  if (!scheduled) return;
+  const alerts = await loadAlerts();
+  const dir = alerts.alertSpoolDir();
+  if (!dir) return;
+  const { recordTickAvailability } = await import("../src/lib/commerce/keys/tick-availability");
+  if (failure && await recordTickAvailability(dir, startedAt, failure)) {
+    alerts.reportSpool(await alerts.spoolTickAlert(dir, { kind: "tick_failure", reason: failure }), (line) => writeSync(2, line + "\n"));
+  } else if (!failure) await recordTickAvailability(dir, startedAt);
 }
 
-void tick().then(result => { writeSync(1, JSON.stringify(result) + "\n"); process.exit(0); },
-  async (error: unknown) => {
-    const line = JSON.stringify({ outcome: "failure", reason: error instanceof TickRefusal ? error.reason : "unexpected" });
+async function main() {
+  try {
+    const result = await tick();
+    if (result.outcome === "ran") await recordAvailability();
+    writeSync(1, JSON.stringify(result) + "\n");
+    return 0;
+  } catch (error) {
+    const { isTransientDatabaseError, tickErrorCause } = await import("../src/lib/commerce/keys/tick-availability");
+    const transient = error instanceof TickRefusal && error.reason === "preflight_rpc_unavailable"
+      ? error.reason : isTransientDatabaseError(error) ? "database_unavailable" : undefined;
+    if (!(error instanceof TickRefusal)) {
+      writeSync(2, JSON.stringify({ event: "tick_error", cause: tickErrorCause(error) }) + "\n");
+    }
+    if (scheduled && transient) {
+      await recordAvailability(transient);
+      writeSync(1, JSON.stringify({ outcome: "deferred", reason: transient }) + "\n");
+      return 0;
+    }
+    await recordAvailability();
+    const line = JSON.stringify({ outcome: "failure", reason: error instanceof TickRefusal ? error.reason : transient ?? "unexpected" });
     writeSync(1, line + "\n");
-    // An unexpected failure used to leave nothing to diagnose. Log a redacted summary to stderr (the journal):
-    // error class, code and message with every URL (an RPC or database URL can carry a key or password) and every
-    // long hex run (keys, signatures) removed. Never the stack, the cause chain or any request data.
-    if (!(error instanceof TickRefusal)) writeSync(2, JSON.stringify({ event: "tick_error", ...errorSummary(error) }) + "\n");
     // A failure is also an alert: spooled (when configured) before the process exits.
     try { const alerts = await loadAlerts(); const alert = alerts.tickAlertFromLine(line); const dir = alerts.alertSpoolDir(); if (alert && dir) alerts.reportSpool(await alerts.spoolTickAlert(dir, alert), (text) => writeSync(2, text + "\n")); } catch { writeSync(2, JSON.stringify({ event: "alert_spool_failed" }) + "\n"); }
-    process.exit(1);
-  });
+    return 1;
+  }
+}
+void main().then(code => process.exit(code), () => {
+  writeSync(2, '{"event":"tick_reporting_failed"}\n');
+  process.exit(1);
+});

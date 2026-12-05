@@ -1,3 +1,4 @@
+import { postgresPoolLimits } from "@/payload/postgres-pool-limits";
 import { randomUUID } from 'node:crypto'
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
 // The adapter's own re-export of drizzle-orm/node-postgres (Payload's documented drizzle proxy), so the ledger binds
@@ -18,7 +19,7 @@ export class LedgerLockBusy extends Error {}
 function ledgerDatabase(adapter: PostgresAdapter, reportError: () => void) {
   const existing = pools.get(adapter)
   if (existing) return existing
-  const pool = new adapter.pg.Pool({ ...adapter.poolOptions, max: 2, connectionTimeoutMillis: 2000,
+  const pool = new adapter.pg.Pool({ ...adapter.poolOptions, max: postgresPoolLimits.reconciliation, connectionTimeoutMillis: 2000,
     idleTimeoutMillis: 1000, allowExitOnIdle: true, statement_timeout: 5000, idle_in_transaction_session_timeout: 5000 })
   pool.on('error', reportError)
   const attached = new WeakSet<object>()

@@ -1,3 +1,4 @@
+import { postgresPoolLimits } from "@/payload/postgres-pool-limits";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildConfig, type CollectionSlug } from "payload";
@@ -150,7 +151,7 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       migrationDir: path.resolve(dirname, "./payload/migrations"),
       pool: {
         connectionString: DATABASE_URI,
-        ...(readOnly ? { max: 3, options: "-c default_transaction_read_only=on" } : tapOnly ? { max: 4 } : {})
+        ...(readOnly ? { max: 3, options: "-c default_transaction_read_only=on" } : tapOnly ? { max: 4 } : { max: postgresPoolLimits.site, connectionTimeoutMillis: 5_000 })
       },
       disableCreateDatabase: tapOnly,
       idType: "uuid",

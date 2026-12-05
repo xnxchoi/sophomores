@@ -1,3 +1,4 @@
+import { postgresPoolLimits } from "@/payload/postgres-pool-limits";
 import { Pool } from "pg";
 import { z } from "zod";
 import { configuredMemberCapabilities, loadPayloadMemberConfig, type PayloadMemberConfig } from "./payload-config";
@@ -15,7 +16,7 @@ const canonicalId = z.uuid();
 
 /** Construction neither creates an auth issuer nor connects/migrates/sends providers. */
 export function createPayloadMemberRuntime(config: PayloadMemberConfig, dependencies: Dependencies = {}) {
-  const pool = dependencies.pool ?? new Pool({ connectionString: config.databaseUrl, max: 4,
+  const pool = dependencies.pool ?? new Pool({ connectionString: config.databaseUrl, max: postgresPoolLimits.member,
     connectionTimeoutMillis: 2000, idleTimeoutMillis: 5000, statement_timeout: 5000,
     lock_timeout: 1000, query_timeout: 6000, allowExitOnIdle: true });
   pool.on("error", () => { console.error("Canonical member storage is unavailable."); });

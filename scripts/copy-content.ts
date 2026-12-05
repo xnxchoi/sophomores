@@ -1,50 +1,67 @@
 /**
  * Copies Sophomores content from the preview database to the fresh production database: globals, pages, shop catalogue
- * (products, variants, variant types and options, commerce publication), posts, events and commerce events.
- * Not copied: users, carts, orders, transactions, addresses, key-grant or wallet tables, sign-ups, and any other member data.
+ * (media, variant types and options, products, variants, editions, events, commerce events), posts and the home page.
+ * Not copied: users, admins, accounts, sessions, carts, orders, transactions, addresses, key-grant or wallet tables,
+ * sign-ups, API keys, and any other member data.
  *
  * Two runs, one database URI each (the Payload config reads DATABASE_URI once when it loads):
  *
- *   export  (on the preview database; reads only; writes the content file, prints counts)
- *     DATABASE_URI=<preview> node --import tsx scripts/copy-content.ts export --out <file>
+ *   export  (on the preview database; reads published content only; writes a private content file and media manifest)
+ *     DATABASE_URI=<preview> MEDIA_DIR=<preview media dir> node --import tsx scripts/copy-content.ts export --out <file>
  *
- *   import  (on the production database; dry run unless --apply; prints counts only)
- *     DATABASE_URI=<production> node --import tsx scripts/copy-content.ts import --in <file>            # dry run
- *     DATABASE_URI=<production> node --import tsx scripts/copy-content.ts import --in <file> --apply    # write
+ *   import  (on the production database; dry run unless --apply)
+ *     DATABASE_URI=<production> MEDIA_DIR=<production media dir> node --import tsx scripts/copy-content.ts import \
+ *       --in <file> --expect-db <production database name> [--as-email <super admin email> --apply]
  *
- * Idempotent: a document is created with its preview id when that id is absent, and updated in place when present.
- * Nothing secret or personal is printed: only collection names, counts and create/update tallies.
- * Media files are not copied here: the media documents are copied, the files are a separate step.
+ * Import order follows the dependencies: media, variant types, variant options, products, variants, events, commerce
+ * events, home page, posts, then the globals. Documents keep their preview ids, so relationships stay valid.
+ * Media rows are created from the files in MEDIA_DIR (uploads need a file); rows without a file on this host are skipped and counted.
+ * Writes run as the named super admin, so the same hooks and access rules apply as for an admin edit.
+ * Diagnostics are fixed strings: no connection strings, document contents or raw error messages are printed.
  */
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 type Mode = "export" | "import";
+type Doc = Record<string, unknown> & { id: string };
 type Dump = {
-  version: 1;
+  version: 2;
   exportedAt: string;
-  globals: Record<string, unknown>;
-  collections: Record<string, Record<string, unknown>[]>;
+  database: string;
+  globals: Record<string, Record<string, unknown>>;
+  collections: Record<string, Doc[]>;
 };
 
-// Globals copied as a whole: business info (with the policy pages), the commerce publication, help, site editorial, bank transfer settings.
 const GLOBALS = ["business-info", "commerce-publication", "help-content", "site-editorial", "bank-transfer-settings"] as const;
-// Collections copied by id, including the plugin-owned catalogue collections.
-const COLLECTIONS = ["home-page", "posts", "events", "commerce-events", "media", "products", "variants", "variantTypes", "variantOptions"] as const;
+// Dependency order: a document is imported only after the documents it points to.
+const COLLECTIONS = ["media", "variantTypes", "variantOptions", "products", "variants", "events", "commerce-events", "home-page", "posts"] as const;
 // Preview hostnames that must not reach production content. Counted and reported, never rewritten.
 const PREVIEW_HOST = /https?:\/\/(shop\.)?preview\.sophomores\.co/g;
+
+function fail(message: string): never {
+  console.error(message);
+  process.exit(1);
+}
 
 function argValue(flag: string): string | undefined {
   const index = process.argv.indexOf(flag);
   return index === -1 ? undefined : process.argv[index + 1];
 }
 
+function databaseName(uri: string): string {
+  try {
+    return new URL(uri).pathname.slice(1);
+  } catch {
+    return "";
+  }
+}
+
 async function main() {
   const mode = process.argv[2] as Mode | undefined;
-  if (mode !== "export" && mode !== "import") throw new Error("Pass export or import as the first argument.");
-  const apply = process.argv.includes("--apply");
-  if (mode === "export" && apply) throw new Error("--apply applies to import only.");
-  if (!process.env.DATABASE_URI) throw new Error("DATABASE_URI is not set.");
+  if (mode !== "export" && mode !== "import") fail("Pass export or import as the first argument.");
+  const uri = process.env.DATABASE_URI;
+  if (!uri) fail("DATABASE_URI is not set.");
+  const mediaDir = resolve(process.env.MEDIA_DIR ?? "media");
 
   const { getPayload } = await import("payload");
   const config = await (await import("../src/payload.config")).default;
@@ -52,60 +69,80 @@ async function main() {
 
   if (mode === "export") {
     const out = argValue("--out");
-    if (!out) throw new Error("export needs --out <file>.");
-    const dump: Dump = { version: 1, exportedAt: new Date().toISOString(), globals: {}, collections: {} };
+    if (!out) fail("export needs --out <file>.");
+    const target = resolve(out);
+    const dump: Dump = { version: 2, exportedAt: new Date().toISOString(), database: databaseName(uri), globals: {}, collections: {} };
+    // Published state only (draft: false): what visitors see now. Unpublished drafts are not copied.
     for (const slug of GLOBALS) {
-      dump.globals[slug] = await payload.findGlobal({ slug, depth: 0, draft: true });
+      dump.globals[slug] = (await payload.findGlobal({ slug, depth: 0, draft: false })) as unknown as Record<string, unknown>;
     }
     const counts: Record<string, number> = {};
     for (const slug of COLLECTIONS) {
-      const { docs } = await payload.find({ collection: slug, depth: 0, limit: 0, pagination: false, draft: true });
-      dump.collections[slug] = docs as unknown as Record<string, unknown>[];
+      const { docs } = await payload.find({ collection: slug, depth: 0, limit: 0, pagination: false, draft: false, overrideAccess: true });
+      dump.collections[slug] = docs as unknown as Doc[];
       counts[slug] = docs.length;
     }
-    const target = resolve(out);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, JSON.stringify(dump));
+    writeFileSync(target, JSON.stringify(dump), { mode: 0o600 });
 
-    // Media: only filenames that exist on this host's media directory go into the manifest. Rows without a file are counted.
-    const mediaDir = resolve(process.env.MEDIA_DIR ?? "media");
+    // Media manifest: only filenames present in MEDIA_DIR on this host.
     const mediaDocs = dump.collections["media"] ?? [];
     const carried = mediaDocs
-      .map((doc) => (doc as { filename?: unknown }).filename)
+      .map((doc) => doc.filename)
       .filter((name): name is string => typeof name === "string" && name.length > 0 && existsSync(join(mediaDir, name)));
     const manifest = join(dirname(target), "media-manifest.txt");
-    writeFileSync(manifest, carried.map((name) => `${name}\n`).join(""));
+    writeFileSync(manifest, carried.map((name) => `${name}\n`).join(""), { mode: 0o600 });
 
-    // Preview hostnames inside the content, by kind. Counts only.
-    const text = JSON.stringify(dump);
-    const hostHits = [...text.matchAll(PREVIEW_HOST)].length;
-
-    console.log(`export: wrote ${target}`);
-    console.log(`globals: ${GLOBALS.join(", ")}`);
+    const hostHits = [...JSON.stringify(dump).matchAll(PREVIEW_HOST)].length;
+    console.log(`export: wrote content file (${Object.keys(counts).length} collections, ${GLOBALS.length} globals)`);
     console.log(`collections: ${Object.entries(counts).map(([slug, n]) => `${slug}=${n}`).join(" ")}`);
-    console.log(`media rows: ${mediaDocs.length}; files on disk: ${carried.length}; rows without a file: ${mediaDocs.length - carried.length}`);
-    console.log(`manifest: ${manifest}`);
-    console.log(`preview hostnames in content: ${hostHits} (report-only; rewrite or fix before go-live)`);
+    console.log(`media rows: ${mediaDocs.length}; files on this host: ${carried.length}; rows without a file: ${mediaDocs.length - carried.length}`);
+    console.log("manifest written with the files to copy");
+    console.log(`preview hostnames in content: ${hostHits} (report only)`);
     process.exit(0);
   }
 
   const input = argValue("--in");
-  if (!input) throw new Error("import needs --in <file>.");
-  const dump = JSON.parse(readFileSync(resolve(input), "utf8")) as Dump;
-  if (dump.version !== 1) throw new Error("Unknown content file version.");
+  if (!input) fail("import needs --in <file>.");
+  const expectDb = argValue("--expect-db");
+  if (!expectDb || expectDb !== databaseName(uri)) fail("--expect-db must name the database in DATABASE_URI.");
+  const apply = process.argv.includes("--apply");
 
-  const plan: Record<string, { create: number; update: number }> = {};
+  const dump = JSON.parse(readFileSync(resolve(input), "utf8")) as Dump;
+  if (dump.version !== 2) fail("Unknown content file version.");
+
+  // Writes run as a named super admin, so hooks and access rules apply as for an admin edit.
+  let user: Record<string, unknown> | undefined;
+  if (apply) {
+    const email = argValue("--as-email");
+    if (!email) fail("--apply needs --as-email <super admin email>.");
+    const { docs } = await payload.find({ collection: "admins", where: { email: { equals: email } }, limit: 1, depth: 0, overrideAccess: true });
+    if (!docs[0]) fail("No admin account matches --as-email.");
+    user = docs[0] as unknown as Record<string, unknown>;
+  }
+  const writeOptions = { depth: 0, draft: false, overrideAccess: false, user } as const;
+
+  const plan: Record<string, { create: number; update: number; skipped: number }> = {};
   for (const slug of COLLECTIONS) {
-    const tally = { create: 0, update: 0 };
+    const tally = { create: 0, update: 0, skipped: 0 };
     for (const doc of dump.collections[slug] ?? []) {
-      const { id, ...data } = doc as { id: string } & Record<string, unknown>;
-      const exists = await payload.findByID({ collection: slug, id, depth: 0, draft: true, disableErrors: true }).catch(() => null);
-      if (exists) {
+      const { id, ...data } = doc;
+      let filePath: string | undefined;
+      if (slug === "media") {
+        const name = typeof data.filename === "string" ? data.filename : "";
+        filePath = name && existsSync(join(mediaDir, name)) ? join(mediaDir, name) : undefined;
+        if (!filePath) {
+          tally.skipped++;
+          continue;
+        }
+      }
+      const existing = await payload.findByID({ collection: slug, id, depth: 0, draft: false, overrideAccess: true, disableErrors: true }).catch(() => null);
+      if (existing) {
         tally.update++;
-        if (apply) await payload.update({ collection: slug, id, data, depth: 0, draft: true, overrideAccess: true });
+        if (apply) await payload.update({ collection: slug, id, data, ...writeOptions, filePath });
       } else {
         tally.create++;
-        if (apply) await payload.create({ collection: slug, data: { id, ...data }, depth: 0, draft: true, overrideAccess: true });
+        if (apply) await payload.create({ collection: slug, data: { id, ...data }, ...writeOptions, filePath });
       }
     }
     plan[slug] = tally;
@@ -113,17 +150,18 @@ async function main() {
   for (const slug of GLOBALS) {
     const value = dump.globals[slug];
     if (value === undefined) continue;
-    if (apply) await payload.updateGlobal({ slug, data: value as Record<string, unknown>, depth: 0, draft: true, overrideAccess: true });
+    if (apply) await payload.updateGlobal({ slug, data: value, ...writeOptions });
   }
 
   console.log(apply ? "import: applied" : "import: dry run, nothing written");
-  for (const [slug, tally] of Object.entries(plan)) console.log(`${slug}: create ${tally.create}, update ${tally.update}`);
-  console.log(`globals: ${GLOBALS.filter((slug) => dump.globals[slug] !== undefined).join(", ")}`);
+  for (const [slug, tally] of Object.entries(plan)) {
+    console.log(`${slug}: create ${tally.create}, update ${tally.update}, skipped (no file on this host) ${tally.skipped}`);
+  }
+  console.log(`globals: ${GLOBALS.join(", ")}`);
   process.exit(0);
 }
 
 main().catch((error: unknown) => {
-  // Print the message only; never the connection string or document contents.
-  console.error(error instanceof Error ? error.message : "copy-content failed");
+  console.error(`copy-content failed: ${error instanceof Error ? error.name : "unknown error"}`);
   process.exit(1);
 });

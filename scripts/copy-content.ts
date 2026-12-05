@@ -51,6 +51,14 @@ function argValue(flag: string): string | undefined {
   return index === -1 ? undefined : process.argv[index + 1];
 }
 
+/** A failed write: the collection, the row id, the error class, and for validation errors the field names only (never values). */
+function diagnose(slug: string, id: string, error: unknown): never {
+  const name = error instanceof Error ? error.name : "unknown error";
+  const fields = ((error as { data?: { errors?: { path?: unknown }[] } } | null)?.data?.errors ?? []).map((item) => String(item.path));
+  console.error(`copy-content failed at ${slug} ${id}: ${name}${fields.length ? `; fields: ${fields.join(", ")}` : ""}`);
+  process.exit(1);
+}
+
 function databaseName(uri: string): string {
   try {
     return new URL(uri).pathname.slice(1);
@@ -134,6 +142,10 @@ async function main() {
   // One fresh request per write: Payload merges context onto a shared request, so nothing set for one write can reach the next.
   const write = async (context: Record<string, unknown> = {}) => ({ depth: 0, draft: false, overrideAccess: true, req: await createLocalReq({}, payload), context } as const);
 
+  // A fresh database already holds one home page, created by the app's own ensure plugin at init. The import updates that
+  // row rather than adding a second one, so the published copy lands on the single home page.
+  const homeRowId = (await payload.find({ collection: "home-page", draft: true, depth: 0, limit: 1, pagination: false, overrideAccess: true })).docs[0]?.id as string | undefined;
+
   const plan: Record<string, { create: number; update: number }> = {};
   for (const slug of COLLECTIONS) {
     const tally = { create: 0, update: 0 };
@@ -145,21 +157,22 @@ async function main() {
         if (!doc) continue;
         const data: Record<string, unknown> = { ...doc };
         delete data.id;
-        const exists = await payload.findByID({ collection: slug, id, locale, depth: 0, draft: false, overrideAccess: true, disableErrors: true }).catch(() => null);
+        const rowId = slug === "home-page" && homeRowId ? homeRowId : id;
+        const exists = await payload.findByID({ collection: slug, id: rowId, locale, depth: 0, draft: false, overrideAccess: true, disableErrors: true }).catch(() => null);
         // The file is uploaded once, on the create; later locale passes and retries never re-upload it.
         const filePath = !exists && slug === "media" && mediaStatus(doc, mediaSrc) === "file" ? join(mediaSrc, String(doc.filename)) : undefined;
         if (exists) {
           if (locale === LOCALES[0]) tally.update++;
           // The home page update carries the same narrow maintenance context as its create: its publish guard would refuse it otherwise.
           const maintenance = slug === "home-page" ? { internalFallbackOp: true } : {};
-          if (apply) await payload.update({ collection: slug, id, locale, data, ...(await write(maintenance)) });
+          if (apply) await payload.update({ collection: slug, id: rowId, locale, data, ...(await write(maintenance)) }).catch((error: unknown) => diagnose(slug, rowId, error));
         } else {
           if (locale === LOCALES[0]) tally.create++;
           // The first locale creates the document under its preview id; the second locale fills its own values.
           // The home page publish guard only admits a super admin or the maintenance context; this import uses the maintenance
           // context for the home page alone, which skips that guard for this one write (see the PR).
           const maintenance = slug === "home-page" ? { internalFallbackOp: true } : {};
-          if (apply) await payload.create({ collection: slug, locale, data: { id, ...data }, ...(await write({ ...serverChosenIDContext(id), ...maintenance })), filePath });
+          if (apply) await payload.create({ collection: slug, locale, data: { id, ...data }, ...(await write({ ...serverChosenIDContext(id), ...maintenance })), filePath }).catch((error: unknown) => diagnose(slug, id, error));
         }
       }
     }

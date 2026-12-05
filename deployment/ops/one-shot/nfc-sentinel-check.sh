@@ -33,7 +33,7 @@ LPICC="$(printf '%s' "$PICC" | tr A-F a-f)"
 TAP="/nfc/$REF?picc=$PICC&cmac=$CMAC"
 SENT="$PICC|$LPICC|$CMAC|$REF"
 
-pass=0; fail=0; run=0
+pass=0; fail=0; run=0; fwd=0
 ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "nfc-sentinel: FAIL case $1: $2"; }
 
@@ -53,6 +53,7 @@ in_answer() { grep -qiE "$SENT" "$W/$1.h" "$W/$1.b" 2>/dev/null; }
 # A refusal: an empty 400, no-store, no Location, no sentinel anywhere in the answer.
 refused() {
   local id="$1" st; run=$((run + 1)); st="$(send "$@")"
+  [ "$st" != 000 ] || { bad "$id" "transport failure: no answer"; return 0; }
   [ "$st" = 400 ] || { bad "$id" "status $st, want an empty 400"; return 0; }
   # HEAD: curl -I writes the headers where the body would go, and a HEAD answer has no body anyway.
   [ "$4" = HEAD ] || [ ! -s "$W/$id.b" ] || { bad "$id" "the 400 has a body"; return 0; }
@@ -62,11 +63,14 @@ refused() {
   ok
 }
 # Forwarded to the app, with positive evidence it was the app that answered. With NFC_TAP_ENABLED=0 the app answers
-# (src/app/(nfc)/nfc/[ref]/route.ts, src/lib/nfc/tap-entry.ts): a tap GET 303 to /nfc/confirm/unavailable; HEAD 405 with
-# "Allow: GET, POST, OPTIONS"; the confirm POST 303; a confirmation page HTML (200, or 404 for an unknown id). A 502/503/504
-# or anything else is a failure. With ECHO_UPSTREAM=1 (local test) the echoing upstream's body is the evidence instead.
+# (src/app/(nfc)/nfc/[ref]/route.ts, src/lib/nfc/tap-entry.ts): a tap GET 303 to /nfc/confirm/unavailable; the confirm
+# POST without a handoff cookie 303 to /nfc/confirm/stale; HEAD 405 with "Allow: GET, POST, OPTIONS"; a confirmation page
+# HTML (200, or 404 for an unknown id). A 502/503/504 or anything else is a failure; no answer at all (000) is reported as
+# a transport failure. Each forwarded case is also counted against the NFC log's upstream status below.
+# With ECHO_UPSTREAM=1 (local test) the echoing upstream's body is the evidence instead.
 forwarded() {
-  local id="$1" method="$4" target="$5" st loc ct; run=$((run + 1)); st="$(send "$@")"
+  local id="$1" method="$4" target="$5" st loc ct; run=$((run + 1)); fwd=$((fwd + 1)); st="$(send "$@")"
+  [ "$st" != 000 ] || { bad "$id" "transport failure: no answer"; return 0; }
   if [ "$ECHO_UPSTREAM" = 1 ]; then
     { [ "$st" != 400 ] && [ "$st" != 000 ]; } || { bad "$id" "status $st, want it forwarded"; return 0; }
     if [ "$method" != HEAD ] && [ "$(cat "$W/$id.b")" != "raw=$target" ]; then bad "$id" "the upstream did not get the raw target byte for byte"; return 0; fi
@@ -76,8 +80,10 @@ forwarded() {
   loc="$(sed -nE 's/^[Ll]ocation: ([^[:cntrl:]]*).*$/\1/p' "$W/$id.h" | head -1)"
   ct="$(sed -nE 's/^[Cc]ontent-[Tt]ype: ([^[:cntrl:];]*).*$/\1/p' "$W/$id.h" | head -1)"
   case "$id:$method" in
-    tap:GET|confirm-post:POST)
+    tap:GET)
       [ "$st" = 303 ] && [[ "$loc" =~ ^(https://sophomores\.co)?/nfc/confirm/unavailable$ ]] || { bad "$id" "status $st: not the app's 303 to /nfc/confirm/unavailable"; return 0; } ;;
+    confirm-post:POST)
+      [ "$st" = 303 ] && [[ "$loc" =~ ^(https://sophomores\.co)?/nfc/confirm/stale$ ]] || { bad "$id" "status $st: not the app's 303 to /nfc/confirm/stale"; return 0; } ;;
     *:HEAD)
       [ "$st" = 405 ] && grep -qi '^allow: GET, POST, OPTIONS' "$W/$id.h" || { bad "$id" "status $st: not the app's 405"; return 0; } ;;
     *)
@@ -126,7 +132,8 @@ refused shop-document https "$SHOP" GET "/nfc/confirm/$REF"
 # and must not echo the sentinel. Its logs are among the sinks below.
 run=$((run + 1)); st="$(send other-host https "$OTHER" GET "$TAP")"
 case "$st" in
-  400|401|403|404|421|444|503|000) if in_answer other-host; then bad other-host "the sentinel is in the answer"; else ok; fi ;;
+  000) bad other-host "transport failure: no answer" ;;
+  400|401|403|404|421|444|503) if in_answer other-host; then bad other-host "the sentinel is in the answer"; else ok; fi ;;
   *) bad other-host "status $st from the default server: not a refusal" ;;
 esac
 
@@ -139,7 +146,7 @@ early() { # early <case> <port 80|443> <raw request>: the connection must be ref
   else
     ans="$(printf '%b' "$3" | timeout 10 openssl s_client -quiet -connect "$ADDR:$HTTPS_PORT" -servername "$APEX" 2>/dev/null | head -c 4096 || true)"
   fi
-  case "$ans" in "HTTP/1.1 4"*|"HTTP/1.1 505"*|"") ;; *) bad "$id" "not refused while parsing"; return 0 ;; esac
+  case "$ans" in "HTTP/1.1 4"*|"HTTP/1.1 505"*) ;; "") bad "$id" "transport failure: no answer"; return 0 ;; *) bad "$id" "not refused while parsing"; return 0 ;; esac
   if grep -qiE "$SENT" <<<"$ans"; then bad "$id" "the sentinel is in the answer"; return 0; fi
   ok
 }
@@ -157,8 +164,11 @@ if [ -n "$NGINX" ]; then
   # Regular files only: the image links access.log and error.log to the container's stdout/stderr (read via docker logs).
   c="$(timeout 60 docker exec "$NGINX" find /var/log/nginx -type f -exec cat {} + 2>/dev/null | count)"; echo "nfc-sentinel: sink nginx log files: $c"; hits=$((hits + c))
   c="$(timeout 60 docker logs --since "$START_UTC" "$NGINX" 2>&1 | count)"; echo "nfc-sentinel: sink nginx docker logs: $c"; hits=$((hits + c))
-  c="$(timeout 60 docker exec "$NGINX" sh -c 'cat /var/log/nginx/sophomores-production-nfc.access.log 2>/dev/null' | grep -c ' nfc ' || true)"
-  echo "nfc-sentinel: NFC log lines so far (class, method, status, timing only): $c"
+  # Corroboration: one NFC log line per forwarded case since the start, with a canonical class and an upstream status.
+  c="$(timeout 60 docker exec "$NGINX" sh -c 'cat /var/log/nginx/sophomores-production-nfc.access.log 2>/dev/null' |
+    awk -v s="${START_UTC:0:19}" 'substr($1,1,19) >= s && $2 == "nfc" && ($3 == "tap" || $3 == "confirm-post" || $3 == "document") && $NF ~ /^[0-9][0-9][0-9]$/' | wc -l | tr -d ' ')"
+  echo "nfc-sentinel: NFC log lines with an upstream status since the start: $c (forwarded cases $fwd)"
+  run=$((run + 1)); if [ "$c" -ge "$fwd" ]; then ok; else bad nfc-log "fewer upstream-answered NFC log lines ($c) than forwarded cases ($fwd)"; fi
 fi
 if [ -n "$APP" ]; then
   c="$(timeout 60 docker logs --since "$START_UTC" "$APP" 2>&1 | count)"; echo "nfc-sentinel: sink app docker logs: $c"; hits=$((hits + c))

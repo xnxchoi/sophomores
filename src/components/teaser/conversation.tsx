@@ -126,7 +126,8 @@ function Message({
 
 /**
  * The texts (Blink SectionStrategy, ported exactly; owner, 5 Dec):
- * Section height is 300vh with a sticky 100dvh stage, equal slices across the texts.
+ * Section height is 400vh (Blink 300vh for three texts; ours has four, owner 5 Dec) with a sticky 100dvh stage, equal
+ * slices across the texts.
  * The shown step advances one at a time on Blink's 1.2 s clock; texts up to it are on the stage, each bouncing in on
  * its step and back out when the scroll returns. Each moves to its place over 0.8 s and dims as it falls back; its
  * words lift in when it appears. The active text (not the first) types the next one, unless it is the last.

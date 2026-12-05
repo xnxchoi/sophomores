@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "../../../lib/utils";
 import { SignInSurfaceProvider } from "./field-feedback";
 import { SignInProgress } from "./sign-in-progress";
 
@@ -22,11 +23,14 @@ import { SignInProgress } from "./sign-in-progress";
 export function SignInShell({
   title,
   introduction,
+  introductionHidden = false,
   progress,
   children
 }: {
   title: string;
   introduction?: string;
+  /** Steps the note away (eased, like the no-account step) while the form row already says the same thing. */
+  introductionHidden?: boolean;
   progress?: { label: string; steps: readonly string[]; current: number; doneLabel: string };
   children: ReactNode;
 }) {
@@ -36,7 +40,7 @@ export function SignInShell({
       // At least the window's height on its own, so the block is centred under the header even where the page frame
       // isn't a flex column; inside UI-Shell's in-flow footer frame (data-footer=in-flow) flex-1 fills exactly the
       // space above the footer instead, so page and footer share one screen.
-      className="flex min-h-svh flex-1 flex-col justify-center bg-noir px-4 pt-20 pb-8 text-foreground [--background:var(--noir)] in-data-[footer=in-flow]:min-h-0 sm:px-8 sm:pt-24 lg:px-12"
+      className="group/sign-in flex min-h-svh flex-1 flex-col justify-center bg-noir px-4 pt-20 pb-8 text-foreground [--background:var(--noir)] in-data-[footer=in-flow]:min-h-0 sm:px-8 sm:pt-24 lg:px-12"
     >
       <div className="mx-auto grid w-full max-w-[68rem] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-center lg:gap-20">
         <header className="flex min-w-0 flex-col gap-4 lg:gap-8">
@@ -49,10 +53,23 @@ export function SignInShell({
             <h1 className="m-0 font-display text-[1.75rem] leading-[1.05] font-normal tracking-[-0.02em] text-balance sm:text-[2.5rem] lg:text-[4rem] lg:leading-[0.98]">
               {title}
             </h1>
+            {/* The no-account step's own sentence already says how to register, so the note steps away there, on the
+                same curve and length as the step's height morph (Courtney, 6 Dec: no duplicate on that step). */}
             {introduction && (
-              <p className="mt-3 mb-0 max-w-[26rem] text-sm leading-5 text-pretty text-muted-foreground lg:mt-5 lg:text-[15px] lg:leading-6">
-                {introduction}
-              </p>
+              // Visibility rides the same transition, so the note stays visible while it closes and then leaves the
+              // accessibility tree too.
+              <div
+                className={cn(
+                  "visible grid grid-rows-[1fr] opacity-100 transition-[grid-template-rows,opacity,visibility] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-[[data-account-no-account]]/sign-in:invisible group-has-[[data-account-no-account]]/sign-in:grid-rows-[0fr] group-has-[[data-account-no-account]]/sign-in:opacity-0",
+                  introductionHidden && "invisible grid-rows-[0fr] opacity-0"
+                )}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <p className="mt-3 mb-0 max-w-[26rem] text-sm leading-5 text-pretty text-muted-foreground lg:mt-5 lg:text-[15px] lg:leading-6">
+                    {introduction}
+                  </p>
+                </div>
+              </div>
             )}
           </div>
         </header>

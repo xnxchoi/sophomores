@@ -330,6 +330,8 @@
     "createAccountSendCode": "Create account & send code",
     "noAccountForThisEmail": "We couldn’t find an account with this email. To register, continue with {providers}.",
     "noAccountForThisEmailNoProviders": "We couldn’t find an account with this email. Registration isn’t open right now.",
+    "noAccountForEmail": "We couldn’t find an account for {email}. To register, continue with {providers}.",
+    "noAccountForEmailNoProviders": "We couldn’t find an account for {email}. Registration isn’t open right now.",
     "continue": "Continue",
     "signInWithAPasskey": "Sign in with a passkey",
     "passkey": "Passkey",

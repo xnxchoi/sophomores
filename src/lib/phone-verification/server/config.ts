@@ -51,6 +51,19 @@ export function assertOwnedPreviewSocketAdmission(env: Readonly<Record<string, s
  * Production origin: https, an exact public DNS hostname, no port, path, credentials,
  * query or hash. Returns the normalized origin or null.
  */
+export const PRODUCTION_PHONE_POLICY = "production-zoho-arc-v1";
+export const PRODUCTION_PHONE_ORIGIN = "https://sophomores.co";
+
+/** Public mail-here authority is distinct from the local pilot and the preview trial. */
+export function isProductionPhoneProfile(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env.NODE_ENV === "production" && env.PHONE_VERIFICATION_MODE === "production"
+    && env.PHONE_VERIFICATION_TRANSPORT === "zoho-poll"
+    && env.PHONE_VERIFICATION_ORIGIN === PRODUCTION_PHONE_ORIGIN
+    && env.PREVIEW_RUNTIME === undefined && env.REVIEW_OWNER_EMAIL === undefined
+    && env.PHONE_VERIFICATION_PREVIEW_ATTESTATION === undefined
+    && env.PHONE_VERIFICATION_ALLOW_LEGACY_ZOHO_ARC === undefined;
+}
+
 export function productionOrigin(value: string | undefined): string | null {
   try {
     const url = new URL(value ?? '');

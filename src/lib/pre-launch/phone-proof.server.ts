@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
-import { bindablePhonePolicies } from "@/lib/member-auth/phone-policies";
+import { preLaunchPhonePolicies } from "@/lib/member-auth/phone-policies";
 import { loadPhoneVerificationConfig } from "@/lib/phone-verification/server/config";
 import { receiverHealthDirectory, receiverHealthIsReady } from "@/lib/phone-verification/server/receiver-health";
 import { createPhoneProofs, type PhoneProofStore } from "./phone-proof";
@@ -90,7 +90,7 @@ export function preLaunchPhoneProofs(env: Env = process.env) {
 export async function preLaunchPhoneAvailable(env: Env = process.env): Promise<boolean> {
   try {
     const config = loadPhoneVerificationConfig(env);
-    if (!config || bindablePhonePolicies(env).length === 0 || !env.DATABASE_URI || !env.PAYLOAD_SECRET) return false;
+    if (!config || preLaunchPhonePolicies(env).length === 0 || !env.DATABASE_URI || !env.PAYLOAD_SECRET) return false;
     return config.transport !== "zoho-poll" || await receiverHealthIsReady({ config, directory: receiverHealthDirectory(env) });
   } catch {
     return false;

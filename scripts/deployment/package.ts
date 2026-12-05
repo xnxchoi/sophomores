@@ -156,7 +156,8 @@ const keyGrantFiles = [
   "scripts/key-grant-alert.ts",
   "scripts/key-grant-queue-read.ts",
   "scripts/key-grant-rpc-check.ts",
-  "scripts/key-grant-reconcile-one.ts"
+  "scripts/key-grant-reconcile-one.ts",
+  "scripts/copy-content.ts"
 ];
 const keyGrantMandatory = new Set([...keyGrantDirectories, ...keyGrantFiles]);
 

@@ -52,6 +52,9 @@ SHA_UNIT_RESTORE_TIMER=2b351f4ffdb929e1175e3b812440c1d12fc761e598380f178759a8253
 # Preview keys copied into production's app.env (values never printed). TOSS_* four are required.
 COPY_KEYS="GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET MEMBER_AUTH_APPLE_CLIENT_ID MEMBER_AUTH_APPLE_KEY_ID MEMBER_AUTH_APPLE_PRIVATE_KEY MEMBER_AUTH_APPLE_TEAM_ID MEMBER_AUTH_MAIL_MODE MEMBER_AUTH_MODE MEMBER_AUTH_SMTP_FROM MEMBER_AUTH_SMTP_HOST MEMBER_AUTH_SMTP_PASSWORD MEMBER_AUTH_SMTP_PORT MEMBER_AUTH_SMTP_USERNAME STAFF_EXTRA_EMAILS UNSPLASH_ACCESS_KEY APPLE_TEAM_ID APPLE_KEY_ID APPLE_PRIVATE_KEY MEMBER_WALLET_CHAIN_ID MEMBER_WALLET_OWNER_ADDRESS MEMBER_WALLET_LOCK_ADDRESS UNLOCK_SHARED_TICKET_EVENT_ID KEY_GRANT_POLYGON_EVENT_LOCKS UNLOCK_TICKET_EMAIL_ENABLED TOSS_CLIENT_KEY TOSS_SECRET_KEY TOSS_PAYMENT_MODE TOSS_SANDBOX_TEST_CLIENT_KEY"
 REQUIRED_KEYS="TOSS_CLIENT_KEY TOSS_SECRET_KEY TOSS_PAYMENT_MODE TOSS_SANDBOX_TEST_CLIENT_KEY"
+# The bootstrap super admin is NOT in preview's env (checked 5 Dec): a person puts it in this root-0600 file, one line
+# PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL=<address>, before the run. Only its presence and shape are checked here.
+OWNER_ENV=/var/lib/sophomores-ops/production-20261205/owner.env
 
 MODE=apply; RECOVER_DIR=
 case "${1:-}" in
@@ -216,6 +219,8 @@ pre_checks() {
   # Preview's env: the source of the copied keys. Names only are checked here.
   { [ -f "$PREVIEW_ENV" ] && [ ! -L "$PREVIEW_ENV" ] && [ "$(stat -c '%U %a' "$PREVIEW_ENV")" = "root 600" ]; } || die "$PREVIEW_ENV is not a root 0600 file"
   for key in $REQUIRED_KEYS; do grep -q "^$key=." "$PREVIEW_ENV" || die "preview's app.env has no $key"; done
+  { [ -f "$OWNER_ENV" ] && [ ! -L "$OWNER_ENV" ] && [ "$(stat -c '%U %a' "$OWNER_ENV")" = "root 600" ]; } || die "$OWNER_ENV is missing or not a root 0600 file (one line: PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL=<address>)"
+  [ "$(grep -c '' "$OWNER_ENV")" = 1 ] && grep -qE '^PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL=[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' "$OWNER_ENV" || die "$OWNER_ENV is not exactly one PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL=<address> line"
   grep -qx 'TOSS_PAYMENT_MODE=test' "$PREVIEW_ENV" || die "preview's TOSS_PAYMENT_MODE is not test; production would not run on test keys"
   # Host memory: the receipt line. Refuse if all container limits (running plus ours) pass 90 percent of RAM.
   sum=0; for n in $(d ps -q); do sum=$((sum + $(d inspect -f '{{.HostConfig.Memory}}' "$n"))); done
@@ -318,9 +323,9 @@ cat > "$CONF_DIR/run.args" <<EOF
 EOF
 chmod 600 "$CONF_DIR/deploy.conf" "$CONF_DIR/run.args"
 # app.env: the allowlisted preview keys (file to file), then production's own values. Names only are reported.
-APP_PW="$APP_PW" python3 - "$PREVIEW_ENV" "$CONF_DIR/app.env" "$COPY_KEYS" "$REQUIRED_KEYS" "$APP" "$PG" "$DB" <<'PY' || die "could not assemble app.env"
+APP_PW="$APP_PW" python3 - "$PREVIEW_ENV" "$CONF_DIR/app.env" "$COPY_KEYS" "$REQUIRED_KEYS" "$APP" "$PG" "$DB" "$OWNER_ENV" <<'PY' || die "could not assemble app.env"
 import os, re, secrets, sys
-src, dst, copy, required, app, pg, db = sys.argv[1:]
+src, dst, copy, required, app, pg, db, owner = sys.argv[1:]
 copy, required = copy.split(), required.split()
 pairs, seen = {}, {}
 text = open(src, encoding="utf-8").read()
@@ -349,6 +354,9 @@ out.update({
     "DATABASE_URI": "postgresql://%s:%s@%s:5432/%s" % (app, os.environ["APP_PW"], pg, db),
     "PAYLOAD_SECRET": secrets.token_hex(32), "BETTER_AUTH_SECRET": secrets.token_hex(32),
 })
+om = re.match(r"^(PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL)=(.+)\n?$", open(owner, encoding="utf-8").read())
+if not om: sys.exit("owner file is not the one expected line")
+out[om.group(1)] = om.group(2).strip().lower()
 for k, v in out.items():
     if "\n" in v or "\r" in v: sys.exit("a value spans lines: " + k)
 fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

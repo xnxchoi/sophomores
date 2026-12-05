@@ -4,7 +4,7 @@ import { Link } from "@/components/core/Link/Link";
 import { CopyButton } from "@/components/core/Button";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { ReceiptShare } from "./receipt-share";
-import { ReceiptDelivery } from "./receipt-delivery";
+import { ReceiptDelivery, type DeliveryShape } from "./receipt-delivery";
 import type { expireOwnedTransfer } from "@/lib/commerce/bank-transfer";
 
 export async function TransferInstructions({ transfer }: { transfer: NonNullable<Awaited<ReturnType<typeof expireOwnedTransfer>>> }) {
@@ -29,8 +29,8 @@ export async function TransferInstructions({ transfer }: { transfer: NonNullable
   </section>;
 }
 
-export async function InvoiceCertificate({ receipt, principal }: {
-  receipt: Omit<OrderReceipt, "address" | "fulfillment">; principal: string;
+export async function InvoiceCertificate({ receipt, principal, deliveryShape }: {
+  receipt: Omit<OrderReceipt, "address" | "fulfillment">; principal: string; deliveryShape: DeliveryShape;
 }) {
   const t = await getTranslations("Customer.components_commerce_orders");
   const download = "/api/invoice/pdf?order=" + encodeURIComponent(receipt.id);
@@ -49,7 +49,7 @@ export async function InvoiceCertificate({ receipt, principal }: {
       </div>
     </header>
     <InvoicePanel receipt={receipt} />
-    <div className="mt-8"><ReceiptDelivery key={principal + ":" + receipt.id} orderID={receipt.id} principal={principal} /></div>
+    <div className="mt-8"><ReceiptDelivery key={principal + ":" + receipt.id} orderID={receipt.id} principal={principal} shape={deliveryShape} /></div>
   </section>;
 }
 

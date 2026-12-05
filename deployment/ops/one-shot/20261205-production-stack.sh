@@ -36,7 +36,7 @@ PG_IMAGE=sha256:a026aff735540e5492c2ac4a782edd7dffa9b3b816dbda710d63b7a84f2c9b82
 VOL=sophomores-production-pgdata
 DB=sophomores_production; APP=sophomores_production; KJ=sophomores_production_key_job; SUPER=production_super
 APP_LIMIT=22; KJ_LIMIT=4; MAXCONN=60
-NETS="sophomores-production:172.29.20.0/24:br-sph-prod:external sophomores-production-db:172.29.21.0/24:br-sph-pdb:internal sophomores-production-egress:172.29.22.0/24:br-sph-pegr:external"
+NETS="sophomores-production:172.29.20.0/24:br-sph-prod:internal sophomores-production-db:172.29.21.0/24:br-sph-pdb:internal sophomores-production-egress:172.29.22.0/24:br-sph-pegr:external"
 LABEL=co.sophomores.release=production-20261205
 APP_CONTAINER=sophomores-production-app
 BACKUP_BIN=/usr/local/sbin/sophomores-preview-db-backup

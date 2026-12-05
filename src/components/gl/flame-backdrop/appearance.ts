@@ -77,6 +77,18 @@ export const FLAME_APPEARANCE = Object.freeze({
     /** LIVE, normalized NG share, 0–1. More NG fills interiors; this is material identity, not a blur slider. */
     next: .25,
   }),
+  /**
+   * The catch on Take a light (owner, 5 Dec: no "lighting" moment). As the gas catches, the field's light swells
+   * above its resting glow and settles back, and the catch's white flash shows (was a 6 % tint, unreadable).
+   * `swellGain`: extra emission at the peak (x(1 + gain)); `swellPeak`/`swellEnd`: ignition progress where it peaks
+   * and has settled; `flashMix`: the white flash's share at its peak.
+   */
+  ignitionCatch: Object.freeze({
+    swellGain: 1.2,
+    swellPeak: .4,
+    swellEnd: .85,
+    flashMix: .3,
+  }),
   exposure: Object.freeze({
     /**
      * LIVE, overall linear-light gain. Useful .4–1.2; current accepted config bounds 0–3. Affects visibility, not sharpness.
@@ -96,9 +108,10 @@ export const FLAME_APPEARANCE = Object.freeze({
       /** LIVE active-time seconds per brightness cycle. Useful 12–40; this is exposure variation, not blur or ignition duration. */
       periodSeconds: 24,
       /** LIVE, dimmest emission multiplier. Useful .5–1.5; keep at or below maximumGain. */
-      minimumGain: 1,
+      // Owner, 5 Dec: Take a light is "too dim" with no lighting moment; the field's resting glow rises (was 1 / 1.9).
+      minimumGain: 1.35,
       /** LIVE, brightest emission multiplier. Useful 1–2.5; keep at or above minimumGain. */
-      maximumGain: 1.9,
+      maximumGain: 2.3,
     }),
   }),
   rendering: Object.freeze({

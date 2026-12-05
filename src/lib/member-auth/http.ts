@@ -114,11 +114,11 @@ export function memberRequestFailure(error: unknown): Response {
   if (status === 429) response.headers.set("Retry-After", "60");
   return response;
 }
-function accept(request: Request, origin: string, method: string): void {
+export function acceptMemberRequest(request: Request, origin: string, method: "GET" | "POST" | "PATCH"): void {
   if (request.method !== method) throw new HttpError(405, "METHOD_NOT_ALLOWED");
   const url = new URL(request.url);
   const own = configuredRequestOrigin(request, origin);
-  if (!own || url.search || request.headers.has("rsc") || request.headers.get("sec-fetch-site") === "cross-site" || (method === "POST" && request.headers.get("origin") !== own)) throw new HttpError(403, "INVALID_ORIGIN");
+  if (!own || url.search || request.headers.has("rsc") || request.headers.get("sec-fetch-site") === "cross-site" || (method !== "GET" && request.headers.get("origin") !== own)) throw new HttpError(403, "INVALID_ORIGIN");
 }
 function verificationCookie(request: Request): string {
   const header = request.headers.get("cookie") ?? "";
@@ -160,7 +160,7 @@ export function createMemberHandlers(deps: Dependencies) {
   return {
     async bind(request: Request): Promise<Response> {
       try {
-        accept(request, deps.origin, "POST");
+        acceptMemberRequest(request, deps.origin, "POST");
         const principal = await deps.resolvePrincipal(request);
         if (!principal) throw new MemberError("UNAUTHENTICATED");
         const token = verificationCookie(request);
@@ -172,7 +172,7 @@ export function createMemberHandlers(deps: Dependencies) {
     },
     async status(request: Request): Promise<Response> {
       try {
-        accept(request, deps.origin, "GET");
+        acceptMemberRequest(request, deps.origin, "GET");
         const principal = await deps.resolvePrincipal(request);
         const state = await deps.service.status(principal);
         const decision = await deps.purchaseDecision?.(principal);

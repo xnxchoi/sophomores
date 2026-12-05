@@ -3,7 +3,7 @@ import test from "node:test";
 import { createMemberProfileHandler } from "@/lib/member-auth/profile";
 
 const origin = "https://sophomores.co";
-const principal = { userId: "member-a", emailVerified: true, sessionCreatedAt: new Date() };
+const principal = { userId: "member-a", emailVerified: true };
 const patch = (body: unknown, from = origin) => new Request(origin + "/api/member/profile", {
   method: "PATCH", headers: { origin: from, "Content-Type": "application/json" }, body: JSON.stringify(body),
 });

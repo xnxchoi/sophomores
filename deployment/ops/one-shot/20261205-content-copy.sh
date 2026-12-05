@@ -117,7 +117,20 @@ case "$MODE" in
     production_guard
     [ "$(sed -n 1p "$WORKROOT/exported.sha" 2>/dev/null)" = "$(sha "$WORK/content.json" 2>/dev/null)" ] || die "content.json is not the file the export wrote"
     [ "$(sed -n 2p "$WORKROOT/exported.sha")" = "$(cat "$WORKROOT/media.done" 2>/dev/null)" ] || die "the media step has not run for this export's manifest"
-    ident="$(printf '%s\n%s\n%s\n' "$(sed -n 1p "$WORKROOT/exported.sha")" "$IMAGE" "$(d inspect -f '{{.Id}}' "$PROD_PG")")" || die "cannot read the production DB container"
+    # The endpoint the container will actually connect to (host:port/database, no user or password) must be production's.
+    target="$(python3 - "$PROD_ENV" <<'PY'
+import re, sys
+from urllib.parse import urlsplit
+line = [l for l in open(sys.argv[1], encoding="utf-8").read().split("\n") if l.startswith("DATABASE_URI=")]
+if len(line) != 1: sys.exit("DATABASE_URI is missing or repeated")
+u = urlsplit(line[0][len("DATABASE_URI="):])
+if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path[1:]: sys.exit("DATABASE_URI is not a postgres URL")
+print("%s:%s/%s" % (u.hostname, u.port or 5432, u.path[1:]))
+PY
+)" || die "cannot read the database target from $PROD_ENV"
+    [ "$target" = "$PROD_PG:5432/$PROD_DB" ] || die "DATABASE_URI points at $target, not $PROD_PG:5432/$PROD_DB"
+    pg_id="$(d inspect -f '{{.Id}}' "$PROD_PG")" || die "cannot read the production DB container"
+    ident="$(sed -n 1p "$WORKROOT/exported.sha")|$IMAGE|$pg_id|$target"
     RUNX=(-v "$PROD_MEDIA:/app/media" -e MEDIA_DIR=/app/media)          # writable: the importer writes the uploads
     if [ "$MODE" = import ]; then
       run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --expect-db "$PROD_DB" || die "dry run failed"

@@ -159,15 +159,28 @@ stay unsent; they are test orders on a retiring host.
   `sophomores_key_grant_read`, now on the production database. kj-guard, the units, timer, fence, signer and RPC files
   and the mailer are unchanged.
 - **How:** `deployment/ops/one-shot/20261206-key-job-production.sh`.
-  - `--check` is read only.
-  - `--apply` takes a backup, disables the timer, and proves both units dead. It then takes a **preview drain
-    receipt**: anything submitted, ambiguous or in flight for the signer means back off, restore the timer and retry
-    later. With LIVE off the tick prints `off` before loading anything, so preview's sends could never reconcile
-    afterwards. Next it creates the read role, swaps the files and takes the production receipt. The timer stays
-    disabled.
-  - `--go-live` is run on the coordinator's go: receipt again, then the timer.
-- **Back to preview** only if a production receipt shows nothing in flight. Otherwise keep LIVE off and stay pointed at
-  production so its sends still reconcile.
+  - `--check` and `--in-flight` are read only.
+  - `--apply` runs these steps in order:
+    1. Write and fsync a verified backup and the recovery recipe before any change.
+    2. Disable the timer.
+    3. Prove both units idle: ActiveState, empty cgroups, no container by name, `prove-dead`.
+    4. Hold kj-guard's admission lock through the swap.
+    5. Drain preview. In flight means the worker's own nonce fence (a grant submitted or ambiguous, or a granted row
+       with a cancel sent and unsettled), read from the database, or the signer's chain pending nonce above its latest.
+       Either one backs off and restores the original timer state. With LIVE off the tick prints `off` before loading
+       anything, so preview's sends could never reconcile afterwards.
+    6. Create the read role by SCRAM verifier.
+    7. Swap the three files.
+    8. Take the production receipt. The timer stays disabled.
+  - `--go-live` is run on the coordinator's go. It needs:
+    - a verified passing run of the tick's own `editionIPreflight`;
+    - chain pending equal to latest;
+    - a production receipt;
+    - `scheduled.env` as a regular file holding exactly `KEY_GRANT_POLYGON_LIVE=1`.
+    Then it enables the timer and reports the first ticks; a failed tick is reported as failed.
+- **Back to preview** only if `--in-flight` prints `in flight: none`. Otherwise keep LIVE off and stay pointed at
+  production so its sends still reconcile. The recipe restores the original `scheduled.env` and timer state from the
+  verified apply backup.
 - **`kj-guard unfence`** restarts Docker, which now interrupts production too: owner approval first.
 - **Toss stays TEST on production:** a TEST payment never funds itself. A production order gets its key (real POL)
   only after staff record the funds as received.

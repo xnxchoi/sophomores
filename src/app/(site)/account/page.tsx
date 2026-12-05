@@ -20,18 +20,18 @@ export const metadata = {
   robots: { index: false, follow: false }
 };
 
-const labelKeys = ["title", "accountLabel", "accountDescription", "name", "email", "membership", "member", "notMember", "phoneLabel", "phoneDescription", "phoneVerified", "phoneNotVerified", "verifyPhone", "registrationLabel", "registrationDescription", "registrationTier", "notProvided", "ordersLabel","ordersDescription", "viewOrders", "securityLabel", "securityDescription", "signOut", "switchAccount", "signingOut", "signOutFailed"] as const;
+const labelKeys = ["title", "accountLabel", "accountDescription", "name", "email", "membership", "member", "notMember", "phoneLabel", "phoneDescription", "phoneVerified", "phoneNotVerified", "registrationLabel", "registrationDescription", "registrationTier", "notProvided", "ordersLabel","ordersDescription", "viewOrders", "securityLabel", "securityDescription", "signOut", "switchAccount", "signingOut", "signOutFailed"] as const;
 
-/** Canonical phone status: the member service's phoneBound, read as the header reads membership. Unknown reads as not verified. */
-async function readPhoneBound(requestHeaders: Headers): Promise<boolean> {
+/** Canonical phone status: the member service's phoneBound, read as the header reads membership. null when it can't be read, so it is never guessed as unbound. */
+async function readPhoneBound(requestHeaders: Headers): Promise<boolean | null> {
   try {
     const runtime = getPayloadMemberRuntime();
-    if (!runtime) return false;
+    if (!runtime) return null;
     const principal = await runtime.toMemberPrincipal(new Request(runtime.config.origin, { headers: requestHeaders }));
-    if (!principal) return false;
+    if (!principal) return null;
     return (await runtime.service.status(principal)).phoneBound;
   } catch {
-    return false;
+    return null;
   }
 }
 

@@ -21,9 +21,10 @@ export function MorphHeight({ children, className }: { children: ReactNode; clas
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  // The negative margin and matching padding keep focus outlines inside the clip.
+  // The measured box carries the padding that keeps focus outlines inside the clip, so the height set on the clipping box
+  // is exactly the height measured (border box, padding included); the negative margin cancels that padding outside.
   return <motion.div initial={false} animate={{ height }} transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth }}
-    className={cn("-m-1 overflow-hidden p-1", className)}>
-    <div ref={content}>{children}</div>
+    className={cn("-m-1 overflow-hidden", className)}>
+    <div ref={content} className="p-1">{children}</div>
   </motion.div>;
 }

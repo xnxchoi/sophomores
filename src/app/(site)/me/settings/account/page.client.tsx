@@ -143,6 +143,8 @@ function NameField({ memberID, name }: { memberID: string; name: string }) {
         if (current()) { setDraft(null); router.refresh(); }
         return;
       }
+      // Nothing is sent for a save that a conceal, an unmount or a newer save has already replaced.
+      if (!current()) return;
       const response = await fetch("/api/member/profile", { method: "PATCH", credentials: "same-origin", cache: "no-store",
         headers: { "content-type": "application/json" }, body: JSON.stringify({ name: next, expectedUserId: memberID }) });
       // 409 ACCOUNT_CHANGED: the session now belongs to someone else and nothing was written; show the current account.

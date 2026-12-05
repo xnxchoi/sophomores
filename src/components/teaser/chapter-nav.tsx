@@ -1,11 +1,13 @@
 "use client";
 import { Button } from "@/components/core/Button";
 
+import { createPortal } from "react-dom";
 import {
   cloneElement,
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type MouseEvent,
   type ReactElement
 } from "react";
@@ -24,6 +26,7 @@ import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 // no numeral package is installed and Intl has no Roman numbering; past ten, plain figures.
 const NUMERALS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"] as const;
 const numeral = (index: number) => NUMERALS[index] ?? String(index + 1);
+const noSubscription = () => () => {};
 
 function MobileChapterControl({
   children
@@ -116,7 +119,14 @@ export function ChapterNav({
         ?.focus();
   }, [menuOpen, isPresent]);
 
-  return (
+  // The body exists only in the browser: render nothing on the server and in hydration, then portal.
+  const mounted = useSyncExternalStore(noSubscription, () => true, () => false);
+  if (!mounted) return null;
+
+  // Rendered on the body, not inside the teaser: the teaser's <main> is its own stacking context (isolate), so the
+  // FXFrame band (z-10, contrast 500 %, saturate 1500 %) painted over the nav and fringed its letters with colour.
+  // On the body the nav (20) and Skip (21) sit above the band, as the Help pill does (siteLayer.helpPill).
+  return createPortal(
     <>
       {/* Both sit their old 12 px (Skip: 16 px on phones) above the frame's bottom side, --frame-bottom, not above the
           viewport edge, so the frame no longer covers them (Cordy, 26 Nov). */}
@@ -297,6 +307,7 @@ export function ChapterNav({
         </motion.a>
       )}
       </AnimatePresence>
-    </>
+    </>,
+    document.body
   );
 }

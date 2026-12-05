@@ -8,6 +8,7 @@
  * 5  the shared canvas while the menu is open, so the gradient sits above the page.
  * 6  the menu frame. The window in the middle shows the gradient and the item preview.
  * 11 the Help pill, just above the FXFrame band (z-10) at the window's foot.
+ * 20 the teaser chapter nav, and 21 its Skip link, on the body above the FXFrame band (teaser/chapter-nav).
  * 28 the touch-phone Controlbar drawer and its backdrop (shell/controlbar), over the page and header.
  * 29 the Controlbar strip, over its drawer's foot. Both stay under the in-app browser help (30).
  * 40 the site cursor. Above the page, under dialogs at 50.

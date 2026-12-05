@@ -44,7 +44,9 @@ export const siteScroll = {
 export const warpScroll = {
   duration: 0.8,
   easing: lenisEaseOut,
-  syncTouch: false,
+  // Analogue leaves touch native (syncTouch off), but native momentum can't be held at a stop; the owner's one-flick
+  // rule (5 Dec) outranks the reference, so touch stays Lenis's (Blink's) through the warp too.
+  syncTouch: true,
   wheelMultiplier: 1
 } as const satisfies LenisOptions;
 
@@ -53,14 +55,15 @@ export const warpScroll = {
  * sending wheel events for one to two seconds after the fingers lift, each the same size or smaller than the last and
  * about a frame apart; the page moves by their whole sum (2-6 screens). A gesture may carry the scroll only to the next
  * scroll stop (a section's start, each step's start, the warp's phases); the rest of it is dropped.
- * - `tailGapMs`: a wheel event more than this after the last one starts a new gesture (a mouse notch at a reading pace
- *   arrives about 100 ms apart, so every notch is its own gesture).
- * - `riseRatio`/`riseFloor`: a delta larger than the last x ratio + floor is a fresh swipe, not the tail.
+ * - `tailGapMs`: a wheel event more than this after the last one starts a new gesture (a flick's tail arrives about a
+ *   frame apart; a mouse notch at a reading pace about 100 ms apart, so every notch is its own gesture).
+ * - `riseRatio`/`riseFloor`: once a gesture has been held at its stop or caught by a lock, a delta larger than the last
+ *   x ratio + floor is a second flick and starts a new gesture.
  * - `stopMarginPx`: a stop sits this far inside the step it starts; `minStopDistancePx`: a stop nearer than this to
  *   where the gesture began is already reached.
  */
 export const flickGesture = {
-  tailGapMs: 50,
+  tailGapMs: 80,
   riseRatio: 1.3,
   riseFloor: 2,
   stopMarginPx: 1,

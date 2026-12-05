@@ -33,6 +33,7 @@
 !scripts/key-grant-queue-read.ts
 !scripts/key-grant-rpc-check.ts
 !scripts/key-grant-reconcile-one.ts
+!scripts/copy-content.ts
 **/.env
 **/.env.*
 **/.sops*

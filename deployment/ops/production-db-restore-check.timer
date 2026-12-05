@@ -1,0 +1,10 @@
+# /etc/systemd/system/production-db-restore-check.timer: every Sunday at 05:10 KST, after that night's dump.
+[Unit]
+Description=Weekly restore check of the production database dump
+
+[Timer]
+OnCalendar=Sun *-*-* 05:10:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

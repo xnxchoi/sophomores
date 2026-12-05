@@ -12,7 +12,7 @@ umask 077
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 UNIT="${1:-}"
-[[ "$UNIT" =~ ^preview-db-(review-)?(backup|restore-check)\.service$ ]] || { echo "usage: sophomores-preview-db-backup-alert preview-db-backup.service|preview-db-restore-check.service|preview-db-review-backup.service|preview-db-review-restore-check.service" >&2; exit 2; }
+[[ "$UNIT" =~ ^(preview-db-(review-)?|production-db-)(backup|restore-check)\.service$ ]] || { echo "usage: sophomores-preview-db-backup-alert preview-db-backup.service|preview-db-restore-check.service|preview-db-review-backup.service|preview-db-review-restore-check.service|production-db-backup.service|production-db-restore-check.service" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "root required" >&2; exit 2; }
 
 MAIL_ENV=/var/lib/sophomores-key-grant/mail/alert-mail.env

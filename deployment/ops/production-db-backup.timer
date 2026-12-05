@@ -1,0 +1,12 @@
+# /etc/systemd/system/production-db-backup.timer: every night at 04:35 KST, after the preview dumps (04:15, 04:26) and
+# outside the 03:00 certbot window. Persistent: a night missed while the host was down runs at the next boot.
+[Unit]
+Description=Nightly dump of the production database
+
+[Timer]
+OnCalendar=*-*-* 04:35:00 Asia/Seoul
+RandomizedDelaySec=3min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

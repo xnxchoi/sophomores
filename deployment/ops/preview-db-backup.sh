@@ -2,7 +2,8 @@
 # sophomores-preview-db-backup backup [DB]         nightly dump of a database (run by its systemd timer)
 # sophomores-preview-db-backup restore-check [DB]  restore the newest dump into a scratch database, compare, drop it
 #
-# DB is sophomores_preview (the default, as before) or sophomores_review. Installed on the VPS as
+# DB is sophomores_preview (the default, as before), sophomores_review, or sophomores_production (5 Dec 2026: its own
+# container, sophomores-production-pg; units production-db-backup.* and production-db-restore-check.*). Installed on the VPS as
 # /usr/local/sbin/sophomores-preview-db-backup (root 0700). Units: preview-db-backup.{service,timer} (nightly) and
 # preview-db-restore-check.{service,timer} (weekly) for sophomores_preview; preview-db-review-backup.{service,timer} and
 # preview-db-review-restore-check.{service,timer} for sophomores_review. Both databases share one folder, one lock, the
@@ -29,13 +30,17 @@ umask 077
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 MODE="${1:-}"
-case "$MODE" in backup|restore-check) ;; *) echo "usage: sophomores-preview-db-backup backup|restore-check [sophomores_preview|sophomores_review]" >&2; exit 2 ;; esac
+case "$MODE" in backup|restore-check) ;; *) echo "usage: sophomores-preview-db-backup backup|restore-check [sophomores_preview|sophomores_review|sophomores_production]" >&2; exit 2 ;; esac
 # The database is the second argument. The preview database when none is given, as the existing units expect.
 DB="${2:-sophomores_preview}"
-case "$DB" in sophomores_preview|sophomores_review) ;; *) echo "unknown database: $DB" >&2; exit 2 ;; esac
+# Each database lives in one container; the preview and review databases share the first.
+case "$DB" in
+  sophomores_preview|sophomores_review) PG_CONTAINER=sophomores-review-pg ;;
+  sophomores_production) PG_CONTAINER=sophomores-production-pg ;;
+  *) echo "unknown database: $DB" >&2; exit 2 ;;
+esac
 [ "$(id -u)" = 0 ] || { echo "root required" >&2; exit 2; }
 
-PG_CONTAINER=sophomores-review-pg
 SCRATCH="${DB}_restore_check"
 DIR=/var/backups/sophomores-preview
 KEEP_DAYS=14
@@ -58,7 +63,7 @@ flock -n 9 || die "another backup or restore check is running"
 newest() { find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump" -printf '%f\n' | sort | tail -1; }
 
 backup() {
-  local stamp tmp final entries
+  local stamp tmp final entries list
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   final="$DIR/$DB-$stamp.dump"
   tmp="$DIR/.partial-$stamp.dump"
@@ -67,8 +72,16 @@ backup() {
   d exec "$PG_CONTAINER" sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$0" -Fc -Z 6' "$DB" >"$tmp" || die "pg_dump failed"
   [ -s "$tmp" ] || die "pg_dump wrote nothing"
   # The dump must be readable as a whole: pg_restore lists its table of contents from the bytes on the host.
-  entries="$(d exec -i "$PG_CONTAINER" pg_restore --list <"$tmp" | grep -c ' TABLE DATA ')" || die "pg_restore cannot read the dump"
-  [ "$entries" -gt 0 ] || die "the dump lists no table data"
+  # A here-string, not a pipe: grep -c exits 1 on zero matches and would read as a failed pg_restore under pipefail.
+  list="$(d exec -i "$PG_CONTAINER" pg_restore --list <"$tmp")" || die "pg_restore cannot read the dump"
+  entries="$(grep -c ' TABLE DATA ' <<<"$list" || true)"
+  if [ "$entries" = 0 ]; then
+    # Only a database that really has no user tables may produce an empty dump (the first production release backs up
+    # a database nothing has migrated yet). Any other dump with no table data is still a failure.
+    [ "$(q "$DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")" = 0 ] \
+      || die "the dump lists no table data"
+    say "the database has no tables yet: an empty dump is kept"
+  fi
   sync -- "$tmp" || die "sync failed"
   mv -T -- "$tmp" "$final"
   trap - EXIT
@@ -122,6 +135,9 @@ restore_check() {
   local f listed restored live_mig restored_mig
   f="$(newest)"; [ -n "$f" ] || die "no dump in $DIR"
   (cd "$DIR" && sha256sum -c --quiet -- "$f.sha256") || die "$f does not match its .sha256"
+  if ! grep -q ' TABLE ' <<<"$(d exec -i "$PG_CONTAINER" pg_restore --list <"$DIR/$f")"; then
+    say "PASS: $f is the dump of an empty database (no tables); nothing to compare yet"; return 0
+  fi
   trap 'drop_scratch || say "WARNING: could not drop $SCRATCH"' EXIT
   drop_scratch
   q postgres -c "CREATE DATABASE $SCRATCH" >/dev/null

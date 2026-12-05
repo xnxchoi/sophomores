@@ -67,10 +67,9 @@ check_image() {
 production_guard() {
   local out
   exec 6>"$PROD_LOCK"; flock -w 60 6 || die "the production deploy lock is busy"
-  out="$(d ps -q --filter "name=^$PROD_APP\$" --filter status=running)" || die "cannot list running containers (docker failed): not treating that as 'app stopped'"
-  [ -z "$out" ] || die "$PROD_APP is running: stop it first (a visitor would see a half-filled catalogue)"
-  out="$(d ps -q --filter "name=^$PROD_PG\$" --filter status=running)" || die "cannot list running containers"
-  [ -n "$out" ] || die "$PROD_PG is not running"
+  out="$(d ps --filter status=running --format '{{.Names}}')" || die "cannot list running containers (docker failed): not treating that as 'app stopped'"
+  if grep -Fxq -- "$PROD_APP" <<<"$out"; then die "$PROD_APP is running: stop it first (a visitor would see a half-filled catalogue)"; fi
+  grep -Fxq -- "$PROD_PG" <<<"$out" || die "$PROD_PG is not running"
 }
 # One container run; $1 network, $2 env source, then the script's arguments. RUNX holds extra docker args (mounts, MEDIA_DIR).
 RUNX=()

@@ -76,7 +76,9 @@ const gesture = {
   // flick) start a new gesture, so an accelerating swipe never re-opens its own stop.
   done: false,
   // A touch gesture's stop is found from where the finger first went down, on its first move.
-  touchOrigin: null as number | null
+  touchOrigin: null as number | null,
+  exempt: false,
+  exemptFor: null as Event | null
 };
 
 function classifyWheel(event: WheelEvent) {
@@ -142,7 +144,13 @@ function exempt(lenis: Lenis, event: WheelEvent | TouchEvent, deltaY: number): b
  */
 function limitGesture(lenis: Lenis, data: { deltaY: number; event: WheelEvent | TouchEvent }): boolean {
   const { event } = data;
-  if (exempt(lenis, event, data.deltaY)) return true;
+  // The exemption walk reads styles, so it runs once per gesture (its first event that moves), not on every
+  // touchmove or wheel of the gesture; a phone fires touchmove every frame.
+  if (gesture.exemptFor !== gesture.freshEvent && data.deltaY !== 0) {
+    gesture.exemptFor = gesture.freshEvent;
+    gesture.exempt = exempt(lenis, event, data.deltaY);
+  }
+  if (gesture.exempt) return true;
   const isWheel = event.type === "wheel";
   const isTouch = event.type.includes("touch");
   if (event.type === "touchstart") {

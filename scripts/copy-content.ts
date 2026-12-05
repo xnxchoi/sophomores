@@ -12,6 +12,7 @@
  *   import  (production database; dry run unless --apply)
  *     DATABASE_URI=<production> MEDIA_SOURCE_DIR=<staging dir with the copied manifest files> \
  *       node --import tsx scripts/copy-content.ts import --in <file> --expect-db <production database name> [--apply]
+ * The home page is left out unless --include-home-page is passed to both runs: production keeps the home page the app creates.
  *
  * Writes run through the same internal request the reviewed seed uses (createLocalReq with no user, overrideAccess).
  * Import order follows the dependencies. Documents keep their preview ids: each create passes serverChosenIDContext(id),
@@ -107,6 +108,9 @@ function mediaStatus(doc: Doc, mediaSrc: string): "file" | "unsplash" | "missing
 async function main() {
   const mode = process.argv[2] as Mode | undefined;
   if (mode !== "export" && mode !== "import") fail("Pass export or import as the first argument.");
+  // The home page is left out unless asked for: production keeps the home page the app creates itself.
+  const includeHome = process.argv.includes("--include-home-page");
+  const collections = COLLECTIONS.filter((slug) => slug !== "home-page" || includeHome);
   const uri = process.env.DATABASE_URI;
   if (!uri) fail("DATABASE_URI is not set.");
   const mediaSrc = resolve(process.env.MEDIA_SOURCE_DIR ?? "media");
@@ -128,7 +132,7 @@ async function main() {
         if (locale === LOCALES[0] || !localeIsEmpty(value)) dump.globals[slug][locale] = value;
       }
     }
-    for (const slug of COLLECTIONS) {
+    for (const slug of collections) {
       dump.collections[slug] = {};
       for (const locale of LOCALES) {
         // Published state only (draft: false): what visitors see now. Unpublished drafts are not copied.
@@ -184,7 +188,7 @@ async function main() {
   };
 
   const plan: Record<string, { create: number; update: number }> = {};
-  for (const slug of COLLECTIONS) {
+  for (const slug of collections) {
     const tally = { create: 0, update: 0 };
     const ids = new Set<string>();
     for (const locale of LOCALES) for (const doc of dump.collections[slug]?.[locale] ?? []) ids.add(doc.id);
@@ -218,7 +222,7 @@ async function main() {
   }
   // The maintenance context skips the home-page afterChange, which would demote other published copies and clear other
   // fallback designations. Check what it would have enforced, after the writes, and refuse with a fixed message on mismatch.
-  if (apply) {
+  if (apply && includeHome) {
     const rows = await payload.find({ collection: "home-page", draft: true, depth: 0, limit: 0, pagination: false, overrideAccess: true, fallbackLocale: false });
     const status = (row: unknown) => (row as { _status?: unknown })._status;
     const fallback = (row: unknown) => (row as { isFallback?: unknown }).isFallback === true;

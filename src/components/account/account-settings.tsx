@@ -43,8 +43,8 @@ export interface AccountSettingsLabels {
 export interface AccountSettingsData {
   name: string;
   email: string;
-  /** The canonical phoneBound status. No digits are shown until an authoritative suffix is provided. */
-  phoneNumberVerified: boolean;
+  /** The canonical phoneBound status; null when it could not be read, so the row shows no status rather than a guess. No digits are shown until an authoritative suffix is provided. */
+  phoneNumberVerified: boolean | null;
   /** null when the membership check is unavailable: the row is left out rather than guessed. */
   member: boolean | null;
   /** The member's ticket tier from their record, or null when none is set. */
@@ -109,7 +109,7 @@ export function AccountSettings({ labels, data }: { labels: AccountSettingsLabel
       content: (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4 text-sm">
           <span className="min-w-0">
-            {data.phoneNumberVerified ? labels.phoneVerified : labels.phoneNotVerified}
+            {data.phoneNumberVerified === null ? null : data.phoneNumberVerified ? labels.phoneVerified : labels.phoneNotVerified}
           </span>
         </div>
       ),

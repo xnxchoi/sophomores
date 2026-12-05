@@ -141,11 +141,12 @@ export function Invitation({
         </motion.div>
         <motion.div className="flex flex-col items-center gap-4" {...reveal(invitationTiming.summaryDelay + invitationTiming.actionDelay)}>
           <p className="font-sans text-teaser-label leading-[1.5] text-foreground/60">{content.perksLine}</p>
+          {/* The site notices' frosted ground, no glow (owner, 5 Dec: "Glow and flat design just don't mix"). */}
           <Button
             variant="bare"
             disabled={!lit}
             onClick={onOpen}
-            className="min-h-12 rounded-full bg-foreground px-10 font-sans text-[18px] leading-none text-card shadow-[0_0_48px_rgb(255_190_120/0.45),0_0_12px_rgb(255_255_255/0.35)] transition-[box-shadow,transform] duration-300 hover:shadow-[0_0_72px_rgb(255_190_120/0.6),0_0_16px_rgb(255_255_255/0.45)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc"
+            className="min-h-12 rounded-full bg-[oklch(from_var(--muted)_l_calc(c*0.25)_h_/_0.75)] px-10 font-sans text-[18px] leading-none text-foreground backdrop-blur-xl transition-[background-color,transform] duration-300 hover:bg-[oklch(from_var(--muted)_calc(l+0.06)_calc(c*0.25)_h_/_0.85)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blanc"
           >
             {content.preRegisterLabel}
           </Button>

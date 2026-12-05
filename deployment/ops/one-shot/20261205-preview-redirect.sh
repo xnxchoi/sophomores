@@ -27,8 +27,19 @@ cert_ok() { local want got
   want="$(openssl x509 -in "/etc/letsencrypt/live/$2/cert.pem" -noout -fingerprint -sha256)" || return 1
   got="$(timeout 5 openssl s_client -connect 127.0.0.1:443 -servername "$1" -verify_hostname "$1" -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256)" || return 1
   [ "$got" = "$want" ]; }
+# Production must answer as an app on BOTH hosts (ready, and the front page a 200 or a redirect) before the preview hosts
+# are pointed at it, and again after: a redirect to a 404 or 502 site would be an outage, not a retirement.
+prod_ok() {
+  local h c
+  [ "$(code --resolve sophomores.co:443:127.0.0.1 https://sophomores.co/api/health/ready)" = 200 ] || return 1
+  [ "$(code --resolve shop.sophomores.co:443:127.0.0.1 https://shop.sophomores.co/api/health/ready)" = 200 ] || return 1
+  for h in sophomores.co shop.sophomores.co; do
+    c="$(code --resolve "$h:443:127.0.0.1" "https://$h/")"
+    case "$c" in 200|301|302|307|308) ;; *) return 1 ;; esac
+  done
+}
 # Unchanged by this installer: production hosts and hideaway.
-others_ok() { [ "$(code --resolve sophomores.co:443:127.0.0.1 https://sophomores.co/)" = "$APEX0" ] && [ "$(code https://hideawayseoul.com/)" = 503 ]; }
+others_ok() { prod_ok && [ "$(code https://hideawayseoul.com/)" = 503 ]; }
 put_inode() {
   python3 - "$1" "$2" <<'PY'
 import os, sys
@@ -72,23 +83,38 @@ fi
 { [ -f "$CONF" ] && [ ! -L "$CONF" ]; } || die "$CONF is not a regular file"
 nginx_ok || die "nginx -t fails before any change"
 cert_ok preview.sophomores.co preview.sophomores.co && cert_ok shop.preview.sophomores.co preview.sophomores.co || die "the preview certificate served is not the one on disk"
-APEX0="$(code --resolve sophomores.co:443:127.0.0.1 https://sophomores.co/)"; PREV0="$(code https://preview.sophomores.co/)"
+PREV0="$(code https://preview.sophomores.co/)"
+prod_ok || die "production is not ready on both hosts (apex and shop /api/health/ready 200 and a normal front page): nothing touched"
 [ "$(code https://hideawayseoul.com/)" = 503 ] || die "hideaway does not answer 503 before the change"
 
 if [ "$MODE" = permanent ]; then
   FROM_SHA="$(sha "$CONF")"
   [ "$FROM_SHA" = "$NEW_SHA" ] || die "the installed vhost is not the reviewed 302 redirect file"
   [ "$(code https://preview.sophomores.co/x)" = 302 ] || die "preview does not answer 302 now"
-  sed -e 's#return 302 https://#return 301 https://#' "$SRC/nginx/sophomores-preview-redirect.conf" > "$RUN/conf.permanent"
-  [ "$(grep -c 'return 301 https://sophomores.co\|return 301 https://shop.sophomores.co' "$RUN/conf.permanent")" = 2 ] || die "the 301 file was not built as expected"
-  cp -p "$CONF" "$RUN/conf.orig"; TARGET="$RUN/conf.permanent"; WANT=301
+  WANT=301; BUILD=permanent
 else
   [ "$(sha "$CONF")" = "$BASE_SHA" ] || die "the preview vhost is not the reviewed baseline"
   [ "$(sha "$SRC/nginx/sophomores-preview-redirect.conf")" = "$NEW_SHA" ] || die "the repo's redirect conf is not the reviewed file"
-  FROM_SHA="$BASE_SHA"; cp -p "$CONF" "$RUN/conf.orig"; TARGET="$SRC/nginx/sophomores-preview-redirect.conf"; WANT=302
+  FROM_SHA="$BASE_SHA"; TARGET="$SRC/nginx/sophomores-preview-redirect.conf"; WANT=302; BUILD=repo
 fi
-if [ "$MODE" = check ]; then say "CHECK PASS: baseline matches, nginx -t ok, certs match; would make preview.sophomores.co answer $WANT to sophomores.co and shop.preview to shop.sophomores.co. Nothing changed."; exit 0; fi
+if [ "$MODE" = check ]; then say "CHECK PASS: baseline matches, nginx -t ok, certs match, production ready on both hosts; would make preview.sophomores.co answer $WANT to sophomores.co and shop.preview to shop.sophomores.co. Nothing changed."; exit 0; fi
+# --- the original is copied and fsynced BEFORE the first change (apply modes only; --check never gets here) ----------------
+cp -p "$CONF" "$RUN/conf.orig"; sync -- "$RUN/conf.orig"; sync -- "$RUN"
 [ "$(sha "$RUN/conf.orig")" = "$FROM_SHA" ] || die "the baseline copy does not match"
+if [ "$BUILD" = permanent ]; then
+  # The 301 file is derived from the INSTALLED, hash-verified 302 bytes, never from a checkout.
+  sed -e 's#return 302 https://#return 301 https://#' "$RUN/conf.orig" > "$RUN/conf.permanent"
+  [ "$(grep -c 'return 301 https://sophomores.co\|return 301 https://shop.sophomores.co' "$RUN/conf.permanent")" = 2 ] || die "the 301 file was not built as expected"
+  [ "$(grep -c 'return 302' "$RUN/conf.permanent")" = 0 ] || die "a 302 is left in the 301 file"
+  TARGET="$RUN/conf.permanent"
+fi
+{
+  echo "MANUAL RECOVERY (if this run dies; as root; files in $RUN):"
+  echo "  1. cat $RUN/conf.orig > $CONF          # same inode: never cp -f or mv"
+  echo "  2. docker exec nginx nginx -t && docker exec nginx nginx -s reload"
+  echo "  verify: curl -s -o /dev/null -w '%{http_code}' https://preview.sophomores.co/   (401 before D, 302/301 after)"
+} | tee -a "$RECEIPT" >/dev/null
+sync -- "$RECEIPT"; sed -n '1,5p' "$RECEIPT"
 INO="$(stat -c %i "$CONF")"
 
 trap restore ERR EXIT
@@ -103,7 +129,7 @@ sleep 2
 [ "$(loc --resolve shop.preview.sophomores.co:443:127.0.0.1 "https://shop.preview.sophomores.co/p?q=2")" = "https://shop.sophomores.co/p?q=2" ] || die "shop.preview redirects to the wrong place"
 [ "$(code http://127.0.0.1/.well-known/acme-challenge/none -H 'Host: preview.sophomores.co')" = 404 ] || die "the ACME challenge path on port 80 is not served (renewal would break)"
 cert_ok preview.sophomores.co preview.sophomores.co && cert_ok shop.preview.sophomores.co preview.sophomores.co || die "the served preview certificate changed"
-others_ok || die "production or hideaway answers changed"
+others_ok || die "production is not ready on both hosts after the change, or hideaway changed"
 [ "$(stat -c %i "$CONF")" = "$INO" ] || die "the vhost file changed inode"
 trap - ERR EXIT
 say "PASS: preview.sophomores.co and shop.preview.sophomores.co answer $WANT to production (path and query kept); ACME path and certificates intact; production and hideaway unchanged; original kept in $RUN/conf.orig"

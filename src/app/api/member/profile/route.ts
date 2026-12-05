@@ -21,7 +21,6 @@ export async function PATCH(request: Request): Promise<Response> {
         if (!result?.user || !(new Date(result.session.expiresAt).getTime() > Date.now())) return null;
         return {
           userId: result.user.id, emailVerified: result.user.emailVerified === true,
-          sessionCreatedAt: new Date(result.session.createdAt),
         };
       },
       async updateName(userId, name) {

@@ -9,7 +9,7 @@ const profileInput = z.strictObject({
 
 export function createMemberProfileHandler(deps: {
   origin: string;
-  resolvePrincipal: (request: Request) => Promise<MemberPrincipal | null>;
+  resolvePrincipal: (request: Request) => Promise<Pick<MemberPrincipal, "userId" | "emailVerified"> | null>;
   updateName: (userId: string, name: string) => Promise<string>;
 }) {
   return async (request: Request): Promise<Response> => {

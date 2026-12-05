@@ -10,8 +10,8 @@
 #   import-apply <image@sha256:>  writes (--apply --as-email <admin>); only for the identical content, image, DB and manifest of the dry run
 # Every step that touches production takes the production deploy lock and requires sophomores-production-app to be stopped
 # (a visitor would see a half-filled catalogue). Production media is mounted WRITABLE during import (the importer writes the
-# uploads); preview media only ever read-only. The super admin's email for --as-email is read from
-# $WORKROOT/admin-email (root 0600, one line, provided by the coordinator); it is never printed or logged.
+# uploads); preview media only ever read-only. The super admin's email for --as-email is production's own
+# PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL (production app.env); it is never printed or logged.
 # Output to the terminal is an ALLOWLIST of the script's count lines; everything else stays in $WORKROOT/last-run.out (root only).
 set -Eeuo pipefail
 umask 077
@@ -137,8 +137,11 @@ PY
       printf '%s' "$ident" > "$WORKROOT/dryrun.ident"; say "DRY RUN done; bound to this content, image and database container; nothing was written"
     else
       [ "$(cat "$WORKROOT/dryrun.ident" 2>/dev/null)" = "$ident" ] || die "no dry run for this exact content, image and database container: run import first"
-      [ -s "$WORKROOT/admin-email" ] && [ "$(stat -c '%U %a' "$WORKROOT/admin-email")" = "root 600" ] || die "$WORKROOT/admin-email is missing or not root 0600"
-      run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --expect-db "$PROD_DB" --as-email "$(head -n1 "$WORKROOT/admin-email")" --apply || die "import failed (re-running is safe: documents are updated in place by id)"
+      # The same address the production app bootstraps its super admin from (the coordinator's decision): read from the
+      # production app.env, never printed. The admin row must already exist (provisioned before this step).
+      admin="$(sed -n 's/^PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL=\(.*\)$/\1/p' "$PROD_ENV")"
+      [ -n "$admin" ] && [ "$(grep -c '^PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL=' "$PROD_ENV")" = 1 ] || die "$PROD_ENV has no single PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL"
+      run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --expect-db "$PROD_DB" --as-email "$admin" --apply || die "import failed (re-running is safe: documents are updated in place by id)"
       printf '%s' "$ident" > "$WORKROOT/applied.ident"; say "IMPORT APPLIED; the app can be started"
     fi ;;
 esac

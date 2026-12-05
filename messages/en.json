@@ -2170,7 +2170,7 @@
       "sending": "Sending",
       "unavailable": {
         "shipped": "Your order has shipped, so it can’t be cancelled. You can request a return once it arrives.",
-        "closed": "The period for requests on this order has ended.",
+        "closed": "You can’t request a cancellation or return for this order.",
         "personalised-edition": "This edition is made for you, so it can’t be returned.",
         "not-refundable-product": "This item can’t be returned."
       },

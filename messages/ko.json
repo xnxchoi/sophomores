@@ -2170,7 +2170,7 @@
       "sending": "보내는 중",
       "unavailable": {
         "shipped": "이미 발송된 주문이라 취소할 수 없어요. 상품을 받은 뒤 반품을 요청해 주세요.",
-        "closed": "이 주문은 요청할 수 있는 기간이 끝났어요.",
+        "closed": "이 주문은 취소나 반품을 요청할 수 없어요.",
         "personalised-edition": "맞춤 제작한 에디션이라 반품할 수 없어요.",
         "not-refundable-product": "반품할 수 없는 상품이에요."
       },

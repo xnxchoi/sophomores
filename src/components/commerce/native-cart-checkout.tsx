@@ -4,12 +4,16 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEcommerce } from "@payloadcms/plugin-ecommerce/client/react";
-import { shippingAddressSchema, type NativeCheckoutQuote, type ShippingAddress } from "@/lib/commerce/contracts";
+import { SAVED_ADDRESSES_PATH, savedAddressListSchema, shippingAddressSchema, type NativeCheckoutQuote, type ShippingAddress } from "@/lib/commerce/contracts";
 import type { MemberCapabilities } from "@/lib/member-auth/contracts";
 import { CommerceAccountGate } from "./checkout";
 import { CommercePayment } from "./payment";
 import { RefundTerms } from "./refund-terms";
 import { ShippingAddressForm } from "./shipping-address";
+import { flushSync } from "react-dom";
+import { watchMemberSessionChange } from "@/lib/member-auth/session-change";
+import { readSignedInMemberID, watchPrivateView } from "@/lib/member-auth/private-view";
+import { Button } from "@/components/core/Button";
 import { PurchaseNotOpen } from "./book-offer";
 
 const emptyAddress: ShippingAddress = { country: "KR", recipientName: "", phone: "", postalCode: "", addressLine1: "" };
@@ -48,7 +52,7 @@ export function NativeCartCheckout({ quote, productName, editionLabel, viewerID,
     <div className="min-w-0 lg:col-start-1 lg:row-start-1">
       {payOpen
         ? <CommerceAccountGate signInOffInReview={signInOffInReview} initialCapabilities={initialCapabilities} returnTo="shop-checkout">
-          <NativePay quote={quote} viewerID={viewerID} requestPayment={requestPayment} inspection={inspection} bankTransferAvailable={bankTransferAvailable} />
+          <NativeAddressSession key={viewerID} quote={quote} viewerID={viewerID} requestPayment={requestPayment} inspection={inspection} bankTransferAvailable={bankTransferAvailable} />
         </CommerceAccountGate>
         : <PurchaseNotOpen priceKRW={quote.totalAmount} />}
     </div>
@@ -60,25 +64,112 @@ export function NativeCartCheckout({ quote, productName, editionLabel, viewerID,
  * opens again only when a different quote arrives (a failed or unchanged refresh keeps it fenced). Pay is offered only
  * to the member the quote was read for, so an account switch in this tab can't pay with another member's quote.
  */
+function NativeAddressSession(props: Pick<NativeCartCheckoutProps, "quote" | "viewerID" | "requestPayment" | "inspection" | "bankTransferAvailable">) {
+  const { user } = useEcommerce();
+  return user != null && String(user.id) === props.viewerID ? <NativePay {...props} /> : null;
+}
+
 function NativePay({ quote, viewerID, requestPayment, inspection, bankTransferAvailable }: Pick<NativeCartCheckoutProps, "quote" | "viewerID" | "requestPayment" | "inspection" | "bankTransferAvailable">) {
   const router = useRouter();
+  const t = useTranslations("Customer.components_commerce_shipping_address");
   const { user } = useEcommerce();
-  const [shippingAddress, setShippingAddress] = useState<ShippingAddress>(emptyAddress);
+  const sameViewer = user != null && String(user.id) === viewerID;
+  const [draft, setDraft] = useState<ShippingAddress | null>(null);
+  const [privateReady, setPrivateReady] = useState(false);
+  const scope = useRef<AbortController | null>(null);
+  const savingNow = useRef(false);
+  const [saved, setSaved] = useState<ReturnType<typeof savedAddressListSchema.parse>["docs"]>();
+  const [selected, setSelected] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<"addressSaved" | "addressSaveFailed">();
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentLocked, setPaymentLocked] = useState(false);
-  // Another account in this tab never sees or pays with the last one's address.
-  const customer = useRef<unknown>(undefined);
+  const endpoint = `/api/${SAVED_ADDRESSES_PATH}`;
+  const principal = `users:${viewerID}`;
+
   useEffect(() => {
-    if (!user) return;
-    if (customer.current !== undefined && customer.current !== user.id) { setShippingAddress(emptyAddress); setPaymentLocked(false); }
-    customer.current = user.id;
-  }, [user]);
+    if (!sameViewer) return;
+    const discard = () => { scope.current?.abort(); scope.current = null; savingNow.current = false; };
+    const conceal = () => {
+      discard();
+      flushSync(() => {
+        setPrivateReady(false); setDraft(null); setSaved(undefined);
+        setSelected(""); setFeedback(undefined); setSaving(false);
+      });
+    };
+    const reveal = () => {
+      if (document.visibilityState !== "visible" || scope.current) return;
+      const controller = new AbortController();
+      scope.current = controller;
+      const current = () => scope.current === controller && !controller.signal.aborted && document.visibilityState === "visible";
+      void (async () => {
+        if (await readSignedInMemberID() !== viewerID || !current()) {
+          if (current()) scope.current = null;
+          return;
+        }
+        setPrivateReady(true);
+        try {
+          const response = await fetch(endpoint, { credentials: "same-origin", cache: "no-store",
+            headers: { "x-receipt-principal": principal }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]) });
+          if (!response.ok || !current()) return;
+          const result = savedAddressListSchema.parse(await response.json());
+          if (current() && await readSignedInMemberID() === viewerID && current()) setSaved(result.docs);
+        } catch { /* Manual entry remains available after identity is confirmed. */ }
+      })();
+    };
+    const stop = watchPrivateView({ conceal, reveal, concealOnBlur: true });
+    const stopSession = watchMemberSessionChange(() => { conceal(); reveal(); });
+    reveal();
+    return () => { discard(); stopSession(); stop(); };
+  }, [sameViewer, viewerID, principal, endpoint]);
+
+  const addressOf = ({ id: _id, isDefault: _default, updatedAt: _updatedAt, ...address }: NonNullable<typeof saved>[number]) => address;
+  const selectedAddress = selected === "new" ? undefined : saved?.find((address) =>
+    selected ? address.id === selected : address.isDefault);
+  const shippingAddress = sameViewer && privateReady ? draft ?? (selectedAddress ? addressOf(selectedAddress) : emptyAddress) : emptyAddress;
+  const parsedAddress = shippingAddressSchema.safeParse(shippingAddress);
+  const comparable = (address: ShippingAddress) => JSON.stringify({ ...shippingAddressSchema.parse(address),
+    addressLine2: address.addressLine2?.trim() || undefined, deliveryInstructions: address.deliveryInstructions?.trim() || undefined });
+  const alreadySaved = parsedAddress.success && saved?.some((entry) => comparable(addressOf(entry)) === comparable(parsedAddress.data));
+  async function saveAddress() {
+    const controller = scope.current;
+    if (!sameViewer || !privateReady || !controller || !saved || !parsedAddress.success || alreadySaved || savingNow.current) return;
+    const current = () => scope.current === controller && !controller.signal.aborted && document.visibilityState === "visible";
+    savingNow.current = true;
+    setSaving(true);
+    setFeedback(undefined);
+    try {
+      if (await readSignedInMemberID() !== viewerID || !current()) return;
+      const response = await fetch(endpoint, { method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { "x-receipt-principal": principal, "content-type": "application/json" },
+        body: JSON.stringify({ action: "create", address: parsedAddress.data }), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]) });
+      if (!response.ok) throw new Error("Save unavailable");
+      const result = savedAddressListSchema.parse(await response.json());
+      if (!current() || await readSignedInMemberID() !== viewerID || !current()) return;
+      setSaved(result.docs);
+      setFeedback("addressSaved");
+    } catch { if (current()) setFeedback("addressSaveFailed"); }
+    finally { if (current()) { savingNow.current = false; setSaving(false); } }
+  }
   const shown = JSON.stringify(quote);
   const [refused, setRefused] = useState<string | null>(null);
-  const sameViewer = user != null && String(user.id) === viewerID;
-  const addressFilled = shippingAddressSchema.safeParse(shippingAddress).success;
+  const addressFilled = parsedAddress.success;
   return <div className="grid min-w-0 gap-10">
-    <ShippingAddressForm prominentHeading value={shippingAddress} onChange={setShippingAddress} disabled={paymentBusy || paymentLocked || !user} />
+    {sameViewer && privateReady && <div className="space-y-4">
+      {sameViewer && !!saved?.length && <label className="grid gap-2 text-sm">
+        {t("useSavedAddress")}
+        <select className="min-h-11 border border-border bg-background px-3" value={selected || selectedAddress?.id || "new"}
+          disabled={paymentBusy || paymentLocked || saving}
+          onChange={(event) => { setSelected(event.target.value); setDraft(null); setFeedback(undefined); }}>
+          {saved.map((address) => <option key={address.id} value={address.id}>{address.addressLine1} {address.addressLine2}</option>)}
+          <option value="new">{t("enterNewAddress")}</option>
+        </select>
+      </label>}
+      <ShippingAddressForm prominentHeading value={shippingAddress} onChange={(address) => { setDraft(address); setFeedback(undefined); }} disabled={paymentBusy || paymentLocked || !sameViewer} />
+      {sameViewer && saved && saved.length < 10 && addressFilled && !alreadySaved && <Button type="button" variant="secondary"
+        disabled={saving || paymentBusy || paymentLocked} onClick={() => void saveAddress()}>{t("saveAddress")}</Button>}
+      {sameViewer && feedback && <p role="status" className="text-sm text-muted-foreground">{t(feedback)}</p>}
+    </div>}
     <CommercePayment productID={quote.productID} shippingAddress={shippingAddress} nativeQuote={quote} requestPayment={requestPayment}
       inspection={inspection} bankTransferAvailable={bankTransferAvailable}
       disabled={!addressFilled || paymentLocked || !sameViewer || refused === shown} onBusyChange={setPaymentBusy} onAttemptChange={setPaymentLocked}

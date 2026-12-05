@@ -5,13 +5,25 @@ import { useTranslations } from "next-intl";
 import { useId, useState, type ChangeEvent } from "react";
 import { Button, FieldLabel, ReactSelect, TextInput, CheckboxInput } from "@payloadcms/ui";
 import type { Command } from "./operation-panel";
+import { z } from "zod";
 import { refundPolicy } from "@/lib/commerce/refund-policy";
+
+const carriers = ["CJ대한통운", "우체국택배", "한진택배", "롯데택배", "로젠택배"] as const;
+const staffRequest = z.object({
+  id: z.uuid(), kind: z.enum(["cancel", "return", "exchange"]),
+  state: z.enum(["requested", "approved", "declined", "completed"]),
+  reason: z.enum(["changed-mind", "damaged", "wrong-item", "late", "other"]), note: z.string().nullish(),
+  received: z.boolean(), inspected: z.boolean(), canDecline: z.boolean(),
+});
 
 export function OrderControls({ id, data, disabled, correctingReturn = false, execute }: { id: string; data: Record<string, unknown>; disabled: boolean; correctingReturn?: boolean; execute: (command: Command) => Promise<void> }) {
   const t = useTranslations("Staff.orderControls");
   const transfer = useTranslations("Staff.bankTransfer");
   const prefix = useId();
   const [carrier, setCarrier] = useState("");
+  const [otherCarrier, setOtherCarrier] = useState("");
+  const [decisionReason, setDecisionReason] = useState("");
+  const confirmedCarrier = carrier === "other" ? otherCarrier.trim() : carrier;
   const [trackingNumber, setTrackingNumber] = useState("");
   const [evidenceID, setEvidenceID] = useState("");
   const [units, setUnits] = useState<number[]>([]);
@@ -63,7 +75,9 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, ex
   if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity < 1 || (snapshot?.eventID !== null && quantity > 3)) return <p>{t("savedPurchaseUnitsAreUnavailableReloadBeforeContinuing")}</p>;
   const fulfillment = data.fulfillment as { status?: string } | undefined;
   const status = fulfillment?.status ?? "pending";
-  const choices = status === "pending" ? ["packed"] : status === "packed" ? ["shipped"] : status === "shipped" ? ["delivered", "return-requested"] : status === "delivered" ? ["return-requested"] : status === "return-requested" ? ["returned"] : [];
+  const latest = staffRequest.safeParse(data.latestOrderRequest).data;
+  const cancellationApproved = latest?.kind === "cancel" && latest.state === "approved";
+  const choices = cancellationApproved ? [] : status === "pending" ? ["packed"] : status === "packed" ? ["shipped"] : status === "shipped" ? ["delivered", "return-requested"] : status === "delivered" ? ["return-requested"] : status === "return-requested" ? ["returned"] : [];
   // What staff may refund: the server decides again (payments/refund.ts); this only hides the button.
   const policy = refundPolicy(data.commerceSnapshot);
   const refundOpen = (data.status === "processing" || data.status === "completed") && !data.transferConfirmedAt && data.paymentMethod !== "bank-transfer";
@@ -71,12 +85,44 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, ex
   return <div className="staff:flex staff:flex-col staff:gap-4">
     <p className="staff:m-0">{t("savedFulfillmentStatus", { status })}</p>
     {status === "packed" && <>
-      <TextInput className="staff:[&_input]:min-h-[44px]" label={t("carrier")} path={`${prefix}-carrier`} value={carrier} readOnly={disabled} onChange={(event: ChangeEvent<HTMLInputElement>) => setCarrier(event.target.value.slice(0, 100))} />
+      <FieldLabel htmlFor={`${prefix}-carrier`} label={t("carrier")} />
+      <select id={`${prefix}-carrier`} className="staff:min-h-[44px]" value={carrier} disabled={disabled || cancellationApproved} onChange={(event) => setCarrier(event.target.value)}>
+        <option value="">{t("selectCarrier")}</option>
+        {carriers.map((name) => <option key={name} value={name}>{name}</option>)}
+        <option value="other">{t("otherCarrier")}</option>
+      </select>
+      {carrier === "other" && <TextInput className="staff:[&_input]:min-h-[44px]" label={t("carrierName")} path={`${prefix}-other-carrier`}
+        value={otherCarrier} readOnly={disabled || cancellationApproved} onChange={(event: ChangeEvent<HTMLInputElement>) => setOtherCarrier(event.target.value.slice(0, 100))} />}
       <TextInput className="staff:[&_input]:min-h-[44px]" label={t("trackingNumber")} path={`${prefix}-tracking`} value={trackingNumber} readOnly={disabled} onChange={(event: ChangeEvent<HTMLInputElement>) => setTrackingNumber(event.target.value.slice(0, 120))} />
     </>}
-    <div className="staff:flex staff:flex-wrap staff:gap-3">{choices.map((next) => <Button className="staff:m-0 staff:min-h-[44px]" key={next} type="button" disabled={disabled || (next === "shipped" && (!carrier.trim() || !trackingNumber.trim()))} onClick={() => void execute({ action: "fulfillment", orderID: id, status: next, actionID: crypto.randomUUID(), ...(next === "shipped" ? { carrier: carrier.trim(), trackingNumber: trackingNumber.trim() } : {}) })}>{t("markStatus", { status: next })}</Button>)}</div>
+    <div className="staff:flex staff:flex-wrap staff:gap-3">{choices.map((next) => <Button className="staff:m-0 staff:min-h-[44px]" key={next} type="button" disabled={disabled || (next === "shipped" && (!confirmedCarrier || !trackingNumber.trim()))} onClick={() => void execute({ action: "fulfillment", orderID: id, status: next, actionID: crypto.randomUUID(), ...(next === "shipped" ? { carrier: confirmedCarrier, trackingNumber: trackingNumber.trim() } : {}) })}>{t("markStatus", { status: next })}</Button>)}</div>
+    {latest && <section className="staff:flex staff:flex-col staff:gap-3">
+      <h4 className="staff:m-0">{t("memberRequest")}</h4>
+      <p className="staff:m-0">{t("requestStatus", { kind: t(`requestKind.${latest.kind}`),
+        state: t(`requestState.${latest.state}`), reason: t(`requestReason.${latest.reason}`) })}</p>
+      {latest.note && <p className="staff:m-0">{latest.note}</p>}
+      {(latest.state === "requested" || latest.state === "approved") && (() => {
+        const next = latest.state === "requested" || latest.kind === "cancel" ? "approve" :
+          !latest.received ? "receive-return" : !latest.inspected ? "inspect-return" :
+          latest.kind === "exchange" ? "complete-exchange" : "refund-return";
+        const label = latest.state === "requested" ? latest.kind === "cancel" ? "approveAndRefund" : "approveReturn" :
+          next === "approve" ? "retryApprovedRefund" : next === "receive-return" ? "recordReturnReceived" :
+          next === "inspect-return" ? "recordReturnInspected" : next === "complete-exchange" ? "completeExchange" : "refundInspectedReturn";
+        return <>
+          <TextInput label={t("requestDecisionReason")} path={`${prefix}-request-decision`} value={decisionReason} readOnly={disabled}
+            onChange={(event: ChangeEvent<HTMLInputElement>) => setDecisionReason(event.target.value.slice(0, 200))} />
+          <div className="staff:flex staff:flex-wrap staff:gap-3">
+            {latest.canDecline && <Button type="button" disabled={disabled || !decisionReason.trim()}
+              onClick={() => void execute({ action: "order-request-decision", orderID: id, requestID: latest.id, decision: "decline", reason: decisionReason.trim() })}>{t("declineRequest")}</Button>}
+            <Button type="button" disabled={disabled || !decisionReason.trim()}
+              onClick={() => void execute({ action: "order-request-decision", orderID: id, requestID: latest.id, decision: next, reason: decisionReason.trim() })}>{t(latest.state === "requested" && latest.kind === "exchange" ? "approveExchange" : label)}</Button>
+          </div>
+        </>;
+      })()}
+    </section>}
+
     {refundOpen && !policy.refundable && policy.reason === "personalised-edition" && <p className="staff:m-0">{t("noRefundsPersonalisedEdition")}</p>}
-    {refundOpen && typeof data.amount === "number" && policy.refundable && <>
+    {refundOpen && latest?.state !== "requested" && latest?.state !== "approved" && typeof data.amount === "number" && policy.refundable && <>
       <h4 className="staff:m-0">{t("refundInFull")}</h4>
       <p className="staff:m-0">{t("refundInFullExplainer")}</p>
       <TextInput className="staff:[&_input]:min-h-[44px]" label={t("refundReason")} path={`${prefix}-refund-reason`} value={refundReason} readOnly={disabled} onChange={(event: ChangeEvent<HTMLInputElement>) => setRefundReason(event.target.value.slice(0, 200))} />

@@ -117,10 +117,12 @@ export const staffBetterAuthStrategy: AuthStrategy = {
       const orderAdmission = path.slice(`${api}/commerce/orders/`.length).split("/");
       const memberAdmissions = req.method === "GET" && path.startsWith(`${api}/commerce/orders/`) &&
         orderAdmission.length === 2 && z.uuid().safeParse(orderAdmission[0]).success && orderAdmission[1] === "admissions";
+      const accountService = (req.method === "GET" || req.method === "POST") &&
+        [`${api}/commerce/order-requests`, `${api}/commerce/order-requests/read`, `${api}/commerce/saved-addresses`].includes(path);
       const shopperRequest =
         (req.method === "GET" && (path === `${api}/users/me` || cartDocument)) ||
         (req.method === "PATCH" && cartDocument) ||
-        (req.method === "POST" && (path === `${api}/carts` || cartAction)) || paymentRead || paymentWrite || memberOrderList || memberAdmissions;
+        (req.method === "POST" && (path === `${api}/carts` || cartAction)) || paymentRead || paymentWrite || memberOrderList || memberAdmissions || accountService;
       if (shopperRequest && !isReviewCopyRequest(request)) {
         return { user: null };
       }

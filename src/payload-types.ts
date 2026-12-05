@@ -123,6 +123,7 @@ export interface Config {
     'commerce-redemptions': CommerceRedemption;
     'commerce-reconciliations': CommerceReconciliation;
     'commerce-key-grant-intents': CommerceKeyGrantIntent;
+    'commerce-order-requests': CommerceOrderRequest;
     exports: Export;
     imports: Import;
     'payload-kv': PayloadKv;
@@ -197,6 +198,7 @@ export interface Config {
     'commerce-redemptions': CommerceRedemptionsSelect<false> | CommerceRedemptionsSelect<true>;
     'commerce-reconciliations': CommerceReconciliationsSelect<false> | CommerceReconciliationsSelect<true>;
     'commerce-key-grant-intents': CommerceKeyGrantIntentsSelect<false> | CommerceKeyGrantIntentsSelect<true>;
+    'commerce-order-requests': CommerceOrderRequestsSelect<false> | CommerceOrderRequestsSelect<true>;
     exports: ExportsSelect<false> | ExportsSelect<true>;
     imports: ImportsSelect<false> | ImportsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -1992,8 +1994,12 @@ export interface Address {
     | 'SI'
     | 'ES'
     | 'SE'
-    | 'CH';
+    | 'CH'
+    | 'KR';
   phone?: string | null;
+  recipientName?: string | null;
+  deliveryInstructions?: string | null;
+  isDefault?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2068,6 +2074,7 @@ export interface Order {
   transferDisposition?: string | null;
   commerceVersion: 'legacy' | 'commerce-v1';
   commerceAttemptID?: string | null;
+  latestOrderRequest?: unknown;
   commerceSnapshot?:
     | {
         [k: string]: unknown;
@@ -2392,6 +2399,25 @@ export interface CommerceKeyGrantIntent {
     | boolean
     | null;
   cancelLastSentAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "commerce-order-requests".
+ */
+export interface CommerceOrderRequest {
+  id: string;
+  order: string | Order;
+  replayKey: string;
+  kind: 'cancel' | 'return' | 'exchange';
+  state: 'requested' | 'approved' | 'declined' | 'completed';
+  reason: 'changed-mind' | 'damaged' | 'wrong-item' | 'late' | 'other';
+  note?: string | null;
+  decisionReason?: string | null;
+  progress?: unknown;
+  decidedAt?: string | null;
+  decidedBy?: (string | null) | Admin;
   updatedAt: string;
   createdAt: string;
 }
@@ -3509,6 +3535,9 @@ export interface AddressesSelect<T extends boolean = true> {
   postalCode?: T;
   country?: T;
   phone?: T;
+  recipientName?: T;
+  deliveryInstructions?: T;
+  isDefault?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -3763,6 +3792,7 @@ export interface OrdersSelect<T extends boolean = true> {
   transferDisposition?: T;
   commerceVersion?: T;
   commerceAttemptID?: T;
+  latestOrderRequest?: T;
   commerceSnapshot?: T;
   fulfillment?:
     | T
@@ -4053,6 +4083,24 @@ export interface CommerceKeyGrantIntentsSelect<T extends boolean = true> {
   cancelSubmittedAt?: T;
   cancelSends?: T;
   cancelLastSentAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "commerce-order-requests_select".
+ */
+export interface CommerceOrderRequestsSelect<T extends boolean = true> {
+  order?: T;
+  replayKey?: T;
+  kind?: T;
+  state?: T;
+  reason?: T;
+  note?: T;
+  decisionReason?: T;
+  progress?: T;
+  decidedAt?: T;
+  decidedBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -4688,6 +4736,7 @@ export interface TaskCreateCollectionExport {
       | 'commerce-redemptions'
       | 'commerce-reconciliations'
       | 'commerce-key-grant-intents'
+      | 'commerce-order-requests'
       | 'exports'
       | 'imports';
     drafts?: ('yes' | 'no') | null;

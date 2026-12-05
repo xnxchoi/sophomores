@@ -55,6 +55,7 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
     setCorrectingReturn(false);
     setFeedback("");
     let command = proposed;
+    const refundCommand = command.action === "refund" || command.action === "order-request-decision";
     let storageKey: string | null = null;
     let replayReady = command.action !== "redeem";
     let receiptAccepted = false;
@@ -78,7 +79,7 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
         body: JSON.stringify(command), signal: AbortSignal.timeout(15_000)
       });
       if (!response.ok) {
-        if (response.status === 503 && command.action === "refund") {
+        if (response.status === 503 && refundCommand) {
           const result = z.strictObject({ outcome: z.literal("record-unconfirmed") }).safeParse(await response.json());
           if (result.success) {
             if (live.current) setFeedback(t("refundRecordUnconfirmed"));
@@ -117,7 +118,7 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
       } else if (command.action === "bank-transfer-received") {
         const { status } = z.strictObject({ status: z.enum(["processing", "refund-required", "receipt-review"]) }).parse(receipt);
         refundFeedback = transfer(status === "processing" ? "received" : status === "refund-required" ? "receivedRefundRequired" : "receivedNeedsReview");
-      } else if (command.action === "refund") {
+      } else if (refundCommand && !(command.action === "order-request-decision" && z.strictObject({ outcome: z.literal("decision-recorded") }).safeParse(receipt).success)) {
         const result = z.object({ outcome: z.enum(["requested", "already-cancelled", "refunded", "unknown", "refused", "closed"]),
           providerType: z.string().max(100).optional(), reason: z.enum(["personalised-edition", "not-refundable-product", "other-payment-channel"]).optional(), cutoffAt: z.iso.datetime().nullable().optional() }).parse(receipt);
         const cutoff = result.cutoffAt ? new Intl.DateTimeFormat(undefined, { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" }).format(new Date(result.cutoffAt)) : null;
@@ -126,7 +127,7 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
           : result.outcome === "closed" ? (cutoff ? t("refundClosed", { cutoff }) : t("refundClosedNoDate"))
           : result.reason === "personalised-edition" ? t("refundRefusedPersonalised") : result.reason === "other-payment-channel" ? t("refundRefusedOtherChannel") : result.reason ? t("refundRefusedProduct")
           : t("refundRefused", { type: result.providerType ?? "" });
-      } else z.strictObject({ success: z.literal(true) }).parse(receipt);
+      } else if (command.action !== "order-request-decision") z.strictObject({ success: z.literal(true) }).parse(receipt);
       receiptAccepted = true;
       const canonical = await fetch(formatAdminURL({ apiRoute: config.routes.api, path: `/${collection}/${encodeURIComponent(id)}?depth=0` }), { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15_000) });
       if (!canonical.ok) throw new Error("refresh");

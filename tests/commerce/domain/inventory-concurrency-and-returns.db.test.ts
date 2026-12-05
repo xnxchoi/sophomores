@@ -19,8 +19,8 @@ import { commerceSnapshotHash } from "../../../src/lib/commerce/snapshot-hash";
 import type { CommerceSnapshot } from "../../../src/lib/commerce/contracts";
 import { capturePayloadTestLifecycle } from "../../support/payload-lifecycle";
 import { proofTargets } from "../../support/proof-ports.mjs";
-import { providerConfig, confirmation } from "../core/payment-postgres-fixture";
-import { editions, seedEvent, seedMember, seedNativeCart } from "../editions/native-settlement-fixture";
+import { providerConfig, confirmation, publishFixtureCatalogue } from "../core/payment-postgres-fixture";
+import { editions, prepare, seedEvent, seedMember, seedNativeCart, settle } from "../editions/native-settlement-fixture";
 import { inPaymentEndpoint, paymentTransactionOutcome, relationshipID } from "../../../src/lib/commerce/_shared/transaction";
 import { runReconciliation } from "../../../src/lib/commerce/payments/admission";
 import { createAdapterEndpoints } from "../../../src/lib/commerce/payments/endpoints";
@@ -454,6 +454,177 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
         assert.equal((await canonical("products", productID, req)).reservedQuantity, 0);
       }
     } finally { cartTest.mock.restoreAll(); await payload.db.rollbackTransaction(tx); }
+  });
+
+  await t.test("saved addresses stay private, cap concurrent creates, and elect one default", async (st) => {
+    const { accountServiceEndpoints } = await import("../../../src/lib/commerce/account-services");
+    const { getPayloadMemberRuntime } = await import("../../../src/lib/member-auth/payload-runtime");
+    const runtime = getPayloadMemberRuntime();
+    assert.ok(runtime);
+    closeMemberPool ??= () => runtime.pool.end();
+    const buyer = await seedMember(payload);
+    const other = await seedMember(payload);
+    const { internalAdapter } = await payload.betterAuth.$context;
+    const sessions = new Map();
+    for (const user of [buyer, other]) sessions.set(String(user.id), await internalAdapter.createSession(String(user.id)));
+    st.mock.method(runtime, "toMemberPrincipal", async (incoming: Request) => {
+      const user = [buyer, other].find((candidate) => String(candidate.id) === incoming.headers.get("x-fixture-session"));
+      const session = sessions.get(String(user?.id));
+      return user && session ? { userId: String(user.id), sessionId: session.id,
+        emailVerified: true, email: user.email, sessionCreatedAt: new Date(session.createdAt) } : null;
+    });
+    const address = { country: "KR", recipientName: "Fixture buyer", phone: "01012345678", postalCode: "12345", addressLine1: "Fixture" };
+    const call = async (user: TypedUser, body?: object, expected = String(user.id), requestOrigin = origin, includeExpected = true) => {
+      const method = body ? "POST" : "GET";
+      const endpoint = accountServiceEndpoints.find((entry) => entry.path === "/commerce/saved-addresses" && entry.method === method.toLowerCase());
+      assert.ok(endpoint);
+      const incoming = new Request(origin + "/api/commerce/saved-addresses", { method,
+        headers: { host: "localhost:3000", "sec-fetch-site": "same-origin", "x-fixture-session": String(user.id),
+          ...(includeExpected ? { "x-receipt-principal": `users:${expected}` } : {}), ...(body ? { origin: requestOrigin, "content-type": "application/json" } : {}) },
+        body: body ? JSON.stringify(body) : undefined });
+      const local = await createLocalReq({ user }, payload);
+      Object.defineProperties(local, { url: { value: incoming.url }, method: { value: incoming.method }, body: { value: incoming.body } });
+      local.headers = incoming.headers;
+      const reply = await endpoint.handler(local);
+      assert.equal(reply.headers.get("Cache-Control"), "private, no-store");
+      return { status: reply.status, data: await reply.json() };
+    };
+    assert.equal((await call(buyer, { action: "create", address }, String(buyer.id), "https://different.invalid")).status, 403);
+    const { changeSavedAddress, addressChange } = await import("../../../src/lib/commerce/saved-addresses");
+    await changeSavedAddress(await request(buyer), String(buyer.id), addressChange.parse({ action: "create", address }));
+    const created = await Promise.all(Array.from({ length: 10 }, (_, i) => call(buyer,
+      { action: "create", address: { ...address, addressLine1: `Fixture ${i}` } })));
+    assert.equal(created.filter(({ status }) => status === 200).length, 9);
+    assert.equal(created.filter(({ status }) => status === 409).length, 1);
+    const { docs } = (await call(buyer)).data as { docs: { id: string; isDefault: boolean }[] };
+    assert.equal(docs.filter(({ isDefault }) => isDefault).length, 1);
+    assert.equal((await call(buyer, undefined, String(buyer.id), origin, false)).status, 403);
+    assert.deepEqual((await call(other)).data, { docs: [], totalDocs: 0 });
+    assert.equal((await call(other, undefined, String(buyer.id))).status, 403);
+    assert.equal((await call(other, { action: "delete", id: docs[0]!.id })).status, 404);
+    assert.equal((await call(buyer, { action: "set-default", id: docs[1]!.id })).data.docs[0].id, docs[1]!.id);
+    const removed = await call(buyer, { action: "delete", id: docs[1]!.id });
+    assert.equal(removed.data.totalDocs, 9);
+    assert.equal(removed.data.docs.filter((row: { isDefault: boolean }) => row.isDefault).length, 1);
+    assert.equal((await related("addresses", "id", docs[1]!.id)).totalDocs, 0);
+  });
+
+  await t.test("member request replays once; only an approved and verified refund completes it", async () => {
+    const { readOrderAfterSale, submitOrderRequest, decideOrderRequest } = await import("../../../src/lib/commerce/order-requests");
+    await publishFixtureCatalogue(payload);
+    await delay(1100);
+    const f = await prepare(payload, await seedNativeCart(payload, await seedMember(payload), editions[0], null));
+    const orderID = await receipt(await settle(payload, f));
+    const buyer = () => request(f.user);
+    const outsider = await seedMember(payload);
+    await assert.rejects(readOrderAfterSale(await request(outsider), String(outsider.id), orderID), /Order unavailable/);
+    const input = { orderID, kind: "cancel", reason: "changed-mind", idempotencyKey: randomUUID() } as const;
+    const [a, b] = await Promise.all([submitOrderRequest(await buyer(), f.customerID, input),
+      submitOrderRequest(await buyer(), f.customerID, input)]);
+    assert.deepEqual(a, b);
+    assert.equal(a.request?.state, "requested");
+    await assert.rejects(submitOrderRequest(await buyer(), f.customerID, { ...input, reason: "other" }), /Order request unavailable/);
+    await assert.rejects(submitOrderRequest(await buyer(), f.customerID, { ...input, idempotencyKey: randomUUID() }), /Order request unavailable/);
+    const records = await related("commerce-order-requests", "order", orderID);
+    assert.equal(records.totalDocs, 1);
+    const requestID = records.docs[0]!.id;
+    const { admin } = await fixture(1);
+    const approve = { action: "order-request-decision", orderID, requestID, decision: "approve", reason: "Approved fixture" } as const;
+    await assert.rejects(decideOrderRequest(await buyer(), approve), /Administrator required/);
+    assert.equal((await canonical("orders", orderID)).status, "processing");
+    let cancels = 0;
+    // Fresh settlement intentionally imposes a two-second reconciliation cooldown.
+    await delay(2200);
+    const { reconcileProviderPayment } = await import("../../../src/lib/commerce/payments/endpoints");
+    const cancelledEvidence = async ({ paymentId }: { paymentId: string }) => ({
+      id: paymentId, status: "CANCELLED", method: "CARD", lastTransactionKey: "fixture-approved-refund",
+      customer: { id: f.customerID }, currency: "KRW", amount: { total: f.total, paid: f.total, cancelled: f.total }, disputes: [],
+    });
+    let reconcileDetail: unknown;
+    const result = await decideOrderRequest(await request(admin), approve, {
+      config: providerConfig,
+      cancelPayment: async ({ paymentId, idempotencyKey, amount }) => {
+        assert.equal(paymentId, f.paymentID);
+        assert.equal(amount, f.total);
+        assert.equal(idempotencyKey, `refund:${f.transactionID}`);
+        assert.equal((await canonical("commerce-order-requests", requestID)).state, "approved");
+        cancels++;
+        return { ok: true };
+      },
+      reconcile: async (req, paymentID) => {
+        try {
+          const response = await reconcileProviderPayment(req, paymentID, { config: providerConfig, getPayment: cancelledEvidence });
+          reconcileDetail = { status: response.status, body: await response.json() };
+        } catch (error) {
+          reconcileDetail = error instanceof Error ? error.stack : String(error);
+          throw error;
+        }
+      },
+    });
+    assert.equal(result.outcome, "refunded", JSON.stringify(reconcileDetail));
+    assert.equal(cancels, 1);
+    const final = await readOrderAfterSale(await buyer(), f.customerID, orderID);
+    assert.equal(final.request?.state, "completed");
+    assert.equal(final.request?.refundAmount, f.total);
+    assert.ok(final.request?.refundedAt);
+    assert.equal((await canonical("commerce-order-requests", requestID)).state, "completed");
+    assert.equal((await decideOrderRequest(await request(admin), approve)).outcome, "decision-recorded");
+  });
+
+  await t.test("returns require received and inspected records; a no-dispatch refusal can be declined but unknown cannot", async () => {
+    const { readLatestStaffOrderRequest, submitOrderRequest, decideOrderRequest } = await import("../../../src/lib/commerce/order-requests");
+    const { requestOrderRefund } = await import("../../../src/lib/commerce/payments/refund");
+    const { updateOrderFulfillment } = await import("../../../src/lib/commerce/fulfillment");
+    const { admin } = await fixture(1);
+    for (const kind of ["return", "cancel"] as const) {
+      await delay(1100);
+      const f = await prepare(payload, await seedNativeCart(payload, await seedMember(payload), editions[0], null));
+      const orderID = await receipt(await settle(payload, f));
+      if (kind === "return") {
+        await payload.db.updateOne({ collection: "orders", id: orderID,
+          data: { fulfillment: { status: "delivered", deliveredAt: new Date().toISOString() } } });
+      }
+      await submitOrderRequest(await request(f.user), f.customerID, { orderID, kind, reason: "changed-mind", idempotencyKey: randomUUID() });
+      const latest = async () => readLatestStaffOrderRequest(await request(admin), orderID);
+      const record = await latest();
+      assert.ok(record);
+      const decide = async (decision: Parameters<typeof decideOrderRequest>[1]["decision"], deps?: Parameters<typeof decideOrderRequest>[2]) =>
+        decideOrderRequest(await request(admin), { action: "order-request-decision", orderID, requestID: record.id, decision, reason: "Audited fixture decision" }, deps);
+      let cancels = 0;
+      const provider = { config: providerConfig, cancelPayment: async () => { cancels++; throw new Error("Synthetic lost response"); } };
+      if (kind === "return") {
+        assert.equal((await decide("approve", provider)).outcome, "decision-recorded");
+        await assert.rejects(decide("refund-return", provider), /Order request unavailable/);
+        await assert.rejects(decide("inspect-return", provider), /Order request unavailable/);
+        await assert.rejects(requestOrderRefund({ req: await request(admin), orderID, reason: "Bypass attempt", deps: provider }), /Order request unavailable/);
+        await decide("receive-return");
+        await assert.rejects(decide("refund-return", provider), /Order request unavailable/);
+        await decide("inspect-return");
+        assert.equal(cancels, 0);
+        assert.equal((await decide("refund-return", provider)).outcome, "unknown");
+        assert.equal(cancels, 1);
+        assert.equal((await latest())?.canDecline, false);
+        await assert.rejects(decide("decline"), /Order request unavailable/);
+      } else {
+        const result = await decide("approve", { ...provider, config: { ...providerConfig, clientKey: "live_gck_DIFFERENT" } });
+        assert.deepEqual(result, { outcome: "refused", reason: "other-payment-channel" });
+        assert.equal(cancels, 0);
+        assert.equal((await latest())?.canDecline, true);
+        assert.equal((await decide("decline")).outcome, "decision-recorded");
+        const stored = await canonical("commerce-order-requests", record.id);
+        assert.equal(stored.state, "declined");
+        assert.equal((stored.progress as { declined: { by: string } }).declined.by, admin.id);
+        const local = await request(admin);
+        await withCommerceWrite(local, async () => {
+          const tx = await begin(local);
+          try {
+            await updateOrderFulfillment({ req: local, orderID, status: "packed", actionID: randomUUID() });
+            await payload.db.commitTransaction(tx);
+          } catch (error) { await payload.db.rollbackTransaction(tx); throw error; }
+        });
+        assert.equal(((await canonical("orders", orderID)).fulfillment as { status: string }).status, "packed");
+      }
+    }
   });
 
   await t.test("concurrent CMS event save cannot erase a reservation committed while waiting for its lock", async () => {

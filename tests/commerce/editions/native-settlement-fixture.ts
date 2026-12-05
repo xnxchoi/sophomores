@@ -6,6 +6,7 @@ import type { Pool } from "pg";
 import { loadCommerceEditionOffer, loadPublishedCommerceEditions } from "../../../src/lib/commerce/editions";
 import { nativePurchaseSnapshotSchema } from "../../../src/lib/commerce/native-edition-receipt";
 import { runReconciliation } from "../../../src/lib/commerce/payments/admission";
+import { readNativeCheckout } from "../../../src/lib/commerce/native-checkout-quote";
 import { createResultEndpoint } from "../../../src/lib/commerce/payments/result";
 import { assertPaymentRiskReviewed } from "../../../src/lib/commerce/payments/review";
 import { confirmation, initiateThroughEndpoint } from "../core/payment-postgres-fixture";
@@ -84,7 +85,9 @@ export type NativeAttempt = NativeCart & Prepared;
 type PaymentAttempt = Parameters<typeof confirmation>[1] & Prepared & Readonly<{ total: number }>;
 
 export async function prepare(payload: Payload, f: NativeCart, afterPrepare?: Parameters<typeof initiateThroughEndpoint>[3]): Promise<NativeAttempt> {
-  const reply = await initiateThroughEndpoint(payload, f.user, { cartID: f.cartID, shippingAddress }, afterPrepare, true);
+  const checkout = await readNativeCheckout(await createLocalReq({ user: f.user }, payload));
+  assert.ok(checkout, "The fixture must have a current native quote");
+  const reply = await initiateThroughEndpoint(payload, f.user, { cartID: f.cartID, shippingAddress, nativeQuote: checkout.quote }, afterPrepare, true);
   assert.ok(reply && typeof reply === "object" && "outcome" in reply && reply.outcome === "prepared",
     "E2 must prepare the selected native SKU through the existing payment entry");
   assert.ok("transactionID" in reply && typeof reply.transactionID === "string" && "paymentID" in reply && typeof reply.paymentID === "string");

@@ -55,7 +55,9 @@ function argValue(flag: string): string | undefined {
 function diagnose(slug: string, id: string, error: unknown): never {
   const name = error instanceof Error ? error.name : "unknown error";
   const fields = ((error as { data?: { errors?: { path?: unknown }[] } } | null)?.data?.errors ?? []).map((item) => String(item.path));
-  console.error(`copy-content failed at ${slug} ${id}: ${name}${fields.length ? `; fields: ${fields.join(", ")}` : ""}`);
+  // Validation errors name their fields only. Other errors print their message, which for the commerce hooks is a fixed string.
+  const detail = fields.length ? `; fields: ${fields.join(", ")}` : error instanceof Error ? `; message: ${error.message.slice(0, 200)}` : "";
+  console.error(`copy-content failed at ${slug} ${id}: ${name}${detail}`);
   process.exit(1);
 }
 

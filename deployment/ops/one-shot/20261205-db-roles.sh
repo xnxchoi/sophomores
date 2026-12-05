@@ -234,15 +234,19 @@ rollback() {
     done
     # Only the role THIS run created: it carries this run's id as a comment, written in the same transaction as the create,
     # so the commit and the proof of ownership are one step. A role without it (another installer's, or none) is left alone.
-    cmt="$(q postgres "select coalesce(obj_description(oid,'pg_authid'),'') from pg_roles where rolname='$KJ'" 2>/dev/null)" || cmt=err
+    # Role comments are SHARED-catalog comments: shobj_description, not obj_description (which reads pg_description).
+    cmt="$(q postgres "select coalesce(shobj_description(oid,'pg_authid'),'') from pg_roles where rolname='$KJ'" 2>/dev/null)" || cmt=err
     have="$(q postgres "select count(*) from pg_roles where rolname='$KJ'" 2>/dev/null)" || have=err
-    if [ "$cmt" = err ] || [ "$have" = err ]; then ok=0
-    elif [ "$have" = 0 ]; then say "$KJ does not exist: this run's role change never committed"
+    lim="$(q postgres "select rolconnlimit from pg_roles where rolname='$APP'" 2>/dev/null)" || lim=err
+    if [ "$cmt" = err ] || [ "$have" = err ] || [ "$lim" = err ]; then say "cannot read the role state; PENDING stays"; ok=0
+    elif [ "$have" = 0 ]; then
+      # The create never committed, so the limit must still be the baseline; anything else is somebody else's change.
+      [ "$lim" = "$APP_OLD" ] || { say "$KJ is absent but $APP's limit is $lim, not $APP_OLD; not touching it; PENDING stays"; ok=0; }
     elif [ "$cmt" = "db-roles-$RUNID" ]; then
       q postgres "begin; drop role $KJ; alter role $APP connection limit $APP_OLD; commit;" >/dev/null 2>&1 || ok=0
       [ "$(q postgres "select rolconnlimit from pg_roles where rolname='$APP'" 2>/dev/null)" = "$APP_OLD" ] || ok=0
       [ "$(q postgres "select count(*) from pg_roles where rolname='$KJ'" 2>/dev/null)" = 0 ] || ok=0
-    else say "$KJ exists but was not created by this run; leaving it and the app limit"; fi
+    else say "$KJ exists but was not created by this run; leaving it and the limit; PENDING stays for a person to look at"; ok=0; fi
   fi
   [ "$ok" = 1 ]
 }
@@ -285,6 +289,7 @@ if [ "$MODE" = check ]; then
 fi
 install -d -m 700 "$OPS"
 mkdir -m 700 "$RUN" || { echo "db-roles: FAIL: run folder exists"; exit 1; }
+sync -- "$OPS"
 
 # The preview deploy lock keeps a swap or release from starting (they recreate the app on this role).
 exec 6>"$DEPLOY_LOCK"
@@ -359,12 +364,12 @@ SAMPLES="$RUN/sampler.out"
 { printf '\\pset tuples_only on\n'; printf "select extract(epoch from clock_timestamp())::bigint, count(*) from pg_stat_activity where usename='%s'\n\\\\watch i=0.1 c=4000\n" "$KJ"; } |
   timeout 450 docker exec -i "$PG" sh -c 'exec timeout 420 psql -U "$POSTGRES_USER" -q -X -At -d postgres' > "$SAMPLES" 2>/dev/null &
 SAMPLER_PID=$!
-tick_snap() { systemctl show key-grant-tick.service -p InvocationID -p ActiveState -p Result -p ExecMainStatus -p ActiveEnterTimestampMonotonic -p InactiveEnterTimestampMonotonic; }
+tick_snap() { systemctl show key-grant-tick.service -p InvocationID -p ActiveState -p Result -p ExecMainStatus -p ExecMainStartTimestampMonotonic -p ExecMainExitTimestampMonotonic; }
 # One snapshot into S_<name> variables (a single systemctl call: the values belong to one moment).
 parse_snap() {
-  local k v; S_InvocationID=; S_ActiveState=; S_Result=; S_ExecMainStatus=; S_ActiveEnterTimestampMonotonic=; S_InactiveEnterTimestampMonotonic=
+  local k v; S_InvocationID=; S_ActiveState=; S_Result=; S_ExecMainStatus=; S_ExecMainStartTimestampMonotonic=; S_ExecMainExitTimestampMonotonic=
   while IFS== read -r k v; do
-    case "$k" in InvocationID|ActiveState|Result|ExecMainStatus|ActiveEnterTimestampMonotonic|InactiveEnterTimestampMonotonic) printf -v "S_$k" '%s' "$v" ;; esac
+    case "$k" in InvocationID|ActiveState|Result|ExecMainStatus|ExecMainStartTimestampMonotonic|ExecMainExitTimestampMonotonic) printf -v "S_$k" '%s' "$v" ;; esac
   done <<<"$1"
 }
 # What the tick printed: exactly its JSON result lines, parsed. ran = one "ran" and no failure; failure; other = only
@@ -379,13 +384,15 @@ for line in sys.stdin.read().splitlines():
     if isinstance(v, dict) and "outcome" in v: o.append(v["outcome"])
 print("failure" if "failure" in o else "ran" if o == ["ran"] else "other" if o and all(x in ("off", "busy") for x in o) else "none")'
 }
-# The invocation's own window as epoch seconds (its monotonic start and end plus 2 s either side).
+# The invocation's own window as epoch seconds: the main process's start and exit (Type=oneshot never reports "active"),
+# plus 2 s either side. Refuses a zero or inverted pair.
 window_of() {
   python3 -c '
 import sys, time
+a, b = int(sys.argv[1]), int(sys.argv[2])
+if a <= 0 or b <= 0 or b < a: sys.exit("no valid start/exit timestamps for this invocation")
 boot = time.time() - float(open("/proc/uptime").read().split()[0])
-a, b = (int(x) / 1e6 for x in sys.argv[1:3])
-print(int(boot + a) - 2, int(boot + b) + 2)' "$1" "$2"
+print(int(boot + a / 1e6) - 2, int(boot + b / 1e6) + 2)' "$1" "$2"
 }
 ran_unproven=0; skipped=0; proven=0; deadline=$(( $(date +%s) + 420 ))
 while [ "$(date +%s)" -lt "$deadline" ]; do
@@ -404,7 +411,7 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
   res="$S_Result/$S_ExecMainStatus"
   if [ "$res" != success/0 ] || [ "$verdict" = failure ]; then die "tick $inv failed ($res, $verdict) after the change: rolling back"; fi
   if [ "$verdict" != ran ]; then skipped=$((skipped + 1)); [ "$skipped" -lt 4 ] || die "4 ticks completed without outcome ran (off, busy or no result line); cannot prove the new role works"; continue; fi
-  read -r ws we <<<"$(window_of "$S_ActiveEnterTimestampMonotonic" "$S_InactiveEnterTimestampMonotonic")" || die "cannot compute the run's window"
+  read -r ws we <<<"$(window_of "$S_ExecMainStartTimestampMonotonic" "$S_ExecMainExitTimestampMonotonic")" || die "cannot compute the run's window"
   if awk -F'|' -v s="$ws" -v e="$we" '$2+0 > 0 && $1+0 >= s && $1+0 <= e { f=1 } END { exit f ? 0 : 1 }' "$SAMPLES"; then proven=1; break; fi
   ran_unproven=$((ran_unproven + 1)); [ "$ran_unproven" -lt 3 ] || die "3 ticks ran but $KJ was not seen connected during any of them; cannot prove the new role is in use"
 done

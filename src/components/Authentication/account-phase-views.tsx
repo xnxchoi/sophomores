@@ -319,7 +319,9 @@ function Submit({
         (props.failure === "rate-limited" &&
           (props.verificationRemaining ?? props.resendRemaining) > 0)
       }
-      className={cn("min-w-36", wide ? "w-full" : "ml-auto w-fit")}
+      // Unavailable reads as unavailable: the shared secondary's disabled ink is nearly its enabled ink on the dark
+      // sign-in ground, so the label and outline step well back (disable-unavailable-actions, owner 29 Nov).
+      className={cn("min-w-36 disabled:border-border/50 disabled:text-foreground/35", wide ? "w-full" : "ml-auto w-fit")}
     />
   );
 }
@@ -423,17 +425,25 @@ function Feedback({
   // live spans are never remounted when a failure arrives or clears; only the mark and spacing change in place. The
   // heights match the plain line's: 8px either side when it shows or reserves room, a 44px row with an action, nothing
   // when it is empty.
+  // The row opens on the same curve and length as the page's height morph, so a message arriving eases the action
+  // below down instead of shoving it (a validation swap, 6 Dec walk: Continue jumped 14px). Its inner box holds the
+  // row's margins so they open with it; with an action, nothing clips the action's 44px target.
   if (surface)
     return (
-      <div data-account-feedback-row="">
-        <FieldFeedback
-          tone={neutral ? "neutral" : "alert"}
-          action={action}
-          markHidden={!hasFeedback}
-          className={cn(action ? "min-h-11 items-center" : hasFeedback || reserve ? "mb-2" : "mt-0 min-h-0", reserve && !action && "min-h-10")}
-        >
-          {feedback}
-        </FieldFeedback>
+      <div
+        data-account-feedback-row=""
+        className={cn("grid transition-[grid-template-rows] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]", hasFeedback || reserve || action ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}
+      >
+        <div className={cn("min-h-0", !action && "overflow-hidden")}>
+          <FieldFeedback
+            tone={neutral ? "neutral" : "alert"}
+            action={action}
+            markHidden={!hasFeedback}
+            className={cn(action ? "min-h-11 items-center" : hasFeedback || reserve ? "mb-2" : "mt-0 min-h-0", reserve && !action && "min-h-10")}
+          >
+            {feedback}
+          </FieldFeedback>
+        </div>
       </div>
     );
   return (

@@ -91,7 +91,7 @@ function enabledProviders(capabilities?: Readonly<Partial<Pick<MemberCapabilitie
  * An empty Korean string falls back to English (owner, 13 Nov). The joined list must be in the language the sentence
  * is actually shown in, or it reads "continue with Apple 또는 Google".
  */
-function useSignUpProviders(capabilities: Readonly<Partial<Pick<MemberCapabilities, MemberSocialProvider>>> | undefined, key: "noAccountForThisEmail" | "signInPageNewHere") {
+function useSignUpProviders(capabilities: Readonly<Partial<Pick<MemberCapabilities, MemberSocialProvider>>> | undefined, key: "noAccountForThisEmail" | "noAccountForEmail" | "signInPageNewHere") {
   const t = useTranslations("MemberAuth");
   const locale = useLocale();
   const names = enabledProviders(capabilities).map((provider) => t(provider));
@@ -101,9 +101,11 @@ function useSignUpProviders(capabilities: Readonly<Partial<Pick<MemberCapabiliti
 }
 
 /** Purchase rule: an email with no account is pointed to social sign-up; no code is offered. */
-function NoAccountMessage({ capabilities }: { capabilities?: Readonly<Partial<Pick<MemberCapabilities, MemberSocialProvider>>> }) {
+function NoAccountMessage({ capabilities, email }: { capabilities?: Readonly<Partial<Pick<MemberCapabilities, MemberSocialProvider>>>; email?: string }) {
   const t = useTranslations("MemberAuth");
-  const providers = useSignUpProviders(capabilities, "noAccountForThisEmail");
+  const providers = useSignUpProviders(capabilities, email ? "noAccountForEmail" : "noAccountForThisEmail");
+  // /sign-in's no-account step has no field left on screen, so the sentence names the address it checked (Courtney, 6 Dec).
+  if (email) return providers ? t("noAccountForEmail", { email, providers }) : t("noAccountForEmailNoProviders", { email });
   return providers ? t("noAccountForThisEmail", { providers }) : t("noAccountForThisEmailNoProviders");
 }
 
@@ -572,7 +574,7 @@ function AccountEntryAlternatives(props: Pick<MemberAccountViewProps, "snapshot"
         )}
       >
         {props.passkeyAvailable && (
-          <motion.div layout transition={morph} className={cn("rounded-[14px]", props.compact ? "size-12" : "w-full")}>
+          <motion.div layout transition={morph} className={cn("flex rounded-[14px]", props.compact ? "size-12" : "w-full")}>
             <Button
               type="button"
               variant="secondary"
@@ -589,7 +591,7 @@ function AccountEntryAlternatives(props: Pick<MemberAccountViewProps, "snapshot"
           </motion.div>
         )}
         {props.providers.map((provider) => (
-          <motion.div key={provider} layout transition={morph} className={cn("rounded-[14px]", props.compact ? "size-12" : "w-full")}>
+          <motion.div key={provider} layout transition={morph} className={cn("flex rounded-[14px]", props.compact ? "size-12" : "w-full")}>
             <ProviderButton
               provider={provider}
               compact={props.compact}
@@ -708,6 +710,7 @@ function IdentityStep(props: MemberAccountViewProps & { locked: boolean; reserve
         <NoAccountRows
           key="no-account"
           capabilities={capabilities}
+          email={props.email.trim()}
           snapshot={snapshot}
           onSocial={props.onSocial}
           onBack={props.onLookupReset}
@@ -887,8 +890,9 @@ function MorphHeightBlock({ children }: { children: ReactNode }) {
  * Apple for sign-up, row 3 is Back (left) and Lost access (right). Social buttons stay clickable; a provider that is
  * switched off shows disabled, never hidden.
  */
-function NoAccountRows({ capabilities, snapshot, onSocial, onBack, onRecover }: {
+function NoAccountRows({ capabilities, email, snapshot, onSocial, onBack, onRecover }: {
   capabilities?: Readonly<MemberCapabilities>;
+  email: string;
   snapshot: MemberSnapshot;
   onSocial: (provider: MemberSocialProvider) => void;
   onBack?: () => void;
@@ -898,9 +902,10 @@ function NoAccountRows({ capabilities, snapshot, onSocial, onBack, onRecover }: 
   const pending = Boolean(snapshot.socialPending) || (snapshot.busy && snapshot.pendingAction !== "status");
   return (
     <div data-account-no-account="" className="flex flex-col gap-[var(--account-action-gap)]">
-      <p role="status" className="m-0 text-[length:var(--step-body)] leading-6 text-foreground">
+      {/* A long address breaks where it must instead of pushing the column wider. */}
+      <p role="status" className="m-0 text-[length:var(--step-body)] leading-6 wrap-anywhere text-foreground">
         {/* Names only the providers offered below (Kakao is not in these rows). */}
-        <NoAccountMessage capabilities={capabilities && { ...capabilities, kakao: false }} />
+        <NoAccountMessage capabilities={capabilities && { ...capabilities, kakao: false }} email={email} />
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {(["google", "apple"] as const).map((provider) => (

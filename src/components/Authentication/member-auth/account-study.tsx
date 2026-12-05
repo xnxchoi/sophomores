@@ -342,9 +342,13 @@ export function MemberSignInPage({
   // Registration's step list shows only while the status confirms the phone step (Auth, 29 Nov: never for a completed
   // or unconfirmed session); sign-in itself is one step and shows none.
   const [phoneStep, setPhoneStep] = useState(false);
+  // While the service itself is down, the form's row says so once; the note would only repeat it as "Registration is
+  // unavailable" (6 Dec walk: two near-identical messages on one screen).
+  const [serviceDown, setServiceDown] = useState(false);
   const left = useRef(false);
   function onSnapshot(snapshot: MemberSnapshot) {
     if (Boolean(snapshot.status?.authenticated) !== signedIn) setSignedIn(Boolean(snapshot.status?.authenticated));
+    if ((snapshot.failure === "unavailable") !== serviceDown) setServiceDown(snapshot.failure === "unavailable");
     const confirmedPhoneStep = Boolean(snapshot.status?.authenticated && snapshot.status.registrationStep === "phone" && !snapshot.statusUnconfirmed);
     if (confirmedPhoneStep !== phoneStep) setPhoneStep(confirmedPhoneStep);
     // By the providers' flags, not the object: every status read is a new object, and re-setting it would loop.
@@ -358,7 +362,7 @@ export function MemberSignInPage({
     // The note is for the entry step only: recovery and an account finishing setup are past choosing how to get in.
     <SignInShell
       title={title}
-      introduction={signedIn || title !== t("logIn") ? undefined : note}
+      introduction={signedIn || serviceDown || title !== t("logIn") ? undefined : note}
       progress={phoneStep ? { label: t("signUpSteps"), steps: [t("stepAccount"), t("stepPhone")], current: 1, doneLabel: t("stepDone") } : undefined}
     >
       {/* One typeface for the whole form: the shared panel's Manrope (loaded at 400 only) and the phase views'

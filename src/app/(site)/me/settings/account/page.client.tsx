@@ -145,6 +145,11 @@ function NameField({ memberID, name }: { memberID: string; name: string }) {
       }
       const response = await fetch("/api/member/profile", { method: "PATCH", credentials: "same-origin", cache: "no-store",
         headers: { "content-type": "application/json" }, body: JSON.stringify({ name: next, expectedUserId: memberID }) });
+      // 409 ACCOUNT_CHANGED: the session now belongs to someone else and nothing was written; show the current account.
+      if (response.status === 409) {
+        if (current()) { setDraft(null); router.refresh(); }
+        return;
+      }
       const body = response.ok ? await response.json() as { success?: boolean; data?: { name?: unknown } } : null;
       if (!current()) return;
       if (!body?.success || typeof body.data?.name !== "string") { setFailed(true); return; }

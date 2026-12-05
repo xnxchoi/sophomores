@@ -2,7 +2,7 @@ import { z } from "zod";
 import { IDENTIFIER_COOKIE, IdentifierError, identifierCookieToken, type PgPhoneIdentifier } from "./identifier";
 import { configuredRequestOrigin } from "../phone-verification/server/local-request";
 
-type Dependencies = { origin: string; identifier: Pick<PgPhoneIdentifier, "start" | "clear"> };
+type Dependencies = { origin: string; identifier: Pick<PgPhoneIdentifier, "start" | "clear"> | null };
 class HttpError extends Error { constructor(readonly status: number) { super("Invalid identifier request"); } }
 const bodySchema = z.object({ phone: z.string().min(1).max(32) }).strict();
 
@@ -88,6 +88,7 @@ async function assertEmptyBody(request: Request): Promise<void> {
 export function createPhoneIdentifierHandlers(deps: Dependencies) {
   return {
     async start(request: Request): Promise<Response> {
+      if (!deps.identifier) return identifierUnavailable();
       try {
         accept(request, deps.origin, "POST");
         const input = await body(request);
@@ -104,7 +105,8 @@ export function createPhoneIdentifierHandlers(deps: Dependencies) {
         let token: string | null = null;
         try { token = identifierCookieToken(request.headers); }
         catch (error) { if (!(error instanceof IdentifierError)) throw error; }
-        if (token) await deps.identifier.clear(token);
+        // With phone verification off, expire only the browser cookie; no stored intent is revoked.
+        if (token && deps.identifier) await deps.identifier.clear(token);
         const response = json(200, { success: true, data: { identified: false } });
         response.headers.set("Set-Cookie", cookie("", 0, deps.origin));
         return response;

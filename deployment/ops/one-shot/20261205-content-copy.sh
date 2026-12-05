@@ -40,10 +40,13 @@ if [ "$hm" -ge 410 ] && [ "$hm" -lt 450 ]; then die "backup window (04:10-04:50 
 install -d -m 700 "$WORKROOT"; install -d -m 700 -o 1000 -g 1000 "$WORK"
 exec 4>"$WORKROOT/lock"; flock -n 4 || die "another content-copy run holds the lock"
 
-build_env() { # $1 source app.env, $2 destination (fresh 0600 file); prints nothing
-  python3 - "$1" "$2" "$ENV_KEYS" <<'PY'
+# $1 source app.env, $2 destination (fresh 0600 file), $3 the only database endpoint this run may use (host:port/name).
+# The DATABASE_URI that lands in the file must be a strict canonical URI: no query, fragment or parameters (node-postgres
+# lets query parameters override host and port), and its endpoint must equal $3. Prints nothing.
+build_env() {
+  python3 - "$1" "$2" "$ENV_KEYS" "$3" <<'PY'
 import os, re, sys
-src, dst, keys = sys.argv[1], sys.argv[2], sys.argv[3].split()
+src, dst, keys, expect = sys.argv[1], sys.argv[2], sys.argv[3].split(), sys.argv[4]
 vals = {}
 for line in open(src, encoding="utf-8").read().split("\n"):
     m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", line)
@@ -52,6 +55,9 @@ for line in open(src, encoding="utf-8").read().split("\n"):
         vals[m.group(1)] = m.group(2)
 for k in ("DATABASE_URI", "PAYLOAD_SECRET", "BETTER_AUTH_SECRET"):
     if not vals.get(k): sys.exit("missing " + k)
+m = re.fullmatch(r"postgres(?:ql)?://[^:@/?#\s]+:[^@/?#\s]*@([A-Za-z0-9.-]+):([0-9]{1,5})/([A-Za-z0-9_]+)", vals["DATABASE_URI"])
+if not m: sys.exit("DATABASE_URI is not the strict form postgresql://user:password@host:port/database (no query or fragment)")
+if "%s:%s/%s" % m.groups() != expect: sys.exit("DATABASE_URI points at %s:%s/%s, not %s" % (*m.groups(), expect))
 vals["KEY_GRANT_POLYGON_LIVE"] = "0"
 fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 with os.fdopen(fd, "w") as f: f.write("".join("%s=%s\n" % (k, v) for k, v in sorted(vals.items())))
@@ -72,11 +78,11 @@ production_guard() {
   grep -Fxq -- "$PROD_PG" <<<"$out" || die "$PROD_PG is not running"
 }
 # One container run; $1 network, $2 env source, then the script's arguments. RUNX holds extra docker args (mounts, MEDIA_DIR).
-RUNX=()
+RUNX=(); EXPECT_TARGET=
 run_script() {
   local net="$1" src="$2" envf out="$WORKROOT/last-run.out" rc=0 kept; shift 2
   envf="$(mktemp "$WORKROOT/env.XXXXXX")"; rm -f -- "$envf"
-  build_env "$src" "$envf" || die "could not build the env file from $src"
+  build_env "$src" "$envf" "$EXPECT_TARGET" || die "could not build the env file from $src (endpoint or URI shape)"
   DTIMEOUT=1800 d run --rm --name "content-copy-$MODE" --network "$net" --user 1000:1000 --read-only --cap-drop ALL \
     --security-opt no-new-privileges --memory 768m --memory-swap 768m --pids-limit 128 --tmpfs /tmp:rw,nosuid,nodev,size=64m \
     -v "$WORK:/work" "${RUNX[@]}" --env-file "$envf" --entrypoint node "$IMAGE" --import tsx scripts/copy-content.ts "$@" >"$out" 2>&1 || rc=$?
@@ -92,7 +98,7 @@ case "$MODE" in
   export)
     check_image
     [ ! -e "$WORK/content.json" ] || die "$WORK/content.json already exists; move it aside first"
-    RUNX=(-v "$PREVIEW_MEDIA:/app/media:ro" -e MEDIA_DIR=/app/media)
+    RUNX=(-v "$PREVIEW_MEDIA:/app/media:ro" -e MEDIA_DIR=/app/media); EXPECT_TARGET=sophomores-review-pg:5432/sophomores_preview
     run_script sophomores-review-db "$PREVIEW_ENV" export --out /work/content.json || die "export failed"
     { [ -s "$WORK/content.json" ] && [ -f "$WORK/media-manifest.txt" ]; } || die "export wrote no content.json or manifest"
     { sha "$WORK/content.json"; sha "$WORK/media-manifest.txt"; } > "$WORKROOT/exported.sha"
@@ -125,13 +131,14 @@ line = [l for l in open(sys.argv[1], encoding="utf-8").read().split("\n") if l.s
 if len(line) != 1: sys.exit("DATABASE_URI is missing or repeated")
 u = urlsplit(line[0][len("DATABASE_URI="):])
 if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path[1:]: sys.exit("DATABASE_URI is not a postgres URL")
+if u.query or u.fragment or ";" in u.path: sys.exit("DATABASE_URI carries a query, fragment or parameters")
 print("%s:%s/%s" % (u.hostname, u.port or 5432, u.path[1:]))
 PY
 )" || die "cannot read the database target from $PROD_ENV"
     [ "$target" = "$PROD_PG:5432/$PROD_DB" ] || die "DATABASE_URI points at $target, not $PROD_PG:5432/$PROD_DB"
     pg_id="$(d inspect -f '{{.Id}}' "$PROD_PG")" || die "cannot read the production DB container"
     ident="$(sed -n 1p "$WORKROOT/exported.sha")|$IMAGE|$pg_id|$target"
-    RUNX=(-v "$PROD_MEDIA:/app/media" -e MEDIA_DIR=/app/media)          # writable: the importer writes the uploads
+    RUNX=(-v "$PROD_MEDIA:/app/media" -e MEDIA_DIR=/app/media); EXPECT_TARGET="$PROD_PG:5432/$PROD_DB"   # writable: the importer writes the uploads
     if [ "$MODE" = import ]; then
       run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --expect-db "$PROD_DB" || die "dry run failed"
       printf '%s' "$ident" > "$WORKROOT/dryrun.ident"; say "DRY RUN done; bound to this content, image and database container; nothing was written"

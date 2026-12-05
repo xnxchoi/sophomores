@@ -53,16 +53,16 @@ test("the cart's write hook and its item endpoints use the account check; paymen
   assert.match(source, /endpoint\.path\.startsWith\("\/payments\/"\) \? secureEndpoint\(endpoint\)/);
   assert.match(source, /const secureEndpoint = \(endpoint: Endpoint\): Endpoint => secureCommerceEndpoint\(endpoint\)/);
   assert.match(source, /secureCommerceEndpoint = \(endpoint: Endpoint, authorizeMutation: \(req: PayloadRequest\) => Promise<string> = assertCommerceBrowserMutation,\s*deps: AdapterDependencies = \{\}\)/);
-  // The address book stays closed; the client's unused fetch reads a constant empty list instead.
+  // Generic collection endpoints remain closed; the client uses the private member projection.
   assert.match(source, /access: \{ admin: deny, create: deny, read: deny, update: deny, delete: deny \}/);
   const checkout = readFileSync(new URL("../../../src/components/commerce/checkout.tsx", import.meta.url), "utf8");
-  assert.match(checkout, /addressesSlug=\{NO_ADDRESS_BOOK_PATH as CollectionSlug\}/);
+  assert.match(checkout, /addressesSlug=\{SAVED_ADDRESSES_PATH as CollectionSlug\}/);
 });
 
-test("the address-book stand-in answers one constant empty list, privately, and reads nothing", async () => {
-  const { NO_ADDRESS_BOOK_PATH } = await import("../../../src/lib/commerce/contracts");
-  const source = readFileSync(new URL("../../../src/lib/commerce/ecommerce.ts", import.meta.url), "utf8");
-  assert.match(source, /const noAddressBook: Endpoint = \{ path: `\/\$\{NO_ADDRESS_BOOK_PATH\}`, method: "get"/);
-  assert.match(source, /Response\.json\(\{ docs: \[\], totalDocs: 0 \}, \{ headers: \{ "Cache-Control": "private, no-store"/);
-  assert.equal(NO_ADDRESS_BOOK_PATH, "commerce/no-address-book");
+test("the plugin address list uses the same private owner-scoped read as checkout", async () => {
+  const { SAVED_ADDRESSES_PATH } = await import("../../../src/lib/commerce/contracts");
+  const source = readFileSync(new URL("../../../src/lib/commerce/account-services.ts", import.meta.url), "utf8");
+  assert.match(source, /accountService\(savedAddressPath, "get", readSavedAddresses, true\)/);
+  assert.match(source, /"Cache-Control": "private, no-store"/);
+  assert.equal(SAVED_ADDRESSES_PATH, "commerce/saved-addresses");
 });

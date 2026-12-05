@@ -54,6 +54,9 @@ import * as migration_20261203_165502_interface_copy from './20261203_165502_int
 import * as migration_20261203_170551_unsplash_placeholders from './20261203_170551_unsplash_placeholders';
 import * as migration_20261204_000100_toss_key_fingerprint from './20261204_000100_toss_key_fingerprint';
 
+import * as migration_20261206_030100_commerce_order_requests from "./20261206_030100_commerce_order_requests";
+import * as migration_20261206_030200_member_saved_addresses from "./20261206_030200_member_saved_addresses";
+
 export const migrations = [
   {
     up: migration_20261026_071140.up,
@@ -318,4 +321,6 @@ export const migrations = [
   { up: migration_20261204_030000_pre_launch_message_confirmation.up, down: migration_20261204_030000_pre_launch_message_confirmation.down, name: '20261204_030000_pre_launch_message_confirmation' },
   { up: migration_20261204_043000_edition_i_product_maximum.up, down: migration_20261204_043000_edition_i_product_maximum.down, name: '20261204_043000_edition_i_product_maximum' },
   { up: migration_20261205_010000_cart_quantity_intent.up, down: migration_20261205_010000_cart_quantity_intent.down, name: '20261205_010000_cart_quantity_intent' },
+  { up: migration_20261206_030100_commerce_order_requests.up, down: migration_20261206_030100_commerce_order_requests.down, name: "20261206_030100_commerce_order_requests" },
+  { up: migration_20261206_030200_member_saved_addresses.up, down: migration_20261206_030200_member_saved_addresses.down, name: "20261206_030200_member_saved_addresses" },
 ];

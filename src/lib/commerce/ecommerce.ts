@@ -9,10 +9,11 @@ import { CommerceEditionCollections, CommerceEditionProductFields } from "../../
 import { ProductPageFields } from "../../payload/collections/product-page-fields";
 import { livePreviewAt } from "../../payload/admin/live-preview";
 import { commerceEditionProductSchema } from "./editions";
+import { savedAddressFields } from "@/payload/collections/saved-address-fields";
 import { Orders, paymentRecordFields } from "../../payload/collections/orders";
 import { assertCommerceBrowserMutation, assertCommerceCartMutation, commerceAdmin, commerceAdminField, commerceAttemptCreate, commerceOwnerRead, commerceServerField, commerceServerWrite } from "./access";
 import { commerceProductSchema, commercePublicationSchema, loadCommerceCatalogue } from "./catalogue";
-import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, NO_ADDRESS_BOOK_PATH, productMaximumPerPersonSchema, shippingAddressSchema, ticketEmailConsentSchema } from "./contracts";
+import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, productMaximumPerPersonSchema, shippingAddressSchema, ticketEmailConsentSchema } from "./contracts";
 import { CART_EXPECTED_MEMBER_HEADER, CART_MERGE_BROWSER_HEADER, cartRefusalData, cartRefusalMessage, type CartRefusal } from "./cart-refusal";
 import { cartQuantityError, SHARED_GUEST_CART_KIND } from "./cart-quantity";
 import { cartQuantityInput, quantityStateSchema, type QuantityIntent } from "./cart-quantity-intent";
@@ -35,6 +36,7 @@ import { allowsTestSettlementOrigin, canSettleTestCard } from "./payments/native
 import { isSandboxRuntime } from "../auth/review-editor-policy";
 import { isVerifiedCommerceWebhook } from "./payments/endpoints";
 import { isVerifiedPaymentCancellation } from "./payments/review";
+import { readLatestStaffOrderRequest } from "./order-requests";
 import { isVerifiedOrderRefund, refundableOrderStatuses } from "./order-refund";
 import { runReconciliation, settleIfProviderPaid, withBrowserReturn } from "./payments/admission";
 import { resolvePendingPaidFence } from "./payments/accounting";
@@ -199,6 +201,11 @@ export const createSecureCart = (authorizeMutation: (req: PayloadRequest) => Pro
 
 const commerceOrderFields: Field[] = [
   ...paymentRecordFields,
+  { name: "latestOrderRequest", type: "json", virtual: true, admin: { hidden: true },
+    access: { read: commerceAdminField },
+    hooks: { afterRead: [({ req, siblingData }) => typeof siblingData.id === "string" && siblingData.commerceVersion === "commerce-v1"
+      ? readLatestStaffOrderRequest(req, siblingData.id) : null] },
+  },
   { name: "commerceVersion", type: "select", defaultValue: "legacy", required: true, options: [{ label: english.Staff.schema.legacy, value: "legacy" }, { label: english.Staff.schema.commerceV1, value: "commerce-v1" }] },
   { name: "commerceAttemptID", type: "text", index: true },
   { name: "commerceSnapshot", type: "json" },
@@ -547,13 +554,6 @@ export const secureCommerceEndpoint = (endpoint: Endpoint, authorizeMutation: (r
   }
 } });
 const secureEndpoint = (endpoint: Endpoint): Endpoint => secureCommerceEndpoint(endpoint);
-/**
- * Address books are closed (the addresses collection denies every action). The installed plugin client (3.94.2) still
- * fetches one for every signed-in user and has no switch to stop it, so its provider points here (addressesSlug): one
- * constant empty list, no reads, no personal data, instead of a refused request that throws in the browser.
- */
-const noAddressBook: Endpoint = { path: `/${NO_ADDRESS_BOOK_PATH}`, method: "get", handler: () =>
-  Response.json({ docs: [], totalDocs: 0 }, { headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } }) };
 /** The cart's own item endpoints answer to the signed-in account, as its write hook does; payment endpoints keep the purchase check. */
 const secureCartEndpoint = (endpoint: Endpoint): Endpoint => secureCommerceEndpoint(endpoint, assertCommerceCartMutation);
 
@@ -578,13 +578,15 @@ export const commercePlugin: Plugin = async (config) => {
         return commercePublicationSchema.safeParse(publication).success ? where : false;
       }, publicAccess: deny },
     customers: { slug: "users" },
-    // 3.92.1 sanitizePluginConfig turns addresses:false back into a truthy
-    // object, and type generation unconditionally references its definition.
-    // Keep that required schema inert: no address-book CRUD or retention path.
+    // Keep generic REST, GraphQL and staff out of the address book. The same owner-only
+    // endpoint serves the plugin list and serializes member mutations.
     addresses: { addressesCollectionOverride: ({ defaultCollection }) => ({ ...defaultCollection,
       admin: { ...defaultCollection.admin, hidden: true }, endpoints: [],
       access: { admin: deny, create: deny, read: deny, update: deny, delete: deny },
-      hooks: { ...defaultCollection.hooks, beforeChange: [() => { throw new APIError("Address books are disabled", 403); }] },
+      fields: [...defaultCollection.fields.map((field): Field =>
+        field.type === "select" && field.name === "country" ? {
+          ...field, options: [...field.options, { label: "South Korea", value: "KR" }],
+        } : field), ...savedAddressFields],
     }) },
     currencies: { defaultCurrency: "KRW", supportedCurrencies: [{ code: "KRW", decimals: 0, label: english.Staff.schema.koreanWon, symbol: "₩" }] },
     inventory: true, products: { variants: false, productsCollectionOverride: ({ defaultCollection }) => productsOverride(defaultCollection) },
@@ -609,5 +611,5 @@ export const commercePlugin: Plugin = async (config) => {
   });
   const result = await plugin({ ...config, collections: [...(config.collections ?? [])], endpoints: [...(config.endpoints ?? [])] });
   return { ...result, collections: [...(result.collections ?? []).map(withMemberCartJoin), ...CommerceEditionCollections],
-    endpoints: [...(result.endpoints ?? []).map((endpoint) => endpoint.path.startsWith("/payments/") ? secureEndpoint(endpoint) : endpoint), noAddressBook] };
+    endpoints: [...(result.endpoints ?? []).map((endpoint) => endpoint.path.startsWith("/payments/") ? secureEndpoint(endpoint) : endpoint)] };
 };

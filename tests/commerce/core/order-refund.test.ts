@@ -30,6 +30,7 @@ function standInRequest(hook: CollectionBeforeChangeHook, stored: ReturnType<typ
     payload: {
       db: { name: "postgres", sessions: { tx: { db: { execute: async () => undefined } } } },
       findByID: async () => structuredClone(stored),
+      find: async () => ({ docs: [] }),
       update: async ({ data, req }: { data: Record<string, unknown>; req: PayloadRequest }) => {
         const merged = await hook({ req, operation: "update", data: { ...structuredClone(stored), ...data, ...extra }, originalDoc: structuredClone(stored) } as never);
         writes.push(merged);

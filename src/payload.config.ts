@@ -17,6 +17,8 @@ import { HomePage } from "@/payload/collections/home-page";
 import { AccountRecoveryRequests } from "@/payload/collections/account-recovery-requests";
 import { nfcCollections } from "@/payload/collections/nfc";
 import { nfcDeleteContract, nfcHandoffChecks, nfcHandoffSchema } from "@/payload/collections/nfc/schema";
+import { orderRequestDeleteContract } from "@/payload/collections/commerce-order-requests";
+import { savedAddressDeleteContract } from "@/payload/collections/saved-address-fields";
 import { commerceTransactionChecks } from "@/payload/collections/commerce-transactions-schema";
 import { contentCollections } from "@/payload/collections";
 import { betterAuthOptions, betterAuthPluginOptions } from "@/lib/auth/options";
@@ -158,7 +160,7 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       // derived from. serverChosenIDsPlugin keeps client creates from choosing ids.
       allowIDOnCreate: true,
       // Delete contracts Payload's field config can't express (see each hook).
-      beforeSchemaInit: tapOnly ? [nfcDeleteContract, nfcHandoffSchema] : [teamMemberDeleteContract, walletCatchUpCursorIndex, nfcDeleteContract, nfcHandoffSchema],
+      beforeSchemaInit: tapOnly ? [nfcDeleteContract, nfcHandoffSchema] : [teamMemberDeleteContract, walletCatchUpCursorIndex, nfcDeleteContract, nfcHandoffSchema, savedAddressDeleteContract, orderRequestDeleteContract],
       afterSchemaInit: tapOnly ? [nfcHandoffChecks] : [nfcHandoffChecks, commerceTransactionChecks],
       push: false
     })

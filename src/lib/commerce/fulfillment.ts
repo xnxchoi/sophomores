@@ -1,5 +1,6 @@
 import type { PayloadRequest } from "payload";
 import { isCmsSuperAdmin } from "@/lib/auth/access";
+import { assertNoApprovedCancellation } from "./order-requests";
 import { withCommerceWrite } from "./access";
 import { lockOrderReservation } from "./reservations";
 import { lockOrderBenefits } from "./_shared/benefits";
@@ -28,6 +29,7 @@ export async function updateOrderFulfillment({ req, orderID, status, carrier, tr
   const fulfillment = (order.fulfillment ?? {}) as Record<string, unknown>;
   const current = String(fulfillment.status ?? "pending") as FulfillmentStatus;
   if (current === status) return;
+  if (status === "packed" || status === "shipped") await assertNoApprovedCancellation(req, orderID);
   if (!transitions[current]?.includes(status)) throw new Error("Invalid fulfillment state transition");
   if (status === "shipped" && (!carrier?.trim() || !trackingNumber?.trim() || carrier.length > 100 || trackingNumber.length > 120)) throw new Error("Shipment requires a carrier and tracking number");
   if (status === "returned" && (!Array.isArray(reservation.returnedUnits) || reservation.returnedUnits.length !== Number(reservation.quantity))) throw new Error("Accept each physically returned unit before marking the whole order returned");

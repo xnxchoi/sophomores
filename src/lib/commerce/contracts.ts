@@ -102,5 +102,11 @@ export const commerceSnapshotSchema = z.strictObject({
   .refine(matchesPurchaseCharge, { message: "Charge snapshot arithmetic mismatch" });
 export type CommerceSnapshot = Readonly<Omit<z.infer<typeof commerceSnapshotSchema>, "shippingAddress"> & { shippingAddress: ShippingAddress }>;
 
-/** Where the plugin client's unused address-book fetch is answered with an empty list (ecommerce.ts noAddressBook). */
-export const NO_ADDRESS_BOOK_PATH = "commerce/no-address-book";
+/** API path read by both the plugin client and the checkout address form. */
+export const SAVED_ADDRESSES_PATH = "commerce/saved-addresses";
+export const savedAddressSchema = shippingAddressSchema.extend({
+  id: z.uuid(), isDefault: z.boolean(), updatedAt: z.iso.datetime(),
+});
+export const savedAddressListSchema = z.object({
+  docs: z.array(savedAddressSchema), totalDocs: z.int().nonnegative(),
+});

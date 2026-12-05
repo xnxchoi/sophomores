@@ -190,7 +190,8 @@ export const enum_addresses_country = pgEnum("enum_addresses_country", [
   "SI",
   "ES",
   "SE",
-  "CH"
+  "CH",
+  "KR"
 ]);
 export const enum_products_page_formats_effect = pgEnum(
   "enum_products_page_formats_effect",
@@ -501,6 +502,18 @@ export const enum_commerce_key_grant_intents_state = pgEnum(
     "ambiguous",
     "cancelled"
   ]
+);
+export const enum_commerce_order_requests_kind = pgEnum(
+  "enum_commerce_order_requests_kind",
+  ["cancel", "return", "exchange"]
+);
+export const enum_commerce_order_requests_state = pgEnum(
+  "enum_commerce_order_requests_state",
+  ["requested", "approved", "declined", "completed"]
+);
+export const enum_commerce_order_requests_reason = pgEnum(
+  "enum_commerce_order_requests_reason",
+  ["changed-mind", "damaged", "wrong-item", "late", "other"]
 );
 export const enum_exports_format = pgEnum("enum_exports_format", [
   "csv",
@@ -3103,7 +3116,7 @@ export const addresses = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     customer: uuid("customer_id").references(() => users.id, {
-      onDelete: "set null"
+      onDelete: "cascade"
     }),
     title: varchar("title"),
     firstName: varchar("first_name"),
@@ -3116,6 +3129,9 @@ export const addresses = pgTable(
     postalCode: varchar("postal_code"),
     country: enum_addresses_country("country").notNull(),
     phone: varchar("phone"),
+    recipientName: varchar("recipient_name"),
+    deliveryInstructions: varchar("delivery_instructions"),
+    isDefault: boolean("is_default").default(false),
     updatedAt: timestamp("updated_at", {
       mode: "string",
       withTimezone: true,
@@ -5604,6 +5620,53 @@ export const commerce_key_grant_intents = pgTable(
       foreignColumns: [commerce_admissions.id],
       name: "commerce_key_grant_intents_entitlement_id_commerce__bfecdd16_fk"
     }).onDelete("set null")
+  ]
+);
+
+export const commerce_order_requests = pgTable(
+  "commerce_order_requests",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    order: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, {
+        onDelete: "restrict"
+      }),
+    replayKey: varchar("replay_key").notNull(),
+    kind: enum_commerce_order_requests_kind("kind").notNull(),
+    state: enum_commerce_order_requests_state("state").notNull(),
+    reason: enum_commerce_order_requests_reason("reason").notNull(),
+    note: varchar("note"),
+    decisionReason: varchar("decision_reason"),
+    decidedAt: timestamp("decided_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
+    decidedBy: uuid("decided_by_id").references(() => admins.id, {
+      onDelete: "set null"
+    }),
+    updatedAt: timestamp("updated_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull()
+  },
+  (columns) => [
+    index("commerce_order_requests_order_idx").on(columns.order),
+    uniqueIndex("commerce_order_requests_replay_key_idx").on(columns.replayKey),
+    index("commerce_order_requests_decided_by_idx").on(columns.decidedBy),
+    index("commerce_order_requests_updated_at_idx").on(columns.updatedAt),
+    index("commerce_order_requests_created_at_idx").on(columns.createdAt)
   ]
 );
 
@@ -8545,6 +8608,21 @@ export const relations_commerce_key_grant_intents = relations(
     })
   })
 );
+export const relations_commerce_order_requests = relations(
+  commerce_order_requests,
+  ({ one }) => ({
+    order: one(orders, {
+      fields: [commerce_order_requests.order],
+      references: [orders.id],
+      relationName: "order"
+    }),
+    decidedBy: one(admins, {
+      fields: [commerce_order_requests.decidedBy],
+      references: [admins.id],
+      relationName: "decidedBy"
+    })
+  })
+);
 export const relations_exports_texts = relations(exports_texts, ({ one }) => ({
   parent: one(exports, {
     fields: [exports_texts.parent],
@@ -9082,6 +9160,9 @@ type DatabaseSchema = {
   enum_commerce_key_grant_intents_purpose: typeof enum_commerce_key_grant_intents_purpose;
   enum_commerce_key_grant_intents_recipient_mode: typeof enum_commerce_key_grant_intents_recipient_mode;
   enum_commerce_key_grant_intents_state: typeof enum_commerce_key_grant_intents_state;
+  enum_commerce_order_requests_kind: typeof enum_commerce_order_requests_kind;
+  enum_commerce_order_requests_state: typeof enum_commerce_order_requests_state;
+  enum_commerce_order_requests_reason: typeof enum_commerce_order_requests_reason;
   enum_exports_format: typeof enum_exports_format;
   enum_exports_sort_order: typeof enum_exports_sort_order;
   enum_exports_locale: typeof enum_exports_locale;
@@ -9235,6 +9316,7 @@ type DatabaseSchema = {
   commerce_redemptions: typeof commerce_redemptions;
   commerce_reconciliations: typeof commerce_reconciliations;
   commerce_key_grant_intents: typeof commerce_key_grant_intents;
+  commerce_order_requests: typeof commerce_order_requests;
   exports: typeof exports;
   exports_texts: typeof exports_texts;
   imports: typeof imports;
@@ -9403,6 +9485,7 @@ type DatabaseSchema = {
   relations_commerce_redemptions: typeof relations_commerce_redemptions;
   relations_commerce_reconciliations: typeof relations_commerce_reconciliations;
   relations_commerce_key_grant_intents: typeof relations_commerce_key_grant_intents;
+  relations_commerce_order_requests: typeof relations_commerce_order_requests;
   relations_exports_texts: typeof relations_exports_texts;
   relations_exports: typeof relations_exports;
   relations_imports: typeof relations_imports;

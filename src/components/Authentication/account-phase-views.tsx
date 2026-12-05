@@ -282,6 +282,7 @@ function Submit({
   wide?: boolean;
 }) {
   const t = useTranslations("AuthPhase");
+  const surface = useSignInSurface();
   const busy =
     props.showBusyFeedback !== false &&
     props.busy &&
@@ -320,8 +321,9 @@ function Submit({
           (props.verificationRemaining ?? props.resendRemaining) > 0)
       }
       // Unavailable reads as unavailable: the shared secondary's disabled ink is nearly its enabled ink on the dark
-      // sign-in ground, so the label and outline step well back (disable-unavailable-actions, owner 29 Nov).
-      className={cn("min-w-36 disabled:border-border/50 disabled:text-foreground/35", wide ? "w-full" : "ml-auto w-fit")}
+      // sign-in ground, so its label and outline step well back (disable-unavailable-actions, owner 29 Nov). The
+      // primary's disabled fill already reads as disabled and keeps its own treatment; the sheet stays as it is.
+      className={cn("min-w-36", surface && props.phase === "entry" && !props.email.trim() && "disabled:border-border/50 disabled:text-foreground/35", wide ? "w-full" : "ml-auto w-fit")}
     />
   );
 }
@@ -427,7 +429,8 @@ function Feedback({
   // when it is empty.
   // The row opens on the same curve and length as the page's height morph, so a message arriving eases the action
   // below down instead of shoving it (a validation swap, 6 Dec walk: Continue jumped 14px). Its inner box holds the
-  // row's margins so they open with it; with an action, nothing clips the action's 44px target.
+  // row's top margin so it opens with it; the action row's own mt-4 is the space below, as it was when the row's
+  // bottom margin collapsed into it. With an action, nothing clips the action's 44px target.
   if (surface)
     return (
       <div
@@ -439,7 +442,7 @@ function Feedback({
             tone={neutral ? "neutral" : "alert"}
             action={action}
             markHidden={!hasFeedback}
-            className={cn(action ? "min-h-11 items-center" : hasFeedback || reserve ? "mb-2" : "mt-0 min-h-0", reserve && !action && "min-h-10")}
+            className={cn(action ? "min-h-11 items-center" : !hasFeedback && !reserve && "mt-0 min-h-0", reserve && !action && "min-h-10")}
           >
             {feedback}
           </FieldFeedback>

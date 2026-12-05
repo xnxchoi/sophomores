@@ -362,7 +362,8 @@ export function MemberSignInPage({
     // The note is for the entry step only: recovery and an account finishing setup are past choosing how to get in.
     <SignInShell
       title={title}
-      introduction={signedIn || serviceDown || title !== t("logIn") ? undefined : note}
+      introduction={signedIn || title !== t("logIn") ? undefined : note}
+      introductionHidden={serviceDown}
       progress={phoneStep ? { label: t("signUpSteps"), steps: [t("stepAccount"), t("stepPhone")], current: 1, doneLabel: t("stepDone") } : undefined}
     >
       {/* One typeface for the whole form: the shared panel's Manrope (loaded at 400 only) and the phase views'

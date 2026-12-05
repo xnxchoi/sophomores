@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "../../../lib/utils";
 import { SignInSurfaceProvider } from "./field-feedback";
 import { SignInProgress } from "./sign-in-progress";
 
@@ -22,11 +23,14 @@ import { SignInProgress } from "./sign-in-progress";
 export function SignInShell({
   title,
   introduction,
+  introductionHidden = false,
   progress,
   children
 }: {
   title: string;
   introduction?: string;
+  /** Steps the note away (eased, like the no-account step) while the form row already says the same thing. */
+  introductionHidden?: boolean;
   progress?: { label: string; steps: readonly string[]; current: number; doneLabel: string };
   children: ReactNode;
 }) {
@@ -52,7 +56,14 @@ export function SignInShell({
             {/* The no-account step's own sentence already says how to register, so the note steps away there, on the
                 same curve and length as the step's height morph (Courtney, 6 Dec: no duplicate on that step). */}
             {introduction && (
-              <div className="grid grid-rows-[1fr] opacity-100 transition-[grid-template-rows,opacity] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-[[data-account-no-account]]/sign-in:grid-rows-[0fr] group-has-[[data-account-no-account]]/sign-in:opacity-0">
+              // Visibility rides the same transition, so the note stays visible while it closes and then leaves the
+              // accessibility tree too.
+              <div
+                className={cn(
+                  "visible grid grid-rows-[1fr] opacity-100 transition-[grid-template-rows,opacity,visibility] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-[[data-account-no-account]]/sign-in:invisible group-has-[[data-account-no-account]]/sign-in:grid-rows-[0fr] group-has-[[data-account-no-account]]/sign-in:opacity-0",
+                  introductionHidden && "invisible grid-rows-[0fr] opacity-0"
+                )}
+              >
                 <div className="min-h-0 overflow-hidden">
                   <p className="mt-3 mb-0 max-w-[26rem] text-sm leading-5 text-pretty text-muted-foreground lg:mt-5 lg:text-[15px] lg:leading-6">
                     {introduction}

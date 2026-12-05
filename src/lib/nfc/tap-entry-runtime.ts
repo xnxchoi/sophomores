@@ -5,6 +5,7 @@ import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { loadPayloadMemberConfig } from "@/lib/member-auth/payload-config";
 import { readOnlyMemberSession } from "@/lib/member-auth/read-only-session";
 import { nativeAes128CmacAvailable } from "./aes-cmac";
+import { loadNfcKeyFile, NfcKeyFileError } from "./key-file";
 import { consumeNfcHandoff, hasNfcWelcomedMember, inspectNfcTap, isEligibleNfcMember, persistNfcHandoff, readNfcHandoff } from "./storage";
 import { parseSunTapUri } from "./sun-verifier";
 import type { NfcSecrets } from "./storage-keys";
@@ -12,19 +13,37 @@ import { nfcRef, tapOrigin, type TapPageState } from "./tap-entry";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-/** Immutable, dedicated verifier refs only; this does not load station/setup secrets. */
+let lastKeyFileRefusal: string | undefined;
+
+/**
+ * Dedicated verifier refs only; this does not load station/setup secrets. Per-card
+ * verifier keys come from the root-only NFC_TAP_KEY_FILE. Any refusal fails closed
+ * and logs only the fixed reason category, once per change.
+ */
 export function configuredTapSecrets(env: Environment): NfcSecrets | null {
   if (env.NFC_TAP_ENABLED !== "1") return null;
   const value = env.NFC_TAP_FINGERPRINT_SECRET ?? "";
   if (!/^[A-Za-z0-9_-]{43}$/.test(value)) return null;
   const fingerprintSecret = Buffer.from(value, "base64url");
   if (fingerprintSecret.length !== 32 || fingerprintSecret.toString("base64url") !== value) return null;
+  if (!env.NFC_TAP_KEY_FILE) return null;
+  let keys: ReadonlyMap<string, Buffer>;
+  try {
+    keys = loadNfcKeyFile(env.NFC_TAP_KEY_FILE);
+    lastKeyFileRefusal = undefined;
+  } catch (error) {
+    const code = error instanceof NfcKeyFileError ? error.code : "key-file-unknown";
+    if (code !== lastKeyFileRefusal) {
+      lastKeyFileRefusal = code;
+      console.error(`nfc key file refused: ${code}`);
+    }
+    return null;
+  }
   return {
     fingerprintSecret,
     async readVerifierKey(ref) {
-      if (!/^NFC_TAP_KEY_[A-Z0-9_]{1,80}$/.test(ref)) return null;
-      const hex = env[ref] ?? "";
-      return /^[A-Fa-f0-9]{32}$/.test(hex) ? Buffer.from(hex, "hex") : null;
+      const key = keys.get(ref);
+      return key ? Buffer.from(key) : null;
     },
   };
 }

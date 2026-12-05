@@ -1,0 +1,111 @@
+{
+  "schema": "sph-nfc-station-vectors/v1",
+  "cmac": [
+    {
+      "source": "RFC 4493 section 4",
+      "key": "2b7e151628aed2a6abf7158809cf4f3c",
+      "message": "",
+      "tag": "bb1d6929e95937287fa37d129b756746"
+    },
+    {
+      "source": "RFC 4493 section 4",
+      "key": "2b7e151628aed2a6abf7158809cf4f3c",
+      "message": "6bc1bee22e409f96e93d7e117393172a",
+      "tag": "070a16b46b4d4144f79bdd9dd04a287c"
+    },
+    {
+      "source": "RFC 4493 section 4",
+      "key": "2b7e151628aed2a6abf7158809cf4f3c",
+      "message": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411",
+      "tag": "dfa66747de9ae63030ca32611497c827"
+    },
+    {
+      "source": "RFC 4493 section 4",
+      "key": "2b7e151628aed2a6abf7158809cf4f3c",
+      "message": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
+      "tag": "51f0bebf7e3b9d92fc49741779363cfe"
+    }
+  ],
+  "an10922": [
+    {
+      "source": "AN10922 Table 2 (published)",
+      "root": "00112233445566778899aabbccddeeff",
+      "input": "04782e21801d803042f54e585020416275",
+      "key": "a8dd63a3b89d54b37ca802473fda9175"
+    },
+    {
+      "source": "internal OpenSSL cross-check (tests/nfc/sun-verifier.test.ts 03)",
+      "root": "00112233445566778899aabbccddeeff",
+      "input": "02",
+      "key": "1071ae0aecc2714d6472fd34e8d51f6f"
+    },
+    {
+      "source": "internal OpenSSL cross-check (tests/nfc/sun-verifier.test.ts 03)",
+      "root": "00112233445566778899aabbccddeeff",
+      "input": "000102030405060708090a0b0c0d0e",
+      "key": "5a3c7f6f0687f24f82dee7eda0970d08"
+    },
+    {
+      "source": "internal OpenSSL cross-check (tests/nfc/sun-verifier.test.ts 03)",
+      "root": "00112233445566778899aabbccddeeff",
+      "input": "000102030405060708090a0b0c0d0e0f",
+      "key": "feed9fbd36cdb16819a72d30bcf9240b"
+    },
+    {
+      "source": "internal OpenSSL cross-check (tests/nfc/sun-verifier.test.ts 03)",
+      "root": "00112233445566778899aabbccddeeff",
+      "input": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+      "key": "21c28cd89bb3147f66c7dbd4851cab20"
+    }
+  ],
+  "file02h": [
+    {
+      "ref": "AAAAAAAAAAAAAAAAAAAAAQ",
+      "hex": "0069d101655504736f70686f6d6f7265732e636f2f6e66632f414141414141414141414141414141414141414141513f706963633d303030303030303030303030303030303030303030303030303030303030303026636d61633d30303030303030303030303030303030"
+    },
+    {
+      "ref": "TPtfQCm-rtLEdcIXzaW7tQ",
+      "hex": "0069d101655504736f70686f6d6f7265732e636f2f6e66632f5450746651436d2d72744c45646349587a61573774513f706963633d303030303030303030303030303030303030303030303030303030303030303026636d61633d30303030303030303030303030303030"
+    }
+  ],
+  "stationKeyInputs": [
+    {
+      "uidHex": "04a1b2c3d4e5f6",
+      "slot": 1,
+      "epoch": 1,
+      "hex": "5350482d4e46432f7631010104a1b2c3d4e5f6"
+    },
+    {
+      "uidHex": "04a1b2c3d4e5f6",
+      "slot": 2,
+      "epoch": 2,
+      "hex": "5350482d4e46432f7631020204a1b2c3d4e5f6"
+    }
+  ],
+  "stationKeys": [
+    {
+      "source": "sphmrs internal (fixture root, labelled dry run only)",
+      "rootHex": "605d4fb7398cc2a4e45327b4fe3d6840",
+      "uidHex": "04a1b2c3d4e5f6",
+      "slot": 0,
+      "epoch": 1,
+      "keyHex": "5312366c62b6b8748a4755c3c2c4ac97"
+    },
+    {
+      "source": "sphmrs internal (fixture root, labelled dry run only)",
+      "rootHex": "605d4fb7398cc2a4e45327b4fe3d6840",
+      "uidHex": "04a1b2c3d4e5f6",
+      "slot": 1,
+      "epoch": 1,
+      "keyHex": "93b3582755505757f6e059a4fc1088e7"
+    },
+    {
+      "source": "sphmrs internal (fixture root, labelled dry run only)",
+      "rootHex": "605d4fb7398cc2a4e45327b4fe3d6840",
+      "uidHex": "04a1b2c3d4e5f6",
+      "slot": 2,
+      "epoch": 1,
+      "keyHex": "cc88735b9681d65d29f546645d27d6e5"
+    }
+  ]
+}

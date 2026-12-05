@@ -1,6 +1,9 @@
 import "next/dist/server/node-environment-baseline";
 
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { registerHooks } from "node:module";
 import { before, test } from "node:test";
 import { NextRequest } from "next/server";
@@ -106,10 +109,11 @@ test("NFC classification reads the raw target, not Next's parsed path", () => {
   assert.equal(proxy("GET", {}, "https://sophomores.co/%E0%A4%A"), undefined);
 });
 
-test("the edge example in NFC-HANDOFF.md uses the classifier pattern verbatim", async () => {
+test("the edge example in NFC-HANDOFF.md is the classifier pattern with every backslash doubled", async () => {
+  // nginx unescapes backslashes inside quoted strings, so the doc must carry them doubled.
   const { readFile } = await import("node:fs/promises");
   const doc = await readFile(new URL("../../deployment/NFC-HANDOFF.md", import.meta.url), "utf8");
-  assert.ok(doc.includes('"~*' + nfcSensitiveTarget.source + '" noncanonical;'));
+  assert.ok(doc.includes('"~*' + nfcSensitiveTarget.source.replaceAll("\\", "\\\\") + '" noncanonical;'));
 });
 
 test("raw GET handler responds only with a private, clean redirect", async () => {
@@ -150,15 +154,20 @@ test("POST checks Origin and the exact body before calling confirmation", async 
   }
 });
 
-test("live tap configuration fails shut and resolves only dedicated, exact verifier key refs", async () => {
+test("live tap configuration fails shut and resolves only dedicated, exact verifier key refs from the key file", async () => {
   const { configuredTapSecrets } = runtime;
   const secret = Buffer.alloc(32, 7).toString("base64url");
-  const env = { NFC_TAP_FINGERPRINT_SECRET: secret, NFC_TAP_KEY_META_1: "A".repeat(32), SESSION_SECRET: "B".repeat(32) };
+  const dir = mkdtempSync(join(tmpdir(), "nfc-keyfile-"));
+  const path = join(dir, "keys.json");
+  writeFileSync(path, JSON.stringify({ format: "sph-nfc-key-file/v1", keys: { KEY_META_1: "a".repeat(32) } }), { mode: 0o600 });
+  const env = { NFC_TAP_FINGERPRINT_SECRET: secret, NFC_TAP_KEY_FILE: path, SESSION_SECRET: "B".repeat(32) };
   assert.equal(configuredTapSecrets(env), null);
   assert.equal(configuredTapSecrets({ ...env, NFC_TAP_ENABLED: "1", NFC_TAP_FINGERPRINT_SECRET: secret + "=" }), null);
+  assert.equal(configuredTapSecrets({ ...env, NFC_TAP_ENABLED: "1", NFC_TAP_KEY_FILE: undefined }), null);
   const keys = configuredTapSecrets({ ...env, NFC_TAP_ENABLED: "1" });
   assert.ok(keys);
-  assert.equal((await keys.readVerifierKey("NFC_TAP_KEY_META_1"))?.length, 16);
+  assert.equal((await keys.readVerifierKey("KEY_META_1"))?.length, 16);
   assert.equal(await keys.readVerifierKey("SESSION_SECRET"), null);
-  assert.equal(await keys.readVerifierKey("NFC_TAP_KEY_PREVIOUS_EPOCH"), null);
+  assert.equal(await keys.readVerifierKey("KEY_PREVIOUS_EPOCH"), null);
+  rmSync(dir, { recursive: true, force: true });
 });

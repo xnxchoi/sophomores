@@ -59,7 +59,9 @@ void main() {
   for (int k = 0; k < 5; k++) totalRays += floor((19.0 + float(k) * 17.0) * uDensity);
   float rayOffset = 0.0;
   vec3 light = vec3(0.0);
+  // 15 ray samples per pixel: skipped while the streaks are off (Part 1, the orbit), where they only added zero.
   for (int layer = 0; layer < 5; layer++) {
+    if (uRays <= 0.0) break;
     float l = float(layer);
     float count = floor((19.0 + l * 17.0) * uDensity);
     float cell = angularPosition * count;

@@ -1,15 +1,18 @@
 #!/bin/bash
-# Host-side runner for scripts/copy-content.ts (installer E): preview content -> fresh production database, then the media
-# files. The script itself (Payload Local API, one database per run) is a code lane's; this wrapper only supplies what
-# the host owns: the one-off containers, their env files (built host-side from the target's app.env, names only ever
-# printed), the work folder, the locks, the media file copy and its sha256 check.
-#   sudo bash 20261205-content-copy.sh export <image@sha256:...>         read-only on the preview DB; writes content.json and media-manifest.txt
-#   sudo bash 20261205-content-copy.sh import <image@sha256:...>         DRY RUN on the production DB (the script's default)
-#   sudo bash 20261205-content-copy.sh import-apply <image@sha256:...>   writes; needs a dry run of this exact content.json first
-#   sudo bash 20261205-content-copy.sh media                             copies the files listed in the manifest, verified by sha256
-# The image is the key-grant image (it carries scripts/ and tsx); it must contain scripts/copy-content.ts. Import refuses
-# while sophomores-production-app is running (a visitor would see a half-filled catalogue) and holds the production deploy
-# lock so no release runs meanwhile. Output is the script's counts and fixed codes: no value, no document text.
+# Host-side runner for scripts/copy-content.ts (installer E; contract agreed with the code lane, PR #30 tip 8e746fd63):
+# preview content -> fresh production database. The script (Payload Local API, one database per run) is the code lane's; this
+# wrapper supplies what the host owns: one-off containers, env files built host-side from the target's app.env, the work
+# folder, the locks, the media files and their sha256 check. Order, each step its own invocation:
+#   export <image@sha256:>        preview DB read-only; writes content.json + media-manifest.txt; preview media mounted read-only
+#   media                         copies exactly the manifest's files into production media (sha256 verified). BEFORE the import:
+#                                 the importer creates media rows from real files in the destination folder
+#   import <image@sha256:>        DRY RUN on the production DB (--expect-db sophomores_production); records content+image+DB identity
+#   import-apply <image@sha256:>  writes (--apply --as-email <admin>); only for the identical content, image, DB and manifest of the dry run
+# Every step that touches production takes the production deploy lock and requires sophomores-production-app to be stopped
+# (a visitor would see a half-filled catalogue). Production media is mounted WRITABLE during import (the importer writes the
+# uploads); preview media only ever read-only. The super admin's email for --as-email is read from
+# $WORKROOT/admin-email (root 0600, one line, provided by the coordinator); it is never printed or logged.
+# Output to the terminal is an ALLOWLIST of the script's count lines; everything else stays in $WORKROOT/last-run.out (root only).
 set -Eeuo pipefail
 umask 077
 export TZ=Asia/Seoul
@@ -21,14 +24,15 @@ PROD_ENV=/etc/sophomores/production/app.env
 PREVIEW_MEDIA=/etc/sophomores/preview/media
 PROD_MEDIA=/etc/sophomores/production/media
 PROD_APP=sophomores-production-app
+PROD_PG=sophomores-production-pg
+PROD_DB=sophomores_production
 PROD_LOCK=/var/lib/sophomores-deploy/production/lock
-# What the script's Payload config needs, taken from the target's app.env; the key-job set plus the origins. No payment, mail or sign-in keys.
 ENV_KEYS="DATABASE_URI PAYLOAD_SECRET BETTER_AUTH_SECRET NEXT_PUBLIC_SERVER_URL MEMBER_AUTH_ORIGIN SHOP_HOST MEMBER_WALLET_CHAIN_ID MEMBER_WALLET_OWNER_ADDRESS MEMBER_WALLET_LOCK_ADDRESS UNLOCK_SHARED_TICKET_EVENT_ID KEY_GRANT_POLYGON_EVENT_LOCKS"
 say() { echo "content-copy: $*"; }
 die() { say "FAIL: $*"; exit 1; }
 d() { timeout "${DTIMEOUT:-60}" docker "$@"; }
 sha() { sha256sum -- "$1" | cut -d' ' -f1; }
-case "$MODE" in export|import|import-apply|media) ;; *) die "usage: export|import|import-apply <image@sha256:...> | media" ;; esac
+case "$MODE" in export|media|import|import-apply) ;; *) die "usage: export|import|import-apply <image@sha256:...> | media" ;; esac
 [ "$(id -u)" = 0 ] || die "run as root"
 hm=$((10#$(date +%H%M)))
 if [ "$hm" -ge 230 ] && [ "$hm" -lt 330 ]; then die "certbot window (02:30-03:30 KST)"; fi
@@ -36,8 +40,7 @@ if [ "$hm" -ge 410 ] && [ "$hm" -lt 450 ]; then die "backup window (04:10-04:50 
 install -d -m 700 "$WORKROOT"; install -d -m 700 -o 1000 -g 1000 "$WORK"
 exec 4>"$WORKROOT/lock"; flock -n 4 || die "another content-copy run holds the lock"
 
-# Env file for one run: only ENV_KEYS, from the given app.env, mode 0600 in a fresh file; prints nothing.
-build_env() { # $1 source app.env, $2 destination
+build_env() { # $1 source app.env, $2 destination (fresh 0600 file); prints nothing
   python3 - "$1" "$2" "$ENV_KEYS" <<'PY'
 import os, re, sys
 src, dst, keys = sys.argv[1], sys.argv[2], sys.argv[3].split()
@@ -60,18 +63,31 @@ check_image() {
   [[ "$(d image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE")" =~ ^[0-9a-f]{40}$ ]] || die "the image has no 40-hex release label"
   d run --rm --entrypoint test "$IMAGE" -f scripts/copy-content.ts || die "the image does not carry scripts/copy-content.ts"
 }
-# One container run. $1 network, $2 env source, $3.. the script's arguments; extra docker args in RUNX.
+# Production steps: lock, an AUTHORITATIVE statement that the app is not running, the DB container running.
+production_guard() {
+  local out
+  exec 6>"$PROD_LOCK"; flock -w 60 6 || die "the production deploy lock is busy"
+  out="$(d ps -q --filter "name=^$PROD_APP\$" --filter status=running)" || die "cannot list running containers (docker failed): not treating that as 'app stopped'"
+  [ -z "$out" ] || die "$PROD_APP is running: stop it first (a visitor would see a half-filled catalogue)"
+  out="$(d ps -q --filter "name=^$PROD_PG\$" --filter status=running)" || die "cannot list running containers"
+  [ -n "$out" ] || die "$PROD_PG is not running"
+}
+# One container run; $1 network, $2 env source, then the script's arguments. RUNX holds extra docker args (mounts, MEDIA_DIR).
+RUNX=()
 run_script() {
-  local net="$1" src="$2" envf; shift 2
+  local net="$1" src="$2" envf out="$WORKROOT/last-run.out" rc=0 kept; shift 2
   envf="$(mktemp "$WORKROOT/env.XXXXXX")"; rm -f -- "$envf"
   build_env "$src" "$envf" || die "could not build the env file from $src"
-  local out="$WORKROOT/last-run.out" rc=0
   DTIMEOUT=1800 d run --rm --name "content-copy-$MODE" --network "$net" --user 1000:1000 --read-only --cap-drop ALL \
     --security-opt no-new-privileges --memory 768m --memory-swap 768m --pids-limit 128 --tmpfs /tmp:rw,nosuid,nodev,size=64m \
     -v "$WORK:/work" "${RUNX[@]}" --env-file "$envf" --entrypoint node "$IMAGE" --import tsx scripts/copy-content.ts "$@" >"$out" 2>&1 || rc=$?
-  rm -f -- "$envf"; head -60 "$out"; return "$rc"
+  rm -f -- "$envf"; chmod 600 "$out"
+  # Only count lines of the script's own report reach the terminal; everything else stays in the root-only file.
+  kept="$(grep -E '^(export|import|globals|collections|media|hostnames|dry run|applied|created|updated|skipped|rows)[A-Za-z0-9 :=,_./()-]{0,160}$' "$out" | head -40 || true)"
+  [ -z "$kept" ] || printf '%s\n' "$kept"
+  say "container exit $rc; $(( $(wc -l < "$out") - $(printf '%s' "$kept" | grep -c . || true) )) other lines withheld (in $out, root only)"
+  return "$rc"
 }
-RUNX=()
 
 case "$MODE" in
   export)
@@ -80,33 +96,37 @@ case "$MODE" in
     RUNX=(-v "$PREVIEW_MEDIA:/app/media:ro" -e MEDIA_DIR=/app/media)
     run_script sophomores-review-db "$PREVIEW_ENV" export --out /work/content.json || die "export failed"
     { [ -s "$WORK/content.json" ] && [ -f "$WORK/media-manifest.txt" ]; } || die "export wrote no content.json or manifest"
-    echo "$(sha "$WORK/content.json")" > "$WORKROOT/exported.sha"
-    say "exported: content.json sha256 $(cut -c1-16 "$WORKROOT/exported.sha"), $(wc -l < "$WORK/media-manifest.txt" | tr -d ' ') media files in the manifest" ;;
-  import|import-apply)
-    check_image
-    exec 6>"$PROD_LOCK"; flock -w 60 6 || die "the production deploy lock is busy"
-    [ "$(d inspect -f '{{.State.Running}}' "$PROD_APP" 2>/dev/null || echo false)" != true ] || die "$PROD_APP is running: stop it first (a visitor would see a half-filled catalogue)"
-    [ "$(d inspect -f '{{.State.Running}}' sophomores-production-pg)" = true ] || die "sophomores-production-pg is not running"
-    [ -s "$WORK/content.json" ] && [ "$(sha "$WORK/content.json")" = "$(cat "$WORKROOT/exported.sha" 2>/dev/null)" ] || die "content.json is missing or is not the file the export wrote"
-    if [ "$MODE" = import ]; then
-      run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json || die "dry run failed"
-      sha "$WORK/content.json" > "$WORKROOT/dryrun.sha"; say "DRY RUN done for content.json $(cut -c1-16 "$WORKROOT/dryrun.sha"); nothing was written"
-    else
-      [ "$(sha "$WORK/content.json")" = "$(cat "$WORKROOT/dryrun.sha" 2>/dev/null)" ] || die "no dry run of this exact content.json: run import first"
-      run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --apply || die "import failed (re-running is safe: documents are updated in place by id)"
-      sha "$WORK/content.json" > "$WORKROOT/applied.sha"; say "IMPORT APPLIED for content.json $(cut -c1-16 "$WORKROOT/applied.sha")"
-    fi ;;
+    { sha "$WORK/content.json"; sha "$WORK/media-manifest.txt"; } > "$WORKROOT/exported.sha"
+    say "exported: content.json $(sed -n 1p "$WORKROOT/exported.sha" | cut -c1-16), manifest $(sed -n 2p "$WORKROOT/exported.sha" | cut -c1-16), $(wc -l < "$WORK/media-manifest.txt" | tr -d ' ') files listed" ;;
   media)
-    [ -f "$WORK/media-manifest.txt" ] || die "no media-manifest.txt: run export first"
-    [ -s "$WORKROOT/applied.sha" ] || die "the import has not been applied; copy files after it"
-    n=0; skipped=0; created=()
+    production_guard
+    [ -f "$WORK/media-manifest.txt" ] && [ "$(sed -n 1p "$WORKROOT/exported.sha" 2>/dev/null)" = "$(sha "$WORK/content.json")" ] \
+      && [ "$(sed -n 2p "$WORKROOT/exported.sha")" = "$(sha "$WORK/media-manifest.txt")" ] || die "content.json or the manifest is not what the export wrote"
+    n=0; skipped=0
     while IFS= read -r f || [ -n "$f" ]; do
       [[ "$f" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "an unsafe filename in the manifest"
-      [ -f "$PREVIEW_MEDIA/$f" ] && [ ! -L "$PREVIEW_MEDIA/$f" ] || die "a manifest file is missing or a link in preview media"
+      { [ -f "$PREVIEW_MEDIA/$f" ] && [ ! -L "$PREVIEW_MEDIA/$f" ]; } || die "a manifest file is missing or a link in preview media"
       if [ -e "$PROD_MEDIA/$f" ]; then [ "$(sha "$PREVIEW_MEDIA/$f")" = "$(sha "$PROD_MEDIA/$f")" ] || die "a different file already exists in production media"; skipped=$((skipped + 1)); continue; fi
       cp -p -- "$PREVIEW_MEDIA/$f" "$PROD_MEDIA/$f.tmp" && chown 1000:1000 "$PROD_MEDIA/$f.tmp" && sync -- "$PROD_MEDIA/$f.tmp" && mv -- "$PROD_MEDIA/$f.tmp" "$PROD_MEDIA/$f"
       [ "$(sha "$PREVIEW_MEDIA/$f")" = "$(sha "$PROD_MEDIA/$f")" ] || { rm -f -- "$PROD_MEDIA/$f"; die "sha256 differs after copying a media file; removed it"; }
-      created+=("$f"); n=$((n + 1))
+      n=$((n + 1))
     done < "$WORK/media-manifest.txt"
-    say "media: $n copied and verified by sha256, $skipped already identical in production" ;;
+    sha "$WORK/media-manifest.txt" > "$WORKROOT/media.done"
+    say "media: $n copied and verified by sha256, $skipped already identical; manifest $(cut -c1-16 "$WORKROOT/media.done") is in place" ;;
+  import|import-apply)
+    check_image
+    production_guard
+    [ "$(sed -n 1p "$WORKROOT/exported.sha" 2>/dev/null)" = "$(sha "$WORK/content.json" 2>/dev/null)" ] || die "content.json is not the file the export wrote"
+    [ "$(sed -n 2p "$WORKROOT/exported.sha")" = "$(cat "$WORKROOT/media.done" 2>/dev/null)" ] || die "the media step has not run for this export's manifest"
+    ident="$(printf '%s\n%s\n%s\n' "$(sed -n 1p "$WORKROOT/exported.sha")" "$IMAGE" "$(d inspect -f '{{.Id}}' "$PROD_PG")")" || die "cannot read the production DB container"
+    RUNX=(-v "$PROD_MEDIA:/app/media" -e MEDIA_DIR=/app/media)          # writable: the importer writes the uploads
+    if [ "$MODE" = import ]; then
+      run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --expect-db "$PROD_DB" || die "dry run failed"
+      printf '%s' "$ident" > "$WORKROOT/dryrun.ident"; say "DRY RUN done; bound to this content, image and database container; nothing was written"
+    else
+      [ "$(cat "$WORKROOT/dryrun.ident" 2>/dev/null)" = "$ident" ] || die "no dry run for this exact content, image and database container: run import first"
+      [ -s "$WORKROOT/admin-email" ] && [ "$(stat -c '%U %a' "$WORKROOT/admin-email")" = "root 600" ] || die "$WORKROOT/admin-email is missing or not root 0600"
+      run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --expect-db "$PROD_DB" --as-email "$(head -n1 "$WORKROOT/admin-email")" --apply || die "import failed (re-running is safe: documents are updated in place by id)"
+      printf '%s' "$ident" > "$WORKROOT/applied.ident"; say "IMPORT APPLIED; the app can be started"
+    fi ;;
 esac

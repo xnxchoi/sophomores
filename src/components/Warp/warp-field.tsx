@@ -545,11 +545,16 @@ void main() {
   );
 }
 
-function FieldMessage() {
+/**
+ * Shown when the field can't render. `live` only where it replaces the field after a real failure (FieldBoundary,
+ * FieldFallback): as the Canvas's fallback it is canvas fallback content, in the accessibility tree on every load
+ * even when WebGL works, so there it is plain text and never announced.
+ */
+function FieldMessage({ live = false }: { live?: boolean }) {
   const t = useTranslations("System");
   return (
     <p
-      role="status"
+      role={live ? "status" : undefined}
       className="absolute inset-x-6 bottom-28 text-center text-xs text-foreground/60"
     >
       {t("webglUnavailable")}
@@ -559,7 +564,7 @@ function FieldMessage() {
 
 function FieldFallback({ onReady }: Pick<Props, "onReady">) {
   useEffect(onReady, [onReady]);
-  return <FieldMessage />;
+  return <FieldMessage live />;
 }
 
 class FieldBoundary extends Component<

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMotionValueEvent, type MotionValue } from "motion/react";
-import { isNavigating } from "@/components/shell/site-scroll";
+import { isNavigating, useScrollStops } from "@/components/shell/site-scroll";
+import { flickGesture } from "@/lib/motion-tokens";
 import { useLenisScrollProgress } from "@/components/shell/use-lenis-scroll-progress";
 
 export type SectionStepsResult = {
@@ -45,6 +46,15 @@ export function useSectionSteps(
 
   const scrollYForStep = (stepIndex: number) =>
     range.current.from + (range.current.to - range.current.from) * ((stepIndex + 0.5) / steps);
+
+  // One gesture, one beat (owner, 5 Dec): a gesture stops at this section's start and at the start of each step.
+  useScrollStops(() => {
+    const { from, to } = range.current;
+    if (!(to - from > 1)) return [];
+    return Array.from({ length: steps }, (_, step) =>
+      step === 0 ? from : from + ((to - from) * step) / steps + flickGesture.stopMarginPx
+    );
+  });
 
   return { progressMotion, step, active, scrollYForStep };
 }

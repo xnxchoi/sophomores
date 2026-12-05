@@ -6,7 +6,7 @@ import { processFrame } from "motion/react";
 import type Lenis from "lenis";
 import type { LenisOptions } from "lenis";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-import { siteScroll, navigationTiming, type BeatLockTiming } from "@/lib/motion-tokens";
+import { siteScroll, navigationTiming, flickGesture, type BeatLockTiming } from "@/lib/motion-tokens";
 
 /**
  * The page clock is Tempus (owner, 2 Dec: "that Lenis clock thing can just become a Tempus thing"), as on The
@@ -46,6 +46,102 @@ export function useScrollLock(active: boolean) {
       if (scrollHolds.size === 0) lenis.start();
     };
   }, [active, lenis]);
+}
+
+// Scroll stops (owner, 5 Dec: "A single flick should not fucking skip over everything"; flickGesture). Sections
+// register where a gesture must stop: their start and each step's start (useSectionSteps), the warp's phases.
+const scrollStopSources = new Set<{ current: () => readonly number[] }>();
+
+/** Registers scroll positions (px) that one gesture may not carry the page past. `read` is called once per gesture. */
+export function useScrollStops(read: () => readonly number[]) {
+  const source = useRef(read);
+  source.current = read;
+  useEffect(() => {
+    scrollStopSources.add(source);
+    return () => {
+      scrollStopSources.delete(source);
+    };
+  }, []);
+}
+
+// The gesture the latest wheel or touch belongs to. `freshEvent` is the event that started it: a wheel after a gap, a
+// wheel larger than the one before it, a change of direction, or a touchstart. Everything else is its tail.
+const gesture = {
+  freshEvent: null as Event | null,
+  lastAt: Number.NEGATIVE_INFINITY,
+  lastMagnitude: 0,
+  direction: 0,
+  stop: null as number | null,
+  done: false
+};
+
+function classifyWheel(event: WheelEvent) {
+  const magnitude = Math.abs(event.deltaY);
+  const direction = Math.sign(event.deltaY);
+  const fresh =
+    event.timeStamp - gesture.lastAt > flickGesture.tailGapMs ||
+    direction !== gesture.direction ||
+    magnitude > gesture.lastMagnitude * flickGesture.riseRatio + flickGesture.riseFloor;
+  gesture.lastAt = event.timeStamp;
+  gesture.lastMagnitude = magnitude;
+  if (direction !== 0) gesture.direction = direction;
+  if (fresh) gesture.freshEvent = event;
+}
+
+function nextStop(from: number, direction: number): number | null {
+  let best: number | null = null;
+  for (const source of scrollStopSources)
+    for (const stop of source.current()) {
+      const ahead = (stop - from) * direction;
+      if (ahead < flickGesture.minStopDistancePx) continue;
+      if (best === null || ahead < (best - from) * direction) best = stop;
+    }
+  return best;
+}
+
+/** Where a scroll that started this gesture may go: `target`, or the gesture's stop if `target` passes it. */
+function capToStop(target: number): number {
+  const { stop, direction } = gesture;
+  if (stop === null) return target;
+  return (target - stop) * direction > 0 ? stop : target;
+}
+
+/**
+ * Lenis's virtualScroll hook (runs before Lenis moves the page, also while it is stopped). A fresh gesture finds its
+ * stop; a wheel or a syncTouch release (inertia) that would carry the page past it eases to the stop instead, and the
+ * rest of that gesture is dropped. A finger dragging the page is never stopped.
+ */
+function limitGesture(lenis: Lenis, data: { deltaY: number; event: WheelEvent | TouchEvent }): boolean {
+  const { event } = data;
+  const fresh = gesture.freshEvent === event;
+  if (fresh) {
+    gesture.done = false;
+    const direction = Math.sign(data.deltaY);
+    gesture.stop = direction === 0 ? null : nextStop(lenis.targetScroll, direction);
+  }
+  if (lenis.isStopped) return true;
+  const isWheel = event.type === "wheel";
+  const isRelease = event.type === "touchend" && lenis.options.syncTouch;
+  if (!isWheel && !isRelease) return true;
+  const drop = () => {
+    if (event.cancelable) event.preventDefault();
+    return false;
+  };
+  if (gesture.done) return drop();
+  const delta = isRelease
+    ? Math.sign(data.deltaY) * Math.abs(lenis.velocity) ** lenis.options.touchInertiaExponent
+    : data.deltaY;
+  // A touch gesture's direction is known only at its release: its stop is found then.
+  if (isRelease && gesture.stop === null && delta !== 0) {
+    gesture.direction = Math.sign(delta);
+    gesture.stop = nextStop(lenis.targetScroll, gesture.direction);
+  }
+  const target = lenis.targetScroll + delta;
+  const capped = capToStop(target);
+  if (capped === target) return true;
+  gesture.done = true;
+  lenis.scrollTo(capped);
+  return drop();
 }
 
 // The beat lock (blink.capital's `lock(duration, grace)`, DuULU8RX.js). One at a time, like theirs.
@@ -98,8 +194,9 @@ export function lockBeat({ duration, grace }: BeatLockTiming) {
   const graceTimer = window.setTimeout(() => (graceOver = true), grace);
   const timer = window.setTimeout(releaseBeatLock, duration);
   const onWheel = (event: WheelEvent) => {
-    if (!graceOver) return;
-    const target = (lenis.targetScroll ?? 0) + event.deltaY;
+    // A flick's own tail never releases the lock; a new wheel gesture does (owner, 5 Dec).
+    if (!graceOver || gesture.freshEvent !== event) return;
+    const target = capToStop((lenis.targetScroll ?? 0) + event.deltaY);
     releaseBeatLock();
     lenis.scrollTo(target);
   };
@@ -153,10 +250,22 @@ function BeatLockInput() {
         releaseBeatLock();
       }
     };
+    const onTouchStart = (event: TouchEvent) => {
+      gesture.freshEvent = event;
+      gesture.direction = 0;
+      gesture.stop = null;
+      gesture.done = false;
+    };
+    window.addEventListener("wheel", classifyWheel, { capture: true, passive: true });
+    window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
+    lenis.options.virtualScroll = (data) => limitGesture(lenis, data);
     document.addEventListener("click", onPress, true);
     window.addEventListener("keydown", onKeyDown, { passive: true });
     return () => {
       offGesture();
+      window.removeEventListener("wheel", classifyWheel, { capture: true });
+      window.removeEventListener("touchstart", onTouchStart, { capture: true });
+      lenis.options.virtualScroll = undefined;
       document.removeEventListener("click", onPress, true);
       window.removeEventListener("keydown", onKeyDown);
       releaseBeatLock();

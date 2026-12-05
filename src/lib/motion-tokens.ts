@@ -48,6 +48,25 @@ export const warpScroll = {
   wheelMultiplier: 1
 } as const satisfies LenisOptions;
 
+/**
+ * One gesture, one beat (owner, 5 Dec: "A single flick should not fucking skip over everything"). A trackpad flick keeps
+ * sending wheel events for one to two seconds after the fingers lift, each the same size or smaller than the last and
+ * about a frame apart; the page moves by their whole sum (2-6 screens). A gesture may carry the scroll only to the next
+ * scroll stop (a section's start, each step's start, the warp's phases); the rest of it is dropped.
+ * - `tailGapMs`: a wheel event more than this after the last one starts a new gesture (a mouse notch at a reading pace
+ *   arrives about 100 ms apart, so every notch is its own gesture).
+ * - `riseRatio`/`riseFloor`: a delta larger than the last x ratio + floor is a fresh swipe, not the tail.
+ * - `stopMarginPx`: a stop sits this far inside the step it starts; `minStopDistancePx`: a stop nearer than this to
+ *   where the gesture began is already reached.
+ */
+export const flickGesture = {
+  tailGapMs: 50,
+  riseRatio: 1.3,
+  riseFloor: 2,
+  stopMarginPx: 1,
+  minStopDistancePx: 4
+} as const;
+
 /** How long a beat lock holds the page (ms), and after how long a new wheel or touch may release it. */
 export type BeatLockTiming = Readonly<{ duration: number; grace: number }>;
 

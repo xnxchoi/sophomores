@@ -5,6 +5,7 @@ import {
   type MaterialLightingWeights
 } from "./body-material";
 import { FLAME_BLEND_WEIGHTS, FLAME_NEW_MOTION_PACE } from "./blend";
+import { FLAME_APPEARANCE } from "../appearance";
 
 /** CPU mirror of the shared UV transform for continuity regression sampling. */
 export function ignitionUvSample(
@@ -61,6 +62,7 @@ export function createGasFlameShader(
       .replace("__COLOR_NG__", w.color.next.toFixed(2))
       .replace("__ANIMATION_NG__", w.animation.next.toFixed(2))
       .replace("__MOTION_PACE__", pace.toFixed(2))
+      .replace("__CATCH_FLASH__", FLAME_APPEARANCE.ignitionCatch.flashMix.toFixed(2))
   );
 }
 
@@ -132,7 +134,7 @@ void main() {
     float pilot = smoothstep(0.0, .18, progress);
     gl_FragColor.a *= catchGain * pilot;
     float flash = smoothstep(.22, .38, progress) * (1.0 - smoothstep(.48, .70, progress));
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.63, .78, .91), flash * .06);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.63, .78, .91), flash * __CATCH_FLASH__);
   }
   applyApprovedBlend(vUv);
   vec3 sparkLight = ignitionCrackles(vUv, progress);

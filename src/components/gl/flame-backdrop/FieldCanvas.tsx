@@ -25,6 +25,7 @@ import { canPlayField } from "./field/playback";
 import { advanceFieldTime } from "./field/runtime";
 import {
   advanceIgnition,
+  ignitionSwell,
   INITIAL_IGNITION,
   latchReverseIntent,
   latestViewportIntersection,
@@ -368,7 +369,9 @@ function FieldPlane({
     values.uTime.value = seconds % config.motion.loopSeconds;
     values.uMotionTime.value = seconds;
     values.uColorTime.value = seconds;
-    values.uEmissionGain.value = emissionGainAt(seconds);
+    // The catch swells above the resting glow and settles (FLAME_APPEARANCE.ignitionCatch).
+    values.uEmissionGain.value =
+      emissionGainAt(seconds) * (ignition ? ignitionSwell(ignitionState.current.progress) : 1);
     values.uIgnitionProgress.value = ignition
       ? ignitionState.current.progress
       : 1;

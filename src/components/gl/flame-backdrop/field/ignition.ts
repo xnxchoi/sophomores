@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { FLAME_APPEARANCE } from '../appearance';
 
 /** Reference opening is approximately .2s; hold it 50% longer before the gas catches. */
 export const IGNITION_TIMING = {
@@ -24,6 +25,15 @@ export function latestViewportIntersection(entries: ReadonlyArray<{ readonly isI
 
 function finite(value: number, nonnegative = false): void {
   if (!Number.isFinite(value) || (nonnegative && value < 0)) throw new RangeError('Ignition values must be finite and clocks nonnegative.');
+}
+
+/** The catch's light swell: 1 at rest, rising to 1 + swellGain at swellPeak, back to 1 by swellEnd. */
+export function ignitionSwell(progress: number): number {
+  const { swellGain, swellPeak, swellEnd } = FLAME_APPEARANCE.ignitionCatch;
+  if (progress <= 0 || progress >= swellEnd) return 1;
+  const rise = MathUtils.smoothstep(progress, 0, swellPeak);
+  const fall = 1 - MathUtils.smoothstep(progress, swellPeak, swellEnd);
+  return 1 + swellGain * rise * fall;
 }
 
 /** Linear reference time; the shader owns the catch, rapid base spread and plume rise. */

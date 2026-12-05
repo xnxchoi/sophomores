@@ -96,7 +96,7 @@ export const sectionLengths = {
   problemCaptionBVh: 100,
   orbToWarpVh: 200,
   heroVh: 200,
-  textsVh: 400, // join (owner, 5 Dec: "Longer section"): Blink's 300vh for 3 texts, 100vh more for our 4th
+  textsVh: 500, // join (owner, 5 Dec: "Longer section"): Blink 300vh for 3 texts; 400vh measured short (4th text 13 ms after the section left at a normal pace), so 500vh
 } as const;
 
 /** Part 1 problem aurora look: static and subdued on load before the turn into Part 6. */

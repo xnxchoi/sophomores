@@ -49,7 +49,7 @@ import {
   warpReversedTiming,
   warpScroll
 } from "@/lib/motion-tokens";
-import { lockBeat } from "@/components/shell/site-scroll";
+import { lockBeat, useScrollStops } from "@/components/shell/site-scroll";
 import { type ChapterId } from "@/lib/teaser/choreography";
 import {
   analogueRunwayHeightVh,
@@ -294,8 +294,17 @@ export const Warp = () => {
   const inView =
     problemInView || orbToWarpInView || preludeInView || coronaInView;
 
-  const { scrollYProgress: orbToWarpProgress } = useLenisScrollProgress(orbToWarpRef, ["start start", "end end"]);
-  const { scrollYProgress: runwayProgress } = useLenisScrollProgress(runway, ["start start", "end end"]);
+  const { scrollYProgress: orbToWarpProgress, range: orbToWarpRange } = useLenisScrollProgress(orbToWarpRef, ["start start", "end end"]);
+  const { scrollYProgress: runwayProgress, range: runwayRange } = useLenisScrollProgress(runway, ["start start", "end end"]);
+  // One gesture, one beat (owner, 5 Dec): a gesture stops at the hand-over into the warp, at the end of the reversed run,
+  // at the end of the reveal, and at the end of the runway.
+  useScrollStops(() => {
+    const handover = orbToWarpRange.current;
+    const { from, to } = runwayRange.current;
+    const stops = handover.to - handover.from > 1 ? [handover.from] : [];
+    if (to - from > 1) stops.push(from + (to - from) * REVERSE_END, from + (to - from) * REVEAL_END, to);
+    return stops;
+  });
   const coronaProgress = useTransform(heroProgress, [0, 1], [0, 1]);
 
   // Overall forward study progress (0..0.7 in Part 5, 0.7..1.0 in Part 6 Hero).

@@ -1585,6 +1585,11 @@
       "signingOut": "로그아웃하는 중…",
       "accountDetails": "계정 정보",
       "displayName": "이름",
+      "editName": "수정",
+      "saveName": "저장",
+      "savingName": "저장 중",
+      "cancelEdit": "취소",
+      "nameSaveFailed": "이름을 저장하지 못했어요. 1~60자로 입력한 뒤 다시 시도해 주세요.",
       "notProvided": "정보 없음",
       "membershipStatus": {
         "applicant": "승인 대기",

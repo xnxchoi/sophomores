@@ -51,25 +51,35 @@ export function SavedAddresses({ principal }: { principal: string }) {
   const [makeDefault, setMakeDefault] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  // A failed "make default" keeps the list and says so on its own row, so focus stays on the control that was pressed.
+  const [defaultFailed, setDefaultFailed] = useState<string | null>(null);
   const ticket = useRef(0);
   const reading = useRef<AbortController | null>(null);
   const form = useRef<HTMLFormElement>(null);
-  // Where focus goes when an editor closes: the trigger that opened it ("new" for Add, else the address's own Edit).
-  const returnTo = useRef<"new" | string | null>(null);
+  // Where focus goes after an editor closes or an action changes the list: the first of these triggers ("new" is Add,
+  // else an address's own Edit) that is still there and enabled; failing all, the list (or the empty line) itself.
+  const returnTo = useRef<string[] | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
   const request = useCallback(async (body?: Action, signal?: AbortSignal) => {
     const mine = ++ticket.current;
-    const response = await fetch(ENDPOINT, {
-      method: body ? "POST" : "GET", credentials: "same-origin", cache: "no-store", signal,
-      headers: { "x-receipt-principal": principal, ...(body ? { "content-type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (mine !== ticket.current) throw new Superseded();
-    if (!response.ok) throw new Error("saved addresses " + response.status);
-    const docs = savedListSchema.parse(await response.json()).docs;
-    if (mine !== ticket.current) throw new Superseded();
-    return docs;
+    // Every exit checks the ticket first: an answer, a failed fetch or an unreadable body that no longer belongs to the
+    // current view is Superseded, so no caller touches the view for it.
+    try {
+      const response = await fetch(ENDPOINT, {
+        method: body ? "POST" : "GET", credentials: "same-origin", cache: "no-store", signal,
+        headers: { "x-receipt-principal": principal, ...(body ? { "content-type": "application/json" } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (mine !== ticket.current) throw new Superseded();
+      if (!response.ok) throw new Error("saved addresses " + response.status);
+      const docs = savedListSchema.parse(await response.json()).docs;
+      if (mine !== ticket.current) throw new Superseded();
+      return docs;
+    } catch (error) {
+      if (error instanceof Superseded || mine !== ticket.current) throw new Superseded();
+      throw error;
+    }
   }, [principal]);
 
   // The retry press reads again through the effect's own reader.
@@ -85,7 +95,7 @@ export function SavedAddresses({ principal }: { principal: string }) {
         const docs = await request(undefined, controller.signal);
         setView({ kind: "ready", docs });
       } catch (error) {
-        if (!(error instanceof Superseded) && !controller.signal.aborted) setView({ kind: "error" });
+        if (!(error instanceof Superseded)) setView({ kind: "error" });
       }
     };
     const conceal = () => {
@@ -93,7 +103,7 @@ export function SavedAddresses({ principal }: { principal: string }) {
       reading.current?.abort();
       reading.current = null;
       // Drop the list, any half-typed address and any pending save before the browser can keep the page in its cache.
-      flushSync(() => { setView({ kind: "loading" }); setEditing(null); setDraft(blank); setSaving(false); setSaveFailed(false); });
+      flushSync(() => { setView({ kind: "loading" }); setEditing(null); setDraft(blank); setSaving(false); setSaveFailed(false); setDefaultFailed(null); });
     };
     reload.current = () => { void load(); };
     const stop = watchPrivateView({ conceal, reveal: () => { void load(); } });
@@ -103,17 +113,20 @@ export function SavedAddresses({ principal }: { principal: string }) {
     return () => { ticket.current++; reading.current?.abort(); stop(); stopSession(); };
   }, [request]);
 
-  // Focus follows the editor: into its first field when it opens, back to its trigger when it closes.
+  // Focus follows the editor and the list: into the editor's first field when it opens; after it closes or an action
+  // removes or disables the focused control, to the nearest trigger still there, never to the page body.
   useEffect(() => {
     if (editing !== null) {
       form.current?.querySelector<HTMLInputElement>("input:not([type=hidden])")?.focus();
       return;
     }
-    const target = returnTo.current;
-    if (target === null) return;
+    const targets = returnTo.current;
+    if (targets === null || view.kind !== "ready") return;
     returnTo.current = null;
-    root.current?.querySelector<HTMLElement>(`[data-address-trigger="${CSS.escape(target)}"]`)?.focus();
-  }, [editing]);
+    const usable = targets.map((target) => root.current?.querySelector<HTMLButtonElement>(`[data-address-trigger="${CSS.escape(target)}"]`))
+      .find((node) => node && !node.disabled);
+    (usable ?? root.current?.querySelector<HTMLElement>("[data-address-fallback]"))?.focus();
+  }, [editing, view]);
 
   const act = async (body: Action) => {
     try {
@@ -125,8 +138,9 @@ export function SavedAddresses({ principal }: { principal: string }) {
   };
   const open = (target: "new" | Saved) => {
     setSaveFailed(false);
+    setDefaultFailed(null);
     setMakeDefault(false);
-    returnTo.current = target === "new" ? "new" : target.id;
+    returnTo.current = target === "new" ? ["new"] : [target.id];
     setEditing(target === "new" ? "new" : target.id);
     setDraft(target === "new" ? blank : addressOf(target));
   };
@@ -169,9 +183,9 @@ export function SavedAddresses({ principal }: { principal: string }) {
       </div>
     </form>;
     body = <div className="grid gap-6">
-      {docs.length > 0 ? <ul aria-label={t("listLabel")} className="divide-y divide-border border-y border-border">
+      {docs.length > 0 ? <ul aria-label={t("listLabel")} tabIndex={-1} data-address-fallback="" className="divide-y divide-border border-y border-border outline-none">
         {docs.map((saved) => <li key={saved.id} className="py-5">
-          {editing === saved.id ? editor : <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          {editing === saved.id ? editor : <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
             <address className="grid gap-0.5 text-sm leading-relaxed not-italic [overflow-wrap:anywhere]">
               <span className="flex flex-wrap items-center gap-2 text-base font-medium">{saved.recipientName}{saved.isDefault && <Badge size="sm">{t("default")}</Badge>}</span>
               <span className="text-muted-foreground">{saved.phone}</span>
@@ -182,14 +196,24 @@ export function SavedAddresses({ principal }: { principal: string }) {
             <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1">
               <TextAction label={t("edit")} trigger={saved.id} disabled={editing !== null} onClick={() => open(saved)} />
               {!saved.isDefault && <TextAction label={t("makeDefault")} disabled={editing !== null}
-                onClick={() => { void act({ action: "set-default", id: saved.id }).catch(() => setView({ kind: "error" })); }} />}
+                onClick={() => {
+                  setDefaultFailed(null);
+                  returnTo.current = [saved.id];
+                  void act({ action: "set-default", id: saved.id }).catch(() => { returnTo.current = null; setDefaultFailed(saved.id); });
+                }} />}
               <ConfirmMorph label={t("delete")} prompt={t("deletePrompt")} confirmLabel={t("delete")} cancelLabel={t("cancel")} pendingLabel={t("deleting")}
                 doneLabel={t("deleted")} errorLabel={t("deleteFailed")} retryLabel={t("retry")} disabled={editing !== null}
-                onConfirm={() => act({ action: "delete", id: saved.id })} />
+                onConfirm={() => {
+                  // The row goes away with its control: focus moves to the next row, else the previous one, else Add.
+                  const at = docs.findIndex(({ id }) => id === saved.id);
+                  returnTo.current = [docs[at + 1]?.id, docs[at - 1]?.id, "new"].filter((id): id is string => Boolean(id));
+                  return act({ action: "delete", id: saved.id });
+                }} />
             </div>
+            {defaultFailed === saved.id && <p role="status" className="text-sm leading-5 sm:basis-full">{t("makeDefaultFailed")}</p>}
           </div>}
         </li>)}
-      </ul> : editing !== "new" && <p className="text-base text-muted-foreground">{t("empty")}</p>}
+      </ul> : editing !== "new" && <p tabIndex={-1} data-address-fallback="" className="text-base text-muted-foreground outline-none">{t("empty")}</p>}
       {editing === "new" ? <div className="border-t border-border pt-5">{editor}</div>
         : <div className="grid justify-items-start gap-2">
           <ArcButton type="button" variant="secondary" data-address-trigger="new" disabled={editing !== null || docs.length >= LIMIT} onClick={() => open("new")}>{t("add")}</ArcButton>

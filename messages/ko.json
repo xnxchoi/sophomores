@@ -1653,6 +1653,7 @@
       "cancel": "취소",
       "default": "기본 배송지",
       "makeDefault": "기본 배송지로 설정",
+      "makeDefaultFailed": "기본 배송지로 설정하지 못했어요. 다시 시도해 주세요.",
       "useAsDefault": "기본 배송지로 사용",
       "delete": "삭제",
       "deletePrompt": "이 배송지를 삭제할까요?",

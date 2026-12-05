@@ -56,13 +56,15 @@ test("the cart's write hook and its item endpoints use the account check; paymen
   // Generic collection endpoints remain closed; the client uses the private member projection.
   assert.match(source, /access: \{ admin: deny, create: deny, read: deny, update: deny, delete: deny \}/);
   const checkout = readFileSync(new URL("../../../src/components/commerce/checkout.tsx", import.meta.url), "utf8");
-  assert.match(checkout, /addressesSlug=\{SAVED_ADDRESSES_PATH as CollectionSlug\}/);
+  assert.match(checkout, /addressesSlug=\{NO_ADDRESS_BOOK_PATH as CollectionSlug\}/);
 });
 
-test("the plugin address list uses the same private owner-scoped read as checkout", async () => {
+test("the plugin list is inert; owner-scoped addresses require the exact rendered principal", async () => {
   const { SAVED_ADDRESSES_PATH } = await import("../../../src/lib/commerce/contracts");
   const source = readFileSync(new URL("../../../src/lib/commerce/account-services.ts", import.meta.url), "utf8");
-  assert.match(source, /accountService\(savedAddressPath, "get", readSavedAddresses, true\)/);
+  assert.match(source, /accountService\(savedAddressPath, "get", readSavedAddresses\)/);
+  assert.match(source, /docs: \[\], totalDocs: 0/);
+  assert.match(source, /expected !== `users:/);
   assert.match(source, /"Cache-Control": "private, no-store"/);
   assert.equal(SAVED_ADDRESSES_PATH, "commerce/saved-addresses");
 });

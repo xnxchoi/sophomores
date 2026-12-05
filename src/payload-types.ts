@@ -2415,6 +2415,7 @@ export interface CommerceOrderRequest {
   reason: 'changed-mind' | 'damaged' | 'wrong-item' | 'late' | 'other';
   note?: string | null;
   decisionReason?: string | null;
+  progress?: unknown;
   decidedAt?: string | null;
   decidedBy?: (string | null) | Admin;
   updatedAt: string;
@@ -4097,6 +4098,7 @@ export interface CommerceOrderRequestsSelect<T extends boolean = true> {
   reason?: T;
   note?: T;
   decisionReason?: T;
+  progress?: T;
   decidedAt?: T;
   decidedBy?: T;
   updatedAt?: T;

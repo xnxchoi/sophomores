@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { APIError, type PayloadRequest } from "payload";
 import { z } from "zod";
 import { isCmsSuperAdmin } from "@/lib/auth/access";
-import { createCommerce, findCommerce, inPaymentTransaction, lockCommerce, updateCommerce } from "./_shared/transaction";
+import { createCommerce, findCommerce, inPaymentTransaction, lockCommerce, readCommerce, relationshipID, updateCommerce } from "./_shared/transaction";
 import { refundableOrderStatuses } from "./order-refund";
 import { refundPolicy, refundTerms } from "./refund-policy";
-import { requestOrderRefund, type RefundDependencies } from "./payments/refund";
+import { findRefundRequest, requestOrderRefund, type RefundDependencies } from "./payments/refund";
 
 const collection = "commerce-order-requests" as const;
 const requestKind = z.enum(["cancel", "return", "exchange"]);
@@ -16,10 +16,17 @@ export const orderRequestInput = z.strictObject({
 });
 export const orderRequestDecision = z.strictObject({
   action: z.literal("order-request-decision"), orderID: z.uuid(), requestID: z.uuid(),
-  decision: z.enum(["approve", "decline", "complete-exchange"]), reason: z.string().trim().min(1).max(200),
+  decision: z.enum(["approve", "decline", "receive-return", "inspect-return", "refund-return", "complete-exchange"]), reason: z.string().trim().min(1).max(200),
 });
+const evidence = z.strictObject({ at: z.iso.datetime(), by: z.string().min(1), reason: z.string().min(1).max(200) });
+const progressSchema = z.strictObject({
+  received: evidence.optional(), inspected: evidence.optional(), refundDispatches: z.int().positive().optional(),
+  declined: evidence.optional(),
+}).refine((value) => !value.inspected || !!value.received);
+const progressOf = (record: RequestRecord) => progressSchema.parse(record.progress ?? {});
+
 type Order = {
-  id: string; status?: string | null; commerceVersion?: unknown; commerceSnapshot?: unknown;
+  id: string; transactions?: unknown; status?: string | null; commerceVersion?: unknown; commerceSnapshot?: unknown;
   fulfillment?: { status?: string | null; deliveredAt?: string | null } | null;
   commerceRefund?: { refundedAt?: string | null } | null;
   amount?: number | null; paymentMethod?: string | null; paymentProvider?: string | null; transferConfirmedAt?: string | null;
@@ -27,7 +34,7 @@ type Order = {
 type RequestRecord = {
   id: string; kind: z.infer<typeof requestKind>; reason: z.infer<typeof requestReason>;
   state: "requested" | "approved" | "declined" | "completed";
-  note?: string | null; createdAt: string; decidedAt?: string | null;
+  progress?: unknown; note?: string | null; createdAt: string; decidedAt?: string | null;
 };
 
 async function findOrder(req: PayloadRequest, id: string, customer?: string): Promise<Order> {
@@ -35,7 +42,7 @@ async function findOrder(req: PayloadRequest, id: string, customer?: string): Pr
     id: { equals: id }, ...(customer === undefined ? {} : { customer: { equals: customer } }),
   }, limit: 1, depth: 0, overrideAccess: true, req, select: {
     status: true, commerceVersion: true, commerceSnapshot: true, fulfillment: true, commerceRefund: true,
-    amount: true, paymentMethod: true, paymentProvider: true, transferConfirmedAt: true,
+    amount: true, transactions: true, paymentMethod: true, paymentProvider: true, transferConfirmedAt: true,
   } });
   const order = docs[0];
   if (!order || order.commerceVersion !== "commerce-v1") throw new APIError("Order unavailable", 404);
@@ -53,7 +60,14 @@ export async function readLatestStaffOrderRequest(req: PayloadRequest, orderID: 
   const [request] = await readRequests(req, orderID);
   if (!request) return null;
   const { id, kind, state, reason, note, createdAt, decidedAt } = request;
-  return { id, kind, state, reason, note, createdAt, decidedAt };
+  const progress = progressOf(request);
+  const order = state === "approved" ? await findOrder(req, orderID) : undefined;
+  const linked = Array.isArray(order?.transactions) && order.transactions.length === 1;
+  const refund = linked && order ? await refundLedgerFor(req, order) : undefined;
+  return { id, kind, state, reason, note, createdAt, decidedAt,
+    received: !!progress.received, inspected: !!progress.inspected,
+    canDecline: state === "requested" || state === "approved" && linked && await mayDecline(req, request, refund),
+  };
 }
 
 // Only called by the verified refund writer within the order-benefits transaction.
@@ -93,6 +107,12 @@ async function eligibility(req: PayloadRequest, order: Order) {
   return orderRequestEligibility(order, event?.partIStartsAt);
 }
 
+async function requestEligibility(req: PayloadRequest, order: Order): Promise<Eligibility> {
+  const available = await eligibility(req, order);
+  if (!available.action) return available;
+  return await ledgerAvailable(req, await refundLedgerFor(req, order)) ? available : { action: null, unavailable: "closed" };
+}
+
 async function project(req: PayloadRequest, order: Order, record: RequestRecord | undefined) {
   const refundedAt = order.commerceRefund?.refundedAt ?? undefined;
   const refunded = record?.state === "completed" && record.kind !== "exchange" && order.status === "refunded" && !!refundedAt;
@@ -100,7 +120,7 @@ async function project(req: PayloadRequest, order: Order, record: RequestRecord 
     decidedAt: record.decidedAt ?? undefined, state: record.state,
     ...(refunded ? { refundAmount: order.amount, refundedAt } : {}) } : null;
   const allowed = request?.state === "requested" || request?.state === "approved" ?
-    { action: null, unavailable: "closed" as const } : await eligibility(req, order);
+    { action: null, unavailable: "closed" as const } : await requestEligibility(req, order);
   return { ...allowed, request, returnUntil: null };
 }
 
@@ -126,7 +146,7 @@ export async function submitOrderRequest(req: PayloadRequest, customer: string, 
       if (previous.kind !== input.kind || previous.reason !== input.reason || (previous.note ?? "") !== (input.note ?? "")) throw unavailable();
       return project(req, order, current);
     }
-    if (current?.state === "requested" || current?.state === "approved" || !admits(await eligibility(req, order), input.kind)) throw unavailable();
+    if (current?.state === "requested" || current?.state === "approved" || !admits(await requestEligibility(req, order), input.kind)) throw unavailable();
     await createCommerce(req, collection, { order: order.id, replayKey, kind: input.kind, reason: input.reason,
       note: input.note, state: "requested" });
     const [created] = await readRequests(req, order.id);
@@ -134,29 +154,112 @@ export async function submitOrderRequest(req: PayloadRequest, customer: string, 
   });
 }
 
+async function refundLedgerFor(req: PayloadRequest, order: Order) {
+  if (!Array.isArray(order.transactions) || order.transactions.length !== 1) throw unavailable();
+  return findRefundRequest(req, relationshipID(order.transactions[0]));
+}
+
+// A later approved request can reuse the payment's immutable provider ledger and idempotency key.
+export async function hasActiveOrderRefund(req: PayloadRequest, orderID: string) {
+  const [record] = await readRequests(req, orderID);
+  return record?.state === "approved" && !!progressOf(record).refundDispatches;
+}
+
+export async function ledgerAvailable(req: PayloadRequest, refund: Awaited<ReturnType<typeof findRefundRequest>>, requestID?: string) {
+  if (!refund) return true;
+  if (!refund.orderRequestID) return false; // An earlier standalone refund may already have reached Toss.
+  if (refund.orderRequestID === requestID) return true;
+  const previous = await readCommerce(req, collection, refund.orderRequestID);
+  return previous.state === "declined" && !progressSchema.parse(previous.progress ?? {}).refundDispatches;
+}
+
+async function mayDecline(req: PayloadRequest, record: RequestRecord, refund: Awaited<ReturnType<typeof findRefundRequest>>) {
+  return !progressOf(record).refundDispatches && await ledgerAvailable(req, refund, record.id);
+}
+
+/** Called under order-benefits by the existing refund path, including the generic admin action. */
+export async function assertOrderRequestAllowsRefund(req: PayloadRequest, orderID: string, requestID?: string) {
+  const [record] = await readRequests(req, orderID);
+  if (!requestID && record?.state !== "requested" && record?.state !== "approved") return;
+  if (!requestID || record?.id !== requestID || record.state !== "approved" ||
+      record.kind === "exchange" || (record.kind === "return" && !progressOf(record).inspected)) throw unavailable();
+}
+
+/** Fence staff resolution before the provider can be called; a failed commit cannot authorize dispatch. */
+export async function recordOrderRequestDispatch(req: PayloadRequest, orderID: string, requestID: string, permitsDispatch: () => boolean) {
+  return inPaymentTransaction(req, async () => {
+    await lockCommerce(req, [`order-benefits:${orderID}`]);
+    await assertOrderRequestAllowsRefund(req, orderID, requestID);
+    if (!permitsDispatch()) return false;
+    const [record] = await readRequests(req, orderID);
+    const progress = progressOf(record!);
+    await updateCommerce(req, collection, requestID, {
+      progress: { ...progress, refundDispatches: (progress.refundDispatches ?? 0) + 1 },
+    });
+    return true;
+  });
+}
+
+/** Called once by an acknowledged reservation that stopped locally before its POST. */
+export async function releaseUndispatchedRefund(req: PayloadRequest, orderID: string, requestID: string) {
+  return inPaymentTransaction(req, async () => {
+    await lockCommerce(req, [`order-benefits:${orderID}`]);
+    const [record] = await readRequests(req, orderID);
+    if (record?.id !== requestID || record.state !== "approved") return;
+    const { refundDispatches, ...progress } = progressOf(record);
+    if (!refundDispatches) throw unavailable();
+    await updateCommerce(req, collection, requestID, {
+      progress: refundDispatches === 1 ? progress : { ...progress, refundDispatches: refundDispatches - 1 },
+    });
+  });
+}
+
 export async function decideOrderRequest(req: PayloadRequest, input: z.infer<typeof orderRequestDecision>, deps?: RefundDependencies) {
-  if (!isCmsSuperAdmin(req.user)) throw new APIError("Administrator required", 403);
+  const staff = req.user;
+  if (!staff || !isCmsSuperAdmin(staff)) throw new APIError("Administrator required", 403);
   if (await req.transactionID) throw new Error("An order decision cannot run inside a caller transaction");
-  const kind = await inPaymentTransaction(req, async () => {
+  const dispatch = await inPaymentTransaction(req, async () => {
     await lockCommerce(req, [`order-benefits:${input.orderID}`]);
     const order = await findOrder(req, input.orderID);
     const [record] = await readRequests(req, order.id);
     if (!record || record.id !== input.requestID) throw unavailable();
-    if (input.decision === "approve" && record.state === "approved") return record.kind;
-    if (input.decision === "approve" && record.state === "completed") return null;
-    if ((input.decision === "decline" && record.state === "declined") ||
-      (input.decision === "complete-exchange" && record.kind === "exchange" && record.state === "completed")) return null;
-    if (input.decision === "complete-exchange" ? record.kind !== "exchange" || record.state !== "approved" :
-      record.state !== "requested" || (input.decision === "approve" && !admits(await eligibility(req, order), record.kind))) throw unavailable();
-    const state = input.decision === "approve" ? "approved" : input.decision === "decline" ? "declined" : "completed";
-    await updateCommerce(req, collection, record.id, { state, decidedAt: new Date().toISOString(),
-      decidedBy: req.user!.id, decisionReason: input.reason });
-    return state === "approved" ? record.kind : null;
+    const audit = { at: new Date().toISOString(), by: String(staff.id), reason: input.reason };
+    const progress = progressOf(record);
+    switch (input.decision) {
+      case "approve":
+        if (record.state === "completed") return null;
+        if (record.state === "requested" && admits(await eligibility(req, order), record.kind)) {
+          await updateCommerce(req, collection, record.id, { state: "approved", decidedAt: audit.at,
+            decidedBy: staff.id, decisionReason: audit.reason });
+        } else if (record.state !== "approved") throw unavailable();
+        return record.kind === "cancel" ? "cancel" : null;
+      case "decline":
+        if (record.state === "declined") return null;
+        if (!["requested", "approved"].includes(record.state) || !await mayDecline(req, record, await refundLedgerFor(req, order))) throw unavailable();
+        await updateCommerce(req, collection, record.id, { state: "declined", progress: { ...progress, declined: audit },
+          ...(record.state === "requested" ? { decidedAt: audit.at, decidedBy: staff.id, decisionReason: audit.reason } : {}) });
+        return null;
+      case "receive-return":
+      case "inspect-return":
+        if (record.kind === "cancel" || record.state !== "approved" ||
+            (input.decision === "inspect-return" && !progress.received)) throw unavailable();
+        const step = input.decision === "receive-return" ? "received" : "inspected";
+        if (!progress[step]) await updateCommerce(req, collection, record.id, { progress: { ...progress, [step]: audit } });
+        return null;
+      case "refund-return":
+        if (record.kind !== "return") throw unavailable();
+        if (record.state === "completed") return null;
+        if (record.state !== "approved" || !progress.inspected) throw unavailable();
+        return "return";
+      case "complete-exchange":
+        if (record.kind !== "exchange") throw unavailable();
+        if (record.state === "completed") return null;
+        if (record.state !== "approved" || !progress.inspected) throw unavailable();
+        await updateCommerce(req, collection, record.id, { state: "completed" });
+        return null;
+    }
   });
-  // Never invoke the payment provider before the decision is durably recorded.
-  if (kind === "cancel" || kind === "return") {
-    return requestOrderRefund({ req, orderID: input.orderID,
-      reason: kind === "cancel" ? "Approved cancellation request" : "Approved return request", deps });
-  }
+  if (dispatch) return requestOrderRefund({ req, orderID: input.orderID, orderRequestID: input.requestID,
+    reason: dispatch === "cancel" ? "Approved cancellation request" : "Inspected return request", deps });
   return { outcome: "decision-recorded" as const };
 }

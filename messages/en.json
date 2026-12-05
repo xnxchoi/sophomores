@@ -608,6 +608,10 @@
       "refundRefusedOtherChannel": "Not a live card payment on the current Toss keys. Nothing was sent to Toss."
     },
     "orderControls": {
+      "approveReturn": "Approve return",
+      "recordReturnReceived": "Record return received",
+      "recordReturnInspected": "Record return inspected",
+      "refundInspectedReturn": "Request refund for inspected return",
       "selectCarrier": "Select a carrier",
       "otherCarrier": "Other",
       "carrierName": "Carrier name",

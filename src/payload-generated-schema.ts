@@ -5638,6 +5638,7 @@ export const commerce_order_requests = pgTable(
     reason: enum_commerce_order_requests_reason("reason").notNull(),
     note: varchar("note"),
     decisionReason: varchar("decision_reason"),
+    progress: jsonb("progress"),
     decidedAt: timestamp("decided_at", {
       mode: "string",
       withTimezone: true,

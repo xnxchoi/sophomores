@@ -16,6 +16,7 @@ export const CommerceOrderRequests: CollectionConfig = {
     { name: "reason", type: "select", required: true, options: ["changed-mind", "damaged", "wrong-item", "late", "other"] },
     { name: "note", type: "textarea", maxLength: 500 },
     { name: "decisionReason", type: "textarea", maxLength: 200 },
+    { name: "progress", type: "json", admin: { readOnly: true } },
     { name: "decidedAt", type: "date" },
     { name: "decidedBy", type: "relationship", relationTo: "admins" },
   ],

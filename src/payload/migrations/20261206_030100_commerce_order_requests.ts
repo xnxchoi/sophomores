@@ -14,6 +14,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
       "reason" "enum_commerce_order_requests_reason" NOT NULL,
       "note" varchar,
       "decision_reason" varchar,
+      "progress" jsonb,
       "decided_at" timestamp(3) with time zone,
       "decided_by_id" uuid REFERENCES "admins"("id") ON DELETE set null,
       "updated_at" timestamp(3) with time zone DEFAULT now() NOT NULL,

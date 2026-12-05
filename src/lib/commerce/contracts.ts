@@ -103,6 +103,7 @@ export const commerceSnapshotSchema = z.strictObject({
 export type CommerceSnapshot = Readonly<Omit<z.infer<typeof commerceSnapshotSchema>, "shippingAddress"> & { shippingAddress: ShippingAddress }>;
 
 /** API path read by both the plugin client and the checkout address form. */
+export const NO_ADDRESS_BOOK_PATH = "commerce/no-address-book";
 export const SAVED_ADDRESSES_PATH = "commerce/saved-addresses";
 export const savedAddressSchema = shippingAddressSchema.extend({
   id: z.uuid(), isDefault: z.boolean(), updatedAt: z.iso.datetime(),

@@ -11,8 +11,10 @@ import type { MemberSnapshot } from "@/components/Authentication/member-auth/_sh
 import { createMemberClient, parseMemberStatus } from "@/lib/member-auth/client";
 import type { MemberCapabilities } from "@/lib/member-auth/contracts";
 import type { CommerceOffer } from "@/lib/commerce/catalogue";
-import { SAVED_ADDRESSES_PATH, shippingAddressSchema, type ShippingAddress } from "@/lib/commerce/contracts";
+import { NO_ADDRESS_BOOK_PATH, shippingAddressSchema, type ShippingAddress } from "@/lib/commerce/contracts";
 import { z } from "zod";
+import { watchPrivateView } from "@/lib/member-auth/private-view";
+import { flushSync } from "react-dom";
 import { CommercePayment } from "./payment";
 import { RefundTerms } from "./refund-terms";
 import type { RefundTerms as Terms } from "@/lib/commerce/refund-policy";
@@ -104,7 +106,7 @@ const commerceAPI: ComponentProps<typeof EcommerceProvider>["api"] = {
 
 /** The one cart/payment provider configuration, shared by checkout and the cart page (which shows the cart to everyone). */
 export function CommerceProvider({ children }: { children: ReactNode }) {
-  return <EcommerceProvider customersSlug="users" addressesSlug={SAVED_ADDRESSES_PATH as CollectionSlug} debug={false} enableVariants={false} syncLocalStorage={false}
+  return <EcommerceProvider customersSlug="users" addressesSlug={NO_ADDRESS_BOOK_PATH as CollectionSlug} debug={false} enableVariants={false} syncLocalStorage={false}
     api={commerceAPI}
     currenciesConfig={{ defaultCurrency: "KRW", supportedCurrencies: [{ code: "KRW", decimals: 0, label: "Korean Won", symbol: "₩" }] }}
     paymentMethods={[{ name: "toss", label: "Card", initiatePayment: true, confirmOrder: true }]}>
@@ -240,14 +242,18 @@ export function CommerceIdentityBoundary({ children, verified, onSessionExpired,
       }
     }
     const restart = (allowSynchronization: boolean) => { void verify(true, allowSynchronization); };
-    const onReturn = () => { void verify(); };
+    const conceal = () => {
+      request.current++;
+      controller?.abort();
+      flushSync(() => setState({ kind: "checking" }));
+    };
     recheck.current = restart;
-    window.addEventListener("focus", onReturn); document.addEventListener("visibilitychange", onReturn);
+    const stop = watchPrivateView({ conceal, reveal: () => restart(true), recheckOnFocus: true });
     if (verified) void verify();
     return () => {
       active = false; controller?.abort();
       if (recheck.current === restart) recheck.current = undefined;
-      window.removeEventListener("focus", onReturn); document.removeEventListener("visibilitychange", onReturn);
+      stop();
     };
   }, [isolate, retry, verified]);
   const blocked = !verified || state.kind !== "confirmed" || state.customerID !== String(customerID ?? "");

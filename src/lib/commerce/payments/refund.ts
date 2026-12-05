@@ -2,6 +2,7 @@ import { APIError, type PayloadRequest } from 'payload'
 import { z } from 'zod'
 import { isCmsSuperAdmin } from '../../auth/access'
 import { withCommerceWrite } from '../access'
+import { assertOrderRequestAllowsRefund, hasActiveOrderRefund, ledgerAvailable, recordOrderRequestDispatch, releaseUndispatchedRefund } from '../order-requests'
 import { refundableOrderStatuses } from '../order-refund'
 import { refundCutoff, refundPolicy } from '../refund-policy'
 export { REFUND_CUTOFF_DAYS, refundCutoff } from '../refund-policy'
@@ -23,6 +24,7 @@ import { isSettledTestCardPayment } from '../payment-funding'
 export const refundRequestScope = (transactionID: string) => `reconciliation-refund-request:${transactionID}`
 export const refundRequestSchema = z.strictObject({
   orderID: z.string().min(1).max(128), transactionID: z.uuid(), paymentID: z.string().min(1).max(128),
+  orderRequestID: z.uuid().optional(),
   amount: z.int().positive(), reason: z.string().min(1).max(200), requestedBy: z.string().min(1).max(128), requestedAt: z.iso.datetime(),
 })
 
@@ -50,7 +52,11 @@ export type RefundDependencies = AdapterDependencies & { cancelPayment?: Provide
  * Toss cancels by paymentKey, which only Toss holds: read the payment by our payment ID (its orderId) with the secret
  * key, check it is this payment and the whole amount is still refundable, then request that exact amount.
  */
-function tossCancel(config: TossConfig): ProviderCancel {
+class RefundDispatchStopped extends Error {
+  constructor(readonly outcome: 'closed' | 'record-unconfirmed') { super('Refund not dispatched') }
+}
+
+function tossCancel(config: TossConfig, beforeDispatch: () => Promise<void>): ProviderCancel {
   return async ({ paymentId, reason, amount, idempotencyKey }) => {
     const payment = await getTossPayment(config, paymentId)
     if ('type' in payment) return { ok: false, type: 'NOT_FOUND_PAYMENT' }
@@ -58,17 +64,19 @@ function tossCancel(config: TossConfig): ProviderCancel {
     if (payment.status === 'CANCELLED') return { ok: false, type: 'ALREADY_CANCELED_PAYMENT' }
     if (payment.status !== 'PAID' || payment.amount.cancelled !== 0 || payment.balanceAmount !== amount || payment.currency !== 'KRW')
       return { ok: false, type: 'PAYMENT_NOT_FULLY_REFUNDABLE' }
+    await beforeDispatch()
     return cancelTossPayment(config, { paymentKey: payment.paymentKey, reason, cancelAmount: amount }, idempotencyKey)
   }
 }
 
 /** The ledger row, written once per payment inside its own committed transaction; a repeat request reuses it. */
-async function recordRefundRequest(req: PayloadRequest, orderID: string, reason: string, config: TossConfig, clock: () => number): Promise<Recorded> {
+async function recordRefundRequest(req: PayloadRequest, orderID: string, reason: string, config: TossConfig, clock: () => number, orderRequestID?: string): Promise<Recorded> {
   return inPaymentTransaction(req, () => withCommerceWrite(req, async (): Promise<Recorded> => {
     await lockCommerce(req, [`order-benefits:${orderID}`])
     const order = await readCommerce(req, 'orders', orderID)
     if (order.commerceVersion !== 'commerce-v1') throw new APIError('Historical orders cannot be refunded here', 409, undefined, true)
     if (order.status === 'refunded') return null
+    await assertOrderRequestAllowsRefund(req, orderID, orderRequestID)
     if (!refundableOrderStatuses.includes(String(order.status))) throw new APIError('This order cannot be refunded', 409, undefined, true)
     if (!Array.isArray(order.transactions) || order.transactions.length !== 1) throw new APIError('Order payment unavailable', 409, undefined, true)
     const transactionID = relationshipID(order.transactions[0])
@@ -102,8 +110,14 @@ async function recordRefundRequest(req: PayloadRequest, orderID: string, reason:
     // past the cutoff (Review-A, 25 Nov). The same reading is the request's time.
     const at = clock()
     if (cutoff !== null && at >= cutoff) return { closed: cutoffAt(cutoff) }
-    if (existing) return { request: refundRequestSchema.parse(existing.state), cutoff }
-    const state = refundRequestSchema.parse({ orderID, transactionID, paymentID, amount: transaction.amount, reason,
+    if (existing) {
+      const request = refundRequestSchema.parse(existing.state)
+      if ((!orderRequestID && request.orderRequestID) || (orderRequestID && !await ledgerAvailable(req, request, orderRequestID))) {
+        throw new APIError('Refund belongs to an after-sale decision', 409, undefined, true)
+      }
+      return { request, cutoff }
+    }
+    const state = refundRequestSchema.parse({ orderID, transactionID, paymentID, orderRequestID, amount: transaction.amount, reason,
       requestedBy: String(req.user?.id), requestedAt: new Date(at).toISOString() })
     await createCommerce(req, 'commerce-reconciliations', { scope, state })
     return { request: state, cutoff }
@@ -111,22 +125,30 @@ async function recordRefundRequest(req: PayloadRequest, orderID: string, reason:
 }
 
 /** Whether staff asked for this payment's refund (the source S1 records). */
+export async function findRefundRequest(req: PayloadRequest, transactionID: string) {
+  const row = await findCommerce(req, 'commerce-reconciliations', 'scope', refundRequestScope(transactionID))
+  return row ? refundRequestSchema.parse(row.state) : undefined
+}
+
 export async function hasRefundRequest(req: PayloadRequest, transactionID: string): Promise<boolean> {
-  return Boolean(await findCommerce(req, 'commerce-reconciliations', 'scope', refundRequestScope(transactionID)))
+  const ledger = await findCommerce(req, 'commerce-reconciliations', 'scope', refundRequestScope(transactionID))
+  if (!ledger) return false
+  const parsed = refundRequestSchema.safeParse(ledger.state)
+  return !parsed.success || !await ledgerAvailable(req, parsed.data) || await hasActiveOrderRefund(req, parsed.data.orderID)
 }
 
 /**
  * SYSTEM entry for the admin's "Refund in full". Super admin only; it runs outside any caller transaction so the
  * request row commits before Toss is asked. Replays reuse the same key, and a completed cancellation needs only read-back.
  */
-export async function requestOrderRefund({ req, orderID, reason, deps = {} }: {
-  req: PayloadRequest; orderID: string; reason: string; deps?: RefundDependencies
+export async function requestOrderRefund({ req, orderID, reason, orderRequestID, deps = {} }: {
+  req: PayloadRequest; orderID: string; reason: string; orderRequestID?: string; deps?: RefundDependencies
 }): Promise<RefundOutcome> {
   if (!isCmsSuperAdmin(req.user)) throw new APIError('Refunds are started by an administrator', 403, undefined, true)
   if (await req.transactionID) throw new Error('A refund request cannot run inside a caller transaction')
   const config = adapterConfig(deps, req)
   const clock = deps.now ?? Date.now
-  const recorded = await recordRefundRequest(req, orderID, reason, config, clock).catch((error: unknown) => {
+  const recorded = await recordRefundRequest(req, orderID, reason, config, clock, orderRequestID).catch((error: unknown) => {
     if (paymentTransactionOutcome(req) !== 'unknown') throw error
     req.payload.logger.warn({ msg: 'Refund request record unconfirmed; provider dispatch skipped' })
     return 'record-unconfirmed' as const
@@ -137,13 +159,34 @@ export async function requestOrderRefund({ req, orderID, reason, deps = {} }: {
   if ('refused' in recorded) return { outcome: 'refused', reason: recorded.refused }
   const { request, cutoff } = recorded
   // Checked again just before Toss is asked: the write may have waited on locks across the cutoff.
-  if (cutoff !== null && clock() >= cutoff) return { outcome: 'closed', cutoffAt: cutoffAt(cutoff) }
-  const cancel = deps.cancelPayment ?? tossCancel(config)
+  const beforeCutoff = () => cutoff === null || clock() < cutoff
+  if (!beforeCutoff()) return { outcome: 'closed', cutoffAt: cutoffAt(cutoff) }
+  const beforeDispatch = async () => {
+    if (orderRequestID) {
+      const ready = await recordOrderRequestDispatch(req, orderID, orderRequestID, beforeCutoff).catch((error: unknown) => {
+        if (paymentTransactionOutcome(req) !== 'unknown') throw error
+        return 'record-unconfirmed' as const
+      })
+      if (ready === 'record-unconfirmed') throw new RefundDispatchStopped(ready)
+      if (!ready) throw new RefundDispatchStopped('closed')
+    }
+    if (!beforeCutoff()) {
+      if (orderRequestID) {
+        // This reservation did not dispatch. Do not release another invocation's fence.
+        await releaseUndispatchedRefund(req, orderID, orderRequestID)
+      }
+      throw new RefundDispatchStopped('closed')
+    }
+  }
+  const cancel = deps.cancelPayment ?? tossCancel(config, beforeDispatch)
   let result: Awaited<ReturnType<ProviderCancel>>
   try {
+    if (deps.cancelPayment) await beforeDispatch()
     result = await cancel({ paymentId: request.paymentID, reason: request.reason, amount: request.amount,
       idempotencyKey: `refund:${request.transactionID}` })
-  } catch {
+  } catch (error) {
+    if (error instanceof RefundDispatchStopped) return error.outcome === 'closed'
+      ? { outcome: 'closed', cutoffAt: cutoffAt(cutoff) } : { outcome: 'record-unconfirmed' }
     req.payload.logger.warn({ msg: 'Toss refund result unknown', orderID })
     return { outcome: 'unknown' }
   }

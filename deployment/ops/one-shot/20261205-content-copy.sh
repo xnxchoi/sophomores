@@ -4,13 +4,14 @@
 # wrapper supplies what the host owns: one-off containers, env files built host-side from the target's app.env, the work
 # folder, the locks, the media files and their sha256 check. Order, each step its own invocation:
 #   export <image@sha256:>        preview DB read-only; writes content.json + media-manifest.txt; preview media mounted read-only
-#   media                         copies exactly the manifest's files into production media (sha256 verified). BEFORE the import:
-#                                 the importer creates media rows from real files in the destination folder
+#   media                         copies exactly the manifest's files into a separate STAGING folder (sha256 verified), mounted
+#                                 read-only as the importer's input. Production media is only the upload DESTINATION: files
+#                                 pre-placed there would make Payload's filename allocator rename the uploads
 #   import <image@sha256:>        DRY RUN on the production DB (--expect-db sophomores_production); records content+image+DB identity
 #   import-apply <image@sha256:>  writes (--apply --as-email <admin>); only for the identical content, image, DB and manifest of the dry run
 # Every step that touches production takes the production deploy lock and requires sophomores-production-app to be stopped
 # (a visitor would see a half-filled catalogue). Production media is mounted WRITABLE during import (the importer writes the
-# uploads); preview media only ever read-only. The super admin's email for --as-email is production's own
+# uploads); the staging folder and preview media only ever read-only. The super admin's email for --as-email is production's own
 # PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL (production app.env); it is never printed or logged.
 # Output to the terminal is an ALLOWLIST of the script's count lines; everything else stays in $WORKROOT/last-run.out (root only).
 set -Eeuo pipefail
@@ -23,6 +24,7 @@ PREVIEW_ENV=/etc/sophomores/preview/app.env
 PROD_ENV=/etc/sophomores/production/app.env
 PREVIEW_MEDIA=/etc/sophomores/preview/media
 PROD_MEDIA=/etc/sophomores/production/media
+STAGE_MEDIA="$WORKROOT/media-staging"   # INPUT files for the importer, mounted read-only; never the upload destination
 PROD_APP=sophomores-production-app
 PROD_PG=sophomores-production-pg
 PROD_DB=sophomores_production
@@ -57,7 +59,7 @@ for k in ("DATABASE_URI", "PAYLOAD_SECRET", "BETTER_AUTH_SECRET"):
     if not vals.get(k): sys.exit("missing " + k)
 m = re.fullmatch(r"postgres(?:ql)?://[^:@/?#\s]+:[^@/?#\s]*@([A-Za-z0-9.-]+):([0-9]{1,5})/([A-Za-z0-9_]+)", vals["DATABASE_URI"])
 if not m: sys.exit("DATABASE_URI is not the strict form postgresql://user:password@host:port/database (no query or fragment)")
-if "%s:%s/%s" % m.groups() != expect: sys.exit("DATABASE_URI points at %s:%s/%s, not %s" % (*m.groups(), expect))
+if "%s:%s/%s" % m.groups() != expect: sys.exit("DATABASE_URI does not point at the pinned endpoint")
 vals["KEY_GRANT_POLYGON_LIVE"] = "0"
 fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 with os.fdopen(fd, "w") as f: f.write("".join("%s=%s\n" % (k, v) for k, v in sorted(vals.items())))
@@ -107,17 +109,19 @@ case "$MODE" in
     production_guard
     [ -f "$WORK/media-manifest.txt" ] && [ "$(sed -n 1p "$WORKROOT/exported.sha" 2>/dev/null)" = "$(sha "$WORK/content.json")" ] \
       && [ "$(sed -n 2p "$WORKROOT/exported.sha")" = "$(sha "$WORK/media-manifest.txt")" ] || die "content.json or the manifest is not what the export wrote"
+    install -d -m 700 -o 1000 -g 1000 "$STAGE_MEDIA"
     n=0; skipped=0
     while IFS= read -r f || [ -n "$f" ]; do
       [[ "$f" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "an unsafe filename in the manifest"
       { [ -f "$PREVIEW_MEDIA/$f" ] && [ ! -L "$PREVIEW_MEDIA/$f" ]; } || die "a manifest file is missing or a link in preview media"
-      if [ -e "$PROD_MEDIA/$f" ]; then [ "$(sha "$PREVIEW_MEDIA/$f")" = "$(sha "$PROD_MEDIA/$f")" ] || die "a different file already exists in production media"; skipped=$((skipped + 1)); continue; fi
-      cp -p -- "$PREVIEW_MEDIA/$f" "$PROD_MEDIA/$f.tmp" && chown 1000:1000 "$PROD_MEDIA/$f.tmp" && sync -- "$PROD_MEDIA/$f.tmp" && mv -- "$PROD_MEDIA/$f.tmp" "$PROD_MEDIA/$f"
-      [ "$(sha "$PREVIEW_MEDIA/$f")" = "$(sha "$PROD_MEDIA/$f")" ] || { rm -f -- "$PROD_MEDIA/$f"; die "sha256 differs after copying a media file; removed it"; }
+      [ ! -e "$PROD_MEDIA/$f" ] || [ -s "$WORKROOT/applied.ident" ] || die "a manifest filename already exists in production media (it would be renamed on upload)"
+      if [ -e "$STAGE_MEDIA/$f" ]; then [ "$(sha "$PREVIEW_MEDIA/$f")" = "$(sha "$STAGE_MEDIA/$f")" ] || die "a different file already exists in the staging folder"; skipped=$((skipped + 1)); continue; fi
+      cp -- "$PREVIEW_MEDIA/$f" "$STAGE_MEDIA/$f.tmp" && chown 1000:1000 "$STAGE_MEDIA/$f.tmp" && chmod 400 "$STAGE_MEDIA/$f.tmp" && sync -- "$STAGE_MEDIA/$f.tmp" && mv -- "$STAGE_MEDIA/$f.tmp" "$STAGE_MEDIA/$f"
+      [ "$(sha "$PREVIEW_MEDIA/$f")" = "$(sha "$STAGE_MEDIA/$f")" ] || { rm -f -- "$STAGE_MEDIA/$f"; die "sha256 differs after copying a media file; removed it"; }
       n=$((n + 1))
     done < "$WORK/media-manifest.txt"
     sha "$WORK/media-manifest.txt" > "$WORKROOT/media.done"
-    say "media: $n copied and verified by sha256, $skipped already identical; manifest $(cut -c1-16 "$WORKROOT/media.done") is in place" ;;
+    say "media: $n staged and verified by sha256, $skipped already identical; manifest $(cut -c1-16 "$WORKROOT/media.done") is in place" ;;
   import|import-apply)
     check_image
     production_guard
@@ -135,10 +139,14 @@ if u.query or u.fragment or ";" in u.path: sys.exit("DATABASE_URI carries a quer
 print("%s:%s/%s" % (u.hostname, u.port or 5432, u.path[1:]))
 PY
 )" || die "cannot read the database target from $PROD_ENV"
-    [ "$target" = "$PROD_PG:5432/$PROD_DB" ] || die "DATABASE_URI points at $target, not $PROD_PG:5432/$PROD_DB"
+    [ "$target" = "$PROD_PG:5432/$PROD_DB" ] || die "DATABASE_URI does not point at the pinned production endpoint"
     pg_id="$(d inspect -f '{{.Id}}' "$PROD_PG")" || die "cannot read the production DB container"
+    if [ ! -s "$WORKROOT/applied.ident" ]; then
+      while IFS= read -r f || [ -n "$f" ]; do [ ! -e "$PROD_MEDIA/$f" ] || die "a manifest filename already exists in production media before the first import"; done < "$WORK/media-manifest.txt"
+    fi
     ident="$(sed -n 1p "$WORKROOT/exported.sha")|$IMAGE|$pg_id|$target"
-    RUNX=(-v "$PROD_MEDIA:/app/media" -e MEDIA_DIR=/app/media); EXPECT_TARGET="$PROD_PG:5432/$PROD_DB"   # writable: the importer writes the uploads
+    # Input files read-only from staging (MEDIA_SOURCE_DIR), the upload destination writable (MEDIA_DIR): never the same folder.
+    RUNX=(-v "$STAGE_MEDIA:/staging/media:ro" -e MEDIA_SOURCE_DIR=/staging/media -v "$PROD_MEDIA:/app/media" -e MEDIA_DIR=/app/media); EXPECT_TARGET="$PROD_PG:5432/$PROD_DB"
     if [ "$MODE" = import ]; then
       run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --expect-db "$PROD_DB" || die "dry run failed"
       printf '%s' "$ident" > "$WORKROOT/dryrun.ident"; say "DRY RUN done; bound to this content, image and database container; nothing was written"

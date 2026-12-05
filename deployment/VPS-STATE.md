@@ -39,6 +39,7 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 - Preview conf: installed as sha `c53ce595…` (cache headers, cookie strip, CSP report-only; from `hardening/preview-combined-install-20261205-v2`, commit `25189836c`), live on the host and in the nginx container (same inode). Before it: `9251ae34…` (cache headers, installed by the coordinator 5 Dec); pre-cache `e63c4bf5…`.
 - Preview nginx: recreated on pinned image `sha256:88227e2b…` with the njs file and nginx.conf mounts (`/var/lib/sophomores-ops/preview-nginx-20261205/`).
 - Live app: `TRUSTED_PROXY_LISTENER_ORIGIN` is set; `TRUSTED_PROXY_PEER_ADDRESS` is not set.
+- Preview database (`sophomores-review-pg`, PostgreSQL 16.16, `max_connections=30` set on the container's command line, so `ALTER SYSTEM` cannot change it; raising it means recreating the container): app role `sophomores_preview` limit 22; key-job role `sophomores_key_job` limit 4 (member of the app role, same rights, proven object by object), used by the key job through `KJ/config/key-job.env` (same inode, owner 1000:1000, mode 0400). 22 + 4 = 26 of 27 usable (30 minus 3 reserved). The review role `sophomores_review` keeps limit 20.
 
 ## Locks and deploy state
 
@@ -57,6 +58,8 @@ nginx image `sha256:88227e2b…`. The production app container does not exist ye
 ## Write log
 
 One line per VPS write, newest first.
+
+- 5 Dec 2026, 17:42 KST (08:42 UTC; run folder `/var/lib/sophomores-ops/db-roles-20261205/20261205T084245Z`): connection budget for the preview database by the coordinator with `20261205-db-roles.sh` (PR #20, merged as `cd11277b0`). PASS: `sophomores_preview` connection limit 12 -> 22; new role `sophomores_key_job` (limit 4, member of the app role, password set from a host-computed SCRAM verifier); 0 privilege differences; `key-job.env` replaced atomically (full original copy kept in the run folder, root only; delete the folder after a clean day); the first tick after the change ran (invocation `176ec01f…`, success/0, outcome ran) and the new role was seen connected. No restart, no container recreate. Receipt: `…/20261205T084245Z/receipt.txt`. Why: the tick failed with "too many connections for role sophomores_preview" while a swap ran two app containers (default pool 10 each) on a role limited to 12.
 
 - 5 Dec 2026, 02:06 KST (run folder `run-20261204T170626Z`, UTC): combined preview install by the coordinator with `20261205-preview-combined.sh` (commit `25189836c`). PASS: conf `c53ce595` (same inode host and container); nginx recreated on pinned image `88227e2b` with njs; cache smoke ok; cookie class ok; 11 proxy locations, 0 bad; CSP report-only on /shop; cookie probe 6/6 answered, marker count 0; swap `3fa199d8` installed; key-grant timer active. The first attempt refused correctly while a key-grant tick was activating; retried between ticks. Staging cleaned. Receipt: `/var/lib/sophomores-ops/preview-nginx-20261205/run-20261204T170626Z/receipt.txt` (the run folder is kept; it holds pin.json and the staged njs and nginx.conf that are mounted).
 - 5 Dec 2026 (earlier, a failed run on 562cab7c1): rolled back cleanly at the cookie smoke. Cause: SIGPIPE from `printf | grep -q` under pipefail; fixed in `25189836c`. Rollback restored conf `9251ae34` in the same inode, compose, image and baseline HTTP.

@@ -2129,6 +2129,53 @@
       "pagesUnavailable": "페이지 수 확인 불가",
       "noPages": "주문 내역 페이지 없음"
     },
+    "components_commerce_after_sale": {
+      "heading": {
+        "cancel": "주문 취소",
+        "return": "반품·교환",
+        "exchange": "교환"
+      },
+      "state": {
+        "requested": "요청을 받았어요",
+        "approved": "승인됐어요",
+        "declined": "거절됐어요",
+        "completed": "처리가 끝났어요",
+        "withdrawn": "요청을 철회했어요"
+      },
+      "requestedOn": "{date} 요청 · {reason}",
+      "reviewing": "모든 요청은 고객 지원팀이 확인한 뒤 결정해요. 결과는 이 페이지에서 확인할 수 있어요.",
+      "decidedOn": "{date} 결정",
+      "refunded": "{date}에 {amount}을 환불했어요",
+      "refundDue": "환불 금액: {amount}",
+      "requestCancel": "취소 요청하기",
+      "requestReturn": "반품 요청하기",
+      "kindLabel": "반품 또는 교환",
+      "kind": {
+        "return": "반품",
+        "exchange": "교환"
+      },
+      "reasonLabel": "사유",
+      "reason": {
+        "changed-mind": "단순 변심",
+        "damaged": "상품이 파손된 채로 왔어요",
+        "wrong-item": "다른 상품이 왔어요",
+        "late": "배송이 너무 늦어요",
+        "other": "기타"
+      },
+      "noteLabel": "더 알려 주실 내용 (선택)",
+      "supportDecides": "환불은 고객 지원팀이 요청을 확인한 뒤에 진행돼요.",
+      "sendFailed": "요청을 보내지 못했어요. 다시 시도해 주세요.",
+      "cancel": "닫기",
+      "send": "요청 보내기",
+      "sending": "보내는 중",
+      "unavailable": {
+        "shipped": "이미 발송된 주문이라 취소할 수 없어요. 상품을 받은 뒤 반품을 요청해 주세요.",
+        "closed": "이 주문은 요청할 수 있는 기간이 끝났어요.",
+        "personalised-edition": "맞춤 제작한 에디션이라 반품할 수 없어요.",
+        "not-refundable-product": "반품할 수 없는 상품이에요."
+      },
+      "returnUntil": "{date}까지 반품을 요청할 수 있어요."
+    },
     "cartDrawer": {
       "close": "장바구니 닫기",
       "fullPage": "장바구니 페이지 열기"

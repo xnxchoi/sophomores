@@ -310,7 +310,8 @@ done
 for u in $UNITS; do record "unit $u"; install -m 0644 -o root -g root "$SRC/$u" "/etc/systemd/system/$u"; done
 systemctl daemon-reload
 for u in production-db-backup.timer production-db-restore-check.timer; do systemctl enable --now "$u" >/dev/null; done
-[ "$("$BACKUP_BIN" backup nonexistent_db 2>&1 | grep -c 'unknown database')" = 1 ] || die "the installed backup script does not behave as reviewed"
+[ "$(file_sha "$BACKUP_BIN")" = "$SHA_BACKUP" ] && [ "$(file_sha "$ALERT_BIN")" = "$SHA_ALERT" ] || die "an installed script is not the reviewed file"
+[ "$(stat -c '%U %a' "$BACKUP_BIN")" = "root 700" ] && [ "$(stat -c '%U %a' "$ALERT_BIN")" = "root 700" ] || die "an installed script is not root 0700"
 for u in $UNITS; do [ "$(systemctl show "$u" -p LoadState --value)" = loaded ] || die "$u did not load"; done
 say "backups: script and alert installed (previous kept as .production-stack-bak), units loaded, timers enabled: next $(systemctl show production-db-backup.timer -p NextElapseUSecRealtime --value)"
 

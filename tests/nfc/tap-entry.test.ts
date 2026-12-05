@@ -109,10 +109,11 @@ test("NFC classification reads the raw target, not Next's parsed path", () => {
   assert.equal(proxy("GET", {}, "https://sophomores.co/%E0%A4%A"), undefined);
 });
 
-test("the edge example in NFC-HANDOFF.md uses the classifier pattern verbatim", async () => {
+test("the edge example in NFC-HANDOFF.md is the classifier pattern with every backslash doubled", async () => {
+  // nginx unescapes backslashes inside quoted strings, so the doc must carry them doubled.
   const { readFile } = await import("node:fs/promises");
   const doc = await readFile(new URL("../../deployment/NFC-HANDOFF.md", import.meta.url), "utf8");
-  assert.ok(doc.includes('"~*' + nfcSensitiveTarget.source + '" noncanonical;'));
+  assert.ok(doc.includes('"~*' + nfcSensitiveTarget.source.replaceAll("\\", "\\\\") + '" noncanonical;'));
 });
 
 test("raw GET handler responds only with a private, clean redirect", async () => {

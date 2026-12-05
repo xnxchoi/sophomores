@@ -86,10 +86,13 @@ map $request_uri $sophomores_nfc_class {
     "~^/nfc/[A-Za-z0-9_-]{21}[AQgw]\?picc=[0-9A-F]{32}&cmac=[0-9A-F]{16}$" tap;
     "~^/nfc/[A-Za-z0-9_-]{21}[AQgw]$" confirm-post;
     "~^/nfc/confirm/(?:[A-Za-z0-9_-]{21}[AQgw]|signed-out|stale|unavailable)(?:\?_rsc(?:=(?:[a-z0-9]{5}|[A-Za-z0-9_-]{16})?)?)?$" document;
-    "~*^(?:(?:\/|\\|%2f|%5c|%252f|%255c)(?:(?:\/|\\|%2f|%5c|%252f|%255c)|(?:\.|%2e|%252e){1,2}(?:\/|\\|%2f|%5c|%252f|%255c))*(?:n|%(?:25)?(?:6e|4e))(?:f|%(?:25)?(?:66|46))(?:c|%(?:25)?(?:63|43))(?:$|[/\\?#;.]|%)|(?=[^?#]*?(?:\/|\\|%2f|%5c|%252f|%255c)(?:\.|%2e|%252e)(?:\.|%2e|%252e)(?:(?:\/|\\|%2f|%5c|%252f|%255c)|$))[^?#]*?(?:\/|\\|%2f|%5c|%252f|%255c)(?:n|%(?:25)?(?:6e|4e))(?:f|%(?:25)?(?:66|46))(?:c|%(?:25)?(?:63|43))(?:$|[/\\?#;.]|%))" noncanonical;
+    "~*^(?:(?:\\/|\\\\|%2f|%5c|%252f|%255c)(?:(?:\\/|\\\\|%2f|%5c|%252f|%255c)|(?:\\.|%2e|%252e){1,2}(?:\\/|\\\\|%2f|%5c|%252f|%255c))*(?:n|%(?:25)?(?:6e|4e))(?:f|%(?:25)?(?:66|46))(?:c|%(?:25)?(?:63|43))(?:$|[/\\\\?#;.]|%)|(?=[^?#]*?(?:\\/|\\\\|%2f|%5c|%252f|%255c)(?:\\.|%2e|%252e)(?:\\.|%2e|%252e)(?:(?:\\/|\\\\|%2f|%5c|%252f|%255c)|$))[^?#]*?(?:\\/|\\\\|%2f|%5c|%252f|%255c)(?:n|%(?:25)?(?:6e|4e))(?:f|%(?:25)?(?:66|46))(?:c|%(?:25)?(?:63|43))(?:$|[/\\\\?#;.]|%))" noncanonical;
 }
 # Port 80: refuse every NFC class before the HTTPS redirect, so no tap query is reflected.
-#   if ($sophomores_nfc_class != other) { return 400; }
+# Do not use `return 400;` for these: nginx then sends its own HTML error page (about 157 bytes).
+# Send the status to an empty location instead (per Hardy's nginx 1.27 test):
+#   error_page 400 =400 @sophomores_nfc_empty;
+#   location @sophomores_nfc_empty { return 204; }
 # Port 443: refuse noncanonical spellings with an empty, non-cacheable 400; pass taps unchanged
 #   (proxy_pass without a URI part keeps the raw target). Log NFC requests by class, status and
 #   timing only, and keep $request/$request_uri/$args/$http_referer out of every NFC log line:

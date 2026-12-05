@@ -5,6 +5,7 @@ import { hitWindow, windowTable } from "@/utils/server/fixed-window";
 
 const profileInput = z.strictObject({
   name: z.string().refine((value) => !/\p{Cc}/u.test(value)).pipe(z.string().trim().min(1).max(60)),
+  expectedUserId: z.uuid().optional(),
 });
 
 export function createMemberProfileHandler(deps: {
@@ -23,6 +24,11 @@ export function createMemberProfileHandler(deps: {
       if (retryAfter !== null) throw new MemberError("RATE_LIMITED");
       const input = profileInput.safeParse(await readMemberBody(request, 5000));
       if (!input.success) throw new MemberError("INVALID_INPUT");
+      if (input.data.expectedUserId !== undefined && input.data.expectedUserId !== principal.userId) {
+        return memberJson(409, { success: false, error: {
+          code: "ACCOUNT_CHANGED", message: "The signed-in account changed.",
+        } });
+      }
       const name = await deps.updateName(principal.userId, input.data.name);
       return memberJson(200, { success: true, data: { name } });
     } catch (error) { return memberRequestFailure(error); }

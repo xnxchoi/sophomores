@@ -170,8 +170,13 @@ early="$(printf 'GET %s HTTP/1.1\r\nHost: sophomores.co\r\nInvalid header line\r
   timeout 10 bash -c 'exec 3<>/dev/tcp/127.0.0.1/80; cat >&3; head -c 12 <&3' 2>/dev/null || true)"
 case "$early" in "HTTP/1.1 4"*|"") ;; *) die "an invalid request was not refused" ;; esac
 [ -s "$LOGDIR/sophomores-production-nfc.access.log" ] || die "the NFC access log is empty after NFC requests"
-if grep -qE 'Zs0000000000000000000A|00000000000000000000000000000000' "$LOGDIR"/sophomores-production-*.log; then die "a synthetic NFC value reached a production log file"; fi
-if timeout 60 docker logs --since "$START_UTC" nginx 2>&1 | grep -qE 'Zs0000000000000000000A|00000000000000000000000000000000'; then die "a synthetic NFC value reached nginx's own log"; fi
+# Every sink must be read successfully before "no hit" counts (grep: 0 hit, 1 read and clean, 2 unreadable).
+rc=0; grep -qE 'Zs0000000000000000000A|00000000000000000000000000000000' "$LOGDIR"/sophomores-production-*.log || rc=$?
+[ "$rc" = 1 ] || die "a synthetic NFC value reached a production log file, or one could not be read (grep $rc)"
+timeout 60 docker logs --since "$START_UTC" nginx >"$RUN/nginx-docker.log" 2>&1 || die "nginx's own log could not be read"
+rc=0; grep -qE 'Zs0000000000000000000A|00000000000000000000000000000000' "$RUN/nginx-docker.log" || rc=$?
+[ "$rc" = 1 ] || die "a synthetic NFC value reached nginx's own log (grep $rc)"
+rm -f "$RUN/nginx-docker.log"
 trap - ERR EXIT
 say "PASS: NFC edge rules live (same inode, nginx reloaded); refusals are empty no-store 400s; the canonical tap is forwarded; NFC values in no production log file; production, preview and hideaway unchanged"
 say "next: sudo bash $SRC/one-shot/nfc-sentinel-check.sh (NFC_TAP_ENABLED stays 0). Baseline kept: $RUN/conf.orig"

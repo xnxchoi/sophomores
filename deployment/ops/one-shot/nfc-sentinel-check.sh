@@ -65,7 +65,8 @@ refused() {
 # Forwarded to the app, with positive evidence it was the app that answered. With NFC_TAP_ENABLED=0 the app answers
 # (src/app/(nfc)/nfc/[ref]/route.ts, src/lib/nfc/tap-entry.ts): a tap GET 303 to /nfc/confirm/unavailable; the confirm
 # POST without a handoff cookie 303 to /nfc/confirm/stale; HEAD 405 with "Allow: GET, POST, OPTIONS"; a confirmation page
-# HTML (200, or 404 for an unknown id). A 502/503/504 or anything else is a failure; no answer at all (000) is reported as
+# page: 200 HTML with Next's "Vary: rsc, next-router-state-tree, ..." (live, 6 Dec: also for an unknown id); nginx's own
+# pages never carry that header. A 502/503/504 or anything else is a failure; no answer at all (000) is reported as
 # a transport failure. Each forwarded case is also counted against the NFC log's upstream status below.
 # With ECHO_UPSTREAM=1 (local test) the echoing upstream's body is the evidence instead.
 forwarded() {
@@ -87,7 +88,8 @@ forwarded() {
     *:HEAD)
       [ "$st" = 405 ] && grep -qi '^allow: GET, POST, OPTIONS' "$W/$id.h" || { bad "$id" "status $st: not the app's 405"; return 0; } ;;
     *)
-      { [ "$st" = 200 ] || [ "$st" = 404 ]; } && [ "$ct" = text/html ] || { bad "$id" "status $st ($ct): not an app page"; return 0; } ;;
+      [ "$st" = 200 ] && [ "$ct" = text/html ] && grep -qi '^vary:.*next-router-state-tree' "$W/$id.h" ||
+        { bad "$id" "status $st ($ct): not the app's page"; return 0; } ;;
   esac
   ! in_answer "$id" || { bad "$id" "the sentinel is in the answer"; return 0; }
   ok
@@ -156,26 +158,32 @@ early early-bad-header-https 443 "GET $TAP HTTP/1.1\r\nHost: $APEX\r\nInvalid he
 early early-huge-header-https 443 "GET $TAP HTTP/1.1\r\nHost: $APEX\r\nCookie: $BIG\r\nConnection: close\r\n\r\n"
 early early-bad-version-https 443 "GET $TAP HTTP/9.9\r\nHost: $APEX\r\nConnection: close\r\n\r\n"
 
-# --- sinks ----------------------------------------------------------------------------------------------------------
+# --- sinks: each must be READ successfully before its zero counts -----------------------------------------------------
 sleep 2
 hits=0
-count() { grep -ciE "$SENT" || true; }
+# sink <label> <command...>: the reader's own exit status must be 0; its whole output goes to a file, then it is counted.
+sink() {
+  local label="$1" c; shift
+  run=$((run + 1))
+  if ! "$@" >"$W/sink-$label.out" 2>&1; then bad "sink-$label" "the sink could not be read (it proves nothing)"; return 0; fi
+  c="$(grep -ciE "$SENT" "$W/sink-$label.out" || true)"
+  echo "nfc-sentinel: sink $label: $c"
+  hits=$((hits + c)); ok
+}
 if [ -n "$NGINX" ]; then
   # Regular files only: the image links access.log and error.log to the container's stdout/stderr (read via docker logs).
-  c="$(timeout 60 docker exec "$NGINX" find /var/log/nginx -type f -exec cat {} + 2>/dev/null | count)"; echo "nfc-sentinel: sink nginx log files: $c"; hits=$((hits + c))
-  c="$(timeout 60 docker logs --since "$START_UTC" "$NGINX" 2>&1 | count)"; echo "nfc-sentinel: sink nginx docker logs: $c"; hits=$((hits + c))
+  sink nginx-files timeout 60 docker exec "$NGINX" find /var/log/nginx -type f -exec cat {} +
+  sink nginx-docker-logs timeout 60 docker logs --since "$START_UTC" "$NGINX"
   # Corroboration: one NFC log line per forwarded case since the start, with a canonical class and an upstream status.
-  c="$(timeout 60 docker exec "$NGINX" sh -c 'cat /var/log/nginx/sophomores-production-nfc.access.log 2>/dev/null' |
-    awk -v s="${START_UTC:0:19}" 'substr($1,1,19) >= s && $2 == "nfc" && ($3 == "tap" || $3 == "confirm-post" || $3 == "document") && $NF ~ /^[0-9][0-9][0-9]$/' | wc -l | tr -d ' ')"
-  echo "nfc-sentinel: NFC log lines with an upstream status since the start: $c (forwarded cases $fwd)"
-  run=$((run + 1)); if [ "$c" -ge "$fwd" ]; then ok; else bad nfc-log "fewer upstream-answered NFC log lines ($c) than forwarded cases ($fwd)"; fi
+  run=$((run + 1))
+  if timeout 60 docker exec "$NGINX" cat /var/log/nginx/sophomores-production-nfc.access.log >"$W/nfc.log" 2>/dev/null; then
+    c="$(awk -v s="${START_UTC:0:19}" 'substr($1,1,19) >= s && $2 == "nfc" && ($3 == "tap" || $3 == "confirm-post" || $3 == "document") && $NF ~ /^[0-9][0-9][0-9]$/' "$W/nfc.log" | wc -l | tr -d ' ')"
+    echo "nfc-sentinel: NFC log lines with an upstream status since the start: $c (forwarded cases $fwd)"
+    if [ "$c" -ge "$fwd" ]; then ok; else bad nfc-log "fewer upstream-answered NFC log lines ($c) than forwarded cases ($fwd)"; fi
+  else bad nfc-log "the NFC log could not be read"; fi
 fi
-if [ -n "$APP" ]; then
-  c="$(timeout 60 docker logs --since "$START_UTC" "$APP" 2>&1 | count)"; echo "nfc-sentinel: sink app docker logs: $c"; hits=$((hits + c))
-fi
-if [ "$JOURNAL" = 1 ]; then
-  c="$(journalctl --since "$START_LOCAL" -o cat --no-pager 2>/dev/null | count)"; echo "nfc-sentinel: sink journal: $c"; hits=$((hits + c))
-fi
+[ -z "$APP" ] || sink app-docker-logs timeout 60 docker logs --since "$START_UTC" "$APP"
+[ "$JOURNAL" != 1 ] || sink journal journalctl --since "$START_LOCAL" -o cat --no-pager
 echo "nfc-sentinel: cases run $run, passed $pass, failed $fail; sentinel hits in sinks $hits"
 if [ "$fail" = 0 ] && [ "$pass" = "$run" ] && [ "$run" -gt 0 ] && [ "$hits" = 0 ]; then echo "nfc-sentinel: RESULT: PASS"; exit 0; fi
 echo "nfc-sentinel: RESULT: FAIL"; exit 1

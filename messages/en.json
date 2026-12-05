@@ -1643,7 +1643,27 @@
     },
     "app_site_me_settings_addresses_page": {
       "title": "Addresses",
-      "description": "Addresses aren’t saved to your account. Enter a delivery address at checkout. If you need to check an address you already used, open the order.",
+      "description": "Save the addresses you send to, and choose a default.",
+      "listLabel": "Saved addresses",
+      "empty": "You haven’t saved an address yet.",
+      "add": "Add address",
+      "edit": "Edit",
+      "save": "Save address",
+      "saving": "Saving",
+      "cancel": "Cancel",
+      "default": "Default",
+      "makeDefault": "Make default",
+      "useAsDefault": "Use as my default address",
+      "delete": "Delete",
+      "deletePrompt": "Delete this address?",
+      "deleting": "Deleting",
+      "deleted": "Deleted",
+      "deleteFailed": "We couldn’t delete it",
+      "loadFailed": "We couldn’t load your addresses.",
+      "saveFailed": "We couldn’t save this address. Check the fields and try again.",
+      "limit": "You can save up to 10 addresses. Delete one to add another.",
+      "retry": "Try again",
+      "retrying": "Trying again",
       "orders": "Your orders",
       "help": "Shipping help"
     },
@@ -2109,6 +2129,53 @@
       "emptyPageDetail": "The order list has changed. Try the previous page or refresh the list.",
       "pagesUnavailable": "Page count unavailable",
       "noPages": "No order pages"
+    },
+    "components_commerce_after_sale": {
+      "heading": {
+        "cancel": "Cancel order",
+        "return": "Return or exchange",
+        "exchange": "Exchange"
+      },
+      "state": {
+        "requested": "Request received",
+        "approved": "Approved",
+        "declined": "Declined",
+        "completed": "Completed",
+        "withdrawn": "Withdrawn"
+      },
+      "requestedOn": "Requested on {date} · {reason}",
+      "reviewing": "Support reviews every request and decides. You’ll see the outcome here.",
+      "decidedOn": "Decided on {date}",
+      "refunded": "{amount} refunded on {date}",
+      "refundDue": "Refund: {amount}",
+      "requestCancel": "Request cancellation",
+      "requestReturn": "Request a return",
+      "kindLabel": "Return or exchange",
+      "kind": {
+        "return": "Return",
+        "exchange": "Exchange"
+      },
+      "reasonLabel": "Reason",
+      "reason": {
+        "changed-mind": "I changed my mind",
+        "damaged": "It arrived damaged",
+        "wrong-item": "I received the wrong item",
+        "late": "It’s taking too long",
+        "other": "Something else"
+      },
+      "noteLabel": "Anything else we should know (optional)",
+      "supportDecides": "Support reviews your request before anything is refunded.",
+      "sendFailed": "We couldn’t send your request. Try again.",
+      "cancel": "Close",
+      "send": "Send request",
+      "sending": "Sending",
+      "unavailable": {
+        "shipped": "Your order has shipped, so it can’t be cancelled. You can request a return once it arrives.",
+        "closed": "You can’t request a cancellation or return for this order.",
+        "personalised-edition": "This edition is made for you, so it can’t be returned.",
+        "not-refundable-product": "This item can’t be returned."
+      },
+      "returnUntil": "You can request a return until {date}."
     },
     "cartDrawer": {
       "close": "Close cart",

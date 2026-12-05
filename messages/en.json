@@ -608,6 +608,35 @@
       "refundRefusedOtherChannel": "Not a live card payment on the current Toss keys. Nothing was sent to Toss."
     },
     "orderControls": {
+      "selectCarrier": "Select a carrier",
+      "otherCarrier": "Other",
+      "carrierName": "Carrier name",
+      "memberRequest": "Customer request",
+      "requestStatus": "{kind} · {state} · {reason}",
+      "requestDecisionReason": "Reason for decision",
+      "declineRequest": "Decline request",
+      "approveExchange": "Approve exchange",
+      "approveAndRefund": "Approve and request refund",
+      "completeExchange": "Mark replacement completed",
+      "retryApprovedRefund": "Retry approved refund",
+      "requestKind": {
+        "cancel": "Cancellation",
+        "return": "Return",
+        "exchange": "Exchange"
+      },
+      "requestState": {
+        "requested": "Requested",
+        "approved": "Approved",
+        "declined": "Declined",
+        "completed": "Completed"
+      },
+      "requestReason": {
+        "changed-mind": "Changed mind",
+        "damaged": "Damaged",
+        "wrong-item": "Wrong item",
+        "late": "Late delivery",
+        "other": "Other"
+      },
       "savedFulfillmentStatus": "Saved fulfillment: {status}",
       "markStatus": "Mark {status}",
       "unitUnit": "Unit {unit}",
@@ -1423,6 +1452,11 @@
       "unconfirmed": "This attempt's refund terms can't be confirmed, so it can't be resumed. Check payment status instead."
     },
     "components_commerce_shipping_address": {
+      "useSavedAddress": "Use a saved address",
+      "enterNewAddress": "Enter a new address",
+      "saveAddress": "Save this address",
+      "addressSaved": "Address saved.",
+      "addressSaveFailed": "Couldn’t save this address. You can still continue to payment.",
       "deliveryAddress": "Delivery address",
       "recipient": "Recipient name",
       "deliveryPhone": "Phone number for delivery",

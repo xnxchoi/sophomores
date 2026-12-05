@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEcommerce } from "@payloadcms/plugin-ecommerce/client/react";
-import { shippingAddressSchema, type NativeCheckoutQuote, type ShippingAddress } from "@/lib/commerce/contracts";
+import { SAVED_ADDRESSES_PATH, savedAddressListSchema, shippingAddressSchema, type NativeCheckoutQuote, type ShippingAddress } from "@/lib/commerce/contracts";
 import type { MemberCapabilities } from "@/lib/member-auth/contracts";
 import { CommerceAccountGate } from "./checkout";
 import { CommercePayment } from "./payment";
 import { RefundTerms } from "./refund-terms";
 import { ShippingAddressForm } from "./shipping-address";
+import { Button } from "@/components/core/Button";
 import { PurchaseNotOpen } from "./book-offer";
 
 const emptyAddress: ShippingAddress = { country: "KR", recipientName: "", phone: "", postalCode: "", addressLine1: "" };
@@ -48,7 +49,7 @@ export function NativeCartCheckout({ quote, productName, editionLabel, viewerID,
     <div className="min-w-0 lg:col-start-1 lg:row-start-1">
       {payOpen
         ? <CommerceAccountGate signInOffInReview={signInOffInReview} initialCapabilities={initialCapabilities} returnTo="shop-checkout">
-          <NativePay quote={quote} viewerID={viewerID} requestPayment={requestPayment} inspection={inspection} bankTransferAvailable={bankTransferAvailable} />
+          <NativePay key={viewerID} quote={quote} viewerID={viewerID} requestPayment={requestPayment} inspection={inspection} bankTransferAvailable={bankTransferAvailable} />
         </CommerceAccountGate>
         : <PurchaseNotOpen priceKRW={quote.totalAmount} />}
     </div>
@@ -62,23 +63,75 @@ export function NativeCartCheckout({ quote, productName, editionLabel, viewerID,
  */
 function NativePay({ quote, viewerID, requestPayment, inspection, bankTransferAvailable }: Pick<NativeCartCheckoutProps, "quote" | "viewerID" | "requestPayment" | "inspection" | "bankTransferAvailable">) {
   const router = useRouter();
+  const t = useTranslations("Customer.components_commerce_shipping_address");
   const { user } = useEcommerce();
-  const [shippingAddress, setShippingAddress] = useState<ShippingAddress>(emptyAddress);
+  const sameViewer = user != null && String(user.id) === viewerID;
+  const [draft, setDraft] = useState<ShippingAddress | null>(null);
+  const [saved, setSaved] = useState<ReturnType<typeof savedAddressListSchema.parse>["docs"]>();
+  const [selected, setSelected] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<"addressSaved" | "addressSaveFailed">();
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentLocked, setPaymentLocked] = useState(false);
-  // Another account in this tab never sees or pays with the last one's address.
-  const customer = useRef<unknown>(undefined);
+  const endpoint = `/api/${SAVED_ADDRESSES_PATH}`;
+  const principal = `users:${viewerID}`;
+
   useEffect(() => {
-    if (!user) return;
-    if (customer.current !== undefined && customer.current !== user.id) { setShippingAddress(emptyAddress); setPaymentLocked(false); }
-    customer.current = user.id;
-  }, [user]);
+    if (!sameViewer) { setDraft(null); setSaved(undefined); setSelected(""); setFeedback(undefined); return; }
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch(endpoint, { credentials: "same-origin", cache: "no-store",
+          headers: { "x-receipt-principal": principal }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]) });
+        if (!response.ok) return;
+        const result = savedAddressListSchema.parse(await response.json());
+        if (!controller.signal.aborted) setSaved(result.docs);
+      } catch { /* Manual entry remains available. */ }
+    })();
+    return () => controller.abort();
+  }, [sameViewer, principal, endpoint]);
+
+  const addressOf = ({ id: _id, isDefault: _default, updatedAt: _updatedAt, ...address }: NonNullable<typeof saved>[number]) => address;
+  const selectedAddress = selected === "new" ? undefined : saved?.find((address) =>
+    selected ? address.id === selected : address.isDefault);
+  const shippingAddress = sameViewer ? draft ?? (selectedAddress ? addressOf(selectedAddress) : emptyAddress) : emptyAddress;
+  const parsedAddress = shippingAddressSchema.safeParse(shippingAddress);
+  const comparable = (address: ShippingAddress) => JSON.stringify({ ...shippingAddressSchema.parse(address),
+    addressLine2: address.addressLine2?.trim() || undefined, deliveryInstructions: address.deliveryInstructions?.trim() || undefined });
+  const alreadySaved = parsedAddress.success && saved?.some((entry) => comparable(addressOf(entry)) === comparable(parsedAddress.data));
+  async function saveAddress() {
+    if (!sameViewer || !saved || !parsedAddress.success || alreadySaved || saving) return;
+    setSaving(true);
+    setFeedback(undefined);
+    try {
+      const response = await fetch(endpoint, { method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { "x-receipt-principal": principal, "content-type": "application/json" },
+        body: JSON.stringify({ action: "create", address: parsedAddress.data }), signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) throw new Error("Save unavailable");
+      setSaved(savedAddressListSchema.parse(await response.json()).docs);
+      setFeedback("addressSaved");
+    } catch { setFeedback("addressSaveFailed"); }
+    finally { setSaving(false); }
+  }
   const shown = JSON.stringify(quote);
   const [refused, setRefused] = useState<string | null>(null);
-  const sameViewer = user != null && String(user.id) === viewerID;
-  const addressFilled = shippingAddressSchema.safeParse(shippingAddress).success;
+  const addressFilled = parsedAddress.success;
   return <div className="grid min-w-0 gap-10">
-    <ShippingAddressForm prominentHeading value={shippingAddress} onChange={setShippingAddress} disabled={paymentBusy || paymentLocked || !user} />
+    <div className="space-y-4">
+      {sameViewer && !!saved?.length && <label className="grid gap-2 text-sm">
+        {t("useSavedAddress")}
+        <select className="min-h-11 border border-border bg-background px-3" value={selected || selectedAddress?.id || "new"}
+          disabled={paymentBusy || paymentLocked || saving}
+          onChange={(event) => { setSelected(event.target.value); setDraft(null); setFeedback(undefined); }}>
+          {saved.map((address) => <option key={address.id} value={address.id}>{address.addressLine1} {address.addressLine2}</option>)}
+          <option value="new">{t("enterNewAddress")}</option>
+        </select>
+      </label>}
+      <ShippingAddressForm prominentHeading value={shippingAddress} onChange={(address) => { setDraft(address); setFeedback(undefined); }} disabled={paymentBusy || paymentLocked || !sameViewer} />
+      {sameViewer && saved && saved.length < 10 && addressFilled && !alreadySaved && <Button type="button" variant="secondary"
+        disabled={saving || paymentBusy || paymentLocked} onClick={() => void saveAddress()}>{t("saveAddress")}</Button>}
+      {sameViewer && feedback && <p role="status" className="text-sm text-muted-foreground">{t(feedback)}</p>}
+    </div>
     <CommercePayment productID={quote.productID} shippingAddress={shippingAddress} nativeQuote={quote} requestPayment={requestPayment}
       inspection={inspection} bankTransferAvailable={bankTransferAvailable}
       disabled={!addressFilled || paymentLocked || !sameViewer || refused === shown} onBusyChange={setPaymentBusy} onAttemptChange={setPaymentLocked}

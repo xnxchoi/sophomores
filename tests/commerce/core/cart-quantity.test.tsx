@@ -40,7 +40,7 @@ test("the full cart keeps checkout blocked until an uncertain quantity write is 
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), dom.window.location.origin).pathname;
     if (path === "/api/users/me") return Response.json({ user: { id: "buyer", cart: { docs: ["cart"] } } });
-    if (path === "/api/commerce/no-address-book") return Response.json({ docs: [] });
+    if (path === "/api/commerce/saved-addresses") return Response.json({ docs: [] });
     if (path === "/api/carts/cart") {
       reads++;
       if (String(input).includes("select[status]=true")) {

@@ -4,6 +4,9 @@ import { z } from "zod";
 import { isCmsSuperAdmin } from "@/lib/auth/access";
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 import { configuredRequestOrigin } from "@/lib/phone-verification/server/local-request";
+import { CommerceOrderRequests } from "@/payload/collections/commerce-order-requests";
+import { accountServiceEndpoints } from "./account-services";
+import { decideOrderRequest, orderRequestDecision } from "./order-requests";
 import { CommerceEvents } from "@/payload/collections/commerce-events";
 import { CommerceReservations } from "@/payload/collections/commerce-reservations";
 import { CommerceAllowances } from "@/payload/collections/commerce-allowances";
@@ -30,6 +33,7 @@ const claimTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 // account, not the buyer's membership. This bounded local limiter is not ingress
 // or distributed-rate-limit acceptance.
 const operationSchema = z.discriminatedUnion("action", [
+  orderRequestDecision,
   z.strictObject({ action: z.literal("bank-transfer"), orderID: z.uuid(), operation: z.enum(["cancel", "expire"]) }),
   z.strictObject({ action: z.literal("bank-transfer-received"), orderID: z.uuid(), receivedAt: z.iso.datetime() }),
   z.strictObject({ action: z.literal("bank-transfer-deadline"), orderID: z.uuid(), expectedDeadline: z.iso.datetime(), deadline: z.iso.datetime() }),
@@ -103,6 +107,10 @@ export function createGuestOperationsEndpoint(dependencies: GuestOperationsDepen
         if (!isCmsSuperAdmin(req.user)) return Response.json({ error: "Forbidden" }, { status: 403 });
         const refund = await requestOrderRefund({ req, orderID: operation.orderID, reason: operation.reason });
         return Response.json(refund, { status: refund.outcome === "record-unconfirmed" ? 503 : 200, headers: { "Cache-Control": "no-store" } });
+      }
+      if (operation.action === "order-request-decision") {
+        const result = await decideOrderRequest(req, operation);
+        return Response.json(result, { status: result.outcome === "record-unconfirmed" ? 503 : 200, headers: { "Cache-Control": "private, no-store" } });
       }
       isClaimOperation = operation.action === "claim";
       const transact = isClaimOperation ? inClaimTransaction : inCommerceTransaction;
@@ -187,6 +195,6 @@ const buyerAdmissionsEndpoint: Endpoint = {
 
 export const commerceDomainPlugin: Plugin = (config) => ({
   ...config,
-  collections: [...(config.collections ?? []), CommerceEvents, CommerceReservations, CommerceAllowances, CommerceAdmissions, CommerceClaims, CommerceRedemptions, CommerceReconciliations, CommerceKeyGrantIntents],
-  endpoints: [...(config.endpoints ?? []), operationEndpoint, manifestEndpoint, buyerAdmissionsEndpoint, doorTicketLabelEndpoint, createEventPassEndpoint(), inspectionCutoverEndpoint],
+  collections: [...(config.collections ?? []), CommerceEvents, CommerceReservations, CommerceAllowances, CommerceAdmissions, CommerceClaims, CommerceRedemptions, CommerceReconciliations, CommerceKeyGrantIntents, CommerceOrderRequests],
+  endpoints: [...(config.endpoints ?? []), operationEndpoint, manifestEndpoint, buyerAdmissionsEndpoint, doorTicketLabelEndpoint, createEventPassEndpoint(), inspectionCutoverEndpoint, ...accountServiceEndpoints],
 });

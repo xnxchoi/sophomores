@@ -1,4 +1,5 @@
 import type { PayloadRequest } from "payload";
+import { completeRefundedOrderRequest } from "./order-requests";
 import { withCommerceWrite } from "./access";
 import { lockCommerce, readCommerce, updateCommerce } from "./_shared/transaction";
 
@@ -29,6 +30,7 @@ export async function recordOrderRefund({ req, orderID, transactionID, providerE
       status: "refunded",
       commerceRefund: { refundedAt: new Date().toISOString(), source, providerEventID, transactionID },
     }));
+    await completeRefundedOrderRequest(req, orderID);
   } finally {
     verifiedRefunds.delete(req);
   }

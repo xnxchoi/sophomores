@@ -15,6 +15,7 @@ import { Link } from "@/components/core/Link/Link";
 import { PageFrame } from "@/components/commerce/page-frame";
 import { InvoiceCertificate, OrderRecordView, TransferInstructions } from "@/components/commerce/receipt";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { OrderAfterSale } from "@/components/commerce/order-after-sale";
 import { memberSignInHref } from "@/lib/member-auth/paths";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -60,6 +61,7 @@ export default async function OrderDetailPage({
       <span aria-disabled="true" aria-describedby="receipt-guest-tickets-closed" className="inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 opacity-60">{invitations("title")}</span>
       <p id="receipt-guest-tickets-closed" className="m-0 text-xs leading-5 text-muted-foreground">{invitations("paymentsClosed")}</p>
     </div>}
+    {detail.kind === "receipt" && <OrderAfterSale key={receiptPrincipal(user) + ":" + result.data} orderID={result.data} principal={receiptPrincipal(user)} />}
     <section className="mt-10 border-t border-border pt-8">
       <h2 className="text-xl">{orders("support")}</h2>
       <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground">{orders("requestHelpDetail")}</p>

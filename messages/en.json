@@ -2080,6 +2080,53 @@
       "pagesUnavailable": "Page count unavailable",
       "noPages": "No order pages"
     },
+    "components_commerce_after_sale": {
+      "heading": {
+        "cancel": "Cancel order",
+        "return": "Return or exchange",
+        "exchange": "Exchange"
+      },
+      "state": {
+        "requested": "Request received",
+        "approved": "Approved",
+        "declined": "Declined",
+        "completed": "Completed",
+        "withdrawn": "Withdrawn"
+      },
+      "requestedOn": "Requested on {date} · {reason}",
+      "reviewing": "Support reviews every request and decides. You’ll see the outcome here.",
+      "decidedOn": "Decided on {date}",
+      "refunded": "{amount} refunded on {date}",
+      "refundDue": "Refund: {amount}",
+      "requestCancel": "Request cancellation",
+      "requestReturn": "Request a return",
+      "kindLabel": "Return or exchange",
+      "kind": {
+        "return": "Return",
+        "exchange": "Exchange"
+      },
+      "reasonLabel": "Reason",
+      "reason": {
+        "changed-mind": "I changed my mind",
+        "damaged": "It arrived damaged",
+        "wrong-item": "I received the wrong item",
+        "late": "It’s taking too long",
+        "other": "Something else"
+      },
+      "noteLabel": "Anything else we should know (optional)",
+      "supportDecides": "Support reviews your request before anything is refunded.",
+      "sendFailed": "We couldn’t send your request. Try again.",
+      "cancel": "Close",
+      "send": "Send request",
+      "sending": "Sending",
+      "unavailable": {
+        "shipped": "Your order has shipped, so it can’t be cancelled. You can request a return once it arrives.",
+        "closed": "The period for requests on this order has ended.",
+        "personalised-edition": "This edition is made for you, so it can’t be returned.",
+        "not-refundable-product": "This item can’t be returned."
+      },
+      "returnUntil": "You can request a return until {date}."
+    },
     "cartDrawer": {
       "close": "Close cart",
       "fullPage": "Open cart page"

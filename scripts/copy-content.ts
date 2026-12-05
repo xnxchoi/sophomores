@@ -21,6 +21,7 @@
  */
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { serverChosenIDContext } from "../src/payload/server-chosen-ids";
 
 type Mode = "export" | "import";
 type Doc = Record<string, unknown> & { id: string };
@@ -122,6 +123,13 @@ async function main() {
   }
   const writeOptions = { depth: 0, draft: false, overrideAccess: false, user } as const;
 
+  // A media row without its file would leave dependent documents pointing at nothing: stop before any write.
+  const missingMedia = (dump.collections["media"] ?? []).filter((doc) => {
+    const name = typeof doc.filename === "string" ? doc.filename : "";
+    return !name || !existsSync(join(mediaDir, name));
+  }).length;
+  if (missingMedia > 0) fail(`Plan stopped: ${missingMedia} media rows have no file in MEDIA_DIR. Copy the files first.`);
+
   const plan: Record<string, { create: number; update: number; skipped: number }> = {};
   for (const slug of COLLECTIONS) {
     const tally = { create: 0, update: 0, skipped: 0 };
@@ -142,7 +150,8 @@ async function main() {
         if (apply) await payload.update({ collection: slug, id, data, ...writeOptions, filePath });
       } else {
         tally.create++;
-        if (apply) await payload.create({ collection: slug, data: { id, ...data }, ...writeOptions, filePath });
+        // Server-chosen id: the id is kept only for this create, via the context serverChosenIDsPlugin checks.
+        if (apply) await payload.create({ collection: slug, data: { id, ...data }, ...writeOptions, filePath, context: serverChosenIDContext(id) });
       }
     }
     plan[slug] = tally;
@@ -155,7 +164,7 @@ async function main() {
 
   console.log(apply ? "import: applied" : "import: dry run, nothing written");
   for (const [slug, tally] of Object.entries(plan)) {
-    console.log(`${slug}: create ${tally.create}, update ${tally.update}, skipped (no file on this host) ${tally.skipped}`);
+    console.log(`${slug}: create ${tally.create}, update ${tally.update}, missing file ${tally.skipped}`);
   }
   console.log(`globals: ${GLOBALS.join(", ")}`);
   process.exit(0);

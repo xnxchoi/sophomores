@@ -109,7 +109,7 @@ fi
 nginx_ok || die "nginx -t fails before any change"
 smoke_other || die "preview or hideaway do not answer as expected before the change; nothing touched"
 if [ "$MODE" = open ]; then
-  FROM_SHA="$STAGED_SHA"; TARGET="$SRC/nginx/sophomores-public.conf"; WANT_SHA="$FULL_SHA"
+  FROM_SHA="$STAGED_SHA"; TARGET="$SRC/nginx/sophomores-public.c-baseline.conf"; WANT_SHA="$FULL_SHA"   # C's reviewed blob, kept apart from later edits
   [ "$(sha "$CONF")" = "$STAGED_SHA" ] || die "the vhost file is not the reviewed STAGED file: run the stage step first"
   [ "$(sha "$TARGET")" = "$FULL_SHA" ] || die "the repo's full vhost file is not the reviewed file"
   n=0; nginx_on "$NET" || n=$?; [ "$n" = 0 ] || die "nginx is not on $NET (observation code $n)"

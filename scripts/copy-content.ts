@@ -37,7 +37,7 @@ type Dump = {
 const LOCALES = ["en", "ko"] as const;
 const GLOBALS = ["business-info", "commerce-publication", "help-content", "site-editorial", "bank-transfer-settings"] as const;
 // Dependency order: a document is imported only after the documents it points to.
-const COLLECTIONS = ["media", "variantTypes", "variantOptions", "products", "variants", "events", "commerce-events", "home-page", "posts"] as const;
+const COLLECTIONS = ["media", "variantTypes", "variantOptions", "commerce-events", "events", "products", "variants", "home-page", "posts"] as const;
 // Preview hostnames that must not reach production content. Counted and reported, never rewritten.
 const PREVIEW_HOST = /https?:\/\/(shop\.)?preview\.sophomores\.co/g;
 
@@ -56,7 +56,14 @@ function diagnose(slug: string, id: string, error: unknown): never {
   const name = error instanceof Error ? error.name : "unknown error";
   const fields = ((error as { data?: { errors?: { path?: unknown }[] } } | null)?.data?.errors ?? []).map((item) => String(item.path));
   // Validation errors name their fields only. Other errors print their message, which for the commerce hooks is a fixed string.
-  const detail = fields.length ? `; fields: ${fields.join(", ")}` : error instanceof Error ? `; message: ${error.message.slice(0, 200)}` : "";
+  // Database errors: the SQLSTATE code and constraint name only, never the query, parameters or detail.
+  const cause = (error as { cause?: { code?: unknown; constraint?: unknown } } | null)?.cause;
+  const database = cause && (cause.code !== undefined || cause.constraint !== undefined)
+    ? `; sqlstate: ${String(cause.code ?? "none")}; constraint: ${String(cause.constraint ?? "none")}` : "";
+  // A database error's message carries the SQL and its parameters, so it is left out: the code and constraint name are enough.
+  const detail = fields.length ? `; fields: ${fields.join(", ")}`
+    : database ? database
+    : error instanceof Error ? `; message: ${error.message.slice(0, 200)}` : "";
   console.error(`copy-content failed at ${slug} ${id}: ${name}${detail}`);
   process.exit(1);
 }

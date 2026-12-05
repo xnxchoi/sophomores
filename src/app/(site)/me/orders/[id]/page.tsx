@@ -8,7 +8,7 @@ import { isReviewCopyRequest } from "@/lib/auth/review-editor-policy";
 import { getPayload } from "@/payload";
 import { readOrderDetail, receiptPrincipal } from "@/lib/commerce/receipt/http";
 import { expireOwnedTransfer } from "@/lib/commerce/bank-transfer";
-import { receiptWithoutDelivery } from "@/lib/commerce/receipt/order-receipt";
+import { receiptWithoutDelivery, type OrderReceipt } from "@/lib/commerce/receipt/order-receipt";
 import { authenticateCommerceMember, eligibleCommerceCustomer } from "@/lib/commerce/access";
 import { getPayloadMemberRuntime } from "@/lib/member-auth/payload-runtime";
 import { Link } from "@/components/core/Link/Link";
@@ -52,7 +52,7 @@ export default async function OrderDetailPage({
   return <PageFrame title={t("title")} displayTitle>
     <Link href="/me/orders" prefetch={false} className="group/focus mb-6 inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{orders("backToOrders")}</FocusShape></Link>
     {detail.kind === "record" && detail.record.status === "awaiting-transfer" && transfer ? <TransferInstructions transfer={transfer} /> :
-      detail.kind === "receipt" ? <InvoiceCertificate receipt={receiptWithoutDelivery(detail.receipt)} principal={receiptPrincipal(user)} /> :
+      detail.kind === "receipt" ? <InvoiceCertificate receipt={receiptWithoutDelivery(detail.receipt)} principal={receiptPrincipal(user)} deliveryShape={deliveryShape(detail.receipt)} /> :
       <OrderRecordView record={detail.record} />}
     {detail.kind === "receipt" && detail.guestTickets === "ready" && <Link href="/shop/invitations" prefetch={false} className="group/focus mt-6 inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-2">{invitations("title")}</FocusShape></Link>}
     {/* Eligible, but Guest Pay can't start now: the same entry, shown disabled with the reason (owner: never fail after a click). */}
@@ -69,4 +69,15 @@ export default async function OrderDetailPage({
       </div>
     </section>
   </PageFrame>;
+}
+
+/** The delivery block's parts, without its private values: the client lays the block out from this at first paint. */
+function deliveryShape({ address, fulfillment }: OrderReceipt) {
+  const status = fulfillment?.status ?? null;
+  return {
+    timeline: status === "return-requested" || status === "returned" ? "return" as const : status ? "shipping" as const : null,
+    status: status !== null,
+    facts: Boolean(fulfillment?.carrier?.trim() || fulfillment?.trackingNumber?.trim()),
+    line2: Boolean(address.addressLine2),
+  };
 }

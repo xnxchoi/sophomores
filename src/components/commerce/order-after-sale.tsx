@@ -84,8 +84,9 @@ export function OrderAfterSale({ orderID, principal }: { orderID: string; princi
   const offered = afterSale.action;
   const blocked = !offered && afterSale.unavailable ? afterSale.unavailable : null;
   if (!request && !offered && !blocked) return null;
-  // Before dispatch the request is a cancellation; once shipped (or for an item that can't come back) it is a return.
-  const returnSide = offered === "return" || (blocked !== null && blocked !== "shipped");
+  // A cancellation unless a return is offered or the item can't come back. "closed" is a passed cancellation cutoff
+  // (guest tickets cancel only; Toss lane msg_0b8de686f0a7), so it stays on the cancellation side.
+  const returnSide = offered === "return" || blocked === "personalised-edition" || blocked === "not-refundable-product";
 
   const start = () => {
     attempt.current = crypto.randomUUID();

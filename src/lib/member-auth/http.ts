@@ -114,7 +114,7 @@ export function memberRequestFailure(error: unknown): Response {
   if (status === 429) response.headers.set("Retry-After", "60");
   return response;
 }
-export function acceptMemberRequest(request: Request, origin: string, method: "GET" | "POST" | "PATCH"): void {
+export function acceptMemberRequest(request: Request, origin: string, method: "GET" | "POST" | "PATCH" | "DELETE"): void {
   if (request.method !== method) throw new HttpError(405, "METHOD_NOT_ALLOWED");
   const url = new URL(request.url);
   const own = configuredRequestOrigin(request, origin);
@@ -158,16 +158,16 @@ export function createMemberHandlers(deps: Dependencies) {
   const timeoutMs = deps.bodyTimeoutMs ?? 5000;
   if (!(deps.production ? productionOrigin(deps.origin) === deps.origin : origin.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)) || origin.origin !== deps.origin || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 5000) throw new Error("Local member origin required");
   return {
-    async bind(request: Request): Promise<Response> {
+    async bind(request: Request, replacementToken?: string): Promise<Response> {
       try {
         acceptMemberRequest(request, deps.origin, "POST");
         const principal = await deps.resolvePrincipal(request);
         if (!principal) throw new MemberError("UNAUTHENTICATED");
-        const token = verificationCookie(request);
+        const token = replacementToken ?? verificationCookie(request);
         const input = bindingSchema.safeParse(await readMemberBody(request, timeoutMs));
         if (!input.success) throw new HttpError(400, "INVALID_BODY");
-        const data = await deps.service.bind({ principal, ...input.data, verificationSessionToken: token });
-        return memberJson(200, { success: true, data });
+        const data = await deps.service.bind({ principal, ...input.data, verificationSessionToken: token }, replacementToken ? "replace" : "bind");
+        return memberJson(200, { success: true, data: replacementToken ? { phoneBound: data.phoneBound } : data });
       } catch (error) { return memberRequestFailure(error); }
     },
     async status(request: Request): Promise<Response> {

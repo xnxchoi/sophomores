@@ -3,7 +3,6 @@ import {
   type TrialChallenge, type TrialSnapshot, type TrialStatus
 } from "./client-contracts";
 
-const base = "/api/phone-verification/challenges";
 const active = (state?: TrialStatus["state"]) => state === "pending" || state === "review";
 
 class VerificationClientError extends Error {
@@ -18,7 +17,8 @@ function failureKind<Kind extends "create" | "status" | "receiver">(error: unkno
     ? "receiver" : fallback;
 }
 
-export function createVerificationClient(fetcher: typeof fetch = fetch) {
+export function createVerificationClient(fetcher: typeof fetch = fetch, purpose: "trial" | "replacement" = "trial") {
+  const base = purpose === "replacement" ? "/api/phone-verification/replacement/challenges" : "/api/phone-verification/challenges";
   async function request(path: string, init: RequestInit) {
     const response = await fetcher(path, { ...init, credentials: "same-origin", cache: "no-store" });
     if (response.ok && response.status === 204) return null;
@@ -51,6 +51,15 @@ export function createVerificationClient(fetcher: typeof fetch = fetch) {
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: challengeIdSchema.parse(id), phone })
       }));
     },
+    async replacePhone(challengeId: string, phone: string, signal?: AbortSignal): Promise<void> {
+      if (purpose !== "replacement") throw new VerificationClientError("INVALID_REQUEST");
+      const result = await request("/api/phone-verification/replacement", {
+        method: "POST", signal, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challengeId: challengeIdSchema.parse(challengeId), phone })
+      });
+      if (!result || typeof result !== "object" || !("phoneBound" in result) || result.phoneBound !== true)
+        throw new VerificationClientError("INVALID_RESPONSE");
+    },
     async cancel(id: string, keepalive = false): Promise<void> {
       await request(`${base}/${challengeIdSchema.parse(id)}`, {
         method: "DELETE", keepalive, signal: AbortSignal.timeout(10_000)
@@ -59,7 +68,7 @@ export function createVerificationClient(fetcher: typeof fetch = fetch) {
   };
 }
 
-type VerificationClient = ReturnType<typeof createVerificationClient>;
+type VerificationClient = Pick<ReturnType<typeof createVerificationClient>, "create" | "status" | "cancel">;
 type Scheduler = { set: (callback: () => void, delay: number) => unknown; clear: (handle: unknown) => void };
 type StatusTiming = { now: () => number; delay: (ms: number, signal: AbortSignal) => Promise<void> };
 const foregroundMinimumMs = 600;

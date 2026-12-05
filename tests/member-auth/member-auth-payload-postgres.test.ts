@@ -7,6 +7,7 @@ import { PgPayloadMemberRepository } from "@/lib/member-auth/payload-repository"
 import { PgPhoneIdentifier } from "@/lib/member-auth/identifier";
 import { digest } from "@/lib/phone-verification/server/crypto";
 import type { BindRecord } from "@/lib/member-auth/contracts";
+import { phoneReplacementToken } from "@/lib/member-auth/phone-replacement";
 
 // The SKT pilot's proofs bind only in local mode (src/lib/member-auth/phone-policies.ts); this suite runs as local.
 process.env.PHONE_VERIFICATION_MODE ??= "local";
@@ -108,6 +109,27 @@ test("canonical PostgreSQL binding rechecks revoked/expired sessions and verifie
     assert.equal(await proofState(f.challengeId), "verified");
     assert.equal(await repository!.getBinding(f.userId), null);
   }
+});
+
+test("canonical PostgreSQL replacement keeps the old binding until a same-session proof commits", { skip: !pool }, async () => {
+  const own = await fixture();
+  const incoming = await fixture();
+  const other = await fixture();
+  await repository!.bind(own.input);
+  await repository!.bind(other.input);
+  const sessionHash = digest(secret, "session", phoneReplacementToken(secret, { ...own.input, emailVerified: true }));
+  await pool!.query("UPDATE phone_verification.challenges SET session_hash=$1 WHERE id=$2", [sessionHash, incoming.challengeId]);
+  const replacement = { ...own.input, challengeId: incoming.challengeId, phoneHash: incoming.phoneHash, now: new Date() };
+  await assert.rejects(repository!.replace(replacement), { code: "INVALID_PHONE_PROOF" });
+  await assert.rejects(repository!.replace({ ...replacement, sessionHash, phoneHash: other.phoneHash }), { code: "PHONE_CONFLICT" });
+  assert.equal((await repository!.getBinding(own.userId))?.challengeId, own.challengeId);
+  assert.equal(await proofState(incoming.challengeId), "verified");
+  const valid = { ...replacement, sessionHash };
+  assert.equal((await repository!.replace(valid)).challengeId, incoming.challengeId);
+  assert.equal((await repository!.replace(valid)).challengeId, incoming.challengeId);
+  assert.equal(await proofState(incoming.challengeId), "consumed");
+  assert.equal(await repository!.findBoundUserByPhoneHash(own.phoneHash), null);
+  assert.equal((await repository!.findBoundUserByPhoneHash(incoming.phoneHash))?.userId, own.userId);
 });
 
 test("canonical PostgreSQL concurrent phone claims bind one owner without burning the losing proof", { skip: !pool }, async () => {

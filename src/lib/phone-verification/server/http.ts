@@ -92,10 +92,10 @@ export function createPhoneVerificationHandlers(deps: Dependencies) {
     throw new HttpError(503, 'RECEIVER_UNAVAILABLE');
   }
   return {
-    async issue(request: Request): Promise<Response> {
+    async issue(request: Request, ownToken?: string): Promise<Response> {
       try {
         accept(request, deps.origin, 'POST', true); jsonType(request);
-        const token = sessionToken(request, true);
+        const token = ownToken ?? sessionToken(request, true);
         let input: unknown;
         try { input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await boundedBody(request, 2048))); }
         catch (error) { if (error instanceof HttpError) throw error; throw new HttpError(400, 'INVALID_BODY'); }
@@ -106,23 +106,23 @@ export function createPhoneVerificationHandlers(deps: Dependencies) {
         const ipKey = trustedClientAddress(request, configuredRequestOrigin(request, deps.origin) ?? deps.origin) ?? 'loopback';
         const data = await deps.service.issue({ sessionToken: token, phone: (input as { phone: string }).phone, ipKey });
         const response = verificationJson(201, { success: true, data });
-        response.headers.set('Set-Cookie', `${SESSION_COOKIE}=${token}; Path=/api/phone-verification; HttpOnly; SameSite=Strict; Max-Age=1800${deps.origin.startsWith('https:') ? '; Secure' : ''}`);
+        if (!ownToken) response.headers.set('Set-Cookie', `${SESSION_COOKIE}=${token}; Path=/api/phone-verification; HttpOnly; SameSite=Strict; Max-Age=1800${deps.origin.startsWith('https:') ? '; Secure' : ''}`);
         return response;
       } catch (error) { return failure(error); }
     },
-    async status(request: Request, id: string): Promise<Response> {
+    async status(request: Request, id: string, ownToken?: string): Promise<Response> {
       try {
         accept(request, deps.origin, 'GET');
-        const result = await deps.service.status({ sessionToken: sessionToken(request), id });
+        const result = await deps.service.status({ sessionToken: ownToken ?? sessionToken(request), id });
         if (result.state === 'pending' || result.state === 'review') await requireReceiver();
         const data = { id: result.id, state: result.state, expiresAt: result.expiresAt, mode: result.mode };
         return verificationJson(200, { success: true, data });
       } catch (error) { return failure(error); }
     },
-    async cancel(request: Request, id: string): Promise<Response> {
+    async cancel(request: Request, id: string, ownToken?: string): Promise<Response> {
       try {
         accept(request, deps.origin, 'DELETE', true);
-        await deps.service.cancel({ sessionToken: sessionToken(request), id });
+        await deps.service.cancel({ sessionToken: ownToken ?? sessionToken(request), id });
         return verificationJson(200, { success: true, data: { cancelled: true } });
       } catch (error) { return failure(error); }
     },

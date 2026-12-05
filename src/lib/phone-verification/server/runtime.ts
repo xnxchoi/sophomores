@@ -43,12 +43,13 @@ function localRuntime(): Runtime | null {
 
 /** Lazy composition: disabled routes do not open DB connections or load secrets at build. */
 export async function phoneVerificationResponse(
-  operation: 'issue' | 'status' | 'cancel' | 'webhook' | 'preLaunch', request: Request, id = '',
+  operation: 'issue' | 'status' | 'cancel' | 'webhook' | 'preLaunch', request: Request, id = '', ownToken?: string,
 ): Promise<Response> {
   try {
     const active = localRuntime();
     if (!active) return verificationUnavailable();
-    if (operation === 'status' || operation === 'cancel') return await active.handlers[operation](request, id);
+    if (operation === 'status' || operation === 'cancel') return await active.handlers[operation](request, id, ownToken);
+    if (operation === 'issue') return await active.handlers.issue(request, ownToken);
     return await active.handlers[operation](request);
   } catch { return verificationUnavailable(); }
 }

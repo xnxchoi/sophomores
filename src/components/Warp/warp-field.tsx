@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Component, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { MotionValue } from "motion/react";
-import { Color, MathUtils, ShaderMaterial, Vector2, Vector3 } from "three";
+import { Color, MathUtils, type Mesh, ShaderMaterial, Vector2, Vector3 } from "three";
 import { resolveFlameConfig } from "@/components/gl/flame-backdrop/config";
 import { createFragmentShader } from "@/components/gl/flame-backdrop/shaders";
 import { backdropTokens } from "@/lib/teaser/backdrop-tokens";
@@ -186,6 +186,7 @@ function Filaments({
   tuning = DEFAULT_WARP_TUNING
 }: Omit<Props, "active" | "coronaProgress" | "auroraMotion" | "ringBrightnessScale" | "ringSaturationScale">) {
   const material = useRef<ShaderMaterial>(null);
+  const mesh = useRef<Mesh>(null);
   const elapsed = useRef(2.4);
   const renderedFrames = useRef(0);
   const hoverTarget = useBeamPointer();
@@ -237,6 +238,8 @@ function Filaments({
       (raysMask?.get() ?? 1) *
       Number(tuning.showRays);
     current.uPoint.value = frame.pointOpacity * (pointIntensity?.get() ?? 1);
+    // Nothing to draw (no streaks, no point): skip the full-screen pass instead of shading every pixel to zero.
+    if (mesh.current) mesh.current.visible = current.uRays.value > 0 || current.uPoint.value > 0;
     current.uRadius.value = frame.ringScale * 0.35;
     current.uOpening.value = opening.get();
     current.uReach.value = raysReach?.get() ?? warpReversedTiming.raysReachUnlimited;
@@ -307,7 +310,7 @@ function Filaments({
   });
 
   return (
-    <mesh frustumCulled={false} renderOrder={1}>
+    <mesh ref={mesh} frustumCulled={false} renderOrder={1}>
       <planeGeometry args={[2, 2]} />
       <shaderMaterial
         ref={material}

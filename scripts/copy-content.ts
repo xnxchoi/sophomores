@@ -68,6 +68,19 @@ function diagnose(slug: string, id: string, error: unknown): never {
   process.exit(1);
 }
 
+// Keys that are not copy: identity, timestamps, status, file metadata. They do not count as text in a locale.
+const NOT_COPY = new Set(["id", "createdAt", "updatedAt", "_status", "isFallback", "slug", "filename", "mimeType", "filesize", "width", "height"]);
+
+/** True when a locale holds no text: every string in it is blank and it has no numbers. Such a locale is not written. */
+function localeIsEmpty(value: unknown, key = ""): boolean {
+  if (NOT_COPY.has(key)) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (typeof value === "number") return false;
+  if (Array.isArray(value)) return value.every((item) => localeIsEmpty(item));
+  if (value && typeof value === "object") return Object.entries(value).every(([name, item]) => localeIsEmpty(item, name));
+  return true;
+}
+
 /** True when every field of the source already holds the same value in the target row. */
 function sameFields(existing: unknown, data: Record<string, unknown>): boolean {
   if (!existing || typeof existing !== "object") return false;
@@ -111,7 +124,8 @@ async function main() {
     for (const slug of GLOBALS) {
       dump.globals[slug] = {};
       for (const locale of LOCALES) {
-        dump.globals[slug][locale] = (await payload.findGlobal({ slug, locale, fallbackLocale: false, depth: 0, draft: false })) as unknown as Record<string, unknown>;
+        const value = (await payload.findGlobal({ slug, locale, fallbackLocale: false, depth: 0, draft: false })) as unknown as Record<string, unknown>;
+        if (locale === LOCALES[0] || !localeIsEmpty(value)) dump.globals[slug][locale] = value;
       }
     }
     for (const slug of COLLECTIONS) {
@@ -120,7 +134,8 @@ async function main() {
         // Published state only (draft: false): what visitors see now. Unpublished drafts are not copied.
         // fallbackLocale off: a locale without its own text exports as missing, not as the other language.
         const { docs } = await payload.find({ collection: slug, locale, fallbackLocale: false, depth: 0, limit: 0, pagination: false, draft: false, overrideAccess: true });
-        dump.collections[slug][locale] = docs as unknown as Doc[];
+        // A locale the preview stores no text for is left out: production matches preview, and the site falls back as it does there.
+        dump.collections[slug][locale] = (locale === LOCALES[0] ? docs : docs.filter((doc) => !localeIsEmpty(doc))) as unknown as Doc[];
       }
       counts[slug] = dump.collections[slug]["en"]?.length ?? 0;
     }

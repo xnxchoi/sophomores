@@ -11,7 +11,7 @@ export const sellerFields = [
   "customerServicePhone",
   "customerServiceEmail"
 ] as const satisfies readonly (keyof BusinessFacts)[];
-export type FooterSellerFacts = Partial<BusinessFacts>;
+export type FooterSellerFacts = Partial<BusinessFacts> & { mailOrderRegistrationPending?: true };
 
 /** Per field: the owner-edited global wins; the approved commerce disclosure fills what the global doesn't have yet. */
 export function mergeSellerFacts(

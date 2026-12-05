@@ -34,7 +34,8 @@ export function CommerceInfo({ facts }: { facts: FooterSellerFacts | null }) {
         {facts.tradeName && <InfoItem label={t("name")}>{facts.tradeName}</InfoItem>}
         {facts.representative && <InfoItem label={t("representative")}>{facts.representative}</InfoItem>}
         {facts.bizNum && <InfoItem label={t("registrationNumber")}>{facts.bizNum}</InfoItem>}
-        {facts.mailOrderRegistration && <InfoItem label={t("mailOrderNum")}>{facts.mailOrderRegistration}</InfoItem>}
+        {facts.mailOrderRegistration ? <InfoItem label={t("mailOrderNum")}>{facts.mailOrderRegistration}</InfoItem>
+          : facts.mailOrderRegistrationPending && <InfoItem label={t("mailOrderRegistration")}>{t("mailOrderPending")}</InfoItem>}
         {facts.businessAddress && <InfoItem label={t("address")}>{facts.businessAddress}</InfoItem>}
         {facts.customerServicePhone && (
           <InfoItem label={t("phone")}>
@@ -54,7 +55,7 @@ export function CommerceInfo({ facts }: { facts: FooterSellerFacts | null }) {
 
 /** How many plain fact rows sit above the phone row (the facts print in this fixed order; a missing one is left out). */
 function rowsAbovePhone(facts: FooterSellerFacts): number {
-  return [facts.tradeName, facts.representative, facts.bizNum, facts.mailOrderRegistration, facts.businessAddress].filter(Boolean).length;
+  return [facts.tradeName, facts.representative, facts.bizNum, facts.mailOrderRegistration ?? facts.mailOrderRegistrationPending, facts.businessAddress].filter(Boolean).length;
 }
 
 /**

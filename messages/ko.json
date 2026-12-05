@@ -2293,6 +2293,8 @@
       "address": "사업장 주소",
       "phone": "전화번호",
       "mailOrderNum": "통신판매업 신고번호",
+      "mailOrderRegistration": "통신판매업 신고",
+      "mailOrderPending": "준비 중",
       "unavailable": "판매자 정보를 아직 공개하지 않았어요.",
       "policies": "거래 정책",
       "terms": "이용약관",

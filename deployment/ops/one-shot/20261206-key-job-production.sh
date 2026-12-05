@@ -99,15 +99,16 @@ LIVE OFF, always safe:  systemctl disable --now key-grant-tick.timer; rm -f $SCH
                         prints only inactive/failed; then $GUARD prove-dead tick; $GUARD prove-dead first-run (each "dead")
 BACK TO PREVIEW, only when the database the key job points at has NOTHING in flight:
   1. sudo bash $SRC/one-shot/$(basename "$0") --in-flight
-     It must print "in flight: none" (database fence 0 AND chain pending nonce = latest). Anything else: STOP, keep LIVE
-     off and stay pointed where you are, so those sends still reconcile once LIVE is back on; escalate to Hardy/Courtney.
-  2. install -o 0 -g 0 -m 600 $b/guard.conf $CONF
-     install -o 1000 -g 1000 -m 400 $b/key-job.env $KEYJOB
-     install -o 1000 -g 1000 -m 400 $b/queue-read.env $QREAD
+     It must print "in flight: none": BOTH databases' nonce fences 0 AND a verified chain read with pending nonce =
+     latest. Anything else, including an unknown chain read: STOP, keep LIVE off and stay pointed where you are, so
+     those sends still reconcile once LIVE is back on; escalate to Hardy/Courtney.
+  2. Under kj-guard's admission lock, so no run admits on mixed files:
+     flock -w 60 $GUARD_LOCK sh -c 'install -o 0 -g 0 -m 600 $b/guard.conf $CONF &&
+       install -o 1000 -g 1000 -m 400 $b/key-job.env $KEYJOB && install -o 1000 -g 1000 -m 400 $b/queue-read.env $QREAD'
   3. $GUARD receipt $GRANTER   (preview, "complete").
   4. The original LIVE state: if $b/scheduled.env exists, install -o 1000 -g 1000 -m 400 $b/scheduled.env $SCHED
-     (otherwise leave scheduled.env absent). Re-enable the timer only if $b/timer.state says enabled:
-     systemctl enable --now key-grant-tick.timer
+     (otherwise leave scheduled.env absent). $b/timer.state holds the timer's original "<enabled|disabled> <active|inactive>":
+     if enabled: systemctl enable key-grant-tick.timer; if active: systemctl start key-grant-tick.timer
 FENCE: kj-guard unfence restarts Docker, which now interrupts PRODUCTION too: owner approval first.
 The production read role $READROLE is harmless if left (SELECT only, read-only sessions).
 EOF
@@ -118,11 +119,10 @@ on_exit() {
   local rc=$?
   trap - EXIT
   rm -rf -- "$R/new" "$R/tmp" 2>/dev/null || true
-  if [ "$rc" != 0 ] && [ "$MUTATED" = 1 ] && [ "$SWAPPED" = 0 ] && [ "${WAS_ENABLED:-0}" = 1 ] && [ "$MODE" = --apply ]; then
+  if [ "$rc" != 0 ] && [ "$MUTATED" = 1 ] && [ "$SWAPPED" = 0 ] && [ -n "$TIMER_EN" ] && [ "$MODE" = --apply ]; then
     exec 9>&- 2>/dev/null || true   # never hold kj-guard's admission lock while the timer comes back
-    if systemctl enable --now key-grant-tick.timer >/dev/null 2>&1; then
-      say "stopped before the swap: nothing swapped; the timer is back to its original state (enabled)"; MUTATED=0
-    fi
+    if restore_timer; then say "stopped before the swap: nothing swapped; the timer is back to its original state ($TIMER_EN $TIMER_ACT)"; MUTATED=0
+    else say "stopped before the swap: nothing swapped; the timer could NOT be restored to $TIMER_EN $TIMER_ACT: do it by hand"; fi
   fi
   if [ "$rc" != 0 ] && [ "$MUTATED" = 1 ]; then
     say "stopped after changes began; the tick timer is DISABLED (nothing grants). Files swapped: $([ "$SWAPPED" = 1 ] && echo yes || echo no)."
@@ -141,64 +141,111 @@ fence_counts() { # fence_counts <pg container> <db> -> "grants cancels" (any sig
   [[ "$out" =~ ^([0-9]+)\|([0-9]+)$ ]] || die "the nonce fence read in $2 has an unexpected shape"
   printf '%s %s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
 }
-# The chain probe: the tick's own Edition I preflight (chain, one likely-high grant's POL, lock versions, role hook,
-# grant-only authority) plus the signer's latest and pending nonces, through the tick's checked RPC loader. Never the URL.
-CH_PREFLIGHT=""; CH_NLATEST=""; CH_NPENDING=""; CH_BAL=""
+# The chain probe, through the tick's checked RPC loader (never the URL), in two separate parts:
+# - chain reads, all a drain or a recovery needs: chain id 137 and the signer's latest and pending nonces (and balance);
+# - the tick's own Edition I preflight (one likely-high grant's POL, lock versions, role hook, grant-only authority),
+#   which only --go-live requires.
+# The probe must exit 0 with chain "ok" and two non-negative integer nonces, or the nonces count as UNKNOWN.
+CH_CHAIN=""; CH_PREFLIGHT=""; CH_NLATEST=""; CH_NPENDING=""; CH_BAL=""; CH_CAP=""
 chain_probe() {
-  local image="$1" cap res kjnet
+  local image="$1" cap res kjnet rc=0
   cap="$(env_value "$KEYJOB" KEY_GRANT_POLYGON_MAX_COST_WEI)"
   [[ "$cap" =~ ^[1-9][0-9]{0,18}$ ]] || die "the fee cap in key-job.env is not a wei integer"
   cat >"$R/tmp/kj-chain-probe.ts" <<'TS'
-import { createPublicClient } from "viem";
+import { createPublicClient, type Transport } from "viem";
 import { polygon } from "viem/chains";
 import { loadPolygonRpcUrl, polygonRpcTransport, RpcFileError } from "../src/lib/commerce/keys/unlock/rpc-check";
 import { editionIPreflight } from "../src/lib/commerce/keys/unlock/edition-i-preflight";
 import { POLYGON_KEY_GRANTER } from "../src/lib/commerce/keys/unlock/polygon";
-void (async () => { try {
-  const transport = polygonRpcTransport(await loadPolygonRpcUrl());
-  const preflight = (await editionIPreflight(transport, BigInt(process.argv[2] ?? "0"))) ?? "ok";
-  const client = createPublicClient({ chain: polygon, transport });
-  const [nonceLatest, noncePending, balance] = await Promise.all([
-    client.getTransactionCount({ address: POLYGON_KEY_GRANTER, blockTag: "latest" }),
-    client.getTransactionCount({ address: POLYGON_KEY_GRANTER, blockTag: "pending" }),
-    client.getBalance({ address: POLYGON_KEY_GRANTER, blockTag: "latest" })]);
-  process.stdout.write(JSON.stringify({ preflight, nonceLatest, noncePending, balance: String(balance) }) + "\n");
-} catch (error) {
-  process.stdout.write(JSON.stringify({ preflight: error instanceof RpcFileError ? error.code : "preflight_rpc_unavailable" }) + "\n");
-  process.exitCode = 1;
-} })();
+const out = (value: object) => process.stdout.write(JSON.stringify(value) + "\n");
+void (async () => {
+  let transport: Transport;
+  try { transport = polygonRpcTransport(await loadPolygonRpcUrl()); }
+  catch (error) { out({ chain: error instanceof RpcFileError ? error.code : "preflight_rpc_unavailable" }); process.exitCode = 1; return; }
+  let reads: Record<string, unknown>;
+  try {
+    const client = createPublicClient({ chain: polygon, transport });
+    const [chainId, nonceLatest, noncePending, balance] = await Promise.all([client.getChainId(),
+      client.getTransactionCount({ address: POLYGON_KEY_GRANTER, blockTag: "latest" }),
+      client.getTransactionCount({ address: POLYGON_KEY_GRANTER, blockTag: "pending" }),
+      client.getBalance({ address: POLYGON_KEY_GRANTER, blockTag: "latest" })]);
+    if (chainId !== 137) { out({ chain: "chain_mismatch" }); process.exitCode = 1; return; }
+    reads = { chain: "ok", nonceLatest, noncePending, balance: String(balance) };
+  } catch { out({ chain: "preflight_rpc_unavailable" }); process.exitCode = 1; return; }
+  let preflight: string;
+  try { preflight = (await editionIPreflight(transport, BigInt(process.argv[2] ?? "0"))) ?? "ok"; }
+  catch { preflight = "preflight_rpc_unavailable"; }
+  out({ ...reads, preflight });
+})();
 TS
   chmod 444 "$R/tmp/kj-chain-probe.ts"; chmod 711 "$R" "$R/tmp"
   kjnet="$(sed -nE 's/^KJNET=(.*)$/\1/p' "$CONF")"
-  res="$(DT=120 d run --rm --pull=never --init --log-driver none --read-only --tmpfs /tmp:size=64m --cap-drop ALL \
+  DT=120 d run --rm --pull=never --init --log-driver none --read-only --tmpfs /tmp:size=64m --cap-drop ALL \
     --security-opt no-new-privileges --user 1000:1000 --memory 512m --memory-swap 512m --pids-limit 64 --network "$kjnet" \
     -v "$KJ/rpc/polygon-rpc.env:/home/node/.config/sphmrs/polygon-rpc.env:ro" \
     -v "$R/tmp/kj-chain-probe.ts:/app/scripts/kj-chain-probe.ts:ro" \
-    "$image" node --import tsx scripts/kj-chain-probe.ts "$cap" 2>/dev/null | tail -1)" || true
+    "$image" node --import tsx scripts/kj-chain-probe.ts "$cap" >"$R/tmp/probe.out" 2>/dev/null || rc=$?
   chmod 700 "$R"
-  res="$(python3 - "$res" "$cap" <<'PY'
+  res="$(python3 - "$R/tmp/probe.out" "$rc" "$cap" <<'PY'
 import json, re, sys
-try: o = json.loads(sys.argv[1])
+code = lambda v: v if isinstance(v, str) and re.fullmatch(r"[a-z_]{2,40}", v) else "no_answer"
+nat = lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0
+lines = [l for l in open(sys.argv[1], encoding="utf-8").read().splitlines() if l.strip()]
+try: o = json.loads(lines[-1]) if len(lines) == 1 else {}
 except ValueError: o = {}
-p = o.get("preflight") if isinstance(o, dict) else None
-p = p if isinstance(p, str) and re.fullmatch(r"[a-z_]{2,40}", p) else "no_answer"
+o = o if isinstance(o, dict) else {}
+chain = code(o.get("chain"))
 nl, np_, bal = o.get("nonceLatest"), o.get("noncePending"), o.get("balance")
-if p == "ok" and isinstance(nl, int) and isinstance(np_, int) and isinstance(bal, str) and bal.isdigit():
-    print("%s %d %d %.4f %.4f" % (p, nl, np_, int(bal) / 1e18, int(sys.argv[2]) / 1e18))
+if sys.argv[2] == "0" and chain == "ok" and nat(nl) and nat(np_) and isinstance(bal, str) and bal.isdigit():
+    print("ok %d %d %.4f %.4f %s" % (nl, np_, int(bal) / 1e18, int(sys.argv[3]) / 1e18, code(o.get("preflight"))))
 else:
-    print("%s - - - -" % p)
+    print("%s - - - - unknown" % (chain if chain != "ok" else "no_answer"))
 PY
 )"
-  read -r CH_PREFLIGHT CH_NLATEST CH_NPENDING CH_BAL CH_CAP <<<"$res"
-  case "$CH_PREFLIGHT" in
-    ok) say "chain: verified read; the tick's preflight passes (chain 137, POL for one likely-high grant, locks, roles); signer POL $CH_BAL; nonces latest $CH_NLATEST, pending $CH_NPENDING"
-        [ -z "${RC_OWED:-}" ] || python3 -c 'import sys; b, c, o = float(sys.argv[1]), float(sys.argv[2]), int(sys.argv[3]); print("key-job-production: advisory only (not a gate, ADR-0026): %d owed; the balance covers %d grants even at the %.4f POL cap" % (o, int(b // c), c))' "$CH_BAL" "$CH_CAP" "$RC_OWED" | tee -a "$R/receipt.txt" ;;
-    preflight_rpc_unavailable|rpc_file_*|rpc_url_not_allowed|no_answer)
-        say "chain: NO verified read ($CH_PREFLIGHT): balance, roles and nonces are unknown" ;;
-    *)  say "chain: verified read, but the tick's preflight refuses ($CH_PREFLIGHT)" ;;
-  esac
+  read -r CH_CHAIN CH_NLATEST CH_NPENDING CH_BAL CH_CAP CH_PREFLIGHT <<<"$res"
+  if [ "$CH_CHAIN" = ok ]; then
+    say "chain: verified read (chain 137); signer nonces latest $CH_NLATEST, pending $CH_NPENDING; POL $CH_BAL"
+    if [ "$CH_PREFLIGHT" = ok ]; then say "chain: the tick's preflight passes (POL for one likely-high grant, locks, roles)"
+    else say "chain: the tick's preflight refuses ($CH_PREFLIGHT); go-live needs it to pass"; fi
+    [ -z "${RC_OWED:-}" ] || python3 -c 'import sys; b, c, o = float(sys.argv[1]), float(sys.argv[2]), int(sys.argv[3]); print("key-job-production: advisory only (not a gate, ADR-0026): %d owed; the balance covers %d grants even at the %.4f POL cap" % (o, int(b // c), c))' "$CH_BAL" "$CH_CAP" "$RC_OWED" | tee -a "$R/receipt.txt"
+  else
+    say "chain: NO verified read ($CH_CHAIN): chain id and nonces are UNKNOWN"
+  fi
 }
-chain_quiet() { [ "$CH_PREFLIGHT" = ok ] && [ "$CH_NLATEST" = "$CH_NPENDING" ]; }
+nonces_known() { [ "$CH_CHAIN" = ok ] && [[ "$CH_NLATEST" =~ ^[0-9]+$ ]] && [[ "$CH_NPENDING" =~ ^[0-9]+$ ]]; }
+chain_quiet() { nonces_known && [ "$CH_NLATEST" = "$CH_NPENDING" ]; }
+
+# --- the timer's original state (enabled AND active), read so it can be trusted, and restored exactly ------------------
+TIMER_EN=""; TIMER_ACT=""
+snapshot_timer() {
+  TIMER_EN="$(systemctl is-enabled key-grant-tick.timer 2>/dev/null || true)"
+  TIMER_ACT="$(systemctl show -p ActiveState --value key-grant-tick.timer 2>/dev/null || true)"
+  case "$TIMER_EN $TIMER_ACT" in "enabled active"|"enabled inactive"|"disabled active"|"disabled inactive") ;;
+    *) die "the timer's state can't be read as enabled/disabled and active/inactive; nothing changed" ;; esac
+}
+restore_timer() {
+  local bad=0
+  if [ "$TIMER_EN" = enabled ]; then systemctl enable key-grant-tick.timer >/dev/null 2>&1 || bad=1; fi
+  if [ "$TIMER_ACT" = active ]; then systemctl start key-grant-tick.timer >/dev/null 2>&1 || bad=1; fi
+  [ "$bad" = 0 ] && [ "$(systemctl is-enabled key-grant-tick.timer 2>/dev/null || true) $(systemctl show -p ActiveState --value key-grant-tick.timer 2>/dev/null || true)" = "$TIMER_EN $TIMER_ACT" ]
+}
+
+# --- the key job's effective database: one canonical DATABASE_URI, and a live login with it on guard.conf's DBNET -------
+effective_db() {
+  local uri net out
+  [ "$(grep -c '^DATABASE_URI=' "$KEYJOB")" = 1 ] || die "key-job.env has no single DATABASE_URI"
+  ! grep -qE '^PG[A-Z_]*=' "$KEYJOB" || die "key-job.env carries a libpq override (PG*)"
+  uri="$(sed -nE 's/^DATABASE_URI=(.*)$/\1/p' "$KEYJOB")"
+  [[ "$uri" =~ ^postgresql://${KJROLE}:([0-9a-f]{48})@${PG}:5432/${DB}$ ]] || die "key-job.env DATABASE_URI is not exactly the production key-job role on $PG:5432/$DB"
+  printf 'PGHOST=%s\nPGPORT=5432\nPGUSER=%s\nPGDATABASE=%s\nPGPASSWORD=%s\n' "$PG" "$KJROLE" "$DB" "${BASH_REMATCH[1]}" >"$R/tmp/eff.env"
+  net="$(sed -nE 's/^DBNET=(.*)$/\1/p' "$CONF")"
+  out="$(DT=60 d run --rm --pull=never --log-driver none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --user 65534:65534 -e HOME=/tmp --tmpfs /tmp:size=8m --memory 128m --network "$net" --env-file "$R/tmp/eff.env" \
+    --entrypoint psql "$PG_IMAGE" -q -X -At -F '|' -v ON_ERROR_STOP=1 -c "select current_user, current_database(), inet_server_port()" 2>/dev/null)" || out=""
+  rm -f "$R/tmp/eff.env"
+  [ "$out" = "$KJROLE|$DB|5432" ] || die "the key job's own DATABASE_URI did not log in to $DB on $net as $KJROLE"
+  say "effective database: key-job.env's single DATABASE_URI logs in on $net as $KJROLE to $DB"
+}
 
 # --- units truly idle (not only "not active": a oneshot run is "activating") -------------------------------------------
 units_idle() {
@@ -318,12 +365,11 @@ verified_apply_backup() { # prints the apply backup dir after checking its sha25
 checks
 
 if [ "$MODE" = --in-flight ]; then
-  if [ "$CUR_DBNET" = "$PROD_DBNET" ]; then report_fence production "$PG" "$DB"; else report_fence preview "$PREVIEW_PG" "$PREVIEW_DB"; fi
+  report_fence preview "$PREVIEW_PG" "$PREVIEW_DB"; PF="$FENCE_G/$FENCE_C"
+  report_fence production "$PG" "$DB"; XF="$FENCE_G/$FENCE_C"
   chain_probe "$IMAGE"
-  if [ "$FENCE_G" = 0 ] && [ "$FENCE_C" = 0 ] && [ -n "$CH_NLATEST" ] && [ "$CH_NLATEST" != - ] && [ "$CH_NLATEST" = "$CH_NPENDING" ]; then
-    say "in flight: none"; exit 0
-  fi
-  say "in flight: YES or unknown (fence $FENCE_G/$FENCE_C, chain latest $CH_NLATEST pending $CH_NPENDING): do not repoint"; exit 1
+  if [ "$PF" = 0/0 ] && [ "$XF" = 0/0 ] && chain_quiet; then say "in flight: none"; exit 0; fi
+  say "in flight: YES or UNKNOWN (preview fence $PF, production fence $XF, chain $CH_CHAIN latest $CH_NLATEST pending $CH_NPENDING): do not repoint"; exit 1
 fi
 
 if [ "$MODE" = --check ]; then
@@ -335,7 +381,8 @@ if [ "$MODE" = --check ]; then
     report_fence "production (before any tick)" "$PG" "$DB"
   fi
   chain_probe "$IMAGE"
-  chain_quiet || { say "chain: not quiet or preflight failed; --apply would stop"; rc=1; }
+  chain_quiet || { say "chain: not quiet or unknown; --apply would back off"; rc=1; }
+  [ "$CH_PREFLIGHT" = ok ] || { say "the tick's preflight does not pass; --go-live would refuse"; rc=1; }
   [ "$rc" = 0 ] && say "RESULT: check done, nothing changed. Next: --apply (the timer stays disabled after it)." ||
     say "RESULT: check found a blocker above; nothing changed."
   exit "$rc"
@@ -346,12 +393,12 @@ if [ "$MODE" = --apply ]; then
   report_fence "production (before any tick)" "$PG" "$DB"
   [ "$FENCE_G" = 0 ] && [ "$FENCE_C" = 0 ] || die "production already has a nonce fence entry; stop and escalate"
   # 1. backup, verified, fsynced; the recipe bound to it, written before any change; then recorded as THE apply backup
-  WAS_ENABLED=0; ! systemctl is-enabled -q key-grant-tick.timer || WAS_ENABLED=1
+  snapshot_timer
   mkdir -m 700 "$R/backup"
   cp -p "$CONF" "$KEYJOB" "$QREAD" "$R/backup/"
   [ ! -L "$SCHED" ] || die "scheduled.env is a symlink"
   [ ! -f "$SCHED" ] || cp -p "$SCHED" "$R/backup/"
-  echo "$([ "$WAS_ENABLED" = 1 ] && echo enabled || echo disabled)" >"$R/backup/timer.state"
+  echo "$TIMER_EN $TIMER_ACT" >"$R/backup/timer.state"
   ( cd "$R/backup" && sha256sum -- * >SHA256SUMS && sha256sum -c --quiet SHA256SUMS ) || die "the backup does not verify"
   for f in "$R/backup"/*; do sync "$f"; done; sync "$R/backup" "$R" "$BASE" "$(dirname "$BASE")"
   say "backup: $(ls "$R/backup" | grep -vc SHA256SUMS) files in $R/backup, verified (SHA256SUMS)"
@@ -365,7 +412,7 @@ if [ "$MODE" = --apply ]; then
   # 3. kj-guard's admission lock, held to the end; idle again under it
   hold_guard_lock
   units_idle || die "a key-job unit started before the lock was taken"
-  say "timer disabled (was $([ "$WAS_ENABLED" = 1 ] && echo enabled || echo disabled)); units inactive, cgroups empty, no key-job container"
+  say "timer disabled (was $TIMER_EN $TIMER_ACT); units inactive, cgroups empty, no key-job container"
   # 4. preview drain: the receipt as a record, then the nonce fence and the chain
   drained=1
   receipt_now preview-drain || drained=0
@@ -375,8 +422,9 @@ if [ "$MODE" = --apply ]; then
   chain_quiet || drained=0
   if [ "$drained" = 0 ]; then
     exec 9>&-   # release the admission lock before the timer can start a run
-    if [ "$WAS_ENABLED" = 1 ]; then systemctl enable --now key-grant-tick.timer >/dev/null 2>&1 && MUTATED=0; fi
-    say "BACKED OFF: preview has work in flight, the chain is not quiet, the preflight failed or the receipt is incomplete; timer now $(systemctl is-enabled key-grant-tick.timer 2>/dev/null || true). Nothing swapped. Retry later."
+    if restore_timer; then MUTATED=0; say "timer restored to its original state ($TIMER_EN $TIMER_ACT)"
+    else say "the timer could NOT be restored to $TIMER_EN $TIMER_ACT: do it by hand"; fi
+    say "BACKED OFF: preview has work in flight, the chain read is unknown or not quiet, or the receipt is incomplete. Nothing swapped. Retry later."
     exit 1
   fi
   say "preview drain: nothing in flight (database fence empty; chain pending = latest); $RC_OWED owed preview intents stay unsent"
@@ -409,6 +457,7 @@ if [ "$MODE" = --apply ]; then
   say "swapped: guard.conf DBNET=$PROD_DBNET; key-job.env ($KJROLE on $PG, production secrets, pins, fee cap kept); queue-read.env ($READROLE)"
   # 7. production receipt through kj-guard itself (proves the new queue-read.env and guard.conf pass its checks)
   receipt_now production || die "the production receipt is incomplete"
+  effective_db
   MUTATED=0   # stopping with the timer off is the intended end state from here
   say "RESULT: repointed to production. Tick timer DISABLED; scheduled.env $([ -f "$SCHED" ] && echo 'kept' || echo absent)."
   say "Next, only on the coordinator's go after reading the counts above: sudo bash $0 --go-live"
@@ -418,19 +467,21 @@ fi
 
 # --go-live
 [ "$CUR_DBNET" = "$PROD_DBNET" ] || die "guard.conf does not point at production: run --apply first"
-grep -q "@$PG:5432/$DB\$" "$KEYJOB" || die "key-job.env does not point at production"
 ! systemctl is-enabled -q key-grant-tick.timer || die "the tick timer is already enabled"
 B="$(verified_apply_backup)"
 write_recipe "$B"
 hold_guard_lock
 units_idle || die "a key-job unit is not idle"
+effective_db
 receipt_now production || die "the production receipt is incomplete"
 report_fence production "$PG" "$DB"
 chain_probe "$IMAGE"
-[ "$CH_PREFLIGHT" = ok ] || die "no verified passing preflight ($CH_PREFLIGHT); LIVE stays off"
+nonces_known || die "no verified chain read ($CH_CHAIN); LIVE stays off"
+[ "$CH_PREFLIGHT" = ok ] || die "the tick's preflight does not pass ($CH_PREFLIGHT); LIVE stays off"
 [ "$FENCE_G" = 0 ] && [ "$FENCE_C" = 0 ] || say "note: production already has $FENCE_G/$FENCE_C in its nonce fence (the tick reconciles them)"
-[ "$CH_NLATEST" = "$CH_NPENDING" ] || die "the signer has a pending transaction on chain that no database records; LIVE stays off; escalate"
-{ [ -f "$SCHED" ] && [ ! -L "$SCHED" ]; } || [ ! -e "$SCHED" ] || die "scheduled.env is not a regular file"
+[ "$CH_NLATEST" = "$CH_NPENDING" ] || die "the signer's chain nonces differ (latest $CH_NLATEST, pending $CH_NPENDING); LIVE stays off; escalate"
+[ ! -L "$SCHED" ] || die "scheduled.env is a symlink (dangling or not)"
+{ [ -f "$SCHED" ] || [ ! -e "$SCHED" ]; } || die "scheduled.env is not a regular file"
 if [ -f "$SCHED" ]; then
   [ "$(owner_mode "$SCHED")" = "1000:1000 400" ] && cmp -s "$SCHED" <(printf 'KEY_GRANT_POLYGON_LIVE=1\n') ||
     die "scheduled.env is not exactly 'KEY_GRANT_POLYGON_LIVE=1\\n' at 1000:1000 0400"

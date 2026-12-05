@@ -20,7 +20,7 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # deployment/ops of the
 DOC="$SRC/../NFC-HANDOFF.md"
 CONF=/var/lib/sophomores-ops/shop-https-20261202/sophomores-public.conf
 BASE_SHA=5bb213fd7643ec7389aed2280c136fc80d4a57a07f2fd25934de152c4c970d73   # installer C's FULL file (live since 5 Dec)
-NEW_SHA=b98caa4e359ca928b2eba02e238dc28a2c9d66b6d7e44fa025b01378c3343d8d
+NEW_SHA=5827dc0dc54e5d102fbd6bb42afc21866636294a4dd63e1931660747831e7a6b
 APP=sophomores-production-app
 LOGDIR=/home/deploy/thehideaway/nginx/logs
 OPS=/var/lib/sophomores-ops/nfc-edge-20261206
@@ -29,6 +29,7 @@ RECEIPT="$RUN/receipt.txt"
 MODE=check
 case "${1:-}" in ""|--check) ;; --apply) MODE=apply ;; *) echo "nfc-edge: FAIL: only --check or --apply"; exit 1 ;; esac
 CHANGED=0
+START_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 say() { if [ -d "$RUN" ]; then echo "nfc-edge: $*" | tee -a "$RECEIPT"; else echo "nfc-edge: $*"; fi; }
 die() { say "FAIL: $*"; exit 1; }
@@ -116,8 +117,15 @@ doc = [l.strip() for l in open(sys.argv[1], encoding="utf-8") if l.strip().start
 conf = [l.strip() for l in open(sys.argv[2], encoding="utf-8") if l.strip().endswith('" noncanonical;')]
 if len(doc) != 1 or len(conf) != 1 or conf[0] != doc[0].replace("\\\\", "\\\\\\\\"): sys.exit(1)
 PY
-fmt="$(grep '^log_format sophomores_prod_nfc ' "$TARGET")" || die "the conf has no sophomores_prod_nfc log format"
-if grep -qE 'request|\$uri|\$args|query_string|http_referer' <<<"$fmt"; then die "the NFC log format would record a target, query or referrer"; fi
+# The NFC log format, compared whole with the reviewed one: class, method, status, bytes and timings, nothing else.
+[ "$(grep -c '^log_format sophomores_prod_nfc ' "$TARGET")" = 1 ] &&
+  grep -qxF "log_format sophomores_prod_nfc '\$time_iso8601 nfc \$sophomores_prod_nfc_class \$request_method \$status \$body_bytes_sent \$request_time \$upstream_status';" "$TARGET" ||
+  die "the NFC log format is not the reviewed one"
+# Error lines carry the request line. The NFC location and the redirect-only servers log to the NFC-safe sink at emerg;
+# everything else (apex, shop, the default server, parse errors before a server is chosen) uses the container's global
+# error_log, which must not be at info or debug: nginx logs pre-routing request failures at info.
+gl="$(timeout 20 docker exec nginx nginx -T 2>/dev/null)" || die "nginx -T failed"
+if grep -qE '^[[:space:]]*error_log[[:space:]].*[[:space:]](info|debug);' <<<"$gl"; then die "an error_log is at info or debug: pre-routing failures would record request lines"; fi
 [ -d "$LOGDIR" ] || die "$LOGDIR is missing"
 grep -q 'sophomores-production-\*\.access\.log' /etc/logrotate.d/sophomores-production-nginx 2>/dev/null || die "the production logrotate drop-in does not cover sophomores-production-*.access.log"
 if [ "$MODE" = check ]; then say "CHECK PASS: baseline is installer C's file, repo file is the reviewed NFC file, nginx -t ok, production/preview/hideaway answer, doc pattern and log format checked. Nothing changed."; exit 0; fi
@@ -153,9 +161,17 @@ T="/nfc/Zs0000000000000000000A?picc=00000000000000000000000000000000&cmac=000000
 [ "$(raw http sophomores.co "$T")" = "400 0 1 0" ] || die "a plain-HTTP tap is not an empty no-store 400"
 [ "$(raw https www.sophomores.co "$T")" = "400 0 1 0" ] || die "a www tap is not an empty no-store 400"
 [ "$(raw https shop.sophomores.co "$T")" = "400 0 1 0" ] || die "a shop tap is not an empty no-store 400"
-set -- $(raw https sophomores.co "$T"); [ "$1" != 400 ] && [ "$1" != 000 ] && [ "$1" != 502 ] || die "the canonical tap is not forwarded to the app (status $1)"
+# Positive evidence the tap reached the app: with NFC off it answers 303 to /nfc/confirm/unavailable (route.ts).
+st="$(curl -s --max-time 10 --path-as-is --resolve sophomores.co:443:127.0.0.1 -o /dev/null -D "$RUN/tap.head" -w '%{http_code}' --request-target "$T" https://sophomores.co/)" || st=000
+loc="$(sed -nE 's/^[Ll]ocation: ([^[:cntrl:]]*).*$/\1/p' "$RUN/tap.head" | head -1)"
+[ "$st" = 303 ] && [[ "$loc" =~ ^(https://sophomores\.co)?/nfc/confirm/unavailable$ ]] || die "the canonical tap did not reach the app (status $st)"
+# An early rejection (an invalid header line after an NFC request line) must not put the target in any sink either.
+early="$(printf 'GET %s HTTP/1.1\r\nHost: sophomores.co\r\nInvalid header line\r\nConnection: close\r\n\r\n' "$T" |
+  timeout 10 bash -c 'exec 3<>/dev/tcp/127.0.0.1/80; cat >&3; head -c 12 <&3' 2>/dev/null || true)"
+case "$early" in "HTTP/1.1 4"*|"") ;; *) die "an invalid request was not refused" ;; esac
 [ -s "$LOGDIR/sophomores-production-nfc.access.log" ] || die "the NFC access log is empty after NFC requests"
 if grep -qE 'Zs0000000000000000000A|00000000000000000000000000000000' "$LOGDIR"/sophomores-production-*.log; then die "a synthetic NFC value reached a production log file"; fi
+if timeout 60 docker logs --since "$START_UTC" nginx 2>&1 | grep -qE 'Zs0000000000000000000A|00000000000000000000000000000000'; then die "a synthetic NFC value reached nginx's own log"; fi
 trap - ERR EXIT
 say "PASS: NFC edge rules live (same inode, nginx reloaded); refusals are empty no-store 400s; the canonical tap is forwarded; NFC values in no production log file; production, preview and hideaway unchanged"
 say "next: sudo bash $SRC/one-shot/nfc-sentinel-check.sh (NFC_TAP_ENABLED stays 0). Baseline kept: $RUN/conf.orig"

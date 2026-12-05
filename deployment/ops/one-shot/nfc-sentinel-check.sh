@@ -33,7 +33,7 @@ LPICC="$(printf '%s' "$PICC" | tr A-F a-f)"
 TAP="/nfc/$REF?picc=$PICC&cmac=$CMAC"
 SENT="$PICC|$LPICC|$CMAC|$REF"
 
-pass=0; fail=0
+pass=0; fail=0; run=0
 ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "nfc-sentinel: FAIL case $1: $2"; }
 
@@ -52,7 +52,7 @@ send() {
 in_answer() { grep -qiE "$SENT" "$W/$1.h" "$W/$1.b" 2>/dev/null; }
 # A refusal: an empty 400, no-store, no Location, no sentinel anywhere in the answer.
 refused() {
-  local id="$1" st; st="$(send "$@")"
+  local id="$1" st; run=$((run + 1)); st="$(send "$@")"
   [ "$st" = 400 ] || { bad "$id" "status $st, want an empty 400"; return 0; }
   # HEAD: curl -I writes the headers where the body would go, and a HEAD answer has no body anyway.
   [ "$4" = HEAD ] || [ ! -s "$W/$id.b" ] || { bad "$id" "the 400 has a body"; return 0; }
@@ -61,16 +61,29 @@ refused() {
   ! in_answer "$id" || { bad "$id" "the sentinel is in the answer"; return 0; }
   ok
 }
-# Forwarded to the app: anything but a refusal or no answer; no sentinel in a header (the body only with ECHO_UPSTREAM=1).
+# Forwarded to the app, with positive evidence it was the app that answered. With NFC_TAP_ENABLED=0 the app answers
+# (src/app/(nfc)/nfc/[ref]/route.ts, src/lib/nfc/tap-entry.ts): a tap GET 303 to /nfc/confirm/unavailable; HEAD 405 with
+# "Allow: GET, POST, OPTIONS"; the confirm POST 303; a confirmation page HTML (200, or 404 for an unknown id). A 502/503/504
+# or anything else is a failure. With ECHO_UPSTREAM=1 (local test) the echoing upstream's body is the evidence instead.
 forwarded() {
-  local id="$1" method="$4" target="$5" st; st="$(send "$@")"
-  { [ "$st" != 400 ] && [ "$st" != 000 ]; } || { bad "$id" "status $st, want it forwarded"; return 0; }
+  local id="$1" method="$4" target="$5" st loc ct; run=$((run + 1)); st="$(send "$@")"
   if [ "$ECHO_UPSTREAM" = 1 ]; then
+    { [ "$st" != 400 ] && [ "$st" != 000 ]; } || { bad "$id" "status $st, want it forwarded"; return 0; }
     if [ "$method" != HEAD ] && [ "$(cat "$W/$id.b")" != "raw=$target" ]; then bad "$id" "the upstream did not get the raw target byte for byte"; return 0; fi
     ! grep -qiE "$SENT" "$W/$id.h" || { bad "$id" "the sentinel is in a response header"; return 0; }
-  else
-    ! in_answer "$id" || { bad "$id" "the sentinel is in the answer"; return 0; }
+    ok; return 0
   fi
+  loc="$(sed -nE 's/^[Ll]ocation: ([^[:cntrl:]]*).*$/\1/p' "$W/$id.h" | head -1)"
+  ct="$(sed -nE 's/^[Cc]ontent-[Tt]ype: ([^[:cntrl:];]*).*$/\1/p' "$W/$id.h" | head -1)"
+  case "$id:$method" in
+    tap:GET|confirm-post:POST)
+      [ "$st" = 303 ] && [[ "$loc" =~ ^(https://sophomores\.co)?/nfc/confirm/unavailable$ ]] || { bad "$id" "status $st: not the app's 303 to /nfc/confirm/unavailable"; return 0; } ;;
+    *:HEAD)
+      [ "$st" = 405 ] && grep -qi '^allow: GET, POST, OPTIONS' "$W/$id.h" || { bad "$id" "status $st: not the app's 405"; return 0; } ;;
+    *)
+      { [ "$st" = 200 ] || [ "$st" = 404 ]; } && [ "$ct" = text/html ] || { bad "$id" "status $st ($ct): not an app page"; return 0; } ;;
+  esac
+  ! in_answer "$id" || { bad "$id" "the sentinel is in the answer"; return 0; }
   ok
 }
 
@@ -109,9 +122,32 @@ refused www https "$WWW" GET "$TAP"
 refused www-head https "$WWW" HEAD "$TAP"
 refused shop https "$SHOP" GET "$TAP"
 refused shop-document https "$SHOP" GET "/nfc/confirm/$REF"
-st="$(send other-host https "$OTHER" GET "$TAP")"
-if [ "$st" = 400 ] && ! in_answer other-host; then ok
-else echo "nfc-sentinel: note: an unknown host is answered by the default server (status $st), outside the production file; its logs are checked below"; fi
+# An unknown host is answered by the default server, outside the production file: it must refuse (no success, no redirect)
+# and must not echo the sentinel. Its logs are among the sinks below.
+run=$((run + 1)); st="$(send other-host https "$OTHER" GET "$TAP")"
+case "$st" in
+  400|401|403|404|421|444|503|000) if in_answer other-host; then bad other-host "the sentinel is in the answer"; else ok; fi ;;
+  *) bad other-host "status $st from the default server: not a refusal" ;;
+esac
+
+# --- early rejections: malformed requests carrying the sentinel, refused while parsing (before any location) ------------
+early() { # early <case> <port 80|443> <raw request>: the connection must be refused with a 4xx (or closed), no sentinel back
+  local id="$1" ans
+  run=$((run + 1))
+  if [ "$2" = 80 ]; then
+    ans="$(printf '%b' "$3" | timeout 10 bash -c "exec 3<>/dev/tcp/$ADDR/$HTTP_PORT; cat >&3; cat <&3" 2>/dev/null | head -c 4096 || true)"
+  else
+    ans="$(printf '%b' "$3" | timeout 10 openssl s_client -quiet -connect "$ADDR:$HTTPS_PORT" -servername "$APEX" 2>/dev/null | head -c 4096 || true)"
+  fi
+  case "$ans" in "HTTP/1.1 4"*|"HTTP/1.1 505"*|"") ;; *) bad "$id" "not refused while parsing"; return 0 ;; esac
+  if grep -qiE "$SENT" <<<"$ans"; then bad "$id" "the sentinel is in the answer"; return 0; fi
+  ok
+}
+BIG="$(head -c 40000 /dev/zero | tr '\0' 'a')"
+early early-bad-header-http 80 "GET $TAP HTTP/1.1\r\nHost: $APEX\r\nInvalid header line\r\nConnection: close\r\n\r\n"
+early early-bad-header-https 443 "GET $TAP HTTP/1.1\r\nHost: $APEX\r\nInvalid header line\r\nConnection: close\r\n\r\n"
+early early-huge-header-https 443 "GET $TAP HTTP/1.1\r\nHost: $APEX\r\nCookie: $BIG\r\nConnection: close\r\n\r\n"
+early early-bad-version-https 443 "GET $TAP HTTP/9.9\r\nHost: $APEX\r\nConnection: close\r\n\r\n"
 
 # --- sinks ----------------------------------------------------------------------------------------------------------
 sleep 2
@@ -130,6 +166,6 @@ fi
 if [ "$JOURNAL" = 1 ]; then
   c="$(journalctl --since "$START_LOCAL" -o cat --no-pager 2>/dev/null | count)"; echo "nfc-sentinel: sink journal: $c"; hits=$((hits + c))
 fi
-echo "nfc-sentinel: cases passed $pass, failed $fail; sentinel hits in sinks $hits"
-if [ "$fail" = 0 ] && [ "$hits" = 0 ]; then echo "nfc-sentinel: RESULT: PASS"; exit 0; fi
+echo "nfc-sentinel: cases run $run, passed $pass, failed $fail; sentinel hits in sinks $hits"
+if [ "$fail" = 0 ] && [ "$pass" = "$run" ] && [ "$run" -gt 0 ] && [ "$hits" = 0 ]; then echo "nfc-sentinel: RESULT: PASS"; exit 0; fi
 echo "nfc-sentinel: RESULT: FAIL"; exit 1

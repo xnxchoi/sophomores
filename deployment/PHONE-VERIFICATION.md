@@ -449,8 +449,9 @@ No activation is authorized by this runbook.
 | MVNO | Same exact gateway as its host network | Same checks and strict sender/message format |
 
 All carriers require the one-hop Zoho seal, intact signed headers and body, and
-an SPF envelope sender exactly matching the number in From. The production
-policy does not accept the preview's pinned legacy 1024-bit Zoho key exception.
+an SPF envelope sender exactly matching the number in From. Both the
+ARC-Message-Signature and ARC-Seal require RSA keys of at least 2048 bits or
+Ed25519. Production does not accept the preview's pinned legacy 1024-bit RSA exception.
 The public TXT for `zohoarc._domainkey.zohomail.com` showed a 1024-bit key on
 6 Dec 2026. That does not identify the selector Zoho uses for an actual production
 message. A message signed with that key must not verify; do not loosen the
@@ -491,8 +492,10 @@ Leave `PREVIEW_RUNTIME`, `REVIEW_OWNER_EMAIL`,
 `PHONE_VERIFICATION_ZOHO_CLIENT_ID`, `PHONE_VERIFICATION_ZOHO_CLIENT_SECRET`, and
 `PHONE_VERIFICATION_ZOHO_REFRESH_TOKEN` only; no authorization code at runtime.
 
-Before exposing the action, confirm the scoped health lease and one authorized
-physical challenge reaches Zoho, verifies under the production policy, then is
+Before activation, Hardy names an attended window and a private test path where
+the intended account can issue and consume one real challenge while the public
+action stays disabled. In that window, confirm the scoped health lease and that
+the challenge reaches Zoho, verifies under the production policy, and is
 consumed once by the intended account. Record only carrier, policy, ARC/SPF/DMARC
 verdicts, transition and timestamp. Keep an unproven carrier explicitly
 unverified; if the strict check cannot pass, leave the action unavailable and

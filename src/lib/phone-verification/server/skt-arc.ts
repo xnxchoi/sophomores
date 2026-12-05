@@ -158,7 +158,7 @@ export function verifyPreviewTrialZohoArc(raw: string, message: CarrierMessage, 
   return verifyCarrierZohoArc(raw, message, { ...options, policyVersion: PREVIEW_TRIAL_POLICY, carriers: ["skt", "kt", "lgu"] });
 }
 
-/** Public phone possession requires DMARC pass and a modern Zoho ARC key for every carrier. */
+/** Production requires DMARC pass and Zoho ARC on both signatures: RSA at least 2048 bits, or Ed25519. */
 export function verifyProductionZohoArc(raw: string, message: CarrierMessage, options: Omit<VerifyOptions, "allowLegacyZohoKey"> = {}): Promise<Decision> {
   return verifyCarrierZohoArc(raw, message, { ...options, allowLegacyZohoKey: false,
     policyVersion: PRODUCTION_PHONE_POLICY, carriers: ["skt", "kt", "lgu"] });

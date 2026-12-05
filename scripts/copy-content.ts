@@ -68,6 +68,13 @@ function diagnose(slug: string, id: string, error: unknown): never {
   process.exit(1);
 }
 
+/** True when every field of the source already holds the same value in the target row. */
+function sameFields(existing: unknown, data: Record<string, unknown>): boolean {
+  if (!existing || typeof existing !== "object") return false;
+  const row = existing as Record<string, unknown>;
+  return Object.keys(data).every((key) => JSON.stringify(row[key] ?? null) === JSON.stringify(data[key] ?? null));
+}
+
 function databaseName(uri: string): string {
   try {
     return new URL(uri).pathname.slice(1);
@@ -153,7 +160,13 @@ async function main() {
 
   // A fresh database already holds one home page, created by the app's own ensure plugin at init. The import updates that
   // row rather than adding a second one, so the published copy lands on the single home page.
-  const homeRowId = (await payload.find({ collection: "home-page", draft: true, depth: 0, limit: 1, pagination: false, overrideAccess: true })).docs[0]?.id as string | undefined;
+  const homeIds = (await payload.find({ collection: "home-page", draft: true, depth: 0, limit: 0, pagination: false, overrideAccess: true })).docs.map((row) => String(row.id));
+  // The row a source home page writes to: its own id when present, else the one existing row, else its own id (a create).
+  const homeTarget = (previewId: string): string => {
+    if (homeIds.includes(previewId) || homeIds.length === 0) return previewId;
+    if (homeIds.length === 1) return homeIds[0];
+    fail("Home page check failed: more than one home page exists in the target and none matches the source id.");
+  };
 
   const plan: Record<string, { create: number; update: number }> = {};
   for (const slug of COLLECTIONS) {
@@ -166,7 +179,7 @@ async function main() {
         if (!doc) continue;
         const data: Record<string, unknown> = { ...doc };
         delete data.id;
-        const rowId = slug === "home-page" && homeRowId ? homeRowId : id;
+        const rowId = slug === "home-page" ? homeTarget(id) : id;
         const exists = await payload.findByID({ collection: slug, id: rowId, locale, depth: 0, draft: false, overrideAccess: true, disableErrors: true }).catch(() => null);
         // The file is uploaded once, on the create; later locale passes and retries never re-upload it.
         const filePath = !exists && slug === "media" && mediaStatus(doc, mediaSrc) === "file" ? join(mediaSrc, String(doc.filename)) : undefined;
@@ -174,7 +187,8 @@ async function main() {
           if (locale === LOCALES[0]) tally.update++;
           // The home page update carries the same narrow maintenance context as its create: its publish guard would refuse it otherwise.
           const maintenance = slug === "home-page" ? { internalFallbackOp: true } : {};
-          if (apply) await payload.update({ collection: slug, id: rowId, locale, data, ...(await write(maintenance)) }).catch((error: unknown) => diagnose(slug, rowId, error));
+          // A retry writes nothing for a row that already matches the source: no extra version per run.
+          if (apply && !sameFields(exists, data)) await payload.update({ collection: slug, id: rowId, locale, data, ...(await write(maintenance)) }).catch((error: unknown) => diagnose(slug, rowId, error));
         } else {
           if (locale === LOCALES[0]) tally.create++;
           // The first locale creates the document under its preview id; the second locale fills its own values.

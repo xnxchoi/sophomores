@@ -1,3 +1,4 @@
+import { postgresPoolLimits } from "@/payload/postgres-pool-limits";
 import { Pool } from "pg";
 import { loadMemberAuthConfig, type MemberAuthConfig } from "./config";
 import { createMemberAuth } from "./server";
@@ -10,7 +11,7 @@ import type { MemberCapabilities, MemberPrincipal } from "./contracts";
 /** No connections, migration, provider calls or credential reads at build import. */
 export function createMemberAuthRuntime(config: MemberAuthConfig) {
   const pool = new Pool({ connectionString: config.databaseUrl, options: "-c search_path=member_auth",
-    max: 4, connectionTimeoutMillis: 2000, idleTimeoutMillis: 5000,
+    max: postgresPoolLimits.legacyMember, connectionTimeoutMillis: 2000, idleTimeoutMillis: 5000,
     statement_timeout: 5000, lock_timeout: 1000, query_timeout: 6000, allowExitOnIdle: true });
   pool.on("error", () => { console.error("Member authentication storage is unavailable."); });
   const repository = new PgMemberRepository(pool);

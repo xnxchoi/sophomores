@@ -1,3 +1,4 @@
+import { postgresPoolLimits } from "@/payload/postgres-pool-limits";
 import { Pool } from "pg";
 import { PgRecoveryRepository } from "./repository";
 import { RecoveryService } from "./service";
@@ -50,7 +51,7 @@ export function createRecoveryRuntime(
     pool ??
     new Pool({
       connectionString: config.databaseUrl,
-      max: 2,
+      max: postgresPoolLimits.recovery,
       connectionTimeoutMillis: 2000,
       idleTimeoutMillis: 5000,
       statement_timeout: 5000,

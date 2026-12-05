@@ -107,12 +107,12 @@ without retries, and a catch-all error handler. All three failures on 3 Dec came
 a pipe race in `kj-guard` (fixed in b33b2c168), one dropped RPC call failing the whole tick (preflight now retries
 twice, also b33b2c168), and a swallowed error (redacted summary now logged, ea75c1090).
 
-**Alert policy since 4 Dec:** `unexpected`, `systemd_failed` and `preflight_rpc_unavailable` clear themselves on the
-next tick, so the mailer holds them. They are mailed together once 6 such alerts (about three failed runs, since each
-failed run spools its reason plus `systemd_failed`) fall within 10 minutes. Otherwise they are dismissed unmailed once
-they are 10 minutes old, and the delivery line reports `"dismissed"`. Every other reason (`insufficient_pol`, signer or
-lock refusals, parks, over-cap, fences) still mails at once, at most once per kind per hour
-(`src/lib/commerce/keys/tick-alerts.ts`).
+**Alert policy:** Scheduled runs retry transient connection failures and RPC preflight failures after 2 and 5 seconds.
+An exhausted transient probe defers that run without triggering systemd OnFailure. Three consecutive failed
+scheduled start minutes open an alert; success or a skipped minute breaks the streak. Confirmed fences skip scheduled
+starts without an OnFailure alert; inability to inspect the fence or prove container removal still fails closed.
+Existing mail throttles remain. The app pool budget is eight connections per process across its pools; the key-job
+pool is capped at three. This assumes the separately provisioned key-job login and app overlap budget from VPS ops.
 
 **Next, in order:** (1) grant as soon as a payment settles, with the tick kept as the catch-up; (2) if grant volume
 grows, consider a maintained relayer such as OpenZeppelin Relayer for nonce, gas-bump and retry handling.

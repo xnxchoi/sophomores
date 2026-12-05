@@ -1,6 +1,7 @@
 import type { PostgresAdapter } from "@payloadcms/db-postgres";
 import { writeSync } from "node:fs";
 import type { Config, SanitizedConfig } from "payload";
+import { postgresPoolLimits } from "../src/payload/postgres-pool-limits";
 
 /*
  * The key-grant queue receipt (src/lib/commerce/keys/queue-receipt.ts; VPS plan v4 H1), run before every supervised
@@ -43,7 +44,8 @@ async function readQueue(): Promise<string[]> {
     db.push = false;
     db.prodMigrations = undefined;
     db.disableCreateDatabase = true;
-    pool = new db.pg.Pool({ connectionString: db.poolOptions.connectionString, max: 2, connectionTimeoutMillis: 5000,
+    void db.initializing.catch(() => {});
+    pool = new db.pg.Pool({ connectionString: db.poolOptions.connectionString, max: postgresPoolLimits.keyQueueRead, connectionTimeoutMillis: 5000,
       statement_timeout: 10_000, options: "-c default_transaction_read_only=on" });
     pool.on("error", () => { /* The pending query reports failure; never print driver details. */ });
     const { rows } = await pool.query("SHOW default_transaction_read_only");

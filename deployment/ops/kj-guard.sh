@@ -82,12 +82,19 @@ markers() {
 }
 # Our tables, by name. A failed listing is an error the caller must treat as "fenced" (fail closed).
 tables() { local listing; listing="$(nft list tables)" || return 1; printf '%s\n' "$listing" | sed -nE 's/^table inet key_grant_fence_([0-9a-f]{16})$/\1/p' | sort; }
-any_fence() {
+# 0: no fence; 1: confirmed fence; 2: fence inspection failed.
+fence_status() {
   local found
-  found="$(markers)" || return 0
-  [ -n "$found" ] && return 0
-  found="$(tables)" || return 0
-  [ -n "$found" ]
+  found="$(markers)" || return 2
+  [ -n "$found" ] && return 1
+  found="$(tables)" || return 2
+  [ -z "$found" ]
+}
+
+skip_confirmed_fence() {
+  [ "$1" = tick ] || die "$2"
+  say "$2"
+  exit 0
 }
 
 table_text() {
@@ -370,14 +377,17 @@ clear_leftovers() {
 }
 
 run() {
-  local unit="$1" dir cid id
+  local unit="$1" dir cid id status=0
   valid_unit "$unit" || die unit_invalid
   [[ "${INVOCATION_ID:-}" =~ ^[0-9a-f]{32}$ ]] || die invocation_missing
   load_conf
   preflight_files "$unit"
   dir="$RUN/$unit"; mkdir -p -m 0700 "$dir"; cid="$dir/$INVOCATION_ID.cid"
   take_lock 30
-  if chain_capable "$unit" && any_fence; then die fenced; fi
+  if chain_capable "$unit"; then
+    fence_status || status=$?
+    case "$status" in 1) skip_confirmed_fence "$unit" fenced ;; 2) die fence_query_failed ;; esac
+  fi
   [ "$(dockerq image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null)" = "$IMAGE" ] || die image_mismatch
   clear_leftovers "$unit"
   docker_args "$unit" "$cid"
@@ -390,10 +400,14 @@ run() {
   # Review-B carry-in: re-check the markers between create and start, so a fence that landed meanwhile usually stops the
   # start. Advisory only (a fence can land a moment later): the guarantee is the table on the bridge, which matches
   # every container on it whenever it started, and is proven by packets (plan v6 §4).
-  if chain_capable "$unit" && any_fence; then
-    dockerq rm -f "$id" >/dev/null 2>&1 || true
-    absent "$id" || fence_now fence_unknown_quiescence
-    die fenced_before_start
+  if chain_capable "$unit"; then
+    fence_status || status=$?
+    if [ "$status" != 0 ]; then
+      dockerq rm -f "$id" >/dev/null 2>&1 || true
+      if ! absent "$id"; then fence_now fence_unknown_quiescence; die absence_unproven; fi
+      [ "$status" = 1 ] || die fence_query_failed
+      skip_confirmed_fence "$unit" fenced_before_start
+    fi
   fi
   drop_lock
   exec docker start -a "$id"

@@ -1,3 +1,4 @@
+import { postgresPoolLimits } from "@/payload/postgres-pool-limits";
 import { createHash } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { bindablePhonePolicies } from "@/lib/member-auth/phone-policies";
@@ -71,7 +72,7 @@ let proofs: ReturnType<typeof createPhoneProofs> | null = null;
 export function preLaunchPhoneProofs(env: Env = process.env) {
   if (!env.DATABASE_URI || !env.PAYLOAD_SECRET) return null;
   if (proofs) return proofs;
-  const pool = new Pool({ connectionString: env.DATABASE_URI, max: 2, connectionTimeoutMillis: 2000, idleTimeoutMillis: 30_000 });
+  const pool = new Pool({ connectionString: env.DATABASE_URI, max: postgresPoolLimits.preLaunch, connectionTimeoutMillis: 2000, idleTimeoutMillis: 30_000 });
   pool.on("error", () => { console.error("Pre-launch phone token storage connection unavailable."); });
   proofs = createPhoneProofs({
     store: createPgPhoneProofStore(pool),

@@ -11,9 +11,10 @@ export async function readNativeCheckoutState() {
     if (state === "disabled") return state;
     const incoming = await headers();
     const host = new URL(config.origin).host;
-    const previewShop = state === "test" && host === "preview.sophomores.co" ? authShopOrigin(config.origin) : null;
+    const shop = state === "inspection" || (state === "test" && host === "preview.sophomores.co")
+      ? authShopOrigin(config.origin) : null;
     const requestHost = incoming.get("host");
-    if ((requestHost !== host && (!previewShop || requestHost !== new URL(previewShop).host)) ||
+    if ((requestHost !== host && (!shop || requestHost !== new URL(shop).host)) ||
       (incoming.has("x-forwarded-host") && incoming.get("x-forwarded-host") !== requestHost)) return "disabled";
     return state;
   } catch { return "disabled" as const; }

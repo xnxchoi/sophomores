@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Link } from "@/components/core/Link/Link";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { MorphHeight } from "@/components/core/MorphHeight/MorphHeight";
 import { LogOut } from "lucide-react";
 import type { User } from "@/payload-types";
 import { authClient } from "@/lib/auth/client";
@@ -104,20 +105,25 @@ function NameField({ memberID, name }: { memberID: string; name: string }) {
   const router = useRouter();
   // A saved name shows until the server's fresh props for this member arrive; then the props lead again.
   const [saved, setSaved] = useState<{ from: string; value: string } | null>(null);
-  const shownName = (saved && saved.from === name ? saved.value : name).trim();
+  // Fresh props for this member replace the saved value: once the server has the new name (or a different one), the
+  // override is dropped, not just ignored.
+  if (saved && saved.from !== name) setSaved(null);
+  const shownName = (saved ? saved.value : name).trim();
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const live = useRef(true);
+  // Each save takes a token; a conceal, an unmount or a newer save moves it on, so an old answer never touches a newer draft.
+  const saveToken = useRef(0);
   const returnFocus = useRef(false);
   useEffect(() => {
     live.current = true;
     // A hidden or restored page drops the draft with the rest of the private view.
-    const stop = watchPrivateView({ conceal: () => { live.current = false; flushSync(() => { setDraft(null); setSaving(false); setFailed(false); }); },
+    const stop = watchPrivateView({ conceal: () => { live.current = false; saveToken.current++; flushSync(() => { setDraft(null); setSaving(false); setFailed(false); }); },
       reveal: () => { live.current = true; } });
-    return () => { live.current = false; stop(); };
+    return () => { live.current = false; saveToken.current++; stop(); };
   }, []);
   useEffect(() => {
     if (draft !== null) { input.current?.focus(); return; }
@@ -128,29 +134,32 @@ function NameField({ memberID, name }: { memberID: string; name: string }) {
     event.preventDefault();
     const next = (draft ?? "").trim();
     if (next.length < 1 || next.length > 60) { setFailed(true); return; }
+    const token = ++saveToken.current;
+    const current = () => live.current && saveToken.current === token;
     setSaving(true); setFailed(false);
     try {
       // The session may have changed since this page rendered: send nothing for a different member.
       if (await readSignedInMemberID() !== memberID) {
-        if (live.current) { setDraft(null); router.refresh(); }
+        if (current()) { setDraft(null); router.refresh(); }
         return;
       }
       const response = await fetch("/api/member/profile", { method: "PATCH", credentials: "same-origin", cache: "no-store",
-        headers: { "content-type": "application/json" }, body: JSON.stringify({ name: next }) });
+        headers: { "content-type": "application/json" }, body: JSON.stringify({ name: next, expectedUserId: memberID }) });
       const body = response.ok ? await response.json() as { success?: boolean; data?: { name?: unknown } } : null;
-      if (!live.current) return;
+      if (!current()) return;
       if (!body?.success || typeof body.data?.name !== "string") { setFailed(true); return; }
       setSaved({ from: name, value: body.data.name });
       close();
       // The header and other server-rendered places read the name again.
       router.refresh();
     } catch {
-      if (live.current) setFailed(true);
+      if (current()) setFailed(true);
     } finally {
-      if (live.current) setSaving(false);
+      if (current()) setSaving(false);
     }
   };
-  return <div>
+  // A long name that wraps eases the row's height; the private clear above stays immediate.
+  return <MorphHeight>
     {draft === null ? <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-5">
       <span className="select-text text-base font-medium wrap-anywhere">{shownName || t("notProvided")}</span>
       <Button ref={edit} variant="bare" type="button" onClick={() => { setFailed(false); setDraft(shownName); }}
@@ -174,5 +183,5 @@ function NameField({ memberID, name }: { memberID: string; name: string }) {
     </form>}
     {/* Reserved in both modes, so a failure never moves the rows below. */}
     <p id="account-name-error" role="status" className="min-h-5 text-xs leading-5 text-muted-foreground">{failed ? t("nameSaveFailed") : null}</p>
-  </div>;
+  </MorphHeight>;
 }

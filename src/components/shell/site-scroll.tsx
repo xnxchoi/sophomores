@@ -91,7 +91,12 @@ function classifyWheel(event: WheelEvent) {
   gesture.lastAt = event.timeStamp;
   gesture.lastMagnitude = magnitude;
   if (direction !== 0) gesture.direction = direction;
-  if (fresh) gesture.freshEvent = event;
+  if (!fresh) return;
+  // Eligibility first, once per gesture (it reads styles): a wheel Lenis leaves alone (zoom, a nested scroller, a
+  // data-lenis-prevent surface) neither starts a page gesture nor releases a beat lock.
+  gesture.exempt = beatLenis !== null && exempt(beatLenis, event, event.deltaY);
+  gesture.exemptFor = event;
+  gesture.freshEvent = gesture.exempt ? null : event;
 }
 
 function nextStop(from: number, direction: number): number | null {
@@ -121,7 +126,9 @@ function exempt(lenis: Lenis, event: WheelEvent | TouchEvent, deltaY: number): b
   if (event.ctrlKey || (event as { lenisStopPropagation?: boolean }).lenisStopPropagation) return true;
   const isTouch = event.type.includes("touch");
   for (const node of event.composedPath()) {
-    if (node === lenis.rootElement || !(node instanceof HTMLElement)) break;
+    if (node === lenis.rootElement || node === document || node === window) break;
+    // An SVG icon (or text) inside a button is not a scroller; keep walking up to the Lenis root.
+    if (!(node instanceof HTMLElement)) continue;
     if (
       node.hasAttribute("data-lenis-prevent") ||
       node.hasAttribute("data-lenis-prevent-vertical") ||
@@ -146,7 +153,7 @@ function limitGesture(lenis: Lenis, data: { deltaY: number; event: WheelEvent | 
   const { event } = data;
   // The exemption walk reads styles, so it runs once per gesture (its first event that moves), not on every
   // touchmove or wheel of the gesture; a phone fires touchmove every frame.
-  if (gesture.exemptFor !== gesture.freshEvent && data.deltaY !== 0) {
+  if (event.type.includes("touch") && gesture.exemptFor !== gesture.freshEvent && data.deltaY !== 0) {
     gesture.exemptFor = gesture.freshEvent;
     gesture.exempt = exempt(lenis, event, data.deltaY);
   }
@@ -238,7 +245,7 @@ export function lockBeat({ duration, grace }: BeatLockTiming) {
   const timer = window.setTimeout(releaseBeatLock, duration);
   const onWheel = (event: WheelEvent) => {
     // A flick's own tail never releases the lock; a new wheel gesture does (owner, 5 Dec).
-    if (!graceOver || gesture.freshEvent !== event) return;
+    if (!graceOver || gesture.freshEvent !== event || gesture.exempt) return;
     const target = capToStop((lenis.targetScroll ?? 0) + event.deltaY);
     releaseBeatLock();
     lenis.scrollTo(target);

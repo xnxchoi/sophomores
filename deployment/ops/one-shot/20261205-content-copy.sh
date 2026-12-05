@@ -8,11 +8,10 @@
 #                                 read-only as the importer's input. Production media is only the upload DESTINATION: files
 #                                 pre-placed there would make Payload's filename allocator rename the uploads
 #   import <image@sha256:>        DRY RUN on the production DB (--expect-db sophomores_production); records content+image+DB identity
-#   import-apply <image@sha256:>  writes (--apply --as-email <admin>); only for the identical content, image, DB and manifest of the dry run
+#   import-apply <image@sha256:>  writes (--apply; the importer writes through the same internal request the reviewed seed uses, so no admin address is passed); only for the identical content, image, DB and manifest of the dry run
 # Every step that touches production takes the production deploy lock and requires sophomores-production-app to be stopped
 # (a visitor would see a half-filled catalogue). Production media is mounted WRITABLE during import (the importer writes the
-# uploads); the staging folder and preview media only ever read-only. The super admin's email for --as-email is production's own
-# PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL (production app.env); it is never printed or logged.
+# uploads at /app/media through the Payload config); the staging folder and preview media only ever read-only (MEDIA_SOURCE_DIR).
 # Output to the terminal is an ALLOWLIST of the script's count lines; everything else stays in $WORKROOT/last-run.out (root only).
 set -Eeuo pipefail
 umask 077
@@ -100,7 +99,7 @@ case "$MODE" in
   export)
     check_image
     [ ! -e "$WORK/content.json" ] || die "$WORK/content.json already exists; move it aside first"
-    RUNX=(-v "$PREVIEW_MEDIA:/app/media:ro" -e MEDIA_DIR=/app/media); EXPECT_TARGET=sophomores-review-pg:5432/sophomores_preview
+    RUNX=(-v "$PREVIEW_MEDIA:/staging/media:ro" -e MEDIA_SOURCE_DIR=/staging/media); EXPECT_TARGET=sophomores-review-pg:5432/sophomores_preview
     run_script sophomores-review-db "$PREVIEW_ENV" export --out /work/content.json || die "export failed"
     { [ -s "$WORK/content.json" ] && [ -f "$WORK/media-manifest.txt" ]; } || die "export wrote no content.json or manifest"
     { sha "$WORK/content.json"; sha "$WORK/media-manifest.txt"; } > "$WORKROOT/exported.sha"
@@ -146,17 +145,13 @@ PY
     fi
     ident="$(sed -n 1p "$WORKROOT/exported.sha")|$IMAGE|$pg_id|$target"
     # Input files read-only from staging (MEDIA_SOURCE_DIR), the upload destination writable (MEDIA_DIR): never the same folder.
-    RUNX=(-v "$STAGE_MEDIA:/staging/media:ro" -e MEDIA_SOURCE_DIR=/staging/media -v "$PROD_MEDIA:/app/media" -e MEDIA_DIR=/app/media); EXPECT_TARGET="$PROD_PG:5432/$PROD_DB"
+    RUNX=(-v "$STAGE_MEDIA:/staging/media:ro" -e MEDIA_SOURCE_DIR=/staging/media -v "$PROD_MEDIA:/app/media"); EXPECT_TARGET="$PROD_PG:5432/$PROD_DB"
     if [ "$MODE" = import ]; then
       run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --expect-db "$PROD_DB" || die "dry run failed"
       printf '%s' "$ident" > "$WORKROOT/dryrun.ident"; say "DRY RUN done; bound to this content, image and database container; nothing was written"
     else
       [ "$(cat "$WORKROOT/dryrun.ident" 2>/dev/null)" = "$ident" ] || die "no dry run for this exact content, image and database container: run import first"
-      # The same address the production app bootstraps its super admin from (the coordinator's decision): read from the
-      # production app.env, never printed. The admin row must already exist (provisioned before this step).
-      admin="$(sed -n 's/^PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL=\(.*\)$/\1/p' "$PROD_ENV")"
-      [ -n "$admin" ] && [ "$(grep -c '^PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL=' "$PROD_ENV")" = 1 ] || die "$PROD_ENV has no single PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL"
-      run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --expect-db "$PROD_DB" --as-email "$admin" --apply || die "import failed (re-running is safe: documents are updated in place by id)"
+      run_script sophomores-production-db "$PROD_ENV" import --in /work/content.json --expect-db "$PROD_DB" --apply || die "import failed (re-running is safe: documents are updated in place by id)"
       printf '%s' "$ident" > "$WORKROOT/applied.ident"; say "IMPORT APPLIED; the app can be started"
     fi ;;
 esac

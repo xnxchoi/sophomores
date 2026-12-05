@@ -94,7 +94,8 @@ async function main() {
       dump.collections[slug] = {};
       for (const locale of LOCALES) {
         // Published state only (draft: false): what visitors see now. Unpublished drafts are not copied.
-        const { docs } = await payload.find({ collection: slug, locale, depth: 0, limit: 0, pagination: false, draft: false, overrideAccess: true });
+        // fallbackLocale off: a locale without its own text exports as missing, not as the other language.
+        const { docs } = await payload.find({ collection: slug, locale, fallbackLocale: false, depth: 0, limit: 0, pagination: false, draft: false, overrideAccess: true });
         dump.collections[slug][locale] = docs as unknown as Doc[];
       }
       counts[slug] = dump.collections[slug]["en"]?.length ?? 0;
@@ -144,15 +145,19 @@ async function main() {
         if (!doc) continue;
         const data: Record<string, unknown> = { ...doc };
         delete data.id;
-        const filePath = slug === "media" && mediaStatus(doc, mediaSrc) === "file" ? join(mediaSrc, String(doc.filename)) : undefined;
         const exists = await payload.findByID({ collection: slug, id, locale, depth: 0, draft: false, overrideAccess: true, disableErrors: true }).catch(() => null);
+        // The file is uploaded once, on the create; later locale passes and retries never re-upload it.
+        const filePath = !exists && slug === "media" && mediaStatus(doc, mediaSrc) === "file" ? join(mediaSrc, String(doc.filename)) : undefined;
         if (exists) {
           if (locale === LOCALES[0]) tally.update++;
-          if (apply) await payload.update({ collection: slug, id, locale, data, ...write, filePath });
+          if (apply) await payload.update({ collection: slug, id, locale, data, ...write });
         } else {
           if (locale === LOCALES[0]) tally.create++;
           // The first locale creates the document under its preview id; the second locale fills its own values.
-          if (apply) await payload.create({ collection: slug, locale, data: { id, ...data }, ...write, filePath, context: serverChosenIDContext(id) });
+          // The home page publish guard only admits a super admin or the maintenance context; this import uses the maintenance
+          // context for the home page alone, which skips that guard for this one write (see the PR).
+          const maintenance = slug === "home-page" ? { internalFallbackOp: true } : {};
+          if (apply) await payload.create({ collection: slug, locale, data: { id, ...data }, ...write, filePath, context: { ...serverChosenIDContext(id), ...maintenance } });
         }
       }
     }

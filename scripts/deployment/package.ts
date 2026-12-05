@@ -152,6 +152,7 @@ const keyGrantFiles = [
   "scripts/key-grant-tick.ts",
   "scripts/payment-recheck-tick.ts",
   "scripts/seed-preview-commerce.ts",
+  "scripts/bootstrap-production-super-admin.ts",
   "docs/reference/commerce-policy-drafts.md",
   "scripts/key-grant-alert.ts",
   "scripts/key-grant-queue-read.ts",

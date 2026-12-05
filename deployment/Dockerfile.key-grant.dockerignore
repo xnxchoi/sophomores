@@ -26,6 +26,7 @@
 !scripts/key-grant-tick.ts
 !scripts/payment-recheck-tick.ts
 !scripts/seed-preview-commerce.ts
+!scripts/bootstrap-production-super-admin.ts
 !docs/
 !docs/reference/
 !docs/reference/commerce-policy-drafts.md

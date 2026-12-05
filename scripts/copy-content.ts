@@ -87,7 +87,7 @@ async function main() {
     for (const slug of GLOBALS) {
       dump.globals[slug] = {};
       for (const locale of LOCALES) {
-        dump.globals[slug][locale] = (await payload.findGlobal({ slug, locale, depth: 0, draft: false })) as unknown as Record<string, unknown>;
+        dump.globals[slug][locale] = (await payload.findGlobal({ slug, locale, fallbackLocale: false, depth: 0, draft: false })) as unknown as Record<string, unknown>;
       }
     }
     for (const slug of COLLECTIONS) {
@@ -131,8 +131,8 @@ async function main() {
   const missing = media.filter((doc) => mediaStatus(doc, mediaSrc) === "missing").length;
   if (missing > 0) fail(`Plan stopped: ${missing} media rows have neither a file in MEDIA_SOURCE_DIR nor an Unsplash photo id.`);
 
-  const req = await createLocalReq({}, payload);
-  const write = { depth: 0, draft: false, overrideAccess: true, req } as const;
+  // One fresh request per write: Payload merges context onto a shared request, so nothing set for one write can reach the next.
+  const write = async (context: Record<string, unknown> = {}) => ({ depth: 0, draft: false, overrideAccess: true, req: await createLocalReq({}, payload), context } as const);
 
   const plan: Record<string, { create: number; update: number }> = {};
   for (const slug of COLLECTIONS) {
@@ -150,14 +150,16 @@ async function main() {
         const filePath = !exists && slug === "media" && mediaStatus(doc, mediaSrc) === "file" ? join(mediaSrc, String(doc.filename)) : undefined;
         if (exists) {
           if (locale === LOCALES[0]) tally.update++;
-          if (apply) await payload.update({ collection: slug, id, locale, data, ...write });
+          // The home page update carries the same narrow maintenance context as its create: its publish guard would refuse it otherwise.
+          const maintenance = slug === "home-page" ? { internalFallbackOp: true } : {};
+          if (apply) await payload.update({ collection: slug, id, locale, data, ...(await write(maintenance)) });
         } else {
           if (locale === LOCALES[0]) tally.create++;
           // The first locale creates the document under its preview id; the second locale fills its own values.
           // The home page publish guard only admits a super admin or the maintenance context; this import uses the maintenance
           // context for the home page alone, which skips that guard for this one write (see the PR).
           const maintenance = slug === "home-page" ? { internalFallbackOp: true } : {};
-          if (apply) await payload.create({ collection: slug, locale, data: { id, ...data }, ...write, filePath, context: { ...serverChosenIDContext(id), ...maintenance } });
+          if (apply) await payload.create({ collection: slug, locale, data: { id, ...data }, ...(await write({ ...serverChosenIDContext(id), ...maintenance })), filePath });
         }
       }
     }
@@ -166,7 +168,7 @@ async function main() {
   for (const slug of GLOBALS) {
     for (const locale of LOCALES) {
       const value = dump.globals[slug]?.[locale];
-      if (value && apply) await payload.updateGlobal({ slug, locale, data: value, ...write });
+      if (value && apply) await payload.updateGlobal({ slug, locale, data: value, ...(await write()) });
     }
   }
 

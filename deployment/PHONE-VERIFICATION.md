@@ -429,6 +429,13 @@ The preview settings are not production settings.
 
 ## Production mail-here verification
 
+**Until the production receiver goes live:** Set
+`PHONE_VERIFICATION_MODE=disabled` explicitly in the production app environment.
+Keep `MEMBER_AUTH_MODE=production` for ordinary sign-in. Do not leave
+`PHONE_VERIFICATION_MODE` unset: the member runtime rejects an unconfigured
+verifier unless it is explicitly disabled, and `/api/member/status` returns
+503. No receiver credentials are needed while phone verification is disabled.
+
 The production receiver is separate from preview. Its `production-zoho-arc-v1`
 policy is for initial account binding and phone replacement only; it does not
 enable the pre-launch signup phone step, change checkout requirements, or send SMS.
@@ -470,7 +477,8 @@ Keep preview's DB, health volume, env and receiver process unchanged.
 
 | Settings | Where / value |
 |---|---|
-| `NODE_ENV`, `PHONE_VERIFICATION_MODE`, `PHONE_VERIFICATION_TRANSPORT`, `PHONE_VERIFICATION_ORIGIN` | Both: `production`, `production`, `zoho-poll`, `https://sophomores.co` |
+| `PHONE_VERIFICATION_MODE` | App: `disabled` until go-live. After approval, set `production` on both app and receiver. |
+| `NODE_ENV`, `PHONE_VERIFICATION_TRANSPORT`, `PHONE_VERIFICATION_ORIGIN` | Both at activation: `production`, `zoho-poll`, `https://sophomores.co` |
 | `PHONE_VERIFICATION_DATABASE_URL`, `PHONE_VERIFICATION_STATE_SECRET`, `PHONE_VERIFICATION_ZOHO_ACCOUNT_ID` | Both: identical; use the app's canonical DB URL, a distinct 64-hex production state secret, and the concierge Mail account's numeric ID |
 | `PHONE_VERIFICATION_RECIPIENT`, `PHONE_VERIFICATION_RECEIVER_HEALTH_DIRECTORY` | Both: `verify@sophomores.co`, `/run/phone-receiver-health` |
 | `MEMBER_AUTH_MODE`, `MEMBER_AUTH_ORIGIN` | App only: `production`, `https://sophomores.co` |

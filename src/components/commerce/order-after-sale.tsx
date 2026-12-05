@@ -55,8 +55,10 @@ export function OrderAfterSale({ orderID, principal }: { orderID: string; princi
       const request = new AbortController();
       pending = request;
       try {
-        const response = await fetch(ENDPOINT + "?orderID=" + encodeURIComponent(orderID), {
-          credentials: "same-origin", cache: "no-store", signal: request.signal, headers: { "x-receipt-principal": principal },
+        // A POST read keeps the order id out of the URL (and out of logs and history); the answer is the same { afterSale }.
+        const response = await fetch(ENDPOINT + "/read", {
+          method: "POST", credentials: "same-origin", cache: "no-store", signal: request.signal,
+          headers: { "x-receipt-principal": principal, "content-type": "application/json" }, body: JSON.stringify({ orderID }),
         });
         if (!response.ok) return;
         const parsed = afterSaleSchema.safeParse(((await response.json()) as { afterSale?: unknown }).afterSale);

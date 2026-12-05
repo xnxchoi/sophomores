@@ -51,6 +51,8 @@ export function SavedAddresses({ principal }: { principal: string }) {
   const [makeDefault, setMakeDefault] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  // A failed "make default" keeps the list and says so on its own row, so focus stays on the control that was pressed.
+  const [defaultFailed, setDefaultFailed] = useState<string | null>(null);
   const ticket = useRef(0);
   const reading = useRef<AbortController | null>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -101,7 +103,7 @@ export function SavedAddresses({ principal }: { principal: string }) {
       reading.current?.abort();
       reading.current = null;
       // Drop the list, any half-typed address and any pending save before the browser can keep the page in its cache.
-      flushSync(() => { setView({ kind: "loading" }); setEditing(null); setDraft(blank); setSaving(false); setSaveFailed(false); });
+      flushSync(() => { setView({ kind: "loading" }); setEditing(null); setDraft(blank); setSaving(false); setSaveFailed(false); setDefaultFailed(null); });
     };
     reload.current = () => { void load(); };
     const stop = watchPrivateView({ conceal, reveal: () => { void load(); } });
@@ -136,6 +138,7 @@ export function SavedAddresses({ principal }: { principal: string }) {
   };
   const open = (target: "new" | Saved) => {
     setSaveFailed(false);
+    setDefaultFailed(null);
     setMakeDefault(false);
     returnTo.current = target === "new" ? ["new"] : [target.id];
     setEditing(target === "new" ? "new" : target.id);
@@ -182,7 +185,7 @@ export function SavedAddresses({ principal }: { principal: string }) {
     body = <div className="grid gap-6">
       {docs.length > 0 ? <ul aria-label={t("listLabel")} tabIndex={-1} data-address-fallback="" className="divide-y divide-border border-y border-border outline-none">
         {docs.map((saved) => <li key={saved.id} className="py-5">
-          {editing === saved.id ? editor : <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          {editing === saved.id ? editor : <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
             <address className="grid gap-0.5 text-sm leading-relaxed not-italic [overflow-wrap:anywhere]">
               <span className="flex flex-wrap items-center gap-2 text-base font-medium">{saved.recipientName}{saved.isDefault && <Badge size="sm">{t("default")}</Badge>}</span>
               <span className="text-muted-foreground">{saved.phone}</span>
@@ -193,7 +196,11 @@ export function SavedAddresses({ principal }: { principal: string }) {
             <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1">
               <TextAction label={t("edit")} trigger={saved.id} disabled={editing !== null} onClick={() => open(saved)} />
               {!saved.isDefault && <TextAction label={t("makeDefault")} disabled={editing !== null}
-                onClick={() => { returnTo.current = [saved.id]; void act({ action: "set-default", id: saved.id }).catch(() => setView({ kind: "error" })); }} />}
+                onClick={() => {
+                  setDefaultFailed(null);
+                  returnTo.current = [saved.id];
+                  void act({ action: "set-default", id: saved.id }).catch(() => { returnTo.current = null; setDefaultFailed(saved.id); });
+                }} />}
               <ConfirmMorph label={t("delete")} prompt={t("deletePrompt")} confirmLabel={t("delete")} cancelLabel={t("cancel")} pendingLabel={t("deleting")}
                 doneLabel={t("deleted")} errorLabel={t("deleteFailed")} retryLabel={t("retry")} disabled={editing !== null}
                 onConfirm={() => {
@@ -203,6 +210,7 @@ export function SavedAddresses({ principal }: { principal: string }) {
                   return act({ action: "delete", id: saved.id });
                 }} />
             </div>
+            {defaultFailed === saved.id && <p role="status" className="text-sm leading-5 sm:basis-full">{t("makeDefaultFailed")}</p>}
           </div>}
         </li>)}
       </ul> : editing !== "new" && <p tabIndex={-1} data-address-fallback="" className="text-base text-muted-foreground outline-none">{t("empty")}</p>}

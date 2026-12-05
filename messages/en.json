@@ -1653,6 +1653,7 @@
       "cancel": "Cancel",
       "default": "Default",
       "makeDefault": "Make default",
+      "makeDefaultFailed": "We couldn’t make this your default. Try again.",
       "useAsDefault": "Use as my default address",
       "delete": "Delete",
       "deletePrompt": "Delete this address?",

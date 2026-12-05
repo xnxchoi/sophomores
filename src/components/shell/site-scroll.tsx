@@ -151,6 +151,13 @@ function exempt(lenis: Lenis, event: WheelEvent | TouchEvent, deltaY: number): b
  */
 function limitGesture(lenis: Lenis, data: { deltaY: number; event: WheelEvent | TouchEvent }): boolean {
   const { event } = data;
+  // Checked on every event, since a modifier or another scroller's claim can change mid-burst.
+  if (event.ctrlKey || (event as { lenisStopPropagation?: boolean }).lenisStopPropagation) return true;
+  // A touch gesture's origin is recorded first, whatever the previous gesture's exemption was.
+  if (event.type === "touchstart") {
+    gesture.touchOrigin = lenis.targetScroll;
+    return true;
+  }
   // The exemption walk reads styles, so it runs once per gesture (its first event that moves), not on every
   // touchmove or wheel of the gesture; a phone fires touchmove every frame.
   if (event.type.includes("touch") && gesture.exemptFor !== gesture.freshEvent && data.deltaY !== 0) {
@@ -160,10 +167,6 @@ function limitGesture(lenis: Lenis, data: { deltaY: number; event: WheelEvent | 
   if (gesture.exempt) return true;
   const isWheel = event.type === "wheel";
   const isTouch = event.type.includes("touch");
-  if (event.type === "touchstart") {
-    gesture.touchOrigin = lenis.targetScroll;
-    return true;
-  }
   if (isWheel && gesture.freshEvent === event) {
     gesture.done = false;
     const direction = Math.sign(data.deltaY);
@@ -306,6 +309,8 @@ function BeatLockInput() {
       gesture.stop = null;
       gesture.done = false;
       gesture.touchOrigin = null;
+      gesture.exempt = false;
+      gesture.exemptFor = null;
     };
     window.addEventListener("wheel", classifyWheel, { capture: true, passive: true });
     window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });

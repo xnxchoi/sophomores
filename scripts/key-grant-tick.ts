@@ -119,9 +119,12 @@ async function main() {
     writeSync(1, JSON.stringify(result) + "\n");
     return 0;
   } catch (error) {
-    const { isTransientDatabaseError } = await import("../src/lib/commerce/keys/tick-availability");
+    const { isTransientDatabaseError, tickErrorCause } = await import("../src/lib/commerce/keys/tick-availability");
     const transient = error instanceof TickRefusal && error.reason === "preflight_rpc_unavailable"
       ? error.reason : isTransientDatabaseError(error) ? "database_unavailable" : undefined;
+    if (!(error instanceof TickRefusal)) {
+      writeSync(2, JSON.stringify({ event: "tick_error", cause: tickErrorCause(error) }) + "\n");
+    }
     if (scheduled && transient) {
       await recordAvailability(transient);
       writeSync(1, JSON.stringify({ outcome: "deferred", reason: transient }) + "\n");

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isTransientDatabaseError, recordTickAvailability, retryTickProbe } from "@/lib/commerce/keys/tick-availability";
+import { isTransientDatabaseError, recordTickAvailability, retryTickProbe, tickErrorCause } from "@/lib/commerce/keys/tick-availability";
 
 test("role saturation retries before effects; a permission failure does not retry", async () => {
   let reads = 0;
@@ -15,6 +15,9 @@ test("role saturation retries before effects; a permission failure does not retr
     return "ready";
   }, isTransientDatabaseError, wait), "ready");
   assert.deepEqual(waits, [2000, 5000]);
+  assert.deepEqual(tickErrorCause(new Error("Failed query: private SQL and bind values", {
+    cause: Object.assign(new Error("private connection details"), { code: "53300" }),
+  })), { code: "53300", message: "PostgreSQL connection limit reached" });
   await assert.rejects(retryTickProbe(async () => { throw refused("42501"); }, isTransientDatabaseError), { code: "42501" });
 });
 

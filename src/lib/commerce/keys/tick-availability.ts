@@ -9,6 +9,30 @@ export const transientTickReasons = ["database_unavailable", "preflight_rpc_unav
 export type TransientTickReason = typeof transientTickReasons[number];
 export const FAILED_MINUTES = 3;
 
+/** Driver messages can contain bind values and credentials. Report SQLSTATE and its fixed meaning, never raw text. */
+export function tickErrorCause(error: unknown) {
+  for (let depth = 0; depth < 5 && error instanceof Error; depth++) {
+    const { code, cause } = error as Error & { code?: string };
+    if (code && /^(?:[0-9][0-9A-Z]{4}|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|EAI_AGAIN)$/.test(code)) {
+      return { code, message: ({
+        "53300": "PostgreSQL connection limit reached",
+        "42501": "PostgreSQL permission denied",
+        "57014": "PostgreSQL query cancelled",
+        "57P01": "PostgreSQL administrative shutdown",
+        "57P03": "PostgreSQL cannot connect now",
+        ECONNRESET: "Connection reset", ECONNREFUSED: "Connection refused",
+        ETIMEDOUT: "Connection timed out", EPIPE: "Connection closed", EAI_AGAIN: "Temporary DNS failure",
+      } as Record<string, string>)[code] ?? "PostgreSQL reported an error" };
+    }
+    if (!cause) break;
+    error = cause;
+  }
+  if (error instanceof Error && /^(?:timeout exceeded when trying to connect|connection terminated unexpectedly)$/i.test(error.message)) {
+    return { message: error.message };
+  }
+  return { message: error instanceof Error ? "No safe driver detail available" : "Rejection without an Error" };
+}
+
 export function isTransientDatabaseError(error: unknown): boolean {
   for (let depth = 0; depth < 5 && error instanceof Error; depth++) {
     const { code, cause } = error as Error & { code?: string };

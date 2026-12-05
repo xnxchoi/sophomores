@@ -2,14 +2,14 @@ import { APIError, type PayloadRequest } from 'payload'
 import { z } from 'zod'
 import { isCmsSuperAdmin } from '../../auth/access'
 import { withCommerceWrite } from '../access'
-import { assertOrderRequestAllowsRefund, hasActiveOrderRefund, ledgerAvailable, recordOrderRequestDispatch, releaseUndispatchedRefund } from '../order-requests'
+import { assertOrderRequestAllowsRefund, hasActiveOrderRefund, ledgerAvailable, recordOrderRequestDispatch, releaseOrderRequestDispatch } from '../order-requests'
 import { refundableOrderStatuses } from '../order-refund'
 import { refundCutoff, refundPolicy } from '../refund-policy'
 export { REFUND_CUTOFF_DAYS, refundCutoff } from '../refund-policy'
 import { createCommerce, findCommerce, inPaymentTransaction, lockCommerce, paymentTransactionOutcome, readCommerce, relationshipID } from '../_shared/transaction'
 import { adapterConfig, readPaymentTransaction, type AdapterDependencies } from './adapter'
 import type { TossConfig } from '../toss/config'
-import { cancelTossPayment, getTossPayment } from '../toss/api'
+import { cancelTossPayment, getTossPayment, type CancelResult } from '../toss/api'
 import { acceptsProviderAttempt, tossKeyMismatch } from './native-live'
 import { isSettledTestCardPayment } from '../payment-funding'
 
@@ -42,7 +42,7 @@ const cutoffAt = (cutoff: number | null) => cutoff === null ? null : new Date(cu
 
 /** Toss's cancel request: the transport only, so a test passes a stand-in. */
 export type ProviderCancel = (input: { paymentId: string; reason: string; amount: number; idempotencyKey: string })
-  => Promise<{ ok: true } | { ok: false; type: string }>
+  => Promise<CancelResult>
 
 export type RefundDependencies = AdapterDependencies & { cancelPayment?: ProviderCancel; now?: () => number;
   /** The authenticated read-back after an accepted cancel (reconcileProviderPayment); replaced by tests. */
@@ -161,6 +161,12 @@ export async function requestOrderRefund({ req, orderID, reason, orderRequestID,
   // Checked again just before Toss is asked: the write may have waited on locks across the cutoff.
   const beforeCutoff = () => cutoff === null || clock() < cutoff
   if (!beforeCutoff()) return { outcome: 'closed', cutoffAt: cutoffAt(cutoff) }
+  let reserved = false
+  const releaseOwnDispatch = async () => {
+    if (!reserved || !orderRequestID) return
+    reserved = false
+    await releaseOrderRequestDispatch(req, orderID, orderRequestID)
+  }
   const beforeDispatch = async () => {
     if (orderRequestID) {
       const ready = await recordOrderRequestDispatch(req, orderID, orderRequestID, beforeCutoff).catch((error: unknown) => {
@@ -169,12 +175,10 @@ export async function requestOrderRefund({ req, orderID, reason, orderRequestID,
       })
       if (ready === 'record-unconfirmed') throw new RefundDispatchStopped(ready)
       if (!ready) throw new RefundDispatchStopped('closed')
+      reserved = true
     }
     if (!beforeCutoff()) {
-      if (orderRequestID) {
-        // This reservation did not dispatch. Do not release another invocation's fence.
-        await releaseUndispatchedRefund(req, orderID, orderRequestID)
-      }
+      await releaseOwnDispatch()
       throw new RefundDispatchStopped('closed')
     }
   }
@@ -184,6 +188,9 @@ export async function requestOrderRefund({ req, orderID, reason, orderRequestID,
     if (deps.cancelPayment) await beforeDispatch()
     result = await cancel({ paymentId: request.paymentID, reason: request.reason, amount: request.amount,
       idempotencyKey: `refund:${request.transactionID}` })
+    // Toss documents this exact POST response as a non-cancelable payment. It proves only this
+    // invocation had no effect; a previous lost response retains its own reservation.
+    if (!result.ok && result.status === 403 && result.type === 'NOT_CANCELABLE_PAYMENT') await releaseOwnDispatch()
   } catch (error) {
     if (error instanceof RefundDispatchStopped) return error.outcome === 'closed'
       ? { outcome: 'closed', cutoffAt: cutoffAt(cutoff) } : { outcome: 'record-unconfirmed' }

@@ -24,6 +24,7 @@ const progressSchema = z.strictObject({
   declined: evidence.optional(),
 }).refine((value) => !value.inspected || !!value.received);
 const progressOf = (record: RequestRecord) => progressSchema.parse(record.progress ?? {});
+const hasRecordedRefund = (order?: Order) => order?.status === "refunded" && !!order.commerceRefund?.refundedAt;
 
 type Order = {
   id: string; transactions?: unknown; status?: string | null; commerceVersion?: unknown; commerceSnapshot?: unknown;
@@ -64,16 +65,19 @@ export async function readLatestStaffOrderRequest(req: PayloadRequest, orderID: 
   const order = state === "approved" ? await findOrder(req, orderID) : undefined;
   const linked = Array.isArray(order?.transactions) && order.transactions.length === 1;
   const refund = linked && order ? await refundLedgerFor(req, order) : undefined;
+  const refundRecorded = kind === "return" && hasRecordedRefund(order);
   return { id, kind, state, reason, note, createdAt, decidedAt,
     received: !!progress.received, inspected: !!progress.inspected,
-    canDecline: state === "requested" || state === "approved" && linked && await mayDecline(req, request, refund),
+    refundRecorded,
+    canDecline: state === "requested" || state === "approved" && !refundRecorded && linked && await mayDecline(req, request, refund),
   };
 }
 
 // Only called by the verified refund writer within the order-benefits transaction.
 export async function completeRefundedOrderRequest(req: PayloadRequest, orderID: string) {
   const [record] = await readRequests(req, orderID);
-  if (record?.state === "approved" && record.kind !== "exchange") {
+  if (record?.state === "approved" &&
+      (record.kind === "cancel" || record.kind === "return" && !!progressOf(record).inspected)) {
     await updateCommerce(req, collection, record.id, { state: "completed" });
   }
 }
@@ -200,8 +204,8 @@ export async function recordOrderRequestDispatch(req: PayloadRequest, orderID: s
   });
 }
 
-/** Called once by an acknowledged reservation that stopped locally before its POST. */
-export async function releaseUndispatchedRefund(req: PayloadRequest, orderID: string, requestID: string) {
+/** Called once by the invocation that reserved a dispatch and proved its own POST had no effect. */
+export async function releaseOrderRequestDispatch(req: PayloadRequest, orderID: string, requestID: string) {
   return inPaymentTransaction(req, async () => {
     await lockCommerce(req, [`order-benefits:${orderID}`]);
     const [record] = await readRequests(req, orderID);
@@ -235,17 +239,25 @@ export async function decideOrderRequest(req: PayloadRequest, input: z.infer<typ
         return record.kind === "cancel" ? "cancel" : null;
       case "decline":
         if (record.state === "declined") return null;
-        if (!["requested", "approved"].includes(record.state) || !await mayDecline(req, record, await refundLedgerFor(req, order))) throw unavailable();
+        if (!["requested", "approved"].includes(record.state) ||
+            (record.kind === "return" && record.state === "approved" && hasRecordedRefund(order)) ||
+            !await mayDecline(req, record, await refundLedgerFor(req, order))) throw unavailable();
         await updateCommerce(req, collection, record.id, { state: "declined", progress: { ...progress, declined: audit },
           ...(record.state === "requested" ? { decidedAt: audit.at, decidedBy: staff.id, decisionReason: audit.reason } : {}) });
         return null;
       case "receive-return":
-      case "inspect-return":
+      case "inspect-return": {
+        const step = input.decision === "receive-return" ? "received" : "inspected";
+        if (record.kind === "return" && record.state === "completed" && progress[step]) return null;
         if (record.kind === "cancel" || record.state !== "approved" ||
             (input.decision === "inspect-return" && !progress.received)) throw unavailable();
-        const step = input.decision === "receive-return" ? "received" : "inspected";
-        if (!progress[step]) await updateCommerce(req, collection, record.id, { progress: { ...progress, [step]: audit } });
+        const close = step === "inspected" && record.kind === "return" && hasRecordedRefund(order);
+        if (!progress[step] || close) await updateCommerce(req, collection, record.id, {
+          progress: { ...progress, [step]: progress[step] ?? audit },
+          ...(close ? { state: "completed" } : {}),
+        });
         return null;
+      }
       case "refund-return":
         if (record.kind !== "return") throw unavailable();
         if (record.state === "completed") return null;

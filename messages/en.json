@@ -614,6 +614,7 @@
       "recordReturnReceived": "Record return received",
       "recordReturnInspected": "Record return inspected",
       "refundInspectedReturn": "Request refund for inspected return",
+      "refundedReturnStillOpen": "Toss has refunded this order. Record receipt and inspection to close the return. Do not request another refund.",
       "selectCarrier": "Select a carrier",
       "otherCarrier": "Other",
       "carrierName": "Carrier name",

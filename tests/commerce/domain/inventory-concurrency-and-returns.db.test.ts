@@ -627,6 +627,117 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     }
   });
 
+  await t.test("a verified external refund leaves the physical return open until receipt and inspection", async () => {
+    const { readLatestStaffOrderRequest, submitOrderRequest, decideOrderRequest } = await import("../../../src/lib/commerce/order-requests");
+    const { reconcileProviderPayment } = await import("../../../src/lib/commerce/payments/endpoints");
+    const { admin } = await fixture(1);
+    await delay(1100);
+    const f = await prepare(payload, await seedNativeCart(payload, await seedMember(payload), editions[0], null));
+    const orderID = await receipt(await settle(payload, f));
+    await payload.db.updateOne({ collection: "orders", id: orderID,
+      data: { fulfillment: { status: "delivered", deliveredAt: new Date().toISOString() } } });
+    await submitOrderRequest(await request(f.user), f.customerID, {
+      orderID, kind: "return", reason: "changed-mind", idempotencyKey: randomUUID(),
+    });
+    const latest = async () => readLatestStaffOrderRequest(await request(admin), orderID);
+    const record = await latest();
+    assert.ok(record);
+    let posts = 0;
+    const decide = async (decision: Parameters<typeof decideOrderRequest>[1]["decision"]) =>
+      decideOrderRequest(await request(admin), { action: "order-request-decision", orderID, requestID: record.id,
+        decision, reason: "Audited fixture decision" }, { config: providerConfig, cancelPayment: async () => {
+        posts++;
+        return { ok: true };
+      } });
+    await decide("approve");
+    await delay(2200);
+    const response = await reconcileProviderPayment(await request(admin), f.paymentID, {
+      config: providerConfig,
+      getPayment: async () => ({
+        id: f.paymentID, status: "CANCELLED", method: "CARD", lastTransactionKey: "fixture-external-return-refund",
+        customer: { id: f.customerID }, currency: "KRW",
+        amount: { total: f.total, paid: f.total, cancelled: f.total }, disputes: [],
+      }),
+    });
+    assert.equal(response.ok, true);
+    const order = await canonical("orders", orderID);
+    assert.equal(order.status, "refunded");
+    assert.equal((order.commerceRefund as { source: string }).source, "provider");
+    assert.equal((await latest())?.state, "approved");
+    assert.equal((await latest())?.refundRecorded, true);
+    assert.equal((await latest())?.canDecline, false);
+    await assert.rejects(decide("decline"), /Order request unavailable/);
+    await assert.rejects(decide("inspect-return"), /Order request unavailable/);
+    await decide("receive-return");
+    assert.equal((await latest())?.state, "approved");
+    await decide("inspect-return");
+    const completed = await latest();
+    assert.equal(completed?.state, "completed");
+    assert.equal(completed?.received, true);
+    assert.equal(completed?.inspected, true);
+    assert.equal((await decide("inspect-return")).outcome, "decision-recorded");
+    assert.equal((await decide("refund-return")).outcome, "decision-recorded");
+    assert.equal(posts, 0);
+    assert.deepEqual((await canonical("orders", orderID)).commerceRefund, order.commerceRefund);
+  });
+
+  await t.test("a terminal Toss POST refusal releases only its dispatch reservation", async (t) => {
+    const { readLatestStaffOrderRequest, submitOrderRequest, decideOrderRequest } = await import("../../../src/lib/commerce/order-requests");
+    const { updateOrderFulfillment } = await import("../../../src/lib/commerce/fulfillment");
+    const { admin } = await fixture(1);
+    for (const olderUnknown of [false, true]) {
+      await t.test(olderUnknown ? "older unknown still blocks decline" : "staff can decline and resume fulfillment", async (t) => {
+        await delay(1100);
+        const f = await prepare(payload, await seedNativeCart(payload, await seedMember(payload), editions[0], null));
+        const orderID = await receipt(await settle(payload, f));
+        await submitOrderRequest(await request(f.user), f.customerID, {
+          orderID, kind: "cancel", reason: "changed-mind", idempotencyKey: randomUUID(),
+        });
+        const latest = async () => readLatestStaffOrderRequest(await request(admin), orderID);
+        const record = await latest();
+        assert.ok(record);
+        const decide = async (decision: "approve" | "decline") =>
+          decideOrderRequest(await request(admin), { action: "order-request-decision", orderID, requestID: record.id,
+            decision, reason: "Audited fixture decision" }, { config: providerConfig });
+        let posts = 0;
+        t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+          if (init.method === "GET") {
+            assert.equal(url, `https://api.tosspayments.com/v1/payments/orders/${f.paymentID}`);
+            return Response.json({ orderId: f.paymentID, paymentKey: "fixture-key", status: "DONE",
+              currency: "KRW", totalAmount: f.total, balanceAmount: f.total });
+          }
+          assert.equal(init.method, "POST");
+          assert.equal(url, "https://api.tosspayments.com/v1/payments/fixture-key/cancel");
+          assert.equal(new Headers(init.headers).get("Idempotency-Key"), `refund:${f.transactionID}`);
+          const progress = (await canonical("commerce-order-requests", record.id)).progress as { refundDispatches: number };
+          assert.equal(progress.refundDispatches, ++posts, "the fence commits before POST");
+          if (olderUnknown && posts === 1) throw new Error("Synthetic lost POST response");
+          return Response.json({ code: "NOT_CANCELABLE_PAYMENT" }, { status: 403 });
+        });
+        if (olderUnknown) assert.deepEqual(await decide("approve"), { outcome: "unknown" });
+        assert.deepEqual(await decide("approve"), { outcome: "refused", providerType: "NOT_CANCELABLE_PAYMENT" });
+        assert.equal(posts, olderUnknown ? 2 : 1);
+        assert.equal((await latest())?.canDecline, !olderUnknown);
+        const progress = (await canonical("commerce-order-requests", record.id)).progress as { refundDispatches?: number };
+        assert.equal(progress.refundDispatches, olderUnknown ? 1 : undefined);
+        if (olderUnknown) {
+          await assert.rejects(decide("decline"), /Order request unavailable/);
+        } else {
+          assert.equal((await decide("decline")).outcome, "decision-recorded");
+          const local = await request(admin);
+          await withCommerceWrite(local, async () => {
+            const tx = await begin(local);
+            try {
+              await updateOrderFulfillment({ req: local, orderID, status: "packed", actionID: randomUUID() });
+              await payload.db.commitTransaction(tx);
+            } catch (error) { await payload.db.rollbackTransaction(tx); throw error; }
+          });
+          assert.equal(((await canonical("orders", orderID)).fulfillment as { status: string }).status, "packed");
+        }
+      });
+    }
+  });
+
   await t.test("concurrent CMS event save cannot erase a reservation committed while waiting for its lock", async () => {
     const f = await fixture(1);
     const reserveReq = await request(f.user), cmsReq = await request(f.admin);

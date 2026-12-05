@@ -1,6 +1,7 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Link } from "@/components/core/Link/Link";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { LogOut } from "lucide-react";
@@ -9,7 +10,9 @@ import { authClient } from "@/lib/auth/client";
 import { signOutAndLeave } from "@/lib/member-auth/browser-copies";
 import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
 import { SubRouteHeader } from "@/components/settings/SubRouteHeader";
-import { ActionButton } from "@/components/core/Button";
+import { ActionButton, Button } from "@/components/core/Button";
+import { Button as ArcButton } from "@/components/arc/button/button";
+import { Input } from "@/components/arc/input/input";
 
 interface AccountSectionClientProps {
   user: User;
@@ -42,7 +45,7 @@ export default function AccountSectionClient({ user }: AccountSectionClientProps
         <dl className="mt-5 divide-y divide-border">
           <div className="grid gap-3 py-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] sm:gap-8">
             <dt className="text-sm text-muted-foreground">{t("displayName")}</dt>
-            <dd className="min-w-0 select-text text-base font-medium wrap-anywhere">{user.name?.trim() ? user.name : t("notProvided")}</dd>
+            <dd className="min-w-0"><NameField name={user.name ?? ""} /></dd>
           </div>
           <div className="grid gap-3 py-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] sm:gap-8">
             <dt className="text-sm text-muted-foreground">{t("signInEmail")}</dt>
@@ -88,4 +91,49 @@ export default function AccountSectionClient({ user }: AccountSectionClientProps
       </section>
     </div>
   );
+}
+
+/** The display name, edited in place (owner, 6 Dec: "changing your account settings"; AMW's PATCH /api/member/profile). */
+function NameField({ name }: { name: string }) {
+  const t = useTranslations("Customer.app_site_me_settings_account_page_client");
+  const router = useRouter();
+  const [current, setCurrent] = useState(name.trim());
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const next = (draft ?? "").trim();
+    if (next.length < 1 || next.length > 60) { setFailed(true); return; }
+    setSaving(true); setFailed(false);
+    try {
+      const response = await fetch("/api/member/profile", { method: "PATCH", credentials: "same-origin", cache: "no-store",
+        headers: { "content-type": "application/json" }, body: JSON.stringify({ name: next }) });
+      const body = response.ok ? await response.json() as { success?: boolean; data?: { name?: unknown } } : null;
+      if (!body?.success || typeof body.data?.name !== "string") { setFailed(true); return; }
+      setCurrent(body.data.name);
+      setDraft(null);
+      // The header and other server-rendered places read the name again.
+      router.refresh();
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (draft === null) return <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
+    <span className="select-text text-base font-medium wrap-anywhere">{current || t("notProvided")}</span>
+    <Button variant="bare" type="button" onClick={() => { setFailed(false); setDraft(current); }}
+      className="group/focus inline-flex min-h-11 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current">
+      <FocusShape className="outline-offset-4">{t("editName")}</FocusShape>
+    </Button>
+  </div>;
+  return <form onSubmit={save} className="grid gap-4">
+    <Input label={t("displayName")} value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={60} required autoComplete="name"
+      disabled={saving} error={failed ? t("nameSaveFailed") : undefined} autoFocus />
+    <div className="flex flex-wrap items-center gap-3">
+      <ArcButton type="button" variant="ghost" disabled={saving} onClick={() => { setDraft(null); setFailed(false); }}>{t("cancelEdit")}</ArcButton>
+      <ArcButton type="submit" variant="primary" loading={saving}>{saving ? t("savingName") : t("saveName")}</ArcButton>
+    </div>
+  </form>;
 }

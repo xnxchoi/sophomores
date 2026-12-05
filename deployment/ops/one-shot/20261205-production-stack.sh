@@ -91,22 +91,34 @@ print("SCRAM-SHA-256$%d:%s$%s:%s" % (it, b(salt), b(hashlib.sha256(ck).digest())
 # proven by a successful LIST that is empty (a failed inspect proves nothing). Files are removed only if their content is
 # what this run wrote; replaced root scripts go back from the per-run original (by sha256), atomically, and a script that
 # is already original or was changed by someone else is never overwritten.
-label_of() { case "$1" in container) d inspect -f '{{index .Labels "co.sophomores.run"}}' "$2" ;; *) d "$1" inspect -f '{{index .Labels "co.sophomores.run"}}' "$2" ;; esac; }
+# Does KIND (network|volume|container) NAME exist? 0 yes, 1 no, 2 the listing itself failed. The whole listing is read and
+# the name compared exactly in the shell (Docker's name filters are substring or regex and differ per object type).
+exists() {
+  local list
+  case "$1" in
+    network)   list="$(d network ls --format '{{.Name}}')" || return 2 ;;
+    volume)    list="$(d volume ls --format '{{.Name}}')" || return 2 ;;
+    container) list="$(d ps -a --format '{{.Names}}')" || return 2 ;;
+    *) return 2 ;;
+  esac
+  grep -Fxq -- "$2" <<<"$list"
+}
+# The run id label: containers keep labels in .Config.Labels, networks and volumes in .Labels.
+label_of() { case "$1" in container) d inspect -f '{{index .Config.Labels "co.sophomores.run"}}' "$2" ;; *) d "$1" inspect -f '{{index .Labels "co.sophomores.run"}}' "$2" ;; esac; }
 rollback() {
-  local ok=1 kind a1 a2 a3 cur
+  local ok=1 kind a1 a2 a3 cur ex
   [ -f "$CREATED" ] || return 0
   while read -r kind a1 a2 a3; do
     case "$kind" in
       network|volume|container)
-        local dk="$kind"; [ "$kind" = container ] && dk=container
-        if [ "$dk" = container ]; then local o; o="$(d ps -aq --filter "name=^$a1\$")" || { ok=0; continue; }; [ -z "$o" ] && continue
-        else local o; o="$(d "$dk" ls -q --filter "name=^$a1\$")" || { ok=0; continue; }; [ -z "$o" ] && continue; fi
-        cur="$(label_of "$dk" "$a1")" || { ok=0; continue; }
+        exists "$kind" "$a1"; ex=$?
+        [ "$ex" != 2 ] || { say "cannot list ${kind}s (docker failed): not treating that as absence; PENDING stays"; ok=0; continue; }
+        [ "$ex" = 0 ] || continue                                   # proven absent: nothing to undo
+        cur="$(label_of "$kind" "$a1")" || { ok=0; continue; }
         [ "$cur" = "$RUNID" ] || { say "$kind $a1 exists but belongs to another run; not touching it"; ok=0; continue; }
-        case "$dk" in container) d rm -f "$a1" >/dev/null 2>&1 || true; o="$(d ps -aq --filter "name=^$a1\$")" || o=x ;;
-                      volume) d volume rm -f "$a1" >/dev/null 2>&1 || true; o="$(d volume ls -q --filter "name=^$a1\$")" || o=x ;;
-                      network) d network rm "$a1" >/dev/null 2>&1 || true; o="$(d network ls -q --filter "name=^$a1\$")" || o=x ;; esac
-        [ -z "$o" ] || { say "$kind $a1 could not be removed"; ok=0; } ;;
+        case "$kind" in container) d rm -f "$a1" >/dev/null 2>&1 || true ;; volume) d volume rm -f "$a1" >/dev/null 2>&1 || true ;; network) d network rm "$a1" >/dev/null 2>&1 || true ;; esac
+        exists "$kind" "$a1"; ex=$?
+        [ "$ex" = 1 ] || { say "$kind $a1 could not be proven removed"; ok=0; } ;;
       unit)   # unit <name> <sha256 of the file this run installed>
         if [ -e "/etc/systemd/system/$a1" ]; then
           if [ "$(file_sha "/etc/systemd/system/$a1")" = "$a2" ]; then systemctl disable --now "$a1" >/dev/null 2>&1 || true; rm -f -- "/etc/systemd/system/$a1" || ok=0
@@ -173,13 +185,13 @@ hm=$((10#$(date +%H%M)))
 if [ "$hm" -ge 230 ] && [ "$hm" -lt 330 ]; then echo "production-stack: FAIL: certbot window (02:30-03:30 KST)"; exit 1; fi
 if [ "$hm" -ge 410 ] && [ "$hm" -lt 450 ]; then echo "production-stack: FAIL: backup window (04:10-04:50 KST)"; exit 1; fi
 pre_checks() {
-  local spec name subnet br kind out sum total avail f key n
+  local spec name subnet br kind out sum total avail f key n rc
   # Everything we create must be absent.
   for spec in $NETS; do name="${spec%%:*}"
-    if d network inspect "$name" >/dev/null 2>&1; then die "network $name already exists"; fi; done
-  if d inspect "$PG" >/dev/null 2>&1; then die "container $PG already exists"; fi
-  if d inspect "$APP_CONTAINER" >/dev/null 2>&1; then die "container $APP_CONTAINER already exists"; fi
-  if d volume inspect "$VOL" >/dev/null 2>&1; then die "volume $VOL already exists"; fi
+    rc=0; exists network "$name" || rc=$?; [ "$rc" = 1 ] || die "network $name exists or cannot be listed (rc $rc)"; done
+  rc=0; exists container "$PG" || rc=$?; [ "$rc" = 1 ] || die "container $PG exists or cannot be listed (rc $rc)"
+  rc=0; exists container "$APP_CONTAINER" || rc=$?; [ "$rc" = 1 ] || die "container $APP_CONTAINER exists or cannot be listed (rc $rc)"
+  rc=0; exists volume "$VOL" || rc=$?; [ "$rc" = 1 ] || die "volume $VOL exists or cannot be listed (rc $rc)"
   for f in "$CONF_DIR" "$SECRETS" /var/lib/sophomores-deploy/production /var/log/sophomores-deploy/production \
            /etc/systemd/system/production-db-backup.service /etc/systemd/system/production-db-backup.timer \
            /etc/systemd/system/production-db-restore-check.service /etc/systemd/system/production-db-restore-check.timer; do

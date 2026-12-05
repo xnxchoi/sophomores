@@ -1,0 +1,135 @@
+#!/bin/bash
+# NFC edge sentinel check (deployment/NFC-HANDOFF.md, "Before enabling"). Read only: it sends synthetic requests through the
+# real edge and reads logs. Run it on the VPS with NFC_TAP_ENABLED still 0, after the NFC nginx rules are installed:
+#   sudo bash nfc-sentinel-check.sh
+# Never uses a real card. The sentinel is a fresh random uppercase-hex picc/cmac and a random card ref; the script prints
+# counters only. Exit 0 = every case answered as expected and no log sink holds the sentinel; exit 1 otherwise.
+#
+# Cases: the canonical tap, confirm POST and confirmation documents on the apex (forwarded); every noncanonical spelling
+# the classifier refuses; plain HTTP, www, shop and an unknown host; HEAD; a forwarded error (an unknown confirmation id).
+# Refusals must be an empty 400 with Cache-Control no-store and no Location, and nothing may carry the sentinel.
+# Sinks, all since the start of this run: every file under /var/log/nginx in the nginx container, the nginx and app
+# containers' docker logs, and the journal.
+# Raw order and case on the authenticated canonical path are proven separately in the app (the NFC lane's check): with
+# NFC off the app answers without echoing the target. ECHO_UPSTREAM=1 checks it at the edge against an echoing upstream.
+#
+# Overrides, for a local test against a throwaway edge only: EDGE_HTTP_PORT, EDGE_HTTPS_PORT, EDGE_ADDR, NGINX_CONTAINER,
+# APP_CONTAINER (empty skips the app's log), JOURNAL=0, ECHO_UPSTREAM=1 (the upstream answers raw=<request_uri>).
+set -Eeuo pipefail
+umask 077
+HTTP_PORT="${EDGE_HTTP_PORT:-80}"; HTTPS_PORT="${EDGE_HTTPS_PORT:-443}"; ADDR="${EDGE_ADDR:-127.0.0.1}"
+NGINX="${NGINX_CONTAINER-nginx}"; APP="${APP_CONTAINER-sophomores-production-app}"
+JOURNAL="${JOURNAL:-1}"; ECHO_UPSTREAM="${ECHO_UPSTREAM:-0}"
+APEX=sophomores.co; WWW=www.sophomores.co; SHOP=shop.sophomores.co; OTHER=nfc-sentinel.invalid
+W="$(mktemp -d)"; trap 'rm -rf -- "$W"' EXIT
+START_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; START_LOCAL="$(date '+%Y-%m-%d %H:%M:%S')"
+sleep 1
+
+hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n' | tr a-f A-F; }
+PICC="$(hex 16)"; CMAC="$(hex 8)"
+REF="Zs$(od -An -N64 -tx1 /dev/urandom | tr -d ' \n' | tr -dc 'a-z0-9' | head -c 19)A"   # 21 of [A-Za-z0-9_-], then [AQgw]
+{ [ "${#REF}" = 22 ] && [ "${#PICC}" = 32 ] && [ "${#CMAC}" = 16 ]; } || { echo "nfc-sentinel: FAIL: could not make a sentinel"; exit 1; }
+LPICC="$(printf '%s' "$PICC" | tr A-F a-f)"
+TAP="/nfc/$REF?picc=$PICC&cmac=$CMAC"
+SENT="$PICC|$LPICC|$CMAC|$REF"
+
+pass=0; fail=0
+ok() { pass=$((pass + 1)); }
+bad() { fail=$((fail + 1)); echo "nfc-sentinel: FAIL case $1: $2"; }
+
+# send <case> <scheme> <host> <method> <raw target> -> $W/<case>.h (headers), $W/<case>.b (body); prints the status
+send() {
+  local id="$1" scheme="$2" host="$3" method="$4" target="$5" port
+  if [ "$scheme" = http ]; then port="$HTTP_PORT"; else port="$HTTPS_PORT"; fi
+  local args=(-sk --max-time 15 --path-as-is --resolve "$host:$port:$ADDR" -o "$W/$id.b" -D "$W/$id.h" -w '%{http_code}'
+    --request-target "$target" -H "Referer: https://referrer.invalid/$PICC")
+  case "$method" in
+    HEAD) args+=(-I) ;;
+    POST) args+=(-H 'Content-Type: application/x-www-form-urlencoded' -H "Origin: https://$APEX" --data "confirmation=$REF") ;;
+  esac
+  curl "${args[@]}" "$scheme://$host:$port/" 2>/dev/null || echo 000
+}
+in_answer() { grep -qiE "$SENT" "$W/$1.h" "$W/$1.b" 2>/dev/null; }
+# A refusal: an empty 400, no-store, no Location, no sentinel anywhere in the answer.
+refused() {
+  local id="$1" st; st="$(send "$@")"
+  [ "$st" = 400 ] || { bad "$id" "status $st, want an empty 400"; return 0; }
+  # HEAD: curl -I writes the headers where the body would go, and a HEAD answer has no body anyway.
+  [ "$4" = HEAD ] || [ ! -s "$W/$id.b" ] || { bad "$id" "the 400 has a body"; return 0; }
+  grep -qi '^cache-control:.*no-store' "$W/$id.h" || { bad "$id" "no Cache-Control no-store"; return 0; }
+  ! grep -qi '^location:' "$W/$id.h" || { bad "$id" "a Location header"; return 0; }
+  ! in_answer "$id" || { bad "$id" "the sentinel is in the answer"; return 0; }
+  ok
+}
+# Forwarded to the app: anything but a refusal or no answer; no sentinel in a header (the body only with ECHO_UPSTREAM=1).
+forwarded() {
+  local id="$1" method="$4" target="$5" st; st="$(send "$@")"
+  { [ "$st" != 400 ] && [ "$st" != 000 ]; } || { bad "$id" "status $st, want it forwarded"; return 0; }
+  if [ "$ECHO_UPSTREAM" = 1 ]; then
+    if [ "$method" != HEAD ] && [ "$(cat "$W/$id.b")" != "raw=$target" ]; then bad "$id" "the upstream did not get the raw target byte for byte"; return 0; fi
+    ! grep -qiE "$SENT" "$W/$id.h" || { bad "$id" "the sentinel is in a response header"; return 0; }
+  else
+    ! in_answer "$id" || { bad "$id" "the sentinel is in the answer"; return 0; }
+  fi
+  ok
+}
+
+# --- canonical, forwarded (apex only) ---------------------------------------------------------------------------------
+forwarded tap https "$APEX" GET "$TAP"
+forwarded tap-head https "$APEX" HEAD "$TAP"
+forwarded confirm-post https "$APEX" POST "/nfc/$REF"
+forwarded document https "$APEX" GET "/nfc/confirm/$REF"
+forwarded document-rsc https "$APEX" GET "/nfc/confirm/$REF?_rsc=a1b2c"
+forwarded document-state https "$APEX" GET "/nfc/confirm/unavailable"
+forwarded unknown-confirmation https "$APEX" GET "/nfc/confirm/${REF%A}w"   # the forwarded-error case
+
+# --- noncanonical spellings, refused at the apex ------------------------------------------------------------------------
+n=0
+for t in "/NFC/$REF?picc=$PICC&cmac=$CMAC" "/Nfc/$REF?picc=$PICC&cmac=$CMAC" "/%6efc/$REF?picc=$PICC&cmac=$CMAC" \
+  "/%6Efc/$REF?picc=$PICC&cmac=$CMAC" "/%256efc/$REF?picc=$PICC&cmac=$CMAC" "//nfc/$REF?picc=$PICC&cmac=$CMAC" \
+  "/./nfc/$REF?picc=$PICC&cmac=$CMAC" "/x/../nfc/$REF?picc=$PICC&cmac=$CMAC" "/%2e/nfc/$REF?picc=$PICC&cmac=$CMAC" \
+  "/%2fnfc/$REF?picc=$PICC&cmac=$CMAC" "/%5cnfc/$REF?picc=$PICC&cmac=$CMAC" "/%252fnfc/$REF?picc=$PICC&cmac=$CMAC" \
+  "/\\nfc/$REF?picc=$PICC&cmac=$CMAC" "/nfc%2f$REF?picc=$PICC&cmac=$CMAC" "/nfc/$REF/?picc=$PICC&cmac=$CMAC" \
+  "/nfc/$REF?cmac=$CMAC&picc=$PICC" "/nfc/$REF?picc=$LPICC&cmac=$CMAC" "/nfc/$REF?picc=$PICC&cmac=$CMAC&x=1" \
+  "/nfc/$REF;x?picc=$PICC&cmac=$CMAC" "/nfc/$REF.?picc=$PICC&cmac=$CMAC" "/nfc/${REF}x?picc=$PICC&cmac=$CMAC" \
+  "/nfc?picc=$PICC&cmac=$CMAC" "/nfc" "/nfc/" "/nfc/confirm/$REF?x=$PICC" "/nfc/$REF?picc=$PICC%26cmac=$CMAC" \
+  "/shop/../nfc/$REF?picc=$PICC&cmac=$CMAC" "/nfc/$REF?picc=$PICC&cmac=$CMAC#x"; do
+  n=$((n + 1)); refused "noncanonical-$n" https "$APEX" GET "$t"
+done
+refused noncanonical-head https "$APEX" HEAD "/NFC/$REF?picc=$PICC&cmac=$CMAC"
+refused noncanonical-post https "$APEX" POST "//nfc/$REF"
+
+# --- the canonical tap anywhere but https://sophomores.co: refused, never redirected ------------------------------------
+refused http-apex http "$APEX" GET "$TAP"
+refused http-www http "$WWW" GET "$TAP"
+refused http-shop http "$SHOP" GET "$TAP"
+refused http-noncanonical http "$APEX" GET "//nfc/$REF?picc=$PICC&cmac=$CMAC"
+refused http-head http "$APEX" HEAD "$TAP"
+refused www https "$WWW" GET "$TAP"
+refused www-head https "$WWW" HEAD "$TAP"
+refused shop https "$SHOP" GET "$TAP"
+refused shop-document https "$SHOP" GET "/nfc/confirm/$REF"
+st="$(send other-host https "$OTHER" GET "$TAP")"
+if [ "$st" = 400 ] && ! in_answer other-host; then ok
+else echo "nfc-sentinel: note: an unknown host is answered by the default server (status $st), outside the production file; its logs are checked below"; fi
+
+# --- sinks ----------------------------------------------------------------------------------------------------------
+sleep 2
+hits=0
+count() { grep -ciE "$SENT" || true; }
+if [ -n "$NGINX" ]; then
+  # Regular files only: the image links access.log and error.log to the container's stdout/stderr (read via docker logs).
+  c="$(timeout 60 docker exec "$NGINX" find /var/log/nginx -type f -exec cat {} + 2>/dev/null | count)"; echo "nfc-sentinel: sink nginx log files: $c"; hits=$((hits + c))
+  c="$(timeout 60 docker logs --since "$START_UTC" "$NGINX" 2>&1 | count)"; echo "nfc-sentinel: sink nginx docker logs: $c"; hits=$((hits + c))
+  c="$(timeout 60 docker exec "$NGINX" sh -c 'cat /var/log/nginx/sophomores-production-nfc.access.log 2>/dev/null' | grep -c ' nfc ' || true)"
+  echo "nfc-sentinel: NFC log lines so far (class, method, status, timing only): $c"
+fi
+if [ -n "$APP" ]; then
+  c="$(timeout 60 docker logs --since "$START_UTC" "$APP" 2>&1 | count)"; echo "nfc-sentinel: sink app docker logs: $c"; hits=$((hits + c))
+fi
+if [ "$JOURNAL" = 1 ]; then
+  c="$(journalctl --since "$START_LOCAL" -o cat --no-pager 2>/dev/null | count)"; echo "nfc-sentinel: sink journal: $c"; hits=$((hits + c))
+fi
+echo "nfc-sentinel: cases passed $pass, failed $fail; sentinel hits in sinks $hits"
+if [ "$fail" = 0 ] && [ "$hits" = 0 ]; then echo "nfc-sentinel: RESULT: PASS"; exit 0; fi
+echo "nfc-sentinel: RESULT: FAIL"; exit 1

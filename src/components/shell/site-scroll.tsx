@@ -81,7 +81,14 @@ const gesture = {
   exemptFor: null as Event | null
 };
 
+/** Per event, never cached: a ctrl-wheel (zoom) or a wheel another scroller has claimed is not the page's. */
+function claimedElsewhere(event: WheelEvent | TouchEvent): boolean {
+  return event.ctrlKey || Boolean((event as { lenisStopPropagation?: boolean }).lenisStopPropagation);
+}
+
 function classifyWheel(event: WheelEvent) {
+  // A zoom wheel leaves the page gesture untouched, so letting go of ctrl mid-burst can't inherit an exemption.
+  if (event.ctrlKey) return;
   const magnitude = Math.abs(event.deltaY);
   const direction = Math.sign(event.deltaY);
   const fresh =
@@ -123,7 +130,6 @@ function capToStop(target: number): number {
  * still scroll that way are left alone (lenis.mjs onVirtualScroll).
  */
 function exempt(lenis: Lenis, event: WheelEvent | TouchEvent, deltaY: number): boolean {
-  if (event.ctrlKey || (event as { lenisStopPropagation?: boolean }).lenisStopPropagation) return true;
   const isTouch = event.type.includes("touch");
   for (const node of event.composedPath()) {
     if (node === lenis.rootElement || node === document || node === window) break;
@@ -152,7 +158,7 @@ function exempt(lenis: Lenis, event: WheelEvent | TouchEvent, deltaY: number): b
 function limitGesture(lenis: Lenis, data: { deltaY: number; event: WheelEvent | TouchEvent }): boolean {
   const { event } = data;
   // Checked on every event, since a modifier or another scroller's claim can change mid-burst.
-  if (event.ctrlKey || (event as { lenisStopPropagation?: boolean }).lenisStopPropagation) return true;
+  if (claimedElsewhere(event)) return true;
   // A touch gesture's origin is recorded first, whatever the previous gesture's exemption was.
   if (event.type === "touchstart") {
     gesture.touchOrigin = lenis.targetScroll;
@@ -248,7 +254,7 @@ export function lockBeat({ duration, grace }: BeatLockTiming) {
   const timer = window.setTimeout(releaseBeatLock, duration);
   const onWheel = (event: WheelEvent) => {
     // A flick's own tail never releases the lock; a new wheel gesture does (owner, 5 Dec).
-    if (!graceOver || gesture.freshEvent !== event || gesture.exempt) return;
+    if (!graceOver || gesture.freshEvent !== event || gesture.exempt || claimedElsewhere(event)) return;
     const target = capToStop((lenis.targetScroll ?? 0) + event.deltaY);
     releaseBeatLock();
     lenis.scrollTo(target);

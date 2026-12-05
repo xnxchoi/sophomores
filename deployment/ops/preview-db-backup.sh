@@ -63,7 +63,7 @@ flock -n 9 || die "another backup or restore check is running"
 newest() { find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump" -printf '%f\n' | sort | tail -1; }
 
 backup() {
-  local stamp tmp final entries list
+  local stamp tmp final entries list ntab
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   final="$DIR/$DB-$stamp.dump"
   tmp="$DIR/.partial-$stamp.dump"
@@ -76,11 +76,12 @@ backup() {
   list="$(d exec -i "$PG_CONTAINER" pg_restore --list <"$tmp")" || die "pg_restore cannot read the dump"
   entries="$(grep -c ' TABLE DATA ' <<<"$list" || true)"
   if [ "$entries" = 0 ]; then
-    # Only a database that really has no user tables may produce an empty dump (the first production release backs up
-    # a database nothing has migrated yet). Any other dump with no table data is still a failure.
-    [ "$(q "$DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")" = 0 ] \
-      || die "the dump lists no table data"
-    say "the database has no tables yet: an empty dump is kept"
+    # Only the PRODUCTION database, and only while it really has no user tables, may produce an empty dump (the first
+    # production release backs up a database nothing has migrated yet). Everything else with no table data is a failure.
+    [ "$DB" = sophomores_production ] || die "the dump lists no table data"
+    ntab="$(q "$DB" -c "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")" || die "cannot count tables"
+    [ "$ntab" = 0 ] || die "the dump lists no table data"
+    say "the production database has no tables yet: an empty dump is kept"
   fi
   sync -- "$tmp" || die "sync failed"
   mv -T -- "$tmp" "$final"
@@ -132,11 +133,14 @@ prune() {
 drop_scratch() { q postgres -c "DROP DATABASE IF EXISTS $SCRATCH WITH (FORCE)" >/dev/null; }
 
 restore_check() {
-  local f listed restored live_mig restored_mig
+  local f listed restored live_mig restored_mig tlist
   f="$(newest)"; [ -n "$f" ] || die "no dump in $DIR"
   (cd "$DIR" && sha256sum -c --quiet -- "$f.sha256") || die "$f does not match its .sha256"
-  if ! grep -q ' TABLE ' <<<"$(d exec -i "$PG_CONTAINER" pg_restore --list <"$DIR/$f")"; then
-    say "PASS: $f is the dump of an empty database (no tables); nothing to compare yet"; return 0
+  # The listing is captured first and its failure is a failure: only a successful listing with no tables can be "empty".
+  tlist="$(d exec -i "$PG_CONTAINER" pg_restore --list <"$DIR/$f")" || die "pg_restore cannot list $f"
+  if ! grep -q ' TABLE ' <<<"$tlist"; then
+    [ "$DB" = sophomores_production ] || die "$f lists no tables"
+    say "PASS: $f is the dump of the empty production database (no tables); nothing to compare yet"; return 0
   fi
   trap 'drop_scratch || say "WARNING: could not drop $SCRATCH"' EXIT
   drop_scratch

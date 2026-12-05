@@ -11,8 +11,9 @@
 #      SCRAM-SHA-256 verifiers computed on the host.
 #   3. /etc/sophomores/production/{deploy.conf, run.args, app.env, media/} and the deploy lock/state/log folders.
 #      app.env is assembled on the host from an ALLOWLIST of preview keys plus production values; no value is printed.
-#   4. backups: sophomores-preview-db-backup (now knows sophomores_production) and its alert script, installed with a
-#      .bak of what was there, and the units production-db-backup / production-db-restore-check (+ timers, enabled).
+#   4. backups: sophomores-preview-db-backup (now knows sophomores_production) and its alert script, installed after a
+#      per-run copy of what was there (kept in the run folder with its sha256), and the units production-db-backup /
+#      production-db-restore-check (+ timers, enabled).
 # Production runs on the Toss TEST keys copied from preview, with the preview gate off (PREVIEW_AUTH_MODE=public), and
 # KEY_GRANT_POLYGON_LIVE=0. Phone verification, PortOne and preview-only settings are not copied.
 #
@@ -42,14 +43,14 @@ BACKUP_BIN=/usr/local/sbin/sophomores-preview-db-backup
 ALERT_BIN=/usr/local/sbin/sophomores-preview-db-backup-alert
 UNITS="production-db-backup.service production-db-backup.timer production-db-restore-check.service production-db-restore-check.timer"
 # Reviewed repo files (sha256), checked before anything is installed. Filled at the final commit.
-SHA_BACKUP=01d08b200f10ae56eee154e1a3e0625335740b6802ab2fe2354c5d5259276733
+SHA_BACKUP=173482c893769a088ced554aafee166816eb5cbc61a9739ead4b7069f3e952eb
 SHA_ALERT=dad7e0092faf8c23efb070ee5bbf6039d1606c11429c1a632e4631c7927d28c4
 SHA_UNIT_BACKUP_SERVICE=146ce68006c7074d0006dc6b55f0f0762222c78a62265707b01ab7377fe46d12
 SHA_UNIT_BACKUP_TIMER=0452aba25b4259db29f931e04ffc8de801841ae7ff09cf71e00d2cec1cb6e98c
 SHA_UNIT_RESTORE_SERVICE=034d3af8baa67886363c496ae57e38cb734142675ee30bec4917a8ab2a4af6d0
 SHA_UNIT_RESTORE_TIMER=2b351f4ffdb929e1175e3b812440c1d12fc761e598380f178759a82536208bc0
 # Preview keys copied into production's app.env (values never printed). TOSS_* four are required.
-COPY_KEYS="GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET MEMBER_AUTH_APPLE_CLIENT_ID MEMBER_AUTH_APPLE_KEY_ID MEMBER_AUTH_APPLE_PRIVATE_KEY MEMBER_AUTH_APPLE_TEAM_ID MEMBER_AUTH_MAIL_MODE MEMBER_AUTH_MODE MEMBER_AUTH_SMTP_FROM MEMBER_AUTH_SMTP_HOST MEMBER_AUTH_SMTP_PASSWORD MEMBER_AUTH_SMTP_PORT MEMBER_AUTH_SMTP_USERNAME STAFF_EXTRA_EMAILS UNSPLASH_ACCESS_KEY APPLE_TEAM_ID APPLE_KEY_ID APPLE_PRIVATE_KEY MEMBER_WALLET_CHAIN_ID MEMBER_WALLET_OWNER_ADDRESS MEMBER_WALLET_LOCK_ADDRESS UNLOCK_SHARED_TICKET_EVENT_ID KEY_GRANT_POLYGON_EVENT_LOCKS UNLOCK_TICKET_EMAIL_ENABLED TRUSTED_PROXY_LISTENER_ORIGIN TOSS_CLIENT_KEY TOSS_SECRET_KEY TOSS_PAYMENT_MODE TOSS_SANDBOX_TEST_CLIENT_KEY"
+COPY_KEYS="GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET MEMBER_AUTH_APPLE_CLIENT_ID MEMBER_AUTH_APPLE_KEY_ID MEMBER_AUTH_APPLE_PRIVATE_KEY MEMBER_AUTH_APPLE_TEAM_ID MEMBER_AUTH_MAIL_MODE MEMBER_AUTH_MODE MEMBER_AUTH_SMTP_FROM MEMBER_AUTH_SMTP_HOST MEMBER_AUTH_SMTP_PASSWORD MEMBER_AUTH_SMTP_PORT MEMBER_AUTH_SMTP_USERNAME STAFF_EXTRA_EMAILS UNSPLASH_ACCESS_KEY APPLE_TEAM_ID APPLE_KEY_ID APPLE_PRIVATE_KEY MEMBER_WALLET_CHAIN_ID MEMBER_WALLET_OWNER_ADDRESS MEMBER_WALLET_LOCK_ADDRESS UNLOCK_SHARED_TICKET_EVENT_ID KEY_GRANT_POLYGON_EVENT_LOCKS UNLOCK_TICKET_EMAIL_ENABLED TOSS_CLIENT_KEY TOSS_SECRET_KEY TOSS_PAYMENT_MODE TOSS_SANDBOX_TEST_CLIENT_KEY"
 REQUIRED_KEYS="TOSS_CLIENT_KEY TOSS_SECRET_KEY TOSS_PAYMENT_MODE TOSS_SANDBOX_TEST_CLIENT_KEY"
 
 MODE=apply; RECOVER_DIR=
@@ -64,7 +65,8 @@ if [ "$MODE" = recover ]; then
 else
   RUN="$OPS/run-$(date -u +%Y%m%dT%H%M%SZ)"
 fi
-RECEIPT="$RUN/receipt.txt"; CREATED="$RUN/created"
+RECEIPT="$RUN/receipt.txt"; CREATED="$RUN/created"; RUNID="${RUN##*/}"
+LOCKFILE=/run/lock/sophomores-production-stack.lock
 
 say() { if [ -d "$RUN" ]; then echo "production-stack: $*" | tee -a "$RECEIPT"; else echo "production-stack: $*"; fi; }
 die() { say "FAIL: $*"; exit 1; }
@@ -84,19 +86,47 @@ b = lambda x: base64.b64encode(x).decode()
 print("SCRAM-SHA-256$%d:%s$%s:%s" % (it, b(salt), b(hashlib.sha256(ck).digest()), b(sk)))'
 }
 
-# --- rollback: remove only what this run recorded as created, newest first ------------------------------------------
+# --- rollback: undo only what THIS run recorded, newest first, each step proven ----------------------------------------
+# Docker objects carry the label co.sophomores.run=<run id>: an object without this run's id is never touched. Absence is
+# proven by a successful LIST that is empty (a failed inspect proves nothing). Files are removed only if their content is
+# what this run wrote; replaced root scripts go back from the per-run original (by sha256), atomically, and a script that
+# is already original or was changed by someone else is never overwritten.
+label_of() { case "$1" in container) d inspect -f '{{index .Labels "co.sophomores.run"}}' "$2" ;; *) d "$1" inspect -f '{{index .Labels "co.sophomores.run"}}' "$2" ;; esac; }
 rollback() {
-  local ok=1 kind arg
+  local ok=1 kind a1 a2 a3 cur
   [ -f "$CREATED" ] || return 0
-  while IFS=' ' read -r kind arg; do
+  while read -r kind a1 a2 a3; do
     case "$kind" in
-      unit)      systemctl disable --now "$arg" >/dev/null 2>&1 || true; rm -f -- "/etc/systemd/system/$arg" || ok=0 ;;
-      restore)   # "restore <path>": put <path>.production-stack-bak back (an installed script we replaced), or remove ours
-                 if [ -e "$arg.production-stack-bak" ]; then mv -f -- "$arg.production-stack-bak" "$arg" || ok=0; else rm -f -- "$arg" || ok=0; fi ;;
-      dir)       rm -r -- "$arg" 2>/dev/null || { [ ! -e "$arg" ] || ok=0; } ;;
-      container) d rm -f "$arg" >/dev/null 2>&1 || { d inspect "$arg" >/dev/null 2>&1 && ok=0 || true; } ;;
-      volume)    d volume rm -f "$arg" >/dev/null 2>&1 || { d volume inspect "$arg" >/dev/null 2>&1 && ok=0 || true; } ;;
-      network)   d network rm "$arg" >/dev/null 2>&1 || { d network inspect "$arg" >/dev/null 2>&1 && ok=0 || true; } ;;
+      network|volume|container)
+        local dk="$kind"; [ "$kind" = container ] && dk=container
+        if [ "$dk" = container ]; then local o; o="$(d ps -aq --filter "name=^$a1\$")" || { ok=0; continue; }; [ -z "$o" ] && continue
+        else local o; o="$(d "$dk" ls -q --filter "name=^$a1\$")" || { ok=0; continue; }; [ -z "$o" ] && continue; fi
+        cur="$(label_of "$dk" "$a1")" || { ok=0; continue; }
+        [ "$cur" = "$RUNID" ] || { say "$kind $a1 exists but belongs to another run; not touching it"; ok=0; continue; }
+        case "$dk" in container) d rm -f "$a1" >/dev/null 2>&1 || true; o="$(d ps -aq --filter "name=^$a1\$")" || o=x ;;
+                      volume) d volume rm -f "$a1" >/dev/null 2>&1 || true; o="$(d volume ls -q --filter "name=^$a1\$")" || o=x ;;
+                      network) d network rm "$a1" >/dev/null 2>&1 || true; o="$(d network ls -q --filter "name=^$a1\$")" || o=x ;; esac
+        [ -z "$o" ] || { say "$kind $a1 could not be removed"; ok=0; } ;;
+      unit)   # unit <name> <sha256 of the file this run installed>
+        if [ -e "/etc/systemd/system/$a1" ]; then
+          if [ "$(file_sha "/etc/systemd/system/$a1")" = "$a2" ]; then systemctl disable --now "$a1" >/dev/null 2>&1 || true; rm -f -- "/etc/systemd/system/$a1" || ok=0
+          else say "unit $a1 is not the file this run installed; not touching it"; ok=0; fi
+        fi
+        [ ! -e "/etc/systemd/system/$a1" ] || ok=0 ;;
+      script) # script <path> <sha256 before> <sha256 this run installed>; the original is $RUN/orig/<name>
+        cur="$(file_sha "$a1" 2>/dev/null || echo missing)"
+        if [ "$cur" = "$a3" ]; then
+          if [ -f "$RUN/orig/${a1##*/}" ] && [ "$(file_sha "$RUN/orig/${a1##*/}")" = "$a2" ]; then
+            cp -p -- "$RUN/orig/${a1##*/}" "$a1.restore.$$" && sync -- "$a1.restore.$$" && mv -T -- "$a1.restore.$$" "$a1" || ok=0
+            [ "$(file_sha "$a1" 2>/dev/null)" = "$a2" ] || ok=0
+          else say "no verified original for $a1; PENDING stays"; ok=0; fi
+        elif [ "$cur" = "$a2" ]; then :                                   # already the original: nothing to undo
+        else say "$a1 is neither the original nor the file this run installed; not touching it"; ok=0; fi ;;
+      dir)    # dir <path>: removed only while it still carries this run's marker
+        if [ -e "$a1" ]; then
+          if [ "$(cat "$a1/.production-stack-run" 2>/dev/null)" = "$RUNID" ]; then rm -r -- "$a1" || ok=0
+          else say "$a1 exists without this run's marker; not touching it"; ok=0; fi
+        fi ;;
     esac
   done < <(tac "$CREATED")
   systemctl daemon-reload >/dev/null 2>&1 || true
@@ -116,7 +146,10 @@ on_exit() {
 # --- simple modes ------------------------------------------------------------------------------------------------
 [ "$(id -u)" = 0 ] || { echo "production-stack: FAIL: run as root"; exit 1; }
 if [ "$MODE" = recover ]; then
-  [ -d "$RUN" ] && [ -e "$RUN/PENDING" ] || { echo "production-stack: nothing pending in $RUN"; exit 0; }
+  [ -d "$RUN" ] || { echo "production-stack: no such run folder"; exit 1; }
+  exec 5>"$LOCKFILE"; flock -w 60 5 || die "another production-stack run holds the lock"
+  # Only now is PENDING meaningful: an apply that held the lock has finished or died.
+  [ -e "$RUN/PENDING" ] || { echo "production-stack: nothing pending in $RUN"; exit 0; }
   if rollback; then rm -f -- "$RUN/PENDING"; say "RECOVERED: everything that run created is removed"; exit 0; fi
   die "recovery did not complete; see $RUN/created"
 fi
@@ -186,9 +219,12 @@ if [ "$MODE" = check ]; then
 fi
 
 # --- apply ----------------------------------------------------------------------------------------------------------
-install -d -m 700 "$(dirname "$OPS")" 2>/dev/null || true
+exec 5>"$LOCKFILE"; flock -w 60 5 || { echo "production-stack: FAIL: another production-stack run holds the lock"; exit 1; }
 install -d -m 700 "$OPS"
+for pend in "$OPS"/*/PENDING; do [ ! -e "$pend" ] || { echo "production-stack: FAIL: an earlier run is still pending ($pend): run --recover on it first"; exit 1; }; done
+pre_checks        # again, now that the lock is held: a second installer that waited fails here, before any change
 mkdir -m 700 "$RUN" || { echo "production-stack: FAIL: run folder exists"; exit 1; }
+sync -- "$OPS"
 : > "$CREATED"; : > "$RUN/PENDING"; sync -- "$RUN"
 trap on_exit ERR EXIT
 say "$MEMLINE"
@@ -199,16 +235,16 @@ for spec in $NETS; do
   gw="${subnet%.0/24}.1"
   record "network $name"
   d network create --driver bridge $([ "$kind" = internal ] && echo --internal) -o "com.docker.network.bridge.name=$br" \
-    --subnet "$subnet" --gateway "$gw" --label "$LABEL" "$name" >/dev/null || die "cannot create network $name"
+    --subnet "$subnet" --gateway "$gw" --label "$LABEL" --label "co.sophomores.run=$RUNID" "$name" >/dev/null || die "cannot create network $name"
 done
 say "networks: sophomores-production, -db (internal), -egress"
 
 # 2. database container
-record "dir $OPS/secrets"; install -d -m 700 "$SECRETS"
+record "dir $SECRETS"; install -d -m 700 "$SECRETS"; printf "%s\n" "$RUNID" > "$SECRETS/.production-stack-run"
 openssl rand -hex 32 > "$SECRETS/pg-super.pw"; chmod 600 "$SECRETS/pg-super.pw"
-record "volume $VOL"; d volume create --label "$LABEL" "$VOL" >/dev/null
+record "volume $VOL"; d volume create --label "$LABEL" --label "co.sophomores.run=$RUNID" "$VOL" >/dev/null
 record "container $PG"
-d run -d --name "$PG" --restart unless-stopped --network sophomores-production-db --label "$LABEL" \
+d run -d --name "$PG" --restart unless-stopped --network sophomores-production-db --label "$LABEL" --label "co.sophomores.run=$RUNID" \
   --memory 384m --memory-swap 384m --shm-size 64m --pids-limit 100 --read-only --tmpfs /tmp --tmpfs /run/postgresql \
   --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID \
   --security-opt no-new-privileges --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
@@ -236,9 +272,9 @@ printf '%s' "$KJ_PW" > "$SECRETS/key-job.pw"; chmod 600 "$SECRETS/key-job.pw"; u
 say "database: $PG up (max_connections $MAXCONN, 384m); $DB owned by $APP (limit $APP_LIMIT); $KJ (limit $KJ_LIMIT) created; app role logs in over TCP"
 
 # 4. configuration
-record "dir $CONF_DIR"; install -d -m 700 "$CONF_DIR"
-record "dir /var/lib/sophomores-deploy/production"; install -d -m 700 /var/lib/sophomores-deploy/production
-record "dir /var/log/sophomores-deploy/production"; install -d -m 700 /var/log/sophomores-deploy/production
+record "dir $CONF_DIR"; install -d -m 700 "$CONF_DIR"; printf "%s\n" "$RUNID" > "$CONF_DIR/.production-stack-run"
+record "dir /var/lib/sophomores-deploy/production"; install -d -m 700 /var/lib/sophomores-deploy/production; printf "%s\n" "$RUNID" > /var/lib/sophomores-deploy/production/.production-stack-run
+record "dir /var/log/sophomores-deploy/production"; install -d -m 700 /var/log/sophomores-deploy/production; printf "%s\n" "$RUNID" > /var/log/sophomores-deploy/production/.production-stack-run
 install -d -m 750 -o 1000 -g 1000 "$CONF_DIR/media"
 cat > "$CONF_DIR/deploy.conf" <<EOF
 APP_NAME=$APP_CONTAINER
@@ -274,19 +310,30 @@ APP_PW="$APP_PW" python3 - "$PREVIEW_ENV" "$CONF_DIR/app.env" "$COPY_KEYS" "$REQ
 import os, re, secrets, sys
 src, dst, copy, required, app, pg, db = sys.argv[1:]
 copy, required = copy.split(), required.split()
-pairs = {}
-for line in open(src, encoding="utf-8").read().split("\n"):
-    m = re.match(r"^([A-Z][A-Z0-9_]*)=(.*)$", line)
-    if m: pairs[m.group(1)] = m.group(2)
+pairs, seen = {}, {}
+text = open(src, encoding="utf-8").read()
+for n, line in enumerate(text.split("\n"), 1):
+    if line == "" or line.startswith("#"): continue
+    m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", line)
+    # docker --env-file reads exactly KEY=value lines (no quote processing, no continuation); anything else cannot
+    # be what the preview container actually reads, so it is refused rather than guessed at.
+    if not m: sys.exit("source line %d is not KEY=value (continuation, export, or stray text)" % n)
+    seen[m.group(1)] = seen.get(m.group(1), 0) + 1
+    pairs[m.group(1)] = m.group(2)
+dups = sorted(k for k in copy if seen.get(k, 0) > 1)
+if dups: sys.exit("duplicate keys in the source: " + ", ".join(dups))
 out = {k: pairs[k] for k in copy if k in pairs and pairs[k] != ""}
 for k in required:
     if k not in out: sys.exit("missing required key " + k)
+bound = sorted(k for k, v in out.items() if "preview.sophomores.co" in v or "shop.preview." in v)
+if bound: sys.exit("copied values are bound to the preview host: " + ", ".join(bound))
 if out.get("TOSS_PAYMENT_MODE") != "test": sys.exit("not test mode")
 origin = "https://sophomores.co"
 out.update({
     "NEXT_PUBLIC_SERVER_URL": origin, "BETTER_AUTH_URL": origin, "NEXT_PUBLIC_BETTER_AUTH_URL": origin,
     "MEMBER_AUTH_ORIGIN": origin, "TOSS_ORIGIN": origin, "SHOP_HOST": "shop.sophomores.co",
     "PREVIEW_AUTH_MODE": "public", "KEY_GRANT_POLYGON_LIVE": "0",
+    "TRUSTED_PROXY_LISTENER_ORIGIN": "https://0.0.0.0:3000",   # pinned: the value preview uses, nginx-agnostic
     "DATABASE_URI": "postgresql://%s:%s@%s:5432/%s" % (app, os.environ["APP_PW"], pg, db),
     "PAYLOAD_SECRET": secrets.token_hex(32), "BETTER_AUTH_SECRET": secrets.token_hex(32),
 })
@@ -302,18 +349,22 @@ grep -q -E '^(PREVIEW_AUTH_CONFIG|PREVIEW_RUNTIME|PORTONE_|PHONE_VERIFICATION_)'
 say "config: deploy.conf (BOOTSTRAP=1), run.args, app.env (root 0600; PREVIEW_AUTH_MODE=public, KEY_GRANT_POLYGON_LIVE=0, Toss test keys), media/"
 
 # 5. backups: scripts (with .bak), units, timers
-for pair in "$SRC/preview-db-backup.sh:$BACKUP_BIN" "$SRC/preview-db-backup-alert.sh:$ALERT_BIN"; do
-  s="${pair%%:*}"; t="${pair#*:}"
-  cp -p -- "$t" "$t.production-stack-bak"; record "restore $t"
-  install -m 0700 -o root -g root "$s" "$t.new" && mv -T -- "$t.new" "$t"
+install -d -m 700 "$RUN/orig"
+for pair in "$SRC/preview-db-backup.sh:$BACKUP_BIN:$SHA_BACKUP" "$SRC/preview-db-backup-alert.sh:$ALERT_BIN:$SHA_ALERT"; do
+  IFS=: read -r s t newsha <<<"$pair"
+  before="$(file_sha "$t")"
+  cp -p -- "$t" "$RUN/orig/${t##*/}"; sync -- "$RUN/orig/${t##*/}"
+  [ "$(file_sha "$RUN/orig/${t##*/}")" = "$before" ] || die "the copy of $t does not match it"
+  record "script $t $before $newsha"
+  install -m 0700 -o root -g root "$s" "$t.new.$$" && sync -- "$t.new.$$" && mv -T -- "$t.new.$$" "$t"
 done
-for u in $UNITS; do record "unit $u"; install -m 0644 -o root -g root "$SRC/$u" "/etc/systemd/system/$u"; done
+for u in $UNITS; do record "unit $u $(file_sha "$SRC/$u")"; install -m 0644 -o root -g root "$SRC/$u" "/etc/systemd/system/$u"; done
 systemctl daemon-reload
 for u in production-db-backup.timer production-db-restore-check.timer; do systemctl enable --now "$u" >/dev/null; done
 [ "$(file_sha "$BACKUP_BIN")" = "$SHA_BACKUP" ] && [ "$(file_sha "$ALERT_BIN")" = "$SHA_ALERT" ] || die "an installed script is not the reviewed file"
 [ "$(stat -c '%U %a' "$BACKUP_BIN")" = "root 700" ] && [ "$(stat -c '%U %a' "$ALERT_BIN")" = "root 700" ] || die "an installed script is not root 0700"
 for u in $UNITS; do [ "$(systemctl show "$u" -p LoadState --value)" = loaded ] || die "$u did not load"; done
-say "backups: script and alert installed (previous kept as .production-stack-bak), units loaded, timers enabled: next $(systemctl show production-db-backup.timer -p NextElapseUSecRealtime --value)"
+say "backups: script and alert installed (originals kept in the run folder), units loaded, timers enabled: next $(systemctl show production-db-backup.timer -p NextElapseUSecRealtime --value)"
 
 rm -f -- "$RUN/PENDING"; sync -- "$RUN"; trap - ERR EXIT
 say "PASS: production stack ready, no public change. Next: C (nginx), then the first production deploy (BOOTSTRAP=1)."

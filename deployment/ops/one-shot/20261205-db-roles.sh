@@ -64,7 +64,7 @@ else
   RUN="$OPS/$(date -u +%Y%m%dT%H%M%SZ)"
 fi
 RECEIPT="$RUN/receipt.txt"
-ENV_SHA_BEFORE=; ENV_SHA_NEW=; ROLES_DONE=0; SWAP_BEGUN=0; KJ_OID=
+ENV_SHA_BEFORE=; ENV_SHA_NEW=; ROLES_DONE=0; SWAP_BEGUN=0; RUNID="${RUN##*/}"
 SAMPLER_PID=
 
 say() { if [ -d "$RUN" ]; then echo "db-roles: $*" | tee -a "$RECEIPT"; else echo "db-roles: $*"; fi; }
@@ -77,7 +77,7 @@ q() { printf '%s\n' "$2" | sq "$1"; }
 # --- state file (durable before any change) -----------------------------------------------------------------------
 save_state() {
   local tmp="$RUN/state.tmp"
-  printf 'ENV_SHA_BEFORE=%s\nENV_SHA_NEW=%s\nROLES_DONE=%s\nSWAP_BEGUN=%s\nKJ_OID=%s\n' "$ENV_SHA_BEFORE" "$ENV_SHA_NEW" "$ROLES_DONE" "$SWAP_BEGUN" "$KJ_OID" > "$tmp"
+  printf 'ENV_SHA_BEFORE=%s\nENV_SHA_NEW=%s\nROLES_DONE=%s\nSWAP_BEGUN=%s\n' "$ENV_SHA_BEFORE" "$ENV_SHA_NEW" "$ROLES_DONE" "$SWAP_BEGUN" > "$tmp"
   sync -- "$tmp"; mv -T -- "$tmp" "$RUN/state"; sync -- "$RUN"
 }
 load_state() {
@@ -86,7 +86,7 @@ load_state() {
   while IFS== read -r k v; do
     case "$k" in
       ENV_SHA_BEFORE) ENV_SHA_BEFORE="$v" ;; ENV_SHA_NEW) ENV_SHA_NEW="$v" ;;
-      ROLES_DONE) ROLES_DONE="$v" ;; SWAP_BEGUN) SWAP_BEGUN="$v" ;; KJ_OID) KJ_OID="$v" ;;
+      ROLES_DONE) ROLES_DONE="$v" ;; SWAP_BEGUN) SWAP_BEGUN="$v" ;;
     esac
   done < "$RUN/state"
 }
@@ -106,9 +106,16 @@ tmp = os.path.join(d, ".key-job.env.tmp.%d" % os.getpid())
 fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o400)
 try:
     os.fchown(fd, 1000, 1000); os.fchmod(fd, 0o400)
-    os.write(fd, data); os.fsync(fd)
-finally:
-    os.close(fd)
+    view = memoryview(data)
+    while len(view):                       # os.write may write less than asked: write every byte
+        view = view[os.write(fd, view):]
+    os.fsync(fd)
+except BaseException:
+    os.close(fd); os.unlink(tmp); raise
+os.close(fd)
+with open(tmp, "rb") as f:                 # the staged file must be exactly the bytes asked for, before it is published
+    if f.read() != data:
+        os.unlink(tmp); sys.exit("the staged file differs from its source")
 os.rename(tmp, target)
 dfd = os.open(d, os.O_RDONLY | os.O_DIRECTORY)
 try: os.fsync(dfd)
@@ -225,14 +232,17 @@ rollback() {
       [ "$(q postgres "select count(*) from pg_stat_activity where usename='$KJ'" 2>/dev/null || echo 1)" = 0 ] && break
       sleep 2
     done
-    # Only the role this run created: by the oid recorded after the create. (A kill between the create and the record
-    # leaves the oid empty; the deploy lock and the under-lock recheck mean no other installer can have made one.)
-    cur="$(q postgres "select oid from pg_roles where rolname='$KJ'" 2>/dev/null || echo err)"
-    if [ "$cur" = err ]; then ok=0
-    elif [ -n "$cur" ] && [ -n "$KJ_OID" ] && [ "$cur" != "$KJ_OID" ]; then say "$KJ exists but is not the role this run created; leaving it"; ok=0
-    else q postgres "begin; drop role if exists $KJ; alter role $APP connection limit $APP_OLD; commit;" >/dev/null 2>&1 || ok=0; fi
-    [ "$(q postgres "select rolconnlimit from pg_roles where rolname='$APP'" 2>/dev/null)" = "$APP_OLD" ] || ok=0
-    [ "$(q postgres "select count(*) from pg_roles where rolname='$KJ'" 2>/dev/null)" = 0 ] || ok=0
+    # Only the role THIS run created: it carries this run's id as a comment, written in the same transaction as the create,
+    # so the commit and the proof of ownership are one step. A role without it (another installer's, or none) is left alone.
+    cmt="$(q postgres "select coalesce(obj_description(oid,'pg_authid'),'') from pg_roles where rolname='$KJ'" 2>/dev/null)" || cmt=err
+    have="$(q postgres "select count(*) from pg_roles where rolname='$KJ'" 2>/dev/null)" || have=err
+    if [ "$cmt" = err ] || [ "$have" = err ]; then ok=0
+    elif [ "$have" = 0 ]; then say "$KJ does not exist: this run's role change never committed"
+    elif [ "$cmt" = "db-roles-$RUNID" ]; then
+      q postgres "begin; drop role $KJ; alter role $APP connection limit $APP_OLD; commit;" >/dev/null 2>&1 || ok=0
+      [ "$(q postgres "select rolconnlimit from pg_roles where rolname='$APP'" 2>/dev/null)" = "$APP_OLD" ] || ok=0
+      [ "$(q postgres "select count(*) from pg_roles where rolname='$KJ'" 2>/dev/null)" = 0 ] || ok=0
+    else say "$KJ exists but was not created by this run; leaving it and the app limit"; fi
   fi
   [ "$ok" = 1 ]
 }
@@ -253,8 +263,10 @@ on_exit() {
 # --- recover mode --------------------------------------------------------------------------------------------------
 if [ "$MODE" = recover ]; then
   [ "$(id -u)" = 0 ] || { echo "db-roles: FAIL: run as root"; exit 1; }
-  [ -d "$RUN" ] && [ -e "$RUN/PENDING" ] || { echo "db-roles: nothing pending in $RUN"; exit 0; }
+  [ -d "$RUN" ] || { echo "db-roles: no such run folder"; exit 1; }
   exec 6>"$DEPLOY_LOCK"; flock -w 60 6 || die "preview deploy lock busy"
+  # Only now is PENDING meaningful: an apply that held the lock has finished (and cleared it) or died (and left it).
+  [ -e "$RUN/PENDING" ] || { echo "db-roles: nothing pending in $RUN"; exit 0; }
   load_state
   if rollback; then rm -f -- "$RUN/PENDING"; sync -- "$RUN"; say "RECOVERED: baseline restored (limit $APP_OLD, $KJ absent, key-job.env byte-identical to before)"; exit 0; fi
   die "recovery did not complete; read $RUN/receipt.txt and $RUN/state"
@@ -278,9 +290,11 @@ mkdir -m 700 "$RUN" || { echo "db-roles: FAIL: run folder exists"; exit 1; }
 exec 6>"$DEPLOY_LOCK"
 flock -w 60 6 || die "preview deploy lock busy"
 [ ! -e "$STATE_JSON" ] || die "a preview deploy is unresolved"
+for pend in "$OPS"/*/PENDING; do [ ! -e "$pend" ] || die "an earlier run is still pending ($pend): run --recover on it first"; done
 pre_checks      # the mutable pins again, now that the deploy lock is held
 cp -p -- "$KJ_ENV" "$RUN/key-job.env.orig"; chmod 600 "$RUN/key-job.env.orig"
 ENV_SHA_BEFORE="$(file_sha "$KJ_ENV")"
+sync -- "$RUN/key-job.env.orig"
 [ "$(file_sha "$RUN/key-job.env.orig")" = "$ENV_SHA_BEFORE" ] || die "the backup copy does not match key-job.env"
 echo "key-job.env sha256 before: $ENV_SHA_BEFORE" >> "$RECEIPT"
 save_state; : > "$RUN/PENDING"; sync -- "$RUN"        # durable before the first change
@@ -293,12 +307,12 @@ ROLES_DONE=1; save_state
 q postgres "begin;
 alter role $APP connection limit $APP_NEW;
 create role $KJ login nosuperuser nocreatedb nocreaterole noreplication connection limit $KJ_LIMIT in role $APP password '$VERIFIER';
+comment on role $KJ is 'db-roles-$RUNID';
 commit;" >/dev/null 2>&1 || die "the role change failed (E_ROLE_SQL)"
 unset VERIFIER
 [ "$(q postgres "select rolconnlimit from pg_roles where rolname='$APP'")" = "$APP_NEW" ] || die "$APP limit is not $APP_NEW"
 [ "$(q postgres "select rolcanlogin::int::text||rolsuper::int::text||rolinherit::int::text||rolcreatedb::int::text||rolcreaterole::int::text||rolreplication::int::text||rolbypassrls::int::text||rolconnlimit::text from pg_roles where rolname='$KJ'")" = "1010000$KJ_LIMIT" ] || die "$KJ is not login, inherit, no other powers, limit $KJ_LIMIT"
 [ "$(q postgres "select count(*) from pg_auth_members a join pg_roles r on r.oid=a.roleid join pg_roles m on m.oid=a.member where r.rolname='$APP' and m.rolname='$KJ' and a.inherit_option")" = 1 ] || die "$KJ does not inherit $APP"
-KJ_OID="$(q postgres "select oid from pg_roles where rolname='$KJ'")" || die "cannot read the new role's oid"; save_state
 say "roles: $APP limit $APP_NEW; $KJ created (limit $KJ_LIMIT, member of $APP, inherits)"
 
 # --- proof: the new role has the app role's rights, object by object; and it logs in over TCP with its password --------
@@ -339,26 +353,60 @@ guard_unlock
 say "key-job.env: replaced atomically, DATABASE_URI now uses $KJ (same owner 1000:1000, mode 0400)"
 
 # --- change 4: the next newly started tick must run, as the new role --------------------------------------------------
-# A background sampler watches pg_stat_activity for the new role every 0.1 s while we wait.
+# A background sampler writes "<epoch>|<count>" for the new role's sessions every 0.1 s; the proof below uses only the
+# samples that fall inside the proving invocation's own start and end.
 SAMPLES="$RUN/sampler.out"
-{ printf '\\pset tuples_only on\n'; printf "select count(*) from pg_stat_activity where usename='%s'\n\\\\watch i=0.1 c=4000\n" "$KJ"; } |
+{ printf '\\pset tuples_only on\n'; printf "select extract(epoch from clock_timestamp())::bigint, count(*) from pg_stat_activity where usename='%s'\n\\\\watch i=0.1 c=4000\n" "$KJ"; } |
   timeout 450 docker exec -i "$PG" sh -c 'exec timeout 420 psql -U "$POSTGRES_USER" -q -X -At -d postgres' > "$SAMPLES" 2>/dev/null &
 SAMPLER_PID=$!
+tick_snap() { systemctl show key-grant-tick.service -p InvocationID -p ActiveState -p Result -p ExecMainStatus -p ActiveEnterTimestampMonotonic -p InactiveEnterTimestampMonotonic; }
+# One snapshot into S_<name> variables (a single systemctl call: the values belong to one moment).
+parse_snap() {
+  local k v; S_InvocationID=; S_ActiveState=; S_Result=; S_ExecMainStatus=; S_ActiveEnterTimestampMonotonic=; S_InactiveEnterTimestampMonotonic=
+  while IFS== read -r k v; do
+    case "$k" in InvocationID|ActiveState|Result|ExecMainStatus|ActiveEnterTimestampMonotonic|InactiveEnterTimestampMonotonic) printf -v "S_$k" '%s' "$v" ;; esac
+  done <<<"$1"
+}
+# What the tick printed: exactly its JSON result lines, parsed. ran = one "ran" and no failure; failure; other = only
+# off/busy; none = no result line at all.
+verdict_of() {
+  python3 -c '
+import sys, json
+o = []
+for line in sys.stdin.read().splitlines():
+    try: v = json.loads(line)
+    except ValueError: continue
+    if isinstance(v, dict) and "outcome" in v: o.append(v["outcome"])
+print("failure" if "failure" in o else "ran" if o == ["ran"] else "other" if o and all(x in ("off", "busy") for x in o) else "none")'
+}
+# The invocation's own window as epoch seconds (its monotonic start and end plus 2 s either side).
+window_of() {
+  python3 -c '
+import sys, time
+boot = time.time() - float(open("/proc/uptime").read().split()[0])
+a, b = (int(x) / 1e6 for x in sys.argv[1:3])
+print(int(boot + a) - 2, int(boot + b) + 2)' "$1" "$2"
+}
 ran_unproven=0; skipped=0; proven=0; deadline=$(( $(date +%s) + 420 ))
 while [ "$(date +%s)" -lt "$deadline" ]; do
   sleep 1
-  inv="$(systemctl show key-grant-tick.service -p InvocationID --value)" || die "cannot read the tick's invocation id"
-  st="$(systemctl show key-grant-tick.service -p ActiveState --value)" || die "cannot read the tick's state"
-  [ "$inv" != "$BASE_INV" ] || continue                 # no new invocation yet
-  case "$st" in inactive|failed) ;; *) continue ;; esac   # a new run still in progress
-  sleep 2   # let the journal catch up with the finished run
-  res="$(systemctl show key-grant-tick.service -p Result --value)/$(systemctl show key-grant-tick.service -p ExecMainStatus --value)"
+  snap1="$(tick_snap)" || die "cannot read the tick unit"
+  parse_snap "$snap1"; inv="$S_InvocationID"
+  [[ "$inv" =~ ^[0-9a-f]{32}$ ]] || continue            # no invocation recorded
+  [ "$inv" != "$BASE_INV" ] || continue                  # not a new one
+  case "$S_ActiveState" in inactive|failed) ;; *) continue ;; esac   # a new run still in progress
+  sleep 2                                                # let the journal catch up with the finished run
+  snap2="$(tick_snap)" || die "cannot read the tick unit"
+  [ "$snap1" = "$snap2" ] || continue                    # the unit moved on (a newer run): look again from the top
   out="$(journalctl "_SYSTEMD_INVOCATION_ID=$inv" -o cat --no-pager)" || die "cannot read the journal of invocation $inv"
   BASE_INV="$inv"
-  if [ "$res" != success/0 ] || grep -q '"outcome":"failure"' <<<"$out"; then die "tick $inv failed ($res) after the change: rolling back"; fi
-  if ! grep -q '"outcome":"ran"' <<<"$out"; then skipped=$((skipped + 1)); [ "$skipped" -lt 4 ] || die "4 ticks completed without outcome ran (off or busy); cannot prove the new role works"; continue; fi
-  if awk '$1+0 > 0 { f=1 } END { exit f ? 0 : 1 }' "$SAMPLES"; then proven=1; break; fi
-  ran_unproven=$((ran_unproven + 1)); [ "$ran_unproven" -lt 3 ] || die "3 ticks ran but $KJ was never seen connected; cannot prove the new role is in use"
+  verdict="$(verdict_of <<<"$out")" || die "cannot parse the tick's result"
+  res="$S_Result/$S_ExecMainStatus"
+  if [ "$res" != success/0 ] || [ "$verdict" = failure ]; then die "tick $inv failed ($res, $verdict) after the change: rolling back"; fi
+  if [ "$verdict" != ran ]; then skipped=$((skipped + 1)); [ "$skipped" -lt 4 ] || die "4 ticks completed without outcome ran (off, busy or no result line); cannot prove the new role works"; continue; fi
+  read -r ws we <<<"$(window_of "$S_ActiveEnterTimestampMonotonic" "$S_InactiveEnterTimestampMonotonic")" || die "cannot compute the run's window"
+  if awk -F'|' -v s="$ws" -v e="$we" '$2+0 > 0 && $1+0 >= s && $1+0 <= e { f=1 } END { exit f ? 0 : 1 }' "$SAMPLES"; then proven=1; break; fi
+  ran_unproven=$((ran_unproven + 1)); [ "$ran_unproven" -lt 3 ] || die "3 ticks ran but $KJ was not seen connected during any of them; cannot prove the new role is in use"
 done
 stop_sampler
 [ "$proven" = 1 ] || die "no proving tick within 7 minutes"

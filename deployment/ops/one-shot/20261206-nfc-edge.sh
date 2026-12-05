@@ -168,7 +168,7 @@ loc="$(sed -nE 's/^[Ll]ocation: ([^[:cntrl:]]*).*$/\1/p' "$RUN/tap.head" | head 
 # An early rejection (an invalid header line after an NFC request line) must not put the target in any sink either.
 early="$(printf 'GET %s HTTP/1.1\r\nHost: sophomores.co\r\nInvalid header line\r\nConnection: close\r\n\r\n' "$T" |
   timeout 10 bash -c 'exec 3<>/dev/tcp/127.0.0.1/80; cat >&3; head -c 12 <&3' 2>/dev/null || true)"
-case "$early" in "HTTP/1.1 4"*|"") ;; *) die "an invalid request was not refused" ;; esac
+case "$early" in "HTTP/1.1 4"*) ;; "") die "an invalid request got no answer (transport failure)" ;; *) die "an invalid request was not refused" ;; esac
 [ -s "$LOGDIR/sophomores-production-nfc.access.log" ] || die "the NFC access log is empty after NFC requests"
 # Every sink must be read successfully before "no hit" counts (grep: 0 hit, 1 read and clean, 2 unreadable).
 rc=0; grep -qE 'Zs0000000000000000000A|00000000000000000000000000000000' "$LOGDIR"/sophomores-production-*.log || rc=$?

@@ -23,6 +23,13 @@ JOURNAL="${JOURNAL:-1}"; ECHO_UPSTREAM="${ECHO_UPSTREAM:-0}"
 APEX=sophomores.co; WWW=www.sophomores.co; SHOP=shop.sophomores.co; OTHER=nfc-sentinel.invalid
 W="$(mktemp -d)"; trap 'rm -rf -- "$W"' EXIT
 START_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; START_LOCAL="$(date '+%Y-%m-%d %H:%M:%S')"
+# The NFC log's line count now: only lines appended after it are counted (no clock comparison between host and container).
+NFC_LOG=/var/log/nginx/sophomores-production-nfc.access.log
+NFC_START=0
+if [ -n "$NGINX" ]; then
+  NFC_START="$(timeout 30 docker exec "$NGINX" sh -c "if [ -f $NFC_LOG ]; then wc -l < $NFC_LOG; else echo 0; fi" 2>/dev/null | tr -d ' ')" || NFC_START=""
+  [[ "$NFC_START" =~ ^[0-9]+$ ]] || { echo "nfc-sentinel: FAIL: cannot read the NFC log's length before the run"; exit 1; }
+fi
 sleep 1
 
 hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n' | tr a-f A-F; }
@@ -166,7 +173,9 @@ sink() {
   local label="$1" c; shift
   run=$((run + 1))
   if ! "$@" >"$W/sink-$label.out" 2>&1; then bad "sink-$label" "the sink could not be read (it proves nothing)"; return 0; fi
-  c="$(grep -ciE "$SENT" "$W/sink-$label.out" || true)"
+  local rc=0; c="$(grep -ciE "$SENT" "$W/sink-$label.out")" || rc=$?
+  # grep: 0 = hits, 1 = read and none; anything else, or a count that is not a number, proves nothing.
+  { { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } && [[ "$c" =~ ^[0-9]+$ ]]; } || { bad "sink-$label" "the scan failed (grep $rc)"; return 0; }
   echo "nfc-sentinel: sink $label: $c"
   hits=$((hits + c)); ok
 }
@@ -176,9 +185,11 @@ if [ -n "$NGINX" ]; then
   sink nginx-docker-logs timeout 60 docker logs --since "$START_UTC" "$NGINX"
   # Corroboration: one NFC log line per forwarded case since the start, with a canonical class and an upstream status.
   run=$((run + 1))
-  if timeout 60 docker exec "$NGINX" cat /var/log/nginx/sophomores-production-nfc.access.log >"$W/nfc.log" 2>/dev/null; then
-    c="$(awk -v s="${START_UTC:0:19}" 'substr($1,1,19) >= s && $2 == "nfc" && ($3 == "tap" || $3 == "confirm-post" || $3 == "document") && $NF ~ /^[0-9][0-9][0-9]$/' "$W/nfc.log" | wc -l | tr -d ' ')"
-    echo "nfc-sentinel: NFC log lines with an upstream status since the start: $c (forwarded cases $fwd)"
+  if timeout 60 docker exec "$NGINX" cat "$NFC_LOG" >"$W/nfc.log" 2>/dev/null; then
+    # Lines appended since the start; a file shorter than at the start was rotated (copytruncate): then all of it counts.
+    total="$(wc -l < "$W/nfc.log" | tr -d ' ')"; from=$((NFC_START + 1)); [ "$total" -ge "$NFC_START" ] || from=1
+    c="$(tail -n "+$from" "$W/nfc.log" | awk '$2 == "nfc" && ($3 == "tap" || $3 == "confirm-post" || $3 == "document") && $NF ~ /^[0-9][0-9][0-9]$/' | wc -l | tr -d ' ')"
+    echo "nfc-sentinel: NFC log lines appended since the start with an upstream status: $c (forwarded cases $fwd)"
     if [ "$c" -ge "$fwd" ]; then ok; else bad nfc-log "fewer upstream-answered NFC log lines ($c) than forwarded cases ($fwd)"; fi
   else bad nfc-log "the NFC log could not be read"; fi
 fi

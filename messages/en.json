@@ -1585,6 +1585,11 @@
       "signingOut": "Signing out…",
       "accountDetails": "Account details",
       "displayName": "Name",
+      "editName": "Edit",
+      "saveName": "Save",
+      "savingName": "Saving",
+      "cancelEdit": "Cancel",
+      "nameSaveFailed": "We couldn’t save your name. Use 1 to 60 characters and try again.",
       "notProvided": "Not provided",
       "membershipStatus": {
         "applicant": "Applicant",

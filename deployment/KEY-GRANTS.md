@@ -146,6 +146,47 @@ confirmed and pending POL against the preflight estimate described above, and gr
 accessing the queue or broadcasting. The adapter still simulates each grant and enforces its gas/fee caps.
 These are runtime checks, not a report of the current balance, roles, installation or timer state.
 
+## Production takes the key job (6 Dec; coordinator's go, msg_dd11d73e86e9)
+
+There is one grant signer, and its nonce lock (`key-signer:<account>`) and nonce floor live in one database
+(`src/lib/commerce/keys/worker.ts`). Two databases can't see each other's in-flight nonces, so preview and production
+never both run a tick. The key job is **repointed** to production, and preview stops granting. Its owed preview intents
+stay unsent; they are test orders on a retiring host.
+
+- **What changes:** three files only. `guard.conf` `DBNET=sophomores-production-db`; `config/key-job.env` uses the
+  production key-job role `sophomores_production_key_job` (limit 4, made by installer B), production's
+  `PAYLOAD_SECRET`/`BETTER_AUTH_SECRET`, the same pins and the same fee cap; `config/queue-read.env` uses the read role
+  `sophomores_key_grant_read`, now on the production database. kj-guard, the units, timer, fence, signer and RPC files
+  and the mailer are unchanged.
+- **How:** `deployment/ops/one-shot/20261206-key-job-production.sh`.
+  - `--check` and `--in-flight` are read only.
+  - `--apply` runs these steps in order:
+    1. Write and fsync a verified backup and the recovery recipe before any change.
+    2. Disable the timer.
+    3. Prove both units idle: ActiveState, empty cgroups, no container by name, `prove-dead`.
+    4. Hold kj-guard's admission lock through the swap.
+    5. Drain preview. In flight means the worker's own nonce fence (a grant submitted or ambiguous, or a granted row
+       with a cancel sent and unsettled), read from the database, or the signer's chain pending nonce above its latest.
+       Either one backs off and restores the original timer state. With LIVE off the tick prints `off` before loading
+       anything, so preview's sends could never reconcile afterwards.
+    6. Create the read role by SCRAM verifier.
+    7. Swap the three files.
+    8. Take the production receipt. The timer stays disabled.
+  - `--go-live` is run on the coordinator's go. It needs:
+    - a verified passing run of the tick's own `editionIPreflight`;
+    - chain pending equal to latest;
+    - a production receipt;
+    - `scheduled.env` as a regular file holding exactly `KEY_GRANT_POLYGON_LIVE=1`.
+    Then it enables the timer and reports the first ticks; a failed tick is reported as failed.
+- **Back to preview** only if `--in-flight` prints `in flight: none`. Otherwise keep LIVE off and stay pointed at
+  production so its sends still reconcile. The recipe restores the original `scheduled.env` and timer state from the
+  verified apply backup.
+- **`kj-guard unfence`** restarts Docker, which now interrupts production too: owner approval first.
+- **Toss stays TEST on production:** a TEST payment never funds itself. A production order gets its key (real POL)
+  only after staff record the funds as received.
+- **A second signer** for a separate preview tick would need three things: a mechanism change (the signer address is
+  pinned), the key-granter role on both locks from the owner's wallet, and POL funding.
+
 ## Preview go-live (owner, 2 Dec: "Live grants? Switch on polygon")
 
 The guarded units above are the only way the tick runs; this lists what preview needs on top of them. Values are public

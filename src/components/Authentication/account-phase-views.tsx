@@ -425,8 +425,8 @@ function Feedback({
   );
   // On the page the row is always this one tree, message or not (Review-B, 29 Nov): the described paragraph and its
   // live spans are never remounted when a failure arrives or clears; only the mark and spacing change in place. The
-  // heights match the plain line's: 8px either side when it shows or reserves room, a 44px row with an action, nothing
-  // when it is empty.
+  // heights match the plain line's: 8px above when it shows or reserves room (the 16px below is the next row's mt-4), a
+  // 44px row with an action, nothing when it is empty.
   // The row opens on the same curve and length as the page's height morph, so a message arriving eases the action
   // below down instead of shoving it (a validation swap, 6 Dec walk: Continue jumped 14px). Its inner box holds the
   // row's top margin so it opens with it; the action row's own mt-4 is the space below, as it was when the row's

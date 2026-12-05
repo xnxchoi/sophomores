@@ -404,14 +404,30 @@ esac
 
 ready "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not ready: database unreachable or migrations differ; see the log)"; restore; }
 # Member sign-in depends on app.env values the readiness route does not read: production answered 503 to every member from
-# go-live (5 Dec) until PHONE_VERIFICATION_MODE was added (6 Dec). A signed-out GET of the member status must answer 200.
-# A release without the route (404) is logged and not checked.
-read -r member_status _ _ <<<"$(probe_route "$CAND_ID" /api/member/status "$NEW_RELEASE" 40)"
-case "$member_status" in
-  200) ;;
-  404) say "member status: /api/member/status absent in release $NEW_RELEASE (404); not checked" ;;
-  *) STEP="check candidate (GET /api/member/status answered $member_status, not 200: a member setting is missing from app.env; see the log)"; restore ;;
-esac
+# go-live (5 Dec) until PHONE_VERIFICATION_MODE was added (6 Dec). A signed-out GET of the member status must answer 200,
+# asked the way the ingress asks it: over loopback, with the canonical Host and X-Forwarded-Host and X-Forwarded-Proto
+# https, which the app's origin check needs (src/lib/phone-verification/server/local-request.ts). Only where the target is
+# public (PREVIEW_AUTH_MODE=public): behind the preview gate a signed-out call is refused by design. A release without the
+# route (404) is logged and not checked.
+member_status_probe() { # $1 container, $2 canonical host -> the status, or "unreachable"
+  local out
+  out="$(DOCKER_TIMEOUT=40 d exec -e PROBE_HOST="$2" "$1" node -e "const h=require('node:http');let done=false;const say=v=>{if(!done){done=true;console.log(v)}};const r=h.get({host:'127.0.0.1',port:3000,path:'/api/member/status',headers:{host:process.env.PROBE_HOST,'x-forwarded-host':process.env.PROBE_HOST,'x-forwarded-proto':'https'},timeout:25000},s=>{say(String(s.statusCode));s.resume()});r.on('timeout',()=>{say('unreachable');r.destroy()});r.on('error',()=>say('unreachable'))" 2>/dev/null)" || out=unreachable
+  out="${out%%$'\n'*}"; [[ "$out" =~ ^[0-9]{3}$ ]] || out=unreachable
+  printf '%s\n' "$out"
+}
+if [ "$(sed -nE 's/^PREVIEW_AUTH_MODE=(.*)$/\1/p' "$ENV_FILE" | tail -1)" = public ]; then
+  member_origin="$(sed -nE 's/^MEMBER_AUTH_ORIGIN=(.*)$/\1/p' "$ENV_FILE" | tail -1)"
+  [[ "$member_origin" =~ ^https://([a-z0-9.-]+)$ ]] || { STEP="check candidate (MEMBER_AUTH_ORIGIN is not an https origin; the member status can't be checked)"; restore; }
+  member_host="${BASH_REMATCH[1]}"
+  member_status="$(member_status_probe "$CAND_ID" "$member_host")"
+  case "$member_status" in
+    200) say "member status: 200 as $member_host" ;;
+    404) say "member status: /api/member/status absent in release $NEW_RELEASE (404); not checked" ;;
+    *) STEP="check candidate (signed-out GET /api/member/status as $member_host answered $member_status, not 200; see the candidate's log)"; restore ;;
+  esac
+else
+  say "member status: not checked (the target is behind the preview gate)"
+fi
 
 step "switch"
 d network disconnect "$APP_NETWORK" "$CAND_ID"

@@ -368,7 +368,9 @@ print("copied %d keys; production values set; not copied: %s" % (len([k for k in
 PY
 unset APP_PW
 [ "$(stat -c '%U %a' "$CONF_DIR/app.env")" = "root 600" ] || die "app.env is not root 0600"
-grep -q -E '^(PREVIEW_AUTH_CONFIG|PREVIEW_RUNTIME|PORTONE_|PHONE_VERIFICATION_)' "$CONF_DIR/app.env" && die "a preview-only key reached production's app.env" || true
+# Only the pinned PHONE_VERIFICATION_MODE=disabled line (set above) may carry a PHONE_VERIFICATION_ name.
+grep -E '^(PREVIEW_AUTH_CONFIG|PREVIEW_RUNTIME|PORTONE_|PHONE_VERIFICATION_)' "$CONF_DIR/app.env" | grep -vxF 'PHONE_VERIFICATION_MODE=disabled' | grep -q . && die "a preview-only key reached production's app.env" || true
+[ "$(grep -c '^PHONE_VERIFICATION_MODE=' "$CONF_DIR/app.env")" = 1 ] && grep -qxF 'PHONE_VERIFICATION_MODE=disabled' "$CONF_DIR/app.env" || die "app.env lacks exactly PHONE_VERIFICATION_MODE=disabled"
 say "config: deploy.conf (BOOTSTRAP=1), run.args, app.env (root 0600; PREVIEW_AUTH_MODE=public, KEY_GRANT_POLYGON_LIVE=0, Toss test keys), media/"
 
 # 5. backups: scripts (with .bak), units, timers

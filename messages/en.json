@@ -2293,6 +2293,8 @@
       "address": "Business address",
       "phone": "Phone number",
       "mailOrderNum": "Mail-order business registration number",
+      "mailOrderRegistration": "Mail-order business registration",
+      "mailOrderPending": "Pending",
       "unavailable": "Seller information has not been published yet.",
       "policies": "Transaction policies",
       "terms": "Terms of use",

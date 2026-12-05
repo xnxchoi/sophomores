@@ -104,8 +104,10 @@ BACK TO PREVIEW, only when the database the key job points at has NOTHING in fli
      those sends still reconcile once LIVE is back on; escalate to Hardy/Courtney.
   2. Under kj-guard's admission lock, so no run admits on mixed files:
      flock -w 60 $GUARD_LOCK sh -c 'install -o 0 -g 0 -m 600 $b/guard.conf $CONF &&
-       install -o 1000 -g 1000 -m 400 $b/key-job.env $KEYJOB && install -o 1000 -g 1000 -m 400 $b/queue-read.env $QREAD'
-  3. $GUARD receipt $GRANTER   (preview, "complete").
+       install -o 1000 -g 1000 -m 400 $b/key-job.env $KEYJOB &&
+       if [ -f $b/queue-read.env ]; then install -o 1000 -g 1000 -m 400 $b/queue-read.env $QREAD; else rm -f $QREAD; fi'
+  3. Only if $b/queue-read.env exists (preview had a read role): $GUARD receipt $GRANTER   (preview, "complete").
+     Without it, run step 1 again (--in-flight) as the check.
   4. The original LIVE state: if $b/scheduled.env exists, install -o 1000 -g 1000 -m 400 $b/scheduled.env $SCHED
      (otherwise leave scheduled.env absent). $b/timer.state holds the timer's original "<enabled|disabled> <active|inactive>":
      if enabled: systemctl enable key-grant-tick.timer; if active: systemctl start key-grant-tick.timer
@@ -298,11 +300,17 @@ receipt_now() { # receipt_now <label>: kj-guard's own receipt against whatever g
 }
 
 # --- shared read-only checks ---------------------------------------------------------------------------------------
-IMAGE=""; CUR_DBNET=""
+IMAGE=""; CUR_DBNET=""; QREAD_PRESENT=0
 checks() {
   local f out line
   [ -x "$GUARD" ] || die "kj-guard is not installed"
-  for f in "$CONF:0:0 600" "$KEYJOB:1000:1000 400" "$QREAD:1000:1000 400" "$KJ/rpc/polygon-rpc.env:1000:1000 600" \
+  # queue-read.env is optional before the swap: the installed preview key job has none (VPS, 6 Dec). The drain decision is
+  # the database fence plus the chain; the receipt is a record taken only where a read role is installed.
+  if [ -e "$QREAD" ] || [ -L "$QREAD" ]; then
+    { [ -f "$QREAD" ] && [ ! -L "$QREAD" ] && [ "$(owner_mode "$QREAD")" = "1000:1000 400" ]; } || die "$QREAD is a link or not 1000:1000 400"
+    QREAD_PRESENT=1
+  else QREAD_PRESENT=0; fi
+  for f in "$CONF:0:0 600" "$KEYJOB:1000:1000 400" "$KJ/rpc/polygon-rpc.env:1000:1000 600" \
            "$KJ/signer/polygon-key-granter.env:1000:1000 600"; do
     { [ -f "${f%%:*}" ] && [ ! -L "${f%%:*}" ] && [ "$(owner_mode "${f%%:*}")" = "${f#*:}" ]; } || die "${f%%:*} is missing, a link or not ${f#*:}"
   done
@@ -358,7 +366,7 @@ verified_apply_backup() { # prints the apply backup dir after checking its sha25
   local b
   { [ -f "$APPLY_REF" ] && b="$(cat "$APPLY_REF")" && [ -d "$b" ]; } || die "no recorded apply backup ($APPLY_REF)"
   ( cd "$b" && sha256sum -c --quiet SHA256SUMS >/dev/null 2>&1 ) || die "the apply backup $b fails its sha256 check"
-  for f in guard.conf key-job.env queue-read.env; do [ -f "$b/$f" ] || die "the apply backup lacks $f"; done
+  for f in guard.conf key-job.env; do [ -f "$b/$f" ] || die "the apply backup lacks $f"; done
   printf '%s' "$b"
 }
 
@@ -376,7 +384,8 @@ if [ "$MODE" = --check ]; then
   rc=0
   if [ "$CUR_DBNET" = "$PROD_DBNET" ]; then say "already pointed at production"; report_fence production "$PG" "$DB"
   else
-    receipt_now preview || rc=1
+    if [ "$QREAD_PRESENT" = 1 ]; then receipt_now preview || rc=1
+    else say "preview receipt: skipped (no queue-read.env: no read role installed on preview); --apply creates production's"; fi
     report_fence preview "$PREVIEW_PG" "$PREVIEW_DB"
     report_fence "production (before any tick)" "$PG" "$DB"
   fi
@@ -395,7 +404,8 @@ if [ "$MODE" = --apply ]; then
   # 1. backup, verified, fsynced; the recipe bound to it, written before any change; then recorded as THE apply backup
   snapshot_timer
   mkdir -m 700 "$R/backup"
-  cp -p "$CONF" "$KEYJOB" "$QREAD" "$R/backup/"
+  cp -p "$CONF" "$KEYJOB" "$R/backup/"
+  [ "$QREAD_PRESENT" = 0 ] || cp -p "$QREAD" "$R/backup/"
   [ ! -L "$SCHED" ] || die "scheduled.env is a symlink"
   [ ! -f "$SCHED" ] || cp -p "$SCHED" "$R/backup/"
   echo "$TIMER_EN $TIMER_ACT" >"$R/backup/timer.state"
@@ -415,7 +425,9 @@ if [ "$MODE" = --apply ]; then
   say "timer disabled (was $TIMER_EN $TIMER_ACT); units inactive, cgroups empty, no key-job container"
   # 4. preview drain: the receipt as a record, then the nonce fence and the chain
   drained=1
-  receipt_now preview-drain || drained=0
+  RC_OWED=""
+  if [ "$QREAD_PRESENT" = 1 ]; then receipt_now preview-drain || drained=0
+  else say "preview receipt: skipped (no read role on preview); the drain is decided by the nonce fence and the chain"; fi
   report_fence preview "$PREVIEW_PG" "$PREVIEW_DB"
   { [ "$FENCE_G" = 0 ] && [ "$FENCE_C" = 0 ]; } || drained=0
   chain_probe "$IMAGE"
@@ -427,7 +439,7 @@ if [ "$MODE" = --apply ]; then
     say "BACKED OFF: preview has work in flight, the chain read is unknown or not quiet, or the receipt is incomplete. Nothing swapped. Retry later."
     exit 1
   fi
-  say "preview drain: nothing in flight (database fence empty; chain pending = latest); $RC_OWED owed preview intents stay unsent"
+  say "preview drain: nothing in flight (database fence empty; chain pending = latest); ${RC_OWED:-any} owed preview intents stay unsent"
   # 5. read role on production (ops SQL: a Postgres role is not Payload data) by SCRAM verifier; the password itself
   #    goes only into queue-read.env
   RPW="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"

@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { ArrowUpRightIcon } from "@phosphor-icons/react";
 import { Stepper } from "@/components/arc/stepper/stepper";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
+import { MorphHeight } from "@/components/core/MorphHeight/MorphHeight";
 import { cn } from "@/lib/utils";
 import { receiptDeliverySchema } from "@/lib/commerce/receipt/delivery";
 import { watchPrivateView } from "@/lib/member-auth/private-view";
@@ -81,7 +82,9 @@ export function ReceiptDelivery({ orderID, principal, shape }: { orderID: string
     : timeline === "shipping" ? <Stepper label={t("progress.label")} completeLabel={t("fulfillment.delivered")} {...stepperCopy}
         current={status === "delivered" ? SHIPPING.length : Math.max(shipping, 0)} steps={SHIPPING.map((step) => ({ id: step, label: t(`progress.${step}`) }))} />
     : null;
-  return <section className="grid gap-8" aria-busy={delivery ? undefined : true}>
+  // The placeholders hold the block's shape; a value that wraps longer than its placeholder eases the height instead of
+  // jumping (Courtney's ruling on #48, AGENTS: one coordinated transition for longer content).
+  return <MorphHeight><section className="grid gap-8" aria-busy={delivery ? undefined : true}>
     {(hasStatus || hasFacts) && <div>
       <h3 className="text-xl">{t("progress.title")}</h3>
       {/* The recorded state, in words on every width (a narrow stepper folds to its markers). */}
@@ -105,7 +108,7 @@ export function ReceiptDelivery({ orderID, principal, shape }: { orderID: string
         <Line>{address ? `${address.postalCode}, ${address.country}` : undefined}</Line>
       </address>
     </div>
-  </section>;
+  </section></MorphHeight>;
 }
 
 /** One line of the address: its value, or a placeholder of the same line height until the private read arrives. */

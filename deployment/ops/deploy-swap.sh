@@ -403,6 +403,15 @@ case "$rollback" in
 esac
 
 ready "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not ready: database unreachable or migrations differ; see the log)"; restore; }
+# Member sign-in depends on app.env values the readiness route does not read: production answered 503 to every member from
+# go-live (5 Dec) until PHONE_VERIFICATION_MODE was added (6 Dec). A signed-out GET of the member status must answer 200.
+# A release without the route (404) is logged and not checked.
+read -r member_status _ _ <<<"$(probe_route "$CAND_ID" /api/member/status "$NEW_RELEASE" 40)"
+case "$member_status" in
+  200) ;;
+  404) say "member status: /api/member/status absent in release $NEW_RELEASE (404); not checked" ;;
+  *) STEP="check candidate (GET /api/member/status answered $member_status, not 200: a member setting is missing from app.env; see the log)"; restore ;;
+esac
 
 step "switch"
 d network disconnect "$APP_NETWORK" "$CAND_ID"

@@ -2,6 +2,7 @@ import { arc } from "mailauth/lib/arc";
 import { dkimVerify } from "mailauth/lib/dkim/verify";
 import { simpleParser } from "mailparser";
 import { carrierSender, type Carrier, type CarrierTrustDecision } from "./carriers";
+import { PRODUCTION_PHONE_POLICY } from "./config";
 import { parseCarrierMessage, type CarrierMessage } from "./message";
 import {
   createArcDns,
@@ -24,8 +25,8 @@ const legacyZohoKey = Object.freeze({
   selector: "zohoarc",
   sha256: "b06478a771d93ff36cd26463c7e0ed0cd5c7e5d344c7b840f602e5b452fe0397"
 });
-/** Exact MMS gateway domains per carrier in the preview trial (carrier guide); SKT MVNOs use SKT's. */
-const trialSenderDomains: Readonly<Record<Carrier, readonly string[]>> = Object.freeze({
+/** Exact MMS gateways shared between preview and production. */
+const gatewayDomains: Readonly<Record<Carrier, readonly string[]>> = Object.freeze({
   skt: ["vmms.nate.com", "emms.nate.com", "sktmms.nate.com"],
   kt: ["ktfmms.magicn.com"],
   lgu: ["mmsmail.uplus.co.kr"]
@@ -157,6 +158,12 @@ export function verifyPreviewTrialZohoArc(raw: string, message: CarrierMessage, 
   return verifyCarrierZohoArc(raw, message, { ...options, policyVersion: PREVIEW_TRIAL_POLICY, carriers: ["skt", "kt", "lgu"] });
 }
 
+/** Public phone possession requires DMARC pass and a modern Zoho ARC key for every carrier. */
+export function verifyProductionZohoArc(raw: string, message: CarrierMessage, options: Omit<VerifyOptions, "allowLegacyZohoKey"> = {}): Promise<Decision> {
+  return verifyCarrierZohoArc(raw, message, { ...options, allowLegacyZohoKey: false,
+    policyVersion: PRODUCTION_PHONE_POLICY, carriers: ["skt", "kt", "lgu"] });
+}
+
 async function verifyCarrierZohoArc(
   raw: string,
   message: CarrierMessage,
@@ -194,8 +201,7 @@ async function verifyCarrierZohoArc(
     });
     const from = mail.from?.value[0]?.address?.toLowerCase();
     if (!from || carrierSender(from)?.carrier !== parsed.carrier) return reject();
-    // The trial accepts only each carrier's exact MMS gateway domain (runbook table), not informal aliases.
-    if (policyVersion === PREVIEW_TRIAL_POLICY && !trialSenderDomains[parsed.carrier].includes(from.split("@")[1] ?? "")) return reject();
+    if (policyVersion !== LOCAL_SKT_POLICY && !gatewayDomains[parsed.carrier].includes(from.split("@")[1] ?? "")) return reject();
     context = createArcDns(options.dns, options);
     const boundedResolver = context.resolver;
     const legacy = options.allowLegacyZohoKey === true;
@@ -274,7 +280,9 @@ async function verifyCarrierZohoArc(
       return {
         approved: true,
         policyVersion,
-        reason: policyVersion === LOCAL_SKT_POLICY ? "Authenticated local SKT phone possession evidence" : "Authenticated preview-trial phone possession evidence",
+        reason: policyVersion === PRODUCTION_PHONE_POLICY ? "Authenticated production phone possession evidence"
+          : policyVersion === LOCAL_SKT_POLICY ? "Authenticated local SKT phone possession evidence"
+            : "Authenticated preview-trial phone possession evidence",
         evidence: Object.freeze({ ...evidence })
       };
     })();

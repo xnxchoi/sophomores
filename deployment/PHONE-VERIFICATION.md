@@ -338,7 +338,7 @@ production phone mode, and origin exactly `https://preview.sophomores.co`.
   `PHONE_VERIFICATION_MODE=local`, and new bindings consume it only with local phone
   and member modes. Pilot bindings count as membership in local mode only; the
   owner's 9 Nov binding lives in the local database and stays a historical record there.
-- **Production** issues, consumes and recognises neither policy.
+- **Production** issues, consumes and recognises neither pilot nor trial proof. Its own policy is below.
 
 The gate is the SKT pilot's gate (single-hop Zoho ARC `i=1`, SPF pass, exact
 envelope = From number, protected headers and body, strict MMS parser), widened
@@ -425,8 +425,72 @@ docker run -d --name sphmrs-preview-phone-receiver --restart on-failure:5 --init
 | `PHONE_VERIFICATION_RECEIVER_SECRETS_FILE` | yes | no | `/run/phone-receiver/zoho-receiver.env` |
 
 The service derives `PHONE_VERIFICATION_PREVIEW_ATTESTATION` itself; do not set it.
-None of these is set in production. `PHONE_VERIFICATION_RECEIVER_SECRETS_FILE` is
-refused unless `PREVIEW_RUNTIME=sandbox` and the path is absolute.
+The preview settings are not production settings.
+
+## Production mail-here verification
+
+The production receiver is separate from preview. Its `production-zoho-arc-v1`
+policy is for initial account binding and phone replacement only; it does not
+enable the pre-launch signup phone step, change checkout requirements, or send SMS.
+No activation is authorized by this runbook.
+
+| Carrier | Exact MMS sender domains | Required evidence |
+|---|---|---|
+| SKT | `vmms.nate.com`, `emms.nate.com`, `sktmms.nate.com` | Zoho ARC, SPF and DMARC pass |
+| KT | `ktfmms.magicn.com` | Zoho ARC, SPF and DMARC pass; a preview-only DMARC `none` result does not verify |
+| LG U+ | `mmsmail.uplus.co.kr` | Zoho ARC, SPF and DMARC pass |
+| MVNO | Same exact gateway as its host network | Same checks and strict sender/message format |
+
+All carriers require the one-hop Zoho seal, intact signed headers and body, and
+an SPF envelope sender exactly matching the number in From. The production
+policy does not accept the preview's pinned legacy 1024-bit Zoho key exception.
+The public TXT for `zohoarc._domainkey.zohomail.com` showed a 1024-bit key on
+6 Dec 2026. That does not identify the selector Zoho uses for an actual production
+message. A message signed with that key must not verify; do not loosen the
+policy to make a smoke test pass.
+
+**Owner action:** In the regional Zoho API Console, as the
+`concierge@sophomores.co` mailbox owner, authorize the receiver's Self Client
+for **only** `ZohoMail.messages.READ`. Use the private-file authorization
+procedure above to exchange the code for a dedicated refresh token; keep it in
+the receiver-only file, never in the app environment or chat. That scope can
+read the concierge mailbox; the receiver filters to the `verify@sophomores.co`
+alias. Existing Zoho MX handles the alias; no new DNS record or webhook is required
+if alias delivery is already working.
+
+**Hardy, on Courtney's go:** Build the reviewed release's
+`deployment/Dockerfile` builder target from its allowlisted snapshot, as for
+preview. Run `node --import tsx scripts/phone-verification-receiver-service.ts`
+as the receiver on the production DB and egress networks only (no published
+port), as non-root UID 1000, read-only root, with a bounded tmpfs, CPU and memory.
+Use a separate production health volume, owned by the app and receiver UID
+(directory mode 0700); mount it read-write in the receiver and read-only in the
+app. Mount a UID-1000, mode-0600 OAuth file read-only in the receiver only.
+Keep preview's DB, health volume, env and receiver process unchanged.
+
+| Settings | Where / value |
+|---|---|
+| `NODE_ENV`, `PHONE_VERIFICATION_MODE`, `PHONE_VERIFICATION_TRANSPORT`, `PHONE_VERIFICATION_ORIGIN` | Both: `production`, `production`, `zoho-poll`, `https://sophomores.co` |
+| `PHONE_VERIFICATION_DATABASE_URL`, `PHONE_VERIFICATION_STATE_SECRET`, `PHONE_VERIFICATION_ZOHO_ACCOUNT_ID` | Both: identical; use the app's canonical DB URL, a distinct 64-hex production state secret, and the concierge Mail account's numeric ID |
+| `PHONE_VERIFICATION_RECIPIENT`, `PHONE_VERIFICATION_RECEIVER_HEALTH_DIRECTORY` | Both: `verify@sophomores.co`, `/run/phone-receiver-health` |
+| `MEMBER_AUTH_MODE`, `MEMBER_AUTH_ORIGIN` | App only: `production`, `https://sophomores.co` |
+| `PHONE_VERIFICATION_CARRIER_POLICY`, `PHONE_VERIFICATION_RECEIVER_SECRETS_FILE` | Receiver only: `production-zoho-arc-v1`, absolute private mount path |
+
+Leave `PREVIEW_RUNTIME`, `REVIEW_OWNER_EMAIL`,
+`PHONE_VERIFICATION_PREVIEW_ATTESTATION`, and
+`PHONE_VERIFICATION_ALLOW_LEGACY_ZOHO_ARC` unset. The OAuth file contains
+`PHONE_VERIFICATION_ZOHO_MAIL_ORIGIN`, `PHONE_VERIFICATION_ZOHO_ACCOUNTS_ORIGIN`,
+`PHONE_VERIFICATION_ZOHO_CLIENT_ID`, `PHONE_VERIFICATION_ZOHO_CLIENT_SECRET`, and
+`PHONE_VERIFICATION_ZOHO_REFRESH_TOKEN` only; no authorization code at runtime.
+
+Before exposing the action, confirm the scoped health lease and one authorized
+physical challenge reaches Zoho, verifies under the production policy, then is
+consumed once by the intended account. Record only carrier, policy, ARC/SPF/DMARC
+verdicts, transition and timestamp. Keep an unproven carrier explicitly
+unverified; if the strict check cannot pass, leave the action unavailable and
+report the outcome. Stop only the production receiver and restore the prior app
+configuration through the deployment procedure if activation is aborted; do not
+manually rewrite account bindings.
 
 ## HTTP and Zoho boundaries
 

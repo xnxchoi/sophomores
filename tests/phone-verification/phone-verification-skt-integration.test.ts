@@ -9,7 +9,8 @@ import {
 } from "@/lib/phone-verification/server/http";
 import { PgPhoneVerificationRepository } from "@/lib/phone-verification/server/postgres";
 import { PhoneVerificationService } from "@/lib/phone-verification/server/service";
-import { verifySktZohoArc } from "@/lib/phone-verification/server/skt-arc";
+import { verifyProductionZohoArc, verifySktZohoArc } from "@/lib/phone-verification/server/skt-arc";
+import { PRODUCTION_PHONE_POLICY } from "@/lib/phone-verification/server/config";
 import { processNextZohoDelivery } from "@/lib/phone-verification/server/worker";
 
 const url = process.env.PHONE_VERIFICATION_TEST_DATABASE_URL;
@@ -35,7 +36,7 @@ const session = () => randomBytes(32).toString("base64url");
 const reference = () => String(randomInt(100_000_000, 999_999_999));
 
 test(
-  "PostgreSQL: signed SKT evidence flows through worker, denies tampering/replay and exposes no HTTP proof",
+  "PostgreSQL: signed local and production carrier evidence flows through the worker without exposing HTTP proof",
   { skip: !url },
   async () => {
     const pool = new Pool({ connectionString: url, max: 2 });
@@ -63,6 +64,7 @@ test(
         origin,
         mailboxId,
         transport: "zoho-poll",
+        receiverReady: async () => true,
         webhookSecret: "synthetic-unused-webhook-secret",
         zohoUserId: "123456789",
         zohoIntegrationId: "234567891"
@@ -73,16 +75,27 @@ test(
         "body-tamper",
         "wrong-envelope-number",
         "kt-denied",
-        "lgu-denied"
+        "lgu-denied",
+        "production-skt",
+        "production-kt",
+        "production-lgu",
+        "production-kt-dmarc-none",
+        "production-kt-alias",
+        "production-lgu-alias"
       ].entries()) {
-        const phone = `0101234567${index}`;
+        const phone = `010123456${String(index).padStart(2, "0")}`;
         const owner = session();
         const challenge = await service.issue({
           sessionToken: owner,
           phone,
           ipKey: owner
         });
+        const production = scenario.startsWith("production-");
         const domain =
+          scenario === "production-kt-alias" ? "magicn.com" :
+          scenario === "production-lgu-alias" ? "lguplus.com" :
+          scenario.startsWith("production-kt") ? "ktfmms.magicn.com" :
+          scenario === "production-lgu" ? "mmsmail.uplus.co.kr" :
           scenario === "kt-denied"
             ? "ktfmms.magicn.com"
             : scenario === "lgu-denied"
@@ -98,7 +111,7 @@ test(
           privateKey: key.privateKey
             .export({ type: "pkcs8", format: "pem" })
             .toString(),
-          authResults: `mx.zohomail.com; spf=pass smtp.mailfrom=${envelope}; dmarc=pass header.from=${domain}`,
+          authResults: `mx.zohomail.com; spf=pass smtp.mailfrom=${envelope}; dmarc=${scenario.endsWith("dmarc-none") ? "none" : "pass"} header.from=${domain}`,
           headerList: [
             "From",
             "To",
@@ -124,11 +137,11 @@ test(
           mailboxId,
           recipient,
           expectedCarrierPolicy:
-            scenario === "policy-disabled" ? undefined : policyVersion,
+            scenario === "policy-disabled" ? undefined : production ? PRODUCTION_PHONE_POLICY : policyVersion,
           authenticateCarrier: (
             mime: string,
             message: Parameters<typeof verifySktZohoArc>[1]
-          ) => verifySktZohoArc(mime, message, { dns }),
+          ) => (production ? verifyProductionZohoArc : verifySktZohoArc)(mime, message, { dns }),
           fetchOriginal: async () => raw,
           service,
           repository: {
@@ -146,7 +159,8 @@ test(
           { outcome: "completed" },
           scenario
         );
-        const expectedState = scenario === "valid-skt" ? "verified" : "review";
+        const verified = ["valid-skt", "production-skt", "production-kt", "production-lgu"].includes(scenario);
+        const expectedState = verified ? "verified" : "review";
         const internal = await service.status({
           sessionToken: owner,
           id: challenge.id
@@ -154,7 +168,7 @@ test(
         assert.equal(internal.state, expectedState, scenario);
         assert.equal(
           Boolean(internal.proofToken),
-          scenario === "valid-skt",
+          verified,
           scenario
         );
         const response = await handlers.status(

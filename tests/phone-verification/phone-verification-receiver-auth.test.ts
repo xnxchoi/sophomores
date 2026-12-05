@@ -67,6 +67,38 @@ const attestation = previewSandboxAttestation({ secret: environment.PHONE_VERIFI
   origin: 'https://preview.sophomores.co', mailboxId: environment.PHONE_VERIFICATION_ZOHO_ACCOUNT_ID });
 const sandbox = { ...preview, PHONE_VERIFICATION_PREVIEW_ATTESTATION: attestation };
 
+const production = { ...environment, NODE_ENV: 'production', PHONE_VERIFICATION_MODE: 'production',
+  PHONE_VERIFICATION_ORIGIN: 'https://sophomores.co', MEMBER_AUTH_ORIGIN: 'https://sophomores.co',
+  MEMBER_AUTH_MODE: 'production', PHONE_VERIFICATION_CARRIER_POLICY: 'production-zoho-arc-v1',
+  PHONE_VERIFICATION_DATABASE_URL: 'postgresql://fixture:synthetic@production-db:5432/production',
+  PHONE_VERIFICATION_RECEIVER_HEALTH_DIRECTORY: '/run/phone-receiver-health',
+  PHONE_VERIFICATION_RECEIVER_SECRETS_FILE: '/run/phone-receiver/zoho-receiver.env' };
+
+test('production issues and binds only its own policy; preview policy and legacy ARC cannot follow it', async () => {
+  const { bindablePhonePolicies, preLaunchPhonePolicies } = await import('@/lib/member-auth/phone-policies');
+  const { productionReceiverServiceEnvironment } = await import('../../scripts/phone-verification-receiver-service');
+  const config = loadZohoReceiverConfig(production, secrets);
+  assert.equal(config.carrierPolicy, 'production-zoho-arc-v1');
+  assert.deepEqual(bindablePhonePolicies(production), ['production-zoho-arc-v1']);
+  assert.deepEqual(preLaunchPhonePolicies(production), []);
+  assert.equal(receiverSecretsPath(production, '/app'), production.PHONE_VERIFICATION_RECEIVER_SECRETS_FILE);
+  const child = productionReceiverServiceEnvironment(production);
+  assert.ok(child);
+  assert.equal(receiverProcessEnvironment(child).PHONE_VERIFICATION_PREVIEW_ATTESTATION, undefined);
+  assert.equal(receiverCarrierAuthentication(config).expectedCarrierPolicy, 'production-zoho-arc-v1');
+  for (const env of [
+    { ...production, NODE_ENV: 'development' },
+    { ...production, PREVIEW_RUNTIME: 'sandbox' },
+    { ...production, REVIEW_OWNER_EMAIL: 'fixture@sophomores.co' },
+    { ...production, PHONE_VERIFICATION_ORIGIN: 'https://preview.sophomores.co' },
+    { ...production, PHONE_VERIFICATION_ALLOW_LEGACY_ZOHO_ARC: '1' },
+    { ...production, PHONE_VERIFICATION_PREVIEW_ATTESTATION: attestation },
+  ]) {
+    assert.throws(() => loadZohoReceiverConfig(env, secrets));
+    assert.equal(productionReceiverServiceEnvironment(env), null);
+  }
+});
+
 test('the SKT pilot issues only in local mode, never with a production origin, with or without the legacy key', () => {
   for (const env of [
     { ...preview, PHONE_VERIFICATION_CARRIER_POLICY: 'local-skt-zoho-arc-v1' },

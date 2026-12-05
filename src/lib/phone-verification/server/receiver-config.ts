@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { open, rename, unlink, lstat } from 'node:fs/promises';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { loadPhoneVerificationConfig } from './config';
+import { isProductionPhoneProfile, loadPhoneVerificationConfig, PRODUCTION_PHONE_POLICY } from './config';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 export type ReceiverSecrets = Readonly<Record<string, string>>;
@@ -41,17 +41,17 @@ export function previewSandboxReceiver(env: Environment, scope: { secret: string
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-const carrierPolicies = ['local-skt-zoho-arc-v1', 'preview-trial-zoho-arc-v1'];
+const carrierPolicies = ['local-skt-zoho-arc-v1', 'preview-trial-zoho-arc-v1', PRODUCTION_PHONE_POLICY];
 
 export function loadZohoReceiverConfig(env: Environment, secrets: Environment) {
   const local = loadPhoneVerificationConfig(env);
   if (!local || local.transport !== 'zoho-poll' || local.recipient !== 'verify@sophomores.co') throw failure();
   const carrierPolicy = env.PHONE_VERIFICATION_CARRIER_POLICY;
   if (carrierPolicy !== undefined && !carrierPolicies.includes(carrierPolicy)) throw failure();
-  // The SKT pilot issues only in local mode; the preview trial only with the supervisor's sandbox attestation.
-  // Every other production receiver stays non-granting.
+  // A policy identifier alone cannot turn preview or local evidence into production proof.
   if (carrierPolicy === 'local-skt-zoho-arc-v1' && env.PHONE_VERIFICATION_MODE !== 'local') throw failure();
   if (carrierPolicy === 'preview-trial-zoho-arc-v1' && !previewSandboxReceiver(env, local)) throw failure();
+  if (carrierPolicy === PRODUCTION_PHONE_POLICY && !isProductionPhoneProfile(env)) throw failure();
   const legacyOption = env.PHONE_VERIFICATION_ALLOW_LEGACY_ZOHO_ARC;
   if (legacyOption !== undefined && (legacyOption !== '1' || carrierPolicy === undefined)) throw failure();
   const allowLegacyZohoArc = legacyOption === '1';

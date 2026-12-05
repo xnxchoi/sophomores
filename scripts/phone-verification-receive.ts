@@ -6,7 +6,8 @@ import { createLocalVerificationRuntime } from '@/lib/phone-verification/server/
 import { exchangeZohoAuthorizationCode, fetchZohoOriginal, fetchZohoVerificationPage, refreshZohoAccessToken } from '@/lib/phone-verification/server/zoho';
 import { pollZohoOnce } from '@/lib/phone-verification/server/poller';
 import { processNextZohoDelivery } from '@/lib/phone-verification/server/worker';
-import { verifyPreviewTrialZohoArc, verifySktZohoArc, type CarrierEvidence } from '@/lib/phone-verification/server/skt-arc';
+import { verifyPreviewTrialZohoArc, verifyProductionZohoArc, verifySktZohoArc, type CarrierEvidence } from '@/lib/phone-verification/server/skt-arc';
+import { isProductionPhoneProfile, PRODUCTION_PHONE_POLICY } from '@/lib/phone-verification/server/config';
 import { createReceiverHealthLease, receiverHealthDirectory } from '@/lib/phone-verification/server/receiver-health';
 import { acquireReceiverLock, ReceiverOwnershipError } from '@/lib/phone-verification/server/receiver-lock';
 import { createRotatingReceiverHealth, createSupervisedReceiverFetch, serveReceiver } from './phone-receiver-service';
@@ -31,19 +32,21 @@ export function carrierTrialLine(policyVersion: string, decision: { approved: bo
     arc: evidence.arc, spf: evidence.spf, dmarc: evidence.dmarc, at: new Date().toISOString() });
 }
 
-/** Only a guarded receiver may opt into a reviewed verifier: the local SKT pilot, or the preview trial (sandbox only). */
+/** Dispatch only to the verifier admitted by the receiver profile. */
 export function receiverCarrierAuthentication(
   config: ReturnType<typeof loadZohoReceiverConfig>,
-  verifiers: { local: typeof verifySktZohoArc; preview: typeof verifyPreviewTrialZohoArc } = { local: verifySktZohoArc, preview: verifyPreviewTrialZohoArc },
+  verifiers: { local: typeof verifySktZohoArc; preview: typeof verifyPreviewTrialZohoArc; production?: typeof verifyProductionZohoArc }
+    = { local: verifySktZohoArc, preview: verifyPreviewTrialZohoArc },
   log: (line: string) => void = (line) => console.log(line),
 ) {
   const policy = config.carrierPolicy;
-  if (policy !== 'local-skt-zoho-arc-v1' && policy !== 'preview-trial-zoho-arc-v1') return {};
-  const verifier = policy === 'preview-trial-zoho-arc-v1' ? verifiers.preview : verifiers.local;
+  if (policy !== 'local-skt-zoho-arc-v1' && policy !== 'preview-trial-zoho-arc-v1' && policy !== PRODUCTION_PHONE_POLICY) return {};
+  const verifier = policy === PRODUCTION_PHONE_POLICY ? verifiers.production ?? verifyProductionZohoArc
+    : policy === 'preview-trial-zoho-arc-v1' ? verifiers.preview : verifiers.local;
   return {
     expectedCarrierPolicy: policy,
     authenticateCarrier: async (raw: Parameters<typeof verifier>[0], message: Parameters<typeof verifier>[1]) => {
-      const decision = await verifier(raw, message, config.allowLegacyZohoArc ? { allowLegacyZohoKey: true } : {});
+      const decision = await verifier(raw, message, policy !== PRODUCTION_PHONE_POLICY && config.allowLegacyZohoArc ? { allowLegacyZohoKey: true } : {});
       try { log(carrierTrialLine(policy, decision)); } catch { /* The log never changes the decision. */ }
       return decision;
     },
@@ -51,13 +54,13 @@ export function receiverCarrierAuthentication(
 }
 
 /**
- * The receiver's private OAuth file. In the preview sandbox runtime it may live outside the read-only app tree:
+ * The receiver's private OAuth file. In the preview sandbox or production receiver it may live outside the read-only app tree:
  * PHONE_VERIFICATION_RECEIVER_SECRETS_FILE, an absolute path (still mode 0600, owned by the receiver's user).
  */
 export function receiverSecretsPath(env: Readonly<Record<string, string | undefined>> = process.env, root = process.cwd()): string {
   const override = env.PHONE_VERIFICATION_RECEIVER_SECRETS_FILE;
   if (override !== undefined) {
-    if (env.PREVIEW_RUNTIME !== 'sandbox' || !isAbsolute(override)) throw new ReceiverConfigurationError();
+    if ((env.PREVIEW_RUNTIME !== 'sandbox' && !isProductionPhoneProfile(env)) || !isAbsolute(override)) throw new ReceiverConfigurationError();
     return override;
   }
   return join(root, '.deployment', 'phone-verification-local', 'zoho-receiver.env');

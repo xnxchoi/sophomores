@@ -1,7 +1,7 @@
-import { basename } from "node:path";
+import { basename, isAbsolute } from "node:path";
 import { isSandboxRuntime } from "../src/lib/auth/review-editor-policy";
 import { PREVIEW_SANDBOX_ORIGIN, previewSandboxAttestation } from "../src/lib/phone-verification/server/receiver-config";
-import { loadPhoneVerificationConfig } from "../src/lib/phone-verification/server/config";
+import { isProductionPhoneProfile, loadPhoneVerificationConfig, PRODUCTION_PHONE_POLICY } from "../src/lib/phone-verification/server/config";
 import { receiverHealthDirectory } from "../src/lib/phone-verification/server/receiver-health";
 import { superviseMemberReceiver } from "./member-auth-receiver";
 
@@ -26,17 +26,29 @@ export function previewReceiverServiceEnvironment(env: Environment): Environment
   } catch { return null; }
 }
 
+export function productionReceiverServiceEnvironment(env: Environment): Environment | null {
+  try {
+    if (!isProductionPhoneProfile(env) || env.PHONE_VERIFICATION_CARRIER_POLICY !== PRODUCTION_PHONE_POLICY ||
+      !isAbsolute(env.PHONE_VERIFICATION_RECEIVER_SECRETS_FILE ?? "") ||
+      env.PHONE_VERIFICATION_RECEIVER_HEALTH_DIRECTORY === undefined) return null;
+    const config = loadPhoneVerificationConfig(env);
+    if (config?.recipient !== "verify@sophomores.co") return null;
+    receiverHealthDirectory(env);
+    return env;
+  } catch { return null; }
+}
+
 async function main() {
-  const env = previewReceiverServiceEnvironment(process.env);
+  const env = productionReceiverServiceEnvironment(process.env) ?? previewReceiverServiceEnvironment(process.env);
   if (!env) {
-    console.error("Preview receiver service needs the sandbox runtime profile, production phone verification on the preview origin, the preview-trial carrier policy, zoho-poll and an absolute health directory. Not started.");
+    console.error("Phone receiver service configuration refused. Not started.");
     process.exitCode = 78;
     return;
   }
   const controller = new AbortController();
   const stop = () => controller.abort("stopped");
   process.once("SIGTERM", stop); process.once("SIGINT", stop);
-  console.error("Preview receiver service started (preview-trial-zoho-arc-v1).");
+  console.error("Phone receiver service started.");
   try { await superviseMemberReceiver({ root: process.cwd(), env, signal: controller.signal }); }
   finally { process.removeListener("SIGTERM", stop); process.removeListener("SIGINT", stop); }
   // A stop without a signal (configuration refusal or restart limit) exits non-zero so the container restarts it.
@@ -44,5 +56,5 @@ async function main() {
 }
 
 if (process.argv[1] && basename(process.argv[1]) === "phone-verification-receiver-service.ts") {
-  main().catch(() => { console.error("Preview receiver service failed. No registration approval was issued."); process.exitCode = 1; });
+  main().catch(() => { console.error("Phone receiver service failed."); process.exitCode = 1; });
 }

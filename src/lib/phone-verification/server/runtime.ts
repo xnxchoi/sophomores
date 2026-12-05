@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { bindablePhonePolicies } from '@/lib/member-auth/phone-policies';
+import { preLaunchPhonePolicies } from '@/lib/member-auth/phone-policies';
 import { preLaunchPhoneProofs } from '@/lib/pre-launch/phone-proof.server';
 import { loadPhoneVerificationConfig, type LocalVerificationConfig } from './config';
 import { VerificationError } from './contracts';
@@ -11,7 +11,7 @@ import { receiverHealthDirectory, receiverHealthIsReady } from './receiver-healt
 
 /** The pre-launch sign-up's consumer: the policies new bindings accept, and its token bound to the E.164 number. */
 const preLaunch: PreLaunchProofs = {
-  policies: () => bindablePhonePolicies(),
+  policies: () => preLaunchPhonePolicies(),
   async mint(phone) {
     const proofs = preLaunchPhoneProofs();
     if (!proofs) throw new VerificationError('UNAVAILABLE');

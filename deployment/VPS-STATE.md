@@ -8,9 +8,9 @@ is in the write log below and in [VPS-OPS.md](VPS-OPS.md). A line marked *unveri
 | Script | Installed sha256 (12) | From |
 |---|---|---|
 | `sophomores-deploy-release` | `4f563082c3f3` | main, deployment/ops/deploy-release.sh |
-| `sophomores-deploy-swap` | `3fa199d8a514` | 5 Dec 2026, deployment/ops/deploy-swap.sh (log archive, fail-open), installed by the combined install |
+| `sophomores-deploy-swap` | `e27e510a41e3` | 6 Dec 2026 03:22 KST, deployment/ops/deploy-swap.sh from PR #51 (candidate must answer a signed-out GET `/api/member/status` 200 on public targets), installed by the coordinator |
 
-Previous copies, kept by name: `sophomores-deploy-release.bak-20261204-1210`, `sophomores-deploy-swap.bak-20261204-1317`.  The pre-5 Dec swap (sha `68a3445c60ab`) was replaced by the combined install; no backup of it was kept under a name.
+Previous copies, kept by name: `sophomores-deploy-release.bak-20261204-1210`, `sophomores-deploy-swap.bak-20261204-1317`.  The pre-5 Dec swap (sha `68a3445c60ab`) was replaced by the combined install; no backup of it was kept under a name. The 5 Dec swap (`3fa199d8a514`) is kept at `/var/lib/sophomores-ops/production-20261206-phonemode/sophomores-deploy-swap.3fa199d8.bak`.
 
 ## Containers
 
@@ -30,7 +30,7 @@ Production (5 Dec 2026, from the receipts and the coordinator's report, not re-c
 | Name | Notes |
 |---|---|
 | `sophomores-production-pg` | production database (same pinned pg image as preview); app role limit 22, key-job role `sophomores_production_key_job` limit 4 (used by the key job since 6 Dec); read role `sophomores_key_grant_read` (6 Dec, installer F); data in volume, backup and restore-check timers installed |
-| production app (`sophomores-production-<release>`) | first release `b2727a8d7` (deploy-release PASS); release `e1d05f022` deployed 6 Dec by the coordinator after the env fix below |
+| production app (`sophomores-production-<release>`) | release `95201a183` (6 Dec 03:40 KST, member-status check 200); earlier `e1d05f022` (6 Dec, after the env fix below) and the first release `b2727a8d7` |
 
 ## Networks
 
@@ -68,7 +68,7 @@ Production (5 Dec 2026, from the receipts and the coordinator's report, not re-c
 - Production uptime monitor and its mailer are not installed; the mail endpoint rate limit is a separate small change, not built.
 - Production `max_connections` is 60 per installer B's source (`MAXCONN=60`), not re-read on the host. Pool max 8 per process is the Toss lane's code change.
 - NFC edge: run installer G (`--check`, `--apply`) and then `nfc-sentinel-check.sh` before the flag goes on, on the coordinator's go; the sentinel follow-up (PR #55) first. NFC env names, cleanup timer and the backup's `--exclude-table-data` change are item (a), not built.
-- deploy-swap member checks: PR #51 (member status 200) is merged; its install over `/usr/local/sbin/sophomores-deploy-swap` (`3fa199d8a514` -> `e27e510a41e3`) is not recorded here. PR #57 adds the signed-out DELETE `/api/member/identify` check; install it only after the app fix for that route has deployed, or it refuses every deploy until then.
+- deploy-swap member checks: PR #51 (member status 200) is installed (6 Dec 03:22 KST). PR #57 adds the signed-out DELETE `/api/member/identify` check; install it only after the app fix for that route has deployed, or it refuses every deploy until then.
 - Production sign-in: DELETE `/api/member/identify` answers 503 on every `/sign-in` load with phone verification disabled (Shelly, 6 Dec); the app fix is with the Auth Module Worker.
 - Leftover staging: the coordinator's `/home/deploy/courtney-ops-b` stays until D; `/home/deploy/courtney-ops-f2` and `-f4` (installer F) can go after a clean day; the content-copy and rehearsal run folders under `/var/lib/sophomores-ops/` are root-only (delete after a clean day).
 - Preview `PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL` matches no admin row (checked read-only, 4 Dec 2026): the value is stale. Not changed.
@@ -81,6 +81,8 @@ Production (5 Dec 2026, from the receipts and the coordinator's report, not re-c
 
 One line per VPS write, newest first.
 
+- 6 Dec 2026, 03:40 KST (coordinator): release `95201a183` deployed to preview and production (app image `55e4400e…`, key-grant image `d3fa2ace…`); the new member-status check answered 200.
+- 6 Dec 2026, 03:22 KST (coordinator): `sophomores-deploy-swap` replaced by PR #51's file (`e27e510a41e3`); the previous file (`3fa199d8a514`) is kept at `/var/lib/sophomores-ops/production-20261206-phonemode/sophomores-deploy-swap.3fa199d8.bak`.
 - 6 Dec 2026, after 03:32 KST (times not recorded in this lane; attended runs by the coordinator, staged at `/home/deploy/courtney-ops-f4`, run folders under `/var/lib/sophomores-ops/key-job-production-20261206/`): installer F from `aa9546db4`. `--check` clean: production 0 intents; preview and production nonce fences 0; chain 137, signer nonces 2/2; POL 1.8637; the tick's preflight passes. `--apply` PASS: DBNET `sophomores-production-db`, production read role created, production receipt complete (0 intents), timer left disabled. `--go-live`: timer enabled and active; 4 ticks `outcome ran` since. The recovery recipe is `RECOVERY.txt` in the apply run folder; `apply-backup.ref` (in the folder above the run folders) names the verified apply backup.
 - 6 Dec 2026, 03:32 KST: installer F `--check` from `df62cf882` stopped (`queue-read.env` absent on preview). Nothing changed; fixed in `aa9546db4`.
 - 6 Dec 2026 (time not recorded in this lane; coordinator): `PHONE_VERIFICATION_MODE=disabled` appended to `/etc/sophomores/production/app.env` (backup `/var/lib/sophomores-ops/production-20261206-phonemode/app.env.bak`), then release `e1d05f022` deployed; member status 200.

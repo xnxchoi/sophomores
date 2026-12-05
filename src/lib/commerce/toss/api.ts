@@ -99,7 +99,7 @@ export async function confirmTossPayment(config: TossConfig, input: { paymentKey
   return { outcome: 'refused', code: error.data.code }
 }
 
-export type CancelResult = { ok: true } | { ok: false; type: string }
+export type CancelResult = { ok: true } | { ok: false; type: string; status?: number }
 
 /** POST /v1/payments/{paymentKey}/cancel, full amount unless cancelAmount is given. */
 export async function cancelTossPayment(config: TossConfig, input: { paymentKey: string; reason: string; cancelAmount?: number },
@@ -110,7 +110,7 @@ export async function cancelTossPayment(config: TossConfig, input: { paymentKey:
   if (ok) return { ok: true }
   const error = errorSchema.safeParse(body)
   if (status >= 500 || !error.success) throw new Error('Provider cancel result unknown')
-  return { ok: false, type: error.data.code }
+  return { ok: false, type: error.data.code, status }
 }
 
 /**

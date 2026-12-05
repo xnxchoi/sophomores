@@ -614,6 +614,7 @@
       "recordReturnReceived": "",
       "recordReturnInspected": "",
       "refundInspectedReturn": "",
+      "refundedReturnStillOpen": "",
       "selectCarrier": "",
       "otherCarrier": "",
       "carrierName": "",

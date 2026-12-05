@@ -13,7 +13,7 @@ const staffRequest = z.object({
   id: z.uuid(), kind: z.enum(["cancel", "return", "exchange"]),
   state: z.enum(["requested", "approved", "declined", "completed"]),
   reason: z.enum(["changed-mind", "damaged", "wrong-item", "late", "other"]), note: z.string().nullish(),
-  received: z.boolean(), inspected: z.boolean(), canDecline: z.boolean(),
+  received: z.boolean(), inspected: z.boolean(), refundRecorded: z.boolean(), canDecline: z.boolean(),
 });
 
 export function OrderControls({ id, data, disabled, correctingReturn = false, execute }: { id: string; data: Record<string, unknown>; disabled: boolean; correctingReturn?: boolean; execute: (command: Command) => Promise<void> }) {
@@ -101,6 +101,7 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, ex
       <p className="staff:m-0">{t("requestStatus", { kind: t(`requestKind.${latest.kind}`),
         state: t(`requestState.${latest.state}`), reason: t(`requestReason.${latest.reason}`) })}</p>
       {latest.note && <p className="staff:m-0">{latest.note}</p>}
+      {latest.refundRecorded && <p role="status" className="staff:m-0">{t("refundedReturnStillOpen")}</p>}
       {(latest.state === "requested" || latest.state === "approved") && (() => {
         const next = latest.state === "requested" || latest.kind === "cancel" ? "approve" :
           !latest.received ? "receive-return" : !latest.inspected ? "inspect-return" :

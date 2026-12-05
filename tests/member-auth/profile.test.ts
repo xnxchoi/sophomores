@@ -32,12 +32,14 @@ test("profile PATCH refuses a stale editor after the signed-in account changes",
   assert.equal((await response.json()).error.code, "ACCOUNT_CHANGED");
 });
 
-test("profile PATCH still supports the deployed editor until it sends expectedUserId", async () => {
+test("profile PATCH rejects a missing expectedUserId without writing", async () => {
   const handle = createMemberProfileHandler({
     origin, resolvePrincipal: async () => principal,
-    updateName: async (id, name) => { assert.equal(id, principal.userId); return name; },
+    updateName: async () => assert.fail("missing expectedUserId must not write"),
   });
-  assert.equal((await handle(patch({ name: "Jane" }))).status, 200);
+  const response = await handle(patch({ name: "Jane" }));
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error.code, "INVALID_INPUT");
 });
 
 test("profile PATCH refuses unsafe origins, anonymous or unverified sessions and invalid or extra fields", async () => {
@@ -46,7 +48,8 @@ test("profile PATCH refuses unsafe origins, anonymous or unverified sessions and
     updateName: async () => assert.fail("no write expected"),
   });
   assert.equal((await handle(patch({ name: "Jane" }, "https://elsewhere.example"))).status, 403);
-  for (const body of [{ name: " " }, { name: "x".repeat(61) }, { name: "A\nB" }, { name: "Jane", id: "other" }, { name: "Jane", email: "fixture@example.invalid" }, { name: "Jane", expectedUserId: "invalid" }]) {
+  for (const fields of [{ name: " " }, { name: "x".repeat(61) }, { name: "A\nB" }, { name: "Jane", id: "other" }, { name: "Jane", email: "fixture@example.invalid" }, { name: "Jane", expectedUserId: "invalid" }]) {
+    const body = { expectedUserId: principal.userId, ...fields };
     assert.equal((await handle(patch(body))).status, 400);
   }
   for (const [identity, status] of [[null, 401], [{ ...principal, emailVerified: false }, 403]] as const) {

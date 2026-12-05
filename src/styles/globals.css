@@ -190,6 +190,15 @@
   --duration-fast: 150ms;
   --duration-instant: 100ms;
   --duration-spring: 440ms;
+  /* Arc stepper (order tracking): the timing, spacing and type roles it reads; --text-xs and --text-sm come from Tailwind's theme. */
+  --duration-standard: 200ms;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --font-body: var(--font-sans);
+  --tracking-body: normal;
+  --leading-body: 1.5;
+  --accent-subtle: color-mix(in oklab, var(--accent) 45%, transparent);
+  --accent-strong: color-mix(in oklab, var(--accent) 80%, var(--foreground));
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: linear(
     0,
@@ -344,6 +353,9 @@
   --radius-control: var(--radius-md);
   --surface-raised: var(--popover);
   --border-subtle: var(--border);
+  /* Arc stepper tints, rebound here because they mix the dark --accent. */
+  --accent-subtle: color-mix(in oklab, var(--accent) 45%, transparent);
+  --accent-strong: color-mix(in oklab, var(--accent) 80%, var(--foreground));
   /* The page stands on noir, one step above the noir-pur frame and footer, so its side margins and rounded end show and
      the page visibly lifts off the pinned footer (owner, 29 Nov option 2, taken one step darker on 30 Nov: "Page Carbon
      Deep, frame+footer black"). Sign-in keeps its own noir ground (footer-visibility). */

@@ -59,21 +59,37 @@ export class PgPayloadMemberRepository implements MemberBindingRepository {
       || session.session_created_at.getTime() !== input.sessionCreatedAt.getTime()) throw new MemberError("FRESH_AUTH_REQUIRED");
   }
 
-  private async existingBinding(client: PoolClient, input: BindRecord): Promise<MemberBinding | null> {
+  private async existingBinding(client: PoolClient, input: BindRecord, replace: boolean): Promise<MemberBinding | null> {
     const result = await client.query<BindingRow>(`SELECT user_id,phone_hash,challenge_id,policy_version,verified_at
       FROM canonical_member.phone_bindings WHERE user_id=$1 OR phone_hash=$2 OR challenge_id=$3 ORDER BY user_id FOR UPDATE`,
     [input.userId, input.phoneHash, input.challengeId]);
-    if (!result.rows.length) return null;
+    if (!result.rows.length) {
+      if (replace) throw new MemberError("PHONE_CONFLICT");
+      return null;
+    }
     const row = result.rows[0];
-    if (result.rows.length !== 1 || row.user_id !== input.userId || row.phone_hash !== input.phoneHash
-      || row.challenge_id !== input.challengeId || !recognisedPhonePolicies().includes(row.policy_version)) throw new MemberError("PHONE_CONFLICT");
+    if (result.rows.length !== 1 || row.user_id !== input.userId || !recognisedPhonePolicies().includes(row.policy_version)) {
+      throw new MemberError("PHONE_CONFLICT");
+    }
+    if (row.phone_hash !== input.phoneHash || row.challenge_id !== input.challengeId) {
+      if (replace && row.challenge_id !== input.challengeId) return null;
+      throw new MemberError("PHONE_CONFLICT");
+    }
     const proof = await client.query<{ state: string }>(`SELECT state FROM phone_verification.challenges
       WHERE id=$1 AND session_hash=$2 AND phone_hash=$3 FOR UPDATE`, [input.challengeId, input.sessionHash, input.phoneHash]);
     if (proof.rows[0]?.state !== "consumed") throw new MemberError("INVALID_PHONE_PROOF");
     return binding(row);
   }
 
-  async bind(input: BindRecord): Promise<MemberBinding> {
+  bind(input: BindRecord): Promise<MemberBinding> {
+    return this.writeBinding(input, false);
+  }
+
+  replace(input: BindRecord): Promise<MemberBinding> {
+    return this.writeBinding(input, true);
+  }
+
+  private async writeBinding(input: BindRecord, replace: boolean): Promise<MemberBinding> {
     if (!canonicalIdentity.safeParse(input.userId).success || !canonicalIdentity.safeParse(input.sessionId).success) {
       throw new MemberError("UNAUTHENTICATED");
     }
@@ -82,7 +98,7 @@ export class PgPayloadMemberRepository implements MemberBindingRepository {
     return this.transaction(async (client) => {
       const session = await this.lockIdentity(client, input);
       this.assertSession(input, session, now());
-      const existing = await this.existingBinding(client, input);
+      const existing = await this.existingBinding(client, input, replace);
       if (existing) { this.assertSession(input, session, now()); return existing; }
       const proof = await client.query<ChallengeRow>(`SELECT state,created_at,expires_at,policy_version FROM phone_verification.challenges
         WHERE id=$1 AND session_hash=$2 AND phone_hash=$3 FOR UPDATE`, [input.challengeId, input.sessionHash, input.phoneHash]);
@@ -93,15 +109,21 @@ export class PgPayloadMemberRepository implements MemberBindingRepository {
         || row.created_at < session.session_created_at || row.created_at > current || row.expires_at <= current) {
         throw new MemberError("INVALID_PHONE_PROOF");
       }
-      const inserted = await client.query<BindingRow>(`INSERT INTO canonical_member.phone_bindings
+      const values = [input.userId, input.phoneHash, input.challengeId, row.policy_version, current];
+      const written = replace
+        ? await client.query<BindingRow>(`UPDATE canonical_member.phone_bindings
+          SET phone_hash=$2,challenge_id=$3,policy_version=$4,verified_at=$5 WHERE user_id=$1
+          RETURNING user_id,phone_hash,challenge_id,policy_version,verified_at`, values)
+        : await client.query<BindingRow>(`INSERT INTO canonical_member.phone_bindings
         (user_id,phone_hash,challenge_id,policy_version,verified_at) VALUES ($1,$2,$3,$4,$5)
         RETURNING user_id,phone_hash,challenge_id,policy_version,verified_at`,
-      [input.userId, input.phoneHash, input.challengeId, row.policy_version, current]);
+        values);
+      if (!written.rows[0]) throw new MemberError("PHONE_CONFLICT");
       const consumed = await client.query(`UPDATE phone_verification.challenges SET state='consumed'
         WHERE id=$1 AND state='verified' AND expires_at>$2 RETURNING id`, [input.challengeId, now()]);
       if (consumed.rowCount !== 1) throw new MemberError("INVALID_PHONE_PROOF");
       this.assertSession(input, session, now());
-      return binding(inserted.rows[0]);
+      return binding(written.rows[0]);
     });
   }
 

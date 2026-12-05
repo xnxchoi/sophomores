@@ -9,13 +9,13 @@ const principalSchema = z.object({
   emailVerified: z.boolean(),
   sessionCreatedAt: z.date()
 });
-const FRESH_SESSION_MS = 15 * 60_000;
+export const FRESH_SESSION_MS = 15 * 60_000;
 
 export class MemberBindingService {
   private readonly now: () => Date;
   constructor(
     private readonly repository: MemberBindingRepository,
-    private readonly config: { verificationSecret: string | null; now?: () => Date }
+    private readonly config: { verificationSecret: string | null; now?: () => Date; replace?: MemberBindingRepository["bind"] }
   ) {
     if (config.verificationSecret !== null && !/^[a-f0-9]{64}$/.test(config.verificationSecret)) throw new Error("Invalid member binding configuration");
     this.now = config.now ?? (() => new Date());
@@ -32,9 +32,11 @@ export class MemberBindingService {
       throw new MemberError("UNAVAILABLE");
     }
   }
-  async bind(input: { principal: MemberPrincipal; challengeId: string; phone: string; verificationSessionToken: string }) {
+  async bind(input: { principal: MemberPrincipal; challengeId: string; phone: string; verificationSessionToken: string }, operation: "bind" | "replace" = "bind") {
     const verificationSecret = this.config.verificationSecret;
     if (verificationSecret === null) throw new MemberError("UNAVAILABLE");
+    const write = operation === "replace" ? this.config.replace : this.repository.bind.bind(this.repository);
+    if (!write) throw new MemberError("UNAVAILABLE");
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new MemberError("INVALID_INPUT");
     const principal = this.principal(input.principal);
     const now = this.now();
@@ -53,7 +55,7 @@ export class MemberBindingService {
       throw error;
     }
     await this.storage(() => this.repository.enforceBindRate({ keyHash: digest(verificationSecret, "member-bind-rate", principal.userId), now }));
-    await this.storage(() => this.repository.bind({ ...values, userId: principal.userId,
+    await this.storage(() => write({ ...values, userId: principal.userId,
       ...(principal.sessionId ? { sessionId: principal.sessionId } : {}), sessionCreatedAt: principal.sessionCreatedAt, now }));
     return { phoneBound: true as const, member: true as const };
   }

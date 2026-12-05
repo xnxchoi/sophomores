@@ -31,7 +31,7 @@ function fixture(options: { revoked?: boolean; unverified?: boolean; consumeFail
       if (sql.includes("FROM phone_verification.challenges")) return { rows: [{ id: challengeId,
         state: options.proofState ?? "verified", created_at: now, expires_at: options.proofExpiry ?? new Date(now.getTime() + 60_000),
         policy_version: options.proofPolicy ?? "local-skt-zoho-arc-v1" }] };
-      if (sql.includes("INSERT INTO canonical_member.phone_bindings")) {
+      if (sql.includes("INSERT INTO canonical_member.phone_bindings") || sql.includes("UPDATE canonical_member.phone_bindings")) {
         if (options.insertFailure) throw Object.assign(new Error("duplicate"), { code: "23505" });
         return { rows: [{ user_id: userId, challenge_id: challengeId, policy_version: "local-skt-zoho-arc-v1", verified_at: now }] };
       }
@@ -73,6 +73,26 @@ test("canonical repository never accepts a principal without the canonical sessi
 
 const existing = { user_id: userId, challenge_id: challengeId, phone_hash: input.phoneHash,
   policy_version: "local-skt-zoho-arc-v1", verified_at: now };
+
+test("replacement updates only the existing own binding, consumes the new proof and never creates membership", async () => {
+  const previous = { ...existing, phone_hash: "c".repeat(64), challenge_id: "3d6a7169-7f9a-4935-a335-e93c3aa05391" };
+  const success = fixture({ existing: [previous] });
+  await success.repository.replace(input);
+  assert.ok(success.calls.some(sql => sql.includes("UPDATE canonical_member.phone_bindings")));
+  assert.ok(success.calls.some(sql => sql.includes("UPDATE phone_verification.challenges")));
+  assert.equal(success.calls.at(-1), "COMMIT");
+  assert.equal(success.calls.some(sql => sql.includes("INSERT INTO canonical_member.phone_bindings")), false);
+  const replay = fixture({ existing: [existing], proofState: "consumed" });
+  await replay.repository.replace(input);
+  assert.equal(replay.calls.some(sql => sql.includes("UPDATE canonical_member.phone_bindings")), false);
+  for (const options of [
+    {}, { existing: [{ ...existing, user_id: "another-user" }] }, { existing: [previous], consumeFailed: true },
+  ]) {
+    const attempt = fixture(options);
+    await assert.rejects(attempt.repository.replace(input), MemberError);
+    assert.equal(attempt.calls.at(-1), "ROLLBACK");
+  }
+});
 
 test("an identical canonical retry succeeds only with its matching consumed proof", async () => {
   const valid = fixture({ existing: [existing], proofState: "consumed" });

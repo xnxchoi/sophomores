@@ -20,7 +20,9 @@ export function createPayloadMemberRuntime(config: PayloadMemberConfig, dependen
     lock_timeout: 1000, query_timeout: 6000, allowExitOnIdle: true });
   pool.on("error", () => { console.error("Canonical member storage is unavailable."); });
   const repository = new PgPayloadMemberRepository(pool);
-  const service = new MemberBindingService(repository, { verificationSecret: config.verificationSecret });
+  const service = new MemberBindingService(repository, {
+    verificationSecret: config.verificationSecret, replace: repository.replace.bind(repository),
+  });
   const identifier = config.verificationSecret === null ? null : new PgPhoneIdentifier(pool, { origin: config.origin, secret: config.secret,
     verificationSecret: config.verificationSecret, schema: "canonical_member",
     // Loading already proved production (https) or local (http) mode and the matching origin.

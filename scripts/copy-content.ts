@@ -165,6 +165,20 @@ async function main() {
     }
     plan[slug] = tally;
   }
+  // The maintenance context skips the home-page afterChange, which would demote other published copies and clear other
+  // fallback designations. Check what it would have enforced, after the writes, and refuse with a fixed message on mismatch.
+  if (apply) {
+    const rows = await payload.find({ collection: "home-page", draft: true, depth: 0, limit: 0, pagination: false, overrideAccess: true, fallbackLocale: false });
+    const status = (row: unknown) => (row as { _status?: unknown })._status;
+    const fallback = (row: unknown) => (row as { isFallback?: unknown }).isFallback === true;
+    const published = rows.docs.filter((row) => status(row) === "published").length;
+    const expectedPublished = Math.min(1, dump.collections["home-page"]?.["en"]?.length ?? 0);
+    const fallbacks = rows.docs.filter(fallback);
+    if (published !== expectedPublished || fallbacks.length > 1 || fallbacks.some((row) => status(row) === "published")) {
+      fail("Home page check failed: published count or fallback state differs from the rule. Nothing further was written.");
+    }
+  }
+
   for (const slug of GLOBALS) {
     for (const locale of LOCALES) {
       const value = dump.globals[slug]?.[locale];

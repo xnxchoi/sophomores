@@ -41,6 +41,10 @@ export interface StepperProps {
   label?: string;
   /** Announced, and shown in the compact caption, once every step is complete. */
   completeLabel?: string;
+  /** The words appended for assistive tech after each step's label, by status; pass the page's own catalogue copy. */
+  statusLabels?: Readonly<Record<StepperStatus, string>>;
+  /** The polite announcement for the step in progress, such as "Step 2 of 4: Shipping". */
+  announce?: (position: number, count: number, label: string) => string;
   className?: string;
 }
 
@@ -113,9 +117,10 @@ function Marker({ number, kind, current, glyphDelay, ringDelay, reduced }: { num
   </span>;
 }
 
-const statusText: Record<StepperStatus, string> = { complete: "Completed", current: "", upcoming: "Not started", error: "Error" };
+const defaultStatusText: Readonly<Record<StepperStatus, string>> = { complete: "Completed", current: "", upcoming: "Not started", error: "Error" };
+const defaultAnnounce = (position: number, count: number, label: string) => `Step ${position} of ${count}: ${label}`;
 
-export function Stepper({ steps, current, orientation = "horizontal", onStepSelect, details = "all", compact = false, label = "Progress", completeLabel = "All steps complete", className }: StepperProps) {
+export function Stepper({ steps, current, orientation = "horizontal", onStepSelect, details = "all", compact = false, label = "Progress", completeLabel = "All steps complete", statusLabels = defaultStatusText, announce = defaultAnnounce, className }: StepperProps) {
   // Full motion, no reduced-motion branch (owner rule; AGENTS § Arc precedence).
   const reduced = false;
   const count = steps.length;
@@ -163,7 +168,7 @@ export function Stepper({ steps, current, orientation = "horizontal", onStepSele
           <Marker number={index + 1} kind={kind} current={isCurrent} glyphDelay={delayAt(index)} ringDelay={ringDelay} reduced={reduced} />
           <span className={styles.text}>
             <span className={styles.label}>{step.label}</span>
-            {statusText[status] ? <span className={styles.srOnly}>, {statusText[status]}</span> : null}
+            {statusLabels[status] ? <span className={styles.srOnly}>, {statusLabels[status]}</span> : null}
             <SwapText text={detail} className={step.error ? styles.error : styles.description} reduced={reduced} />
           </span>
         </>;
@@ -181,7 +186,7 @@ export function Stepper({ steps, current, orientation = "horizontal", onStepSele
       <SwapText text={now?.label ?? completeLabel} className={styles.captionLabel} reduced={reduced} />
       <SwapText text={now?.error ?? now?.description} className={now?.error ? styles.error : styles.description} reduced={reduced} />
     </span>}
-    <span className={styles.srOnly} aria-live="polite">{now ? `Step ${active + 1} of ${count}: ${now.label}` : completeLabel}</span>
+    <span className={styles.srOnly} aria-live="polite">{now ? announce(active + 1, count, now.label) : completeLabel}</span>
   </Root>;
 }
 

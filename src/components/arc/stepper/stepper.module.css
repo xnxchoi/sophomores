@@ -68,7 +68,4 @@
   .horizontal .caption { display: grid; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .disc, .ring, .label { transition: none; }
-  .head[data-clickable]:active .disc { transform: none; }
-}
+/* No reduced-motion branch: full motion is the owner's rule (AGENTS § User rules: motion). */

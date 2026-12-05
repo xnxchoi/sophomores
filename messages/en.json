@@ -2028,7 +2028,11 @@
         "packed": "Packed",
         "shipped": "On its way",
         "delivered": "Delivered",
-        "track": "Track parcel"
+        "track": "Track parcel",
+        "statusComplete": "Completed",
+        "statusUpcoming": "Not started",
+        "statusError": "Error",
+        "announce": "Step {position} of {count}: {label}"
       },
       "legacyDetail": "This is an earlier order record. Item and delivery details may not be available here. Contact us through Help with the order number if you need more information.",
       "snapshotUnavailable": "The item and delivery details could not be confirmed from this order record. Contact us through Help with the order number.",

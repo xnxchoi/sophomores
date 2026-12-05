@@ -1,7 +1,8 @@
 import type { PostgresAdapter } from "@payloadcms/db-postgres";
 import { writeSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
-import type { Config, SanitizedConfig } from "payload";
+import type { SanitizedConfig } from "payload";
+import { postgresTickError, tickErrorLine, tickStartupLogger } from "../src/lib/commerce/keys/tick-error";
 import type { RpcFileCode } from "../src/lib/commerce/keys/unlock/rpc-check";
 import type { editionIPreflight } from "../src/lib/commerce/keys/unlock/edition-i-preflight";
 
@@ -11,7 +12,7 @@ import type { editionIPreflight } from "../src/lib/commerce/keys/unlock/edition-
  * refunded Unlock event seats whose keys are all invalid. Run it on
  * a schedule on the signer host (deployment/KEY-GRANTS.md). With KEY_GRANT_POLYGON_LIVE off it
  * prints {"outcome":"off"} and exits before loading Payload, a signer or an RPC. It prints one JSON line and never a
- * key, an address book or an error's details. A failure prints {"outcome":"failure","reason":<fixed code>} and exits 1:
+ * key, an address book or raw error text. A failure prints {"outcome":"failure","reason":<fixed code>} and exits 1:
  * mode_invalid / allowlist_invalid / allowlist_in_scheduled (the run mode, keyGrantRunScope), rpc_url_in_env,
  * rpc_file_* / rpc_url_not_allowed (the owner-only RPC file), no_budget, edition_config_refused, signer_refused,
  * an Edition I preflight refusal (see deployment/KEY-GRANTS.md), or unexpected (anything else, including the database).
@@ -27,6 +28,7 @@ class TickRefusal extends Error {
 
 const loadAlerts = () => import("../src/lib/commerce/keys/tick-alerts"); // only after the switch check: off loads nothing
 let alertLog: { log: (line: string) => void; settled: () => Promise<unknown> } = { log: (line) => writeSync(2, line + "\n"), settled: async () => {} };
+let startupDiagnostic: ReturnType<typeof postgresTickError>;
 
 async function tick() {
   const polygon = await import("../src/lib/commerce/keys/unlock/polygon");
@@ -69,11 +71,16 @@ async function tick() {
   ]);
   const grant = createUnlockKeyGrantAdapter({ chainID: polygon.POLYGON_CHAIN_ID, account: granter, transport });
   const config = await canonical;
-  const logger = { options: { level: "silent" } } satisfies Config["logger"];
+  let driverDiagnostic: ReturnType<typeof postgresTickError>;
+  const logger = tickStartupLogger((diagnostic) => { driverDiagnostic = diagnostic; });
   const payload = await getPayload({
-    config: { ...config, typescript: { ...config.typescript, autoGenerate: false }, logger: logger as SanitizedConfig["logger"],
+    // Payload's sanitized logger type omits callable hooks, but its runtime accepts Config.logger here.
+    config: { ...config, typescript: { ...config.typescript, autoGenerate: false }, logger: logger as unknown as SanitizedConfig["logger"],
       admin: { ...config.admin, importMap: { ...config.admin.importMap, autoGenerate: false } } },
     disableOnInit: true,
+  }).catch((error: unknown) => {
+    startupDiagnostic = driverDiagnostic;
+    throw error;
   });
   try {
     const db = payload.db as unknown as PostgresAdapter;
@@ -98,21 +105,11 @@ async function tick() {
   }
 }
 
-function errorSummary(error: unknown): { name: string; code?: string; message: string } {
-  const redact = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "<url>").replace(/(0x)?[0-9a-f]{32,}/gi, "<hex>").slice(0, 240);
-  if (!(error instanceof Error)) return { name: typeof error, message: "" };
-  const code = (error as { code?: unknown }).code;
-  return { name: error.name, ...(typeof code === "string" || typeof code === "number" ? { code: String(code) } : {}), message: redact(error.message) };
-}
-
 void tick().then(result => { writeSync(1, JSON.stringify(result) + "\n"); process.exit(0); },
   async (error: unknown) => {
     const line = JSON.stringify({ outcome: "failure", reason: error instanceof TickRefusal ? error.reason : "unexpected" });
+    if (!(error instanceof TickRefusal)) writeSync(2, tickErrorLine(error, startupDiagnostic) + "\n");
     writeSync(1, line + "\n");
-    // An unexpected failure used to leave nothing to diagnose. Log a redacted summary to stderr (the journal):
-    // error class, code and message with every URL (an RPC or database URL can carry a key or password) and every
-    // long hex run (keys, signatures) removed. Never the stack, the cause chain or any request data.
-    if (!(error instanceof TickRefusal)) writeSync(2, JSON.stringify({ event: "tick_error", ...errorSummary(error) }) + "\n");
     // A failure is also an alert: spooled (when configured) before the process exits.
     try { const alerts = await loadAlerts(); const alert = alerts.tickAlertFromLine(line); const dir = alerts.alertSpoolDir(); if (alert && dir) alerts.reportSpool(await alerts.spoolTickAlert(dir, alert), (text) => writeSync(2, text + "\n")); } catch { writeSync(2, JSON.stringify({ event: "alert_spool_failed" }) + "\n"); }
     process.exit(1);

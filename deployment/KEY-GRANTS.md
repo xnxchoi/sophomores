@@ -15,7 +15,7 @@ The code is `src/lib/commerce/keys/` (worker passes, `grant-catch-up.ts`, `unloc
      its own transaction, through a durable cursor so no refund waits behind others. A failure here never fails the
      tick; the next tick retries it.
 - **One tick at a time:** a PostgreSQL advisory lock enforces it. A second tick sees `busy` and exits.
-- **Output:** one JSON line per run, such as `{"outcome":"off"}`, `{"outcome":"busy"}`, `{"outcome":"ran","reconciled":0,"replaced":0,"dispatched":1,"cancelled":0,"seatsReleased":0,"seatSweepFailures":0,"overCap":[]}` or `{"outcome":"failure","reason":"..."}`. It never prints a key or an error's details.
+- **Output:** one JSON line on stdout per run, such as `{"outcome":"off"}`, `{"outcome":"busy"}`, `{"outcome":"ran","reconciled":0,"replaced":0,"dispatched":1,"cancelled":0,"seatsReleased":0,"seatSweepFailures":0,"overCap":[]}` or `{"outcome":"failure","reason":"..."}`. An `unexpected` result is preceded by a `tick_error` line on stderr. When available, it contains the underlying PostgreSQL SQLSTATE and its fixed diagnostic message, never raw error text, SQL, parameters, or secrets.
 - **Parks are loud:** every grant parked for a person writes one stderr line, `{"event":"key_grant_parked","intent":"<id>","code":"<code>"}` (no address, order or customer data). Point an alert at it.
   Parked owner cancels write the same line with a `cancel_` code.
 - **Seat sweep failures are loud too:** the tick's Payload logger is silent, so pass 5 reports failures as

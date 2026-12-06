@@ -15,6 +15,7 @@ import { EditionCard, EditionLine } from "../storefront/storefront";
 import { EditionsRail } from "../storefront/storefront-motion";
 import { AddToCart } from "./add-to-cart";
 import { ProductGallery } from "./product-gallery";
+import { editionBoxCopy, editionBoxLines } from "./_shared/edition-box";
 
 export type RelatedProduct = { productID: string; title: string; images: readonly { image?: unknown }[]; content: ProductPageContent;
   priceKRW: number; soldOut: boolean };
@@ -90,6 +91,9 @@ export function OsklenProductPage({ product, offer, content, related, ticketName
           {content.longDescription ? <div className="[&_a]:underline [&_a]:underline-offset-4 [&_p+p]:mt-3"><RichText data={content.longDescription} disableContainer /></div>
             : <p className="whitespace-pre-line">{product.description}</p>}
         </Row>}
+        <Row label={book("boxTitle")} open>
+          <ul>{editionBoxLines(offer).map((line) => <li key={line}>– {book(editionBoxCopy[line])}</li>)}</ul>
+        </Row>
         {content.inclusions.length > 0 && <Row label={book("included")}>
           <ul>{content.inclusions.map((item) => <li key={item.label}>– {item.label}{item.note && <span className="text-muted-foreground"> · {item.note}</span>}</li>)}</ul>
         </Row>}

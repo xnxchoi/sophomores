@@ -19,3 +19,16 @@ export function editionSections(kind: CommerceEditionOffer["editionKind"]): Edit
     default: return [];
   }
 }
+
+/** The section a tier leads with, shown on its material card: only these four, never the shared ones (yearbook, membership, ticket). */
+export type EditionFeature = Extract<EditionSection, "cover" | "blend" | "plate" | "custom">;
+
+export function editionFeature(kind: CommerceEditionOffer["editionKind"]): EditionFeature | null {
+  switch (kind) {
+    case "personal": return "cover";
+    case "privee": return "blend";
+    case "premium": return "plate";
+    case "sur-mesure": return "custom";
+    default: return null;
+  }
+}

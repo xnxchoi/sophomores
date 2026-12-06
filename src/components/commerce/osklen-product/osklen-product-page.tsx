@@ -17,7 +17,7 @@ import { AddToCart } from "./add-to-cart";
 import { ProductGallery, type GalleryTop } from "./product-gallery";
 import { editionBoxCopy, editionBoxLines } from "./_shared/edition-box";
 import { EditionSections } from "./edition-sections";
-import { editionSections, type EditionSection } from "./_shared/edition-sections";
+import { editionFeature, type EditionFeature } from "./_shared/edition-sections";
 
 export type RelatedProduct = { productID: string; title: string; images: readonly { image?: unknown }[]; content: ProductPageContent;
   priceKRW: number; soldOut: boolean };
@@ -46,7 +46,7 @@ export function OsklenProductPage({ product, offer, content, related, ticketName
   const perks = editionPerks(offer.editionEntitlements);
   // A different top per edition (owner, 6 Dec): the book alone is the short Osklen page; each tier above it opens differently.
   const top: GalleryTop = offer.editionKind === "book-only" ? "short" : offer.editionKind === "privee" ? "tall" : offer.editionKind === "sur-mesure" ? "framed" : "standard";
-  const feature = editionSections(offer.editionKind)[0] ?? null;
+  const feature = editionFeature(offer.editionKind);
   const unavailable = offer.availableQuantity === 0 ? "editionSoldOut" as const : typeof offer.availableQuantity !== "number" ? "editionAvailabilityUnknown" as const : null;
   const editions = [{ productID: product.productID, title, current: true }, ...related.map((entry) => ({ productID: entry.productID, title: entry.title, current: false }))];
   const details = physicalDetails(content, locale, book);
@@ -60,7 +60,7 @@ export function OsklenProductPage({ product, offer, content, related, ticketName
   return <main className="pb-24 text-foreground">
     <div data-tier={offer.editionKind} className={cn("relative", offer.editionKind === "premium" && "bg-foreground")}>
       {photos.length > 0 ? <ProductGallery photos={photos} label={book("gallery")} top={top} /> : <div className="h-[calc(4.5rem+1rem)] md:h-[50dvh]" />}
-      <div className="relative z-10 flex flex-col gap-2 px-2 py-2.5 max-md:bg-muted md:absolute md:gap-2.5 md:py-0 md:right-[15px] md:bottom-7 md:max-h-[calc(100dvh-102px)] md:w-[394px] md:overflow-y-auto md:px-0 xl:right-8">
+      <div className={cn("relative z-10 flex flex-col gap-2 px-2 py-2.5 md:absolute md:gap-2.5 md:py-0 md:right-[15px] md:bottom-7 md:max-h-[calc(100dvh-102px)] md:w-[394px] md:overflow-y-auto md:px-0 xl:right-8", offer.editionKind === "premium" ? "max-md:bg-foreground" : "max-md:bg-muted")}>
         <Card>
           <div className="flex items-start justify-between gap-4 text-[17px] leading-[1.07] font-medium">
             <h1 className="min-w-0 [overflow-wrap:anywhere]">{title}</h1>
@@ -149,20 +149,17 @@ function Row({ label, open, children }: { label: string; open?: boolean; childre
 }
 
 const featureCopy = {
-  cover: ["sectionCoverTitle", "sectionCoverBody"], yearbook: ["sectionYearbookTitle", "sectionYearbookBody"],
-  membership: ["sectionMembershipTitle", "sectionMembershipBody"], ticket: ["sectionTicketTitle", "sectionTicketBody"],
-  blend: ["sectionBlendTitle", "sectionBlendBody"], plate: ["sectionPlateTitle", "sectionPlateBody"], custom: ["sectionCustomTitle", "sectionCustomBody"],
-} as const satisfies Record<EditionSection, readonly [string, string]>;
+  cover: ["sectionCoverTitle", "sectionCoverBody"], blend: ["sectionBlendTitle", "sectionBlendBody"],
+  plate: ["sectionPlateTitle", "sectionPlateBody"], custom: ["sectionCustomTitle", "sectionCustomBody"],
+} as const satisfies Record<EditionFeature, readonly [string, string]>;
 
 /**
  * Osklen's material card (teardown 4 Dec: the 347 x 358 "E-Fabrics" card, radius 36, a frosted panel with white 10 to 11 px
  * text), showing the edition's own feature. Their panel is a rounded box inside the card; here it is a flush strip clipped
- * by the card (owner: no container inside a container). The ticket is not shown: it needs the event, which its own tier
- * section carries.
+ * by the card (owner: no container inside a container).
  */
-function MaterialCard({ section, photo }: { section: EditionSection; photo?: ProductMedia }) {
+function MaterialCard({ section, photo }: { section: EditionFeature; photo?: ProductMedia }) {
   const t = useTranslations("Customer.components_commerce_book_offer");
-  if (section === "ticket") return null;
   const [title, body] = featureCopy[section];
   return <div data-material={section} className="relative h-[358px] w-[347px] max-w-full shrink-0 overflow-hidden rounded-[36px] bg-muted">
     {photo && <img src={photo.url} alt={photo.alt ?? ""} loading="lazy" className="absolute inset-0 size-full object-cover" />}

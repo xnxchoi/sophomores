@@ -35,6 +35,7 @@ test("each tier opens with its own top and material card", async (t) => {
   const prices = { "book-only": 35_000, personal: 82_000, privee: 189_000, premium: 329_000, "sur-mesure": 399_000 } as const;
   const photo = (id: string) => ({ image: { url: "https://images.example.test/" + id + ".jpg", alt: "" } });
   const seen: Record<string, { top: string | null; ground: boolean; material: string | null }> = {};
+  const phones: Record<string, string> = {};
   for (const kind of Object.keys(prices) as (keyof typeof prices)[]) {
     const rule = resolveEditionRule(kind, prices[kind]);
     assert.ok(rule, kind);
@@ -53,6 +54,9 @@ test("each tier opens with its own top and material card", async (t) => {
       ground: Boolean(container.querySelector("[data-tier='" + kind + "']")?.className.includes("bg-foreground")),
       material: container.querySelector("[data-material]")?.getAttribute("data-material") ?? null,
     };
+    // What a phone shows (class markers, not geometry: jsdom has no layout; the real 390 px renders are in the PR): the gallery's own
+    // classes and the buy column's. Every tier must differ here too, not only at md.
+    phones[kind] = (container.querySelector("[data-top]")?.className ?? "") + " | " + (container.querySelector("[data-tier] > div.z-10")?.className ?? "");
     await act(async () => { root.unmount(); });
   }
 
@@ -63,4 +67,5 @@ test("each tier opens with its own top and material card", async (t) => {
   assert.deepEqual(seen["sur-mesure"], { top: "framed", ground: false, material: "custom" });
   const tops = Object.values(seen).map(({ top, ground }) => top + ":" + ground);
   assert.equal(new Set(tops).size, tops.length, "no two editions share a top: " + tops.join(", "));
+  assert.equal(new Set(Object.values(phones)).size, Object.keys(prices).length, "every tier has its own phone top (gallery and buy column classes)");
 });

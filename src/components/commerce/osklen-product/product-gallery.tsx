@@ -37,10 +37,14 @@ export function ProductGallery({ photos, label, top = "standard" }: { photos: Pr
       onPointerMove={(event) => { if (!drag.current || !row.current) return; const moved = event.clientX - drag.current.x; row.current.scrollLeft = drag.current.left - moved; if (Math.abs(moved) > 6) dragged.current = true; }}
       onPointerUp={() => { drag.current = null; }} onPointerLeave={() => { drag.current = null; }}
       data-top={top}
-      className={cn("flex h-[min(80svh,calc(100vw*4/3))] cursor-grab overflow-x-auto overscroll-x-contain select-none [scrollbar-width:none] active:cursor-grabbing max-md:snap-x max-md:snap-mandatory [&::-webkit-scrollbar]:hidden",
-        top === "short" ? "md:h-[80svh]" : top === "tall" ? "md:h-[calc(100dvh+10rem)]" : "md:h-[calc(100dvh-4.5rem)]",
-        top === "framed" && "gap-3 px-[30px] max-md:gap-0 max-md:px-0")}>
-      {photos.map((photo, index) => <li key={photo.url + index} className="relative h-full shrink-0 max-md:w-full max-md:snap-start md:aspect-[3/4]">
+      className={cn("flex cursor-grab overflow-x-auto overscroll-x-contain select-none [scrollbar-width:none] active:cursor-grabbing max-md:snap-x max-md:snap-mandatory [&::-webkit-scrollbar]:hidden",
+        // Each tier's top, on a phone and from md up: Book only a square on a phone and Osklen's 80svh above; personnelle 4:3 and
+        // the window tall; privée the whole screen and the window plus 10 rem; sur mesure an inset row on both, the next photo showing.
+        top === "short" && "h-[min(60svh,100vw)] md:h-[80svh]",
+        top === "standard" && "h-[min(80svh,calc(100vw*4/3))] md:h-[calc(100dvh-4.5rem)]",
+        top === "tall" && "h-[calc(100svh-4.5rem)] md:h-[calc(100dvh+10rem)]",
+        top === "framed" && "h-[min(80svh,calc(100vw*4/3))] gap-2 px-4 max-md:scroll-px-4 md:h-[calc(100dvh-4.5rem)] md:gap-3 md:px-[30px]")}>
+      {photos.map((photo, index) => <li key={photo.url + index} className={cn("relative h-full shrink-0 max-md:snap-start md:aspect-[3/4]", top === "framed" ? "max-md:w-[86%]" : "max-md:w-full")}>
         <img src={photo.url} alt={photo.alt ?? ""} draggable={false} loading={index < 2 ? "eager" : "lazy"}
           onClick={() => { if (!dragged.current) setViewing(index); }}
           className={cn("size-full bg-muted object-cover md:cursor-zoom-in", top === "framed" ? "rounded-[20px] max-md:rounded-md" : "rounded-md")} />

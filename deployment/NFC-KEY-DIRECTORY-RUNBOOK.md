@@ -53,9 +53,13 @@ you expect.
    file is clear, and record the known-good pair. Every check must pass.
 
    ```sh
+   # In the caller's shell, not in a subshell: every later block reads B from here.
+   B=/var/lib/sophomores-ops/nfc-key-dir-$(date -u +%Y%m%dT%H%M%SZ)
+   if [ -e "$B" ]; then echo "B already exists: STOP and pick a new folder"; else install -d -m 700 "$B"; fi
    (
      set -eo pipefail
-     B=/var/lib/sophomores-ops/nfc-key-dir-$(date -u +%Y%m%dT%H%M%SZ); install -d -m 700 "$B"
+     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
+     test -d "$B"
      cp -p /etc/sophomores/production/run.args /etc/sophomores/production/app.env "$B"/
      cmp /etc/sophomores/production/run.args "$B"/run.args
      cmp /etc/sophomores/production/app.env "$B"/app.env
@@ -92,6 +96,13 @@ you expect.
    ```sh
    (
      set -eo pipefail
+     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
+     test -d "$B"
+     test -f "$B"/pair.txt
+     test -f "$B"/prev-release.txt
+     test -f "$B"/baseline.sha256
+     test -f "$B"/run.args
+     test -f "$B"/app.env
      mkdir -m 700 "$B/new"; cp -p "$B"/run.args "$B"/new/run.args
      printf '%s\n' '--mount=type=bind,src=<HOST_KEY_DIR>,dst=/run/nfc-keys,readonly' >> "$B"/new/run.args
      test "$(diff "$B"/run.args "$B"/new/run.args | grep -c '^>')" = 1
@@ -106,6 +117,13 @@ you expect.
    ```sh
    (
      set -eo pipefail
+     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
+     test -d "$B"
+     test -f "$B"/pair.txt
+     test -f "$B"/prev-release.txt
+     test -f "$B"/baseline.sha256
+     test -f "$B"/run.args
+     test -f "$B"/app.env
      cp -p "$B"/app.env "$B"/new/app.env
      printf '%s\n' 'NFC_TAP_KEY_FILE=/run/nfc-keys/keys.json' >> "$B"/new/app.env
      test "$(diff "$B"/app.env "$B"/new/app.env | grep -c '^>')" = 1
@@ -156,6 +174,13 @@ The swap confirmed the previous container, which was started with the old run ar
    ```sh
    (
      set -eo pipefail
+     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
+     test -d "$B"
+     test -f "$B"/pair.txt
+     test -f "$B"/prev-release.txt
+     test -f "$B"/baseline.sha256
+     test -f "$B"/run.args
+     test -f "$B"/app.env
      cd "$B"
      sha256sum -c baseline.sha256
      cp -p "$B"/run.args /etc/sophomores/production/run.args
@@ -171,6 +196,13 @@ The swap confirmed the previous container, which was started with the old run ar
    ```sh
    (
      set -eo pipefail
+     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
+     test -d "$B"
+     test -f "$B"/pair.txt
+     test -f "$B"/prev-release.txt
+     test -f "$B"/baseline.sha256
+     test -f "$B"/run.args
+     test -f "$B"/app.env
      m="$(docker inspect -f '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' sophomores-production-app)"
      if printf '%s\n' "$m" | grep -qx '/run/nfc-keys'; then echo "MOUNT-PRESENT: stop"; exit 1; fi
      r="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' sophomores-production-app)"
@@ -190,6 +222,13 @@ The swap could not confirm the restore. Recover and verify first, then copy the 
 ```sh
 (
   set -eo pipefail
+  case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
+  test -d "$B"
+  test -f "$B"/pair.txt
+  test -f "$B"/prev-release.txt
+  test -f "$B"/baseline.sha256
+  test -f "$B"/run.args
+  test -f "$B"/app.env
   sudo /usr/local/sbin/sophomores-deploy-recover production
   test ! -e /var/lib/sophomores-deploy/production/state.json
   r="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' sophomores-production-app)"
@@ -208,11 +247,24 @@ The change is live, and the mount is present in the running container. The order
 
 1. **Copy the baseline back** (the copy-back block from "Confirmed rollback", step 1). It prints `COPY-OK`. It does not check the running container, because the mount is still present at this point, and that is expected.
 
-2. **Release back to the previous pair.** The release runs its own provenance check and refuses a pair that fails it. Read the output: it must print PASS.
+2. **Release back to the previous pair.** First validate `B` and read the pair. The release runs its own provenance check and refuses a pair that fails it. Read the output: it must print PASS.
 
    ```sh
-   sudo /usr/local/sbin/sophomores-deploy-release production "$(sed -n 1p "$B"/pair.txt)" "$(sed -n 2p "$B"/pair.txt)" refs/heads/main
+   (
+     set -eo pipefail
+     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
+     test -d "$B"
+     test -f "$B"/pair.txt
+     test -f "$B"/prev-release.txt
+     test -f "$B"/baseline.sha256
+     test -f "$B"/run.args
+     test -f "$B"/app.env
+     test "$(wc -l < "$B"/pair.txt)" = 2
+   ) && PREV_APP="$(sed -n 1p "$B"/pair.txt)" && PREV_MIG="$(sed -n 2p "$B"/pair.txt)" \
+     && sudo /usr/local/sbin/sophomores-deploy-release production "$PREV_APP" "$PREV_MIG" refs/heads/main
    ```
+
+   The release runs only if the validation passes: the `&&` chain stops at the first failure, so nothing is released.
 
    A migration already applied stays applied. The VPS-OPS.md rule holds: the previous app serves on the migrated database
    only when the migrations are additive. Check that before the undo.

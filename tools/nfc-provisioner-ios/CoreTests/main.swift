@@ -244,5 +244,17 @@ for text in malformedBackups {
     check(rejects { _ = try parseRootBackup(Data(text.utf8)) }, "backup: refused malformed form")
 }
 
+// Journal tail: only an unterminated last line is split off; complete lines are kept as they are.
+let tornCases: [(String, String, String)] = [
+    ("a\nb\n", "a\nb\n", ""),
+    ("a\nb", "a\n", "b"),
+    ("abc", "", "abc"),
+    ("", "", ""),
+]
+for (input, complete, torn) in tornCases {
+    let split = splitTornJournalTail(Data(input.utf8))
+    check(split.complete == Data(complete.utf8) && split.torn == Data(torn.utf8), "journal tail split: \(input.debugDescription)")
+}
+
 print(failures == 0 ? "core vectors: all checks passed" : "core vectors: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

@@ -138,6 +138,7 @@ final class StationStore {
               let root = try? parseRootBackup(plain), root.count == 16 else {
             throw StationStoreError.backupRejected
         }
+        try repairTornJournalTail()
         if FileManager.default.fileExists(atPath: journalURL.path) {
             guard let data = try? Data(contentsOf: journalURL), let ids = journalRootIds(data) else {
                 throw StationStoreError.unreadable("journal")
@@ -149,6 +150,21 @@ final class StationStore {
         item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
         let status = SecItemAdd(item as CFDictionary, nil)
         guard status == errSecSuccess else { throw StationStoreError.keychain(status) }
+    }
+
+    /// Repairs a torn final journal line left by a crash mid-append. The torn bytes go to a quarantine file, and the
+    /// journal keeps its complete lines. No card write followed an unfinished append, so the card's state is re-read on
+    /// its next run. Called under the lock. Complete lines that fail to parse are not repaired: they still refuse.
+    private func repairTornJournalTail() throws {
+        guard FileManager.default.fileExists(atPath: journalURL.path) else { return }
+        guard let data = try? Data(contentsOf: journalURL) else { throw StationStoreError.unreadable("journal") }
+        let (complete, torn) = splitTornJournalTail(data)
+        guard !torn.isEmpty else { return }
+        let quarantine = directory.appendingPathComponent("journal-torn-\(UUID().uuidString).bin")
+        try torn.write(to: quarantine, options: [.atomic, .completeFileProtection])
+        excludeFromBackup(quarantine)
+        try complete.write(to: journalURL, options: [.atomic, .completeFileProtection])
+        excludeFromBackup(journalURL)
     }
 
     /// Every setup-root id in the journal. nil when any line cannot be parsed or lacks one.
@@ -214,6 +230,7 @@ final class StationStore {
     /// Checks that the custody folder accepts writes and the batch reads, before any card is written. Fails closed.
     func preflight() throws {
         lock.lock(); defer { lock.unlock() }
+        try repairTornJournalTail()
         _ = try batch()
         try writeProbe()
     }

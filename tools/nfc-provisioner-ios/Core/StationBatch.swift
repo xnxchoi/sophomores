@@ -107,3 +107,11 @@ public func parseRootBackup(_ json: Data) throws -> [UInt8] {
     }
     return bytes
 }
+
+/// Splits a journal into its complete lines and an unterminated tail. A tail is what a crash mid-append leaves.
+/// Journal lines are written and synced before any card write, so a tail never means a card write happened.
+public func splitTornJournalTail(_ journal: Data) -> (complete: Data, torn: Data) {
+    guard let last = journal.last, last != UInt8(ascii: "\n") else { return (journal, Data()) }
+    let cut = journal.lastIndex(of: UInt8(ascii: "\n")).map { $0 + 1 } ?? 0
+    return (Data(journal.prefix(cut)), Data(journal.suffix(from: cut)))
+}

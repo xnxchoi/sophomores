@@ -1,89 +1,80 @@
 #!/bin/bash
-# deployment/ops/host-security-audit.sh against stubs (ss, sshd, docker, ufw, systemctl, dpkg) and temporary fixture folders.
-# Proves each item's PASS, WARN and FAIL, the exit status, and that no planted marker value is printed. Bash only, no Docker.
-#   bash tests/ops/host-security-audit.test.sh deployment/ops/host-security-audit.sh
+# deployment/ops/host-security-audit.sh against stubs (ss, sshd, docker, ufw, systemctl, dpkg-query, apt-config, fail2ban-client)
+# and fixtures in a per-run temp folder (removed on exit). Each case asserts the outcome of named items, including failed and
+# missing probes, and asserts that a marker placed in an inspected field (an AllowUsers name, a sudoers command argument) is
+# never printed. Bash only, no Docker.   bash tests/ops/host-security-audit.test.sh deployment/ops/host-security-audit.sh
 set -u
 CHECK="$1"
 MARK="AUDITMARKER-7f3a9c"
-pass=0; fail=0
-build() { # build <root> : a clean host (every item passes) with stubs and fixtures
-  local R="$1"; rm -rf "$R"; mkdir -p "$R/bin" "$R/backups" "$R/sudoers.d" "$R/cron.d"
-  echo "# $MARK" > "$R/sudoers"; echo "root ALL=(ALL:ALL) ALL" >> "$R/sudoers"
-  echo "0 3 * * * root /usr/local/sbin/sophomores-backup" > "$R/cron.d/backup"
-  echo "0 4 * * * root rclone sync /var/backups remote:x" > "$R/cron.d/offhost"
-  echo "dump" > "$R/backups/sophomores_production-1.dump"
-  printf 'APT::Periodic::Unattended-Upgrade "1";\n' > "$R/20auto-upgrades"
-  cat >"$R/bin/ss" <<'SH'
-#!/bin/bash
-printf '%s\n' "tcp LISTEN 0 128 127.0.0.1:5432 0.0.0.0:*" "tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:*" "tcp LISTEN 0 128 *:443 *:*" "tcp LISTEN 0 128 [::]:80 [::]:*"
-SH
-  cat >"$R/bin/sshd" <<'SH'
-#!/bin/bash
-printf '%s\n' "passwordauthentication no" "permitrootlogin no" "allowusers deploy"
-SH
-  cat >"$R/bin/docker" <<'SH'
-#!/bin/bash
-printf '%s\n' "sophomores-production-app|127.0.0.1:3000->3000/tcp" "sophomores-production-pg|127.0.0.1:5432->5432/tcp"
-SH
-  cat >"$R/bin/ufw" <<'SH'
-#!/bin/bash
-echo "Status: active"
-SH
-  cat >"$R/bin/systemctl" <<'SH'
-#!/bin/bash
-echo active
-SH
-  cat >"$R/bin/dpkg" <<'SH'
-#!/bin/bash
-exit 0
-SH
-  chmod +x "$R/bin/"*
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+pass=0; fail=0; CASE=""; OUT=""; RC=0
+
+BIN=""
+stub() { printf '#!/bin/bash\n%s\n' "$2" > "$BIN/$1"; chmod +x "$BIN/$1"; }
+fixture() { # fixture <case-dir> : a clean host with stubs and fixtures; every item passes
+  local R="$1"; rm -rf "$R"; mkdir -p "$R/bin" "$R/backups" "$R/outbox" "$R/sudoers.d" "$R/cron.d"; BIN="$R/bin"
+  printf '%s\n' "# note $MARK" "root ALL=(ALL:ALL) ALL" > "$R/sudoers"
+  echo "0 4 * * * root /usr/local/sbin/backup" > "$R/cron.d/backup"
+  echo "dump" > "$R/backups/sophomores_production-20261207T000000Z.dump"
+  (cd "$R/backups" && sha256sum -- sophomores_production-20261207T000000Z.dump > sophomores_production-20261207T000000Z.dump.sha256)
+  echo "dump" > "$R/backups/sophomores_preview-20261207T000000Z.dump"
+  (cd "$R/backups" && sha256sum -- sophomores_preview-20261207T000000Z.dump > sophomores_preview-20261207T000000Z.dump.sha256)
+  echo "enc" > "$R/outbox/sophomores_production-20261207T000000Z.dump.age"
+  echo "enc" > "$R/outbox/sophomores_preview-20261207T000000Z.dump.age"
+  mkdir -p "$R/bin"
+  stub ss 'printf "%s\n" "tcp LISTEN 0 128 127.0.0.1:5432 0.0.0.0:*" "tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:*" "tcp LISTEN 0 128 *:443 *:*" "tcp LISTEN 0 128 [::]:80 [::]:*"'
+  stub docker 'printf "%s\n" "sophomores-production-app|127.0.0.1:3000->3000/tcp" "sophomores-production-pg|127.0.0.1:5432->5432/tcp"'
+  stub sshd 'case "$*" in *user=root*) printf "%s\n" "permitrootlogin no" "kbdinteractiveauthentication no";; *) printf "%s\n" "passwordauthentication no" "kbdinteractiveauthentication no" "authenticationmethods publickey" "allowusers deploy AUDITMARKER-7f3a9c";; esac'
+  stub ufw 'printf "%s\n" "Status: active" "Default: deny (incoming), allow (outgoing)"'
+  stub systemctl 'echo enabled'
+  stub fail2ban-client 'exit 0'
+  stub dpkg-query 'printf "install ok installed"'
+  stub apt-config 'echo "APT::Periodic::Unattended-Upgrade \"1\";"'
 }
-# case_run <ok|bad|warn> <name> <root> <pattern or empty> [VAR=value ...]
-case_run() {
-  local want="$1" name="$2" R="$3" pat="$4"; shift 4; local out rc ok=0
-  out="$(env PATH="$R/bin:/usr/bin:/bin" AUDIT_BACKUP_ROOT="$R/backups" AUDIT_SUDOERS="$R/sudoers" AUDIT_SUDOERS_DIR="$R/sudoers.d" \
-    AUDIT_CRON_DIRS="$R/cron.d" AUDIT_APT_CONF="$R/20auto-upgrades" "$@" bash "$CHECK" 2>&1)"; rc=$?
-  case "$want" in
-    ok) [ "$rc" = 0 ] && ok=1 ;;
-    bad) [ "$rc" != 0 ] && grep -q '^FAIL' <<<"$out" && ok=1 ;;
-    warn) [ "$rc" = 0 ] && grep -q '^WARN' <<<"$out" && ok=1 ;;
-  esac
-  if [ -n "$pat" ] && ! grep -qE "$pat" <<<"$out"; then ok=0; fi
-  if [ "$ok" = 1 ]; then pass=$((pass + 1)); echo "ok   $name (exit $rc)"
-  else fail=$((fail + 1)); echo "BAD  $name: exit $rc"; sed 's/^/     /' <<<"$out"; fi
-  if grep -q "$MARK" <<<"$out"; then fail=$((fail + 1)); echo "BAD  $name printed the marker"; fi
+run() { # run <case-dir> [VAR=value ...] : runs the audit with the stubs and fixtures; sets OUT and RC
+  local R="$1"; shift
+  OUT="$(env PATH="$R/bin:/usr/bin:/bin" AUDIT_BACKUP_ROOT="$R/backups" AUDIT_OUTBOX="$R/outbox" AUDIT_SUDOERS="$R/sudoers" \
+    AUDIT_SUDOERS_DIR="$R/sudoers.d" AUDIT_CRON_DIRS="$R/cron.d" "$@" bash "$CHECK" 2>&1)"; RC=$?
+  if grep -q "$MARK" <<<"$OUT"; then fail=$((fail + 1)); echo "BAD  $CASE printed the marker"; fi
 }
-R=/tmp/hsa
-build $R; case_run ok "clean host: no FAIL" $R ""
-build $R; cat >"$R/bin/ss" <<'SH'
-#!/bin/bash
-printf '%s\n' "tcp LISTEN 0 128 0.0.0.0:5432 0.0.0.0:*"
-SH
-chmod +x "$R/bin/ss"; case_run bad "Postgres bound on all interfaces" $R "^FAIL +listening-ports"
-build $R; cat >"$R/bin/docker" <<'SH'
-#!/bin/bash
-echo "sophomores-review-api|0.0.0.0:2375->2375/tcp"
-SH
-chmod +x "$R/bin/docker"; case_run bad "Docker API published on all interfaces" $R "^FAIL +docker-published"
-build $R; cat >"$R/bin/sshd" <<'SH'
-#!/bin/bash
-printf '%s\n' "passwordauthentication yes" "permitrootlogin no"
-SH
-chmod +x "$R/bin/sshd"; case_run bad "password login on" $R "^FAIL +ssh-password"
-build $R; cat >"$R/bin/sshd" <<'SH'
-#!/bin/bash
-printf '%s\n' "passwordauthentication no" "permitrootlogin yes"
-SH
-chmod +x "$R/bin/sshd"; case_run bad "root login on" $R "^FAIL +ssh-root"
-build $R; rm -f "$R/backups"/*; case_run bad "no backup files" $R "^FAIL +backups"
-build $R; echo "deploy ALL=(ALL) NOPASSWD: ALL" > "$R/sudoers.d/deploy"; case_run warn "NOPASSWD rule" $R "^WARN +sudoers-nopasswd"
-build $R; rm -f "$R/cron.d/offhost"; case_run warn "no off-host copy job" $R "^WARN +offhost-copy"
-build $R; cat >"$R/bin/ufw" <<'SH'
-#!/bin/bash
-echo "Status: inactive"
-SH
-chmod +x "$R/bin/ufw"; case_run warn "firewall inactive" $R "^WARN +firewall"
-rm -rf "$R"
+# expect <item> <LABEL>: the item's line must carry that label
+expect() {
+  local got; got="$(awk -v it="$1" '$2 == it { print $1; exit }' <<<"$OUT")"
+  if [ "$got" = "$2" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "BAD  $CASE: $1 is '${got:-missing}', want $2"; fi
+}
+exitis() { if [ "$RC" = "$1" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "BAD  $CASE: exit $RC, want $1"; fi; }
+
+R="$T/c"
+CASE="clean host"; fixture "$R"; run "$R"; exitis 0
+expect listening-ports PASS; expect docker-published PASS; expect firewall PASS; expect ssh-root PASS; expect ssh-keys PASS
+expect ssh-users PASS; expect sudoers-nopasswd PASS; expect sudoers-coverage PASS; expect auto-updates PASS; expect fail2ban PASS
+expect backup-sophomores_production PASS; expect outbox-sophomores_production PASS; expect offhost-delivery UNVERIFIED
+expect sshd-contexts UNKNOWN
+
+CASE="Postgres bound on all interfaces"; fixture "$R"; stub ss 'echo "tcp LISTEN 0 128 0.0.0.0:5432 0.0.0.0:*"'; run "$R"; exitis 1; expect listening-ports FAIL
+CASE="Docker API on all interfaces"; fixture "$R"; stub docker 'echo "x|0.0.0.0:2370-2380->2375/tcp"'; run "$R"; exitis 1; expect docker-published FAIL
+CASE="Postgres on a specific address"; fixture "$R"; stub docker 'echo "x|203.0.113.9:5432->5432/tcp"'; run "$R"; exitis 1; expect docker-published FAIL
+CASE="IPv6 non-loopback port 8080"; fixture "$R"; stub docker 'echo "x|[::]:8080->8080/tcp"'; run "$R"; exitis 0; expect docker-published WARN
+CASE="docker ps failed"; fixture "$R"; stub docker 'exit 1'; run "$R"; exitis 0; expect docker-published UNKNOWN
+CASE="sshd -T failed"; fixture "$R"; stub sshd 'exit 1'; run "$R"; exitis 0; expect sshd-config UNKNOWN
+CASE="root login allowed (prohibit-password)"; fixture "$R"; stub sshd 'case "$*" in *user=root*) echo "permitrootlogin prohibit-password";; *) printf "%s\n" "passwordauthentication no" "kbdinteractiveauthentication no" "authenticationmethods publickey" "allowusers deploy";; esac'; run "$R"; exitis 1; expect ssh-root FAIL
+CASE="deploy keyboard-interactive on"; fixture "$R"; stub sshd 'case "$*" in *user=root*) echo "permitrootlogin no";; *) printf "%s\n" "passwordauthentication no" "kbdinteractiveauthentication yes" "authenticationmethods publickey" "allowusers deploy";; esac'; run "$R"; exitis 1; expect ssh-keys FAIL
+CASE="deploy authenticationmethods not restricted"; fixture "$R"; stub sshd 'case "$*" in *user=root*) echo "permitrootlogin no";; *) printf "%s\n" "passwordauthentication no" "kbdinteractiveauthentication no" "authenticationmethods any" "allowusers deploy";; esac'; run "$R"; exitis 0; expect ssh-keys WARN
+CASE="AllowUsers absent"; fixture "$R"; stub sshd 'case "$*" in *user=root*) echo "permitrootlogin no";; *) printf "%s\n" "passwordauthentication no" "kbdinteractiveauthentication no" "authenticationmethods publickey";; esac'; run "$R"; exitis 0; expect ssh-users WARN
+CASE="NOPASSWD rule with a marker in its argument"; fixture "$R"; echo "deploy ALL=(ALL) NOPASSWD: /usr/bin/x $MARK" > "$R/sudoers.d/deploy"; run "$R"; exitis 0; expect sudoers-nopasswd WARN
+CASE="sudoers main file unreadable"; fixture "$R"; run "$R" AUDIT_SUDOERS="$R/missing"; exitis 0; expect sudoers-nopasswd UNKNOWN
+CASE="@include present, not inspected"; fixture "$R"; echo "@include /etc/sudoers.local" >> "$R/sudoers"; run "$R"; exitis 0; expect sudoers-coverage UNKNOWN
+CASE="production dump missing"; fixture "$R"; rm -f "$R/backups/sophomores_production-"*; run "$R"; exitis 1; expect backup-sophomores_production FAIL
+CASE="production dump older than 26 h"; fixture "$R"; touch -d '2 days ago' "$R/backups/sophomores_production-20261207T000000Z.dump"; run "$R"; exitis 1; expect backup-sophomores_production FAIL
+CASE="production checksum does not verify"; fixture "$R"; echo changed > "$R/backups/sophomores_production-20261207T000000Z.dump"; run "$R"; exitis 1; expect backup-sophomores_production FAIL
+CASE="production copy missing from the outbox"; fixture "$R"; rm -f "$R/outbox/sophomores_production-"*; run "$R"; exitis 1; expect outbox-sophomores_production FAIL
+CASE="outbox copy older than 26 h"; fixture "$R"; touch -d '3 days ago' "$R/outbox/sophomores_production-20261207T000000Z.dump.age"; run "$R"; exitis 1; expect outbox-sophomores_production FAIL
+CASE="preview copy missing (WARN, not FAIL)"; fixture "$R"; rm -f "$R/outbox/sophomores_preview-"*; run "$R"; exitis 0; expect outbox-sophomores_preview WARN
+CASE="ufw inactive"; fixture "$R"; stub ufw 'printf "%s\n" "Status: inactive"'; run "$R"; exitis 0; expect firewall WARN
+CASE="apt periodic upgrade off"; fixture "$R"; stub apt-config 'echo ""'; run "$R"; exitis 0; expect auto-updates WARN
+CASE="package in config-files only"; fixture "$R"; stub dpkg-query 'printf "install ok config-files"'; run "$R"; exitis 0; expect auto-updates WARN
+CASE="fail2ban sshd jail not active"; fixture "$R"; stub fail2ban-client 'exit 1'; run "$R"; exitis 0; expect fail2ban WARN
+CASE="off-host delivery is never PASS"; fixture "$R"; run "$R"; exitis 0; expect offhost-delivery UNVERIFIED
+
 echo "pass $pass"; echo "fail $fail"
 [ "$fail" = 0 ]

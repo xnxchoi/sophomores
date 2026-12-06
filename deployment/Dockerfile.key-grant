@@ -23,6 +23,12 @@ COPY scripts/key-grant-queue-read.ts ./scripts/key-grant-queue-read.ts
 COPY scripts/key-grant-rpc-check.ts ./scripts/key-grant-rpc-check.ts
 COPY scripts/key-grant-reconcile-one.ts ./scripts/key-grant-reconcile-one.ts
 COPY scripts/copy-content.ts ./scripts/copy-content.ts
+# NFC card registry and key import (deployment/NFC-ENABLEMENT.md): one-off runs, never scheduled.
+COPY scripts/nfc-registry.ts ./scripts/nfc-registry.ts
+COPY scripts/nfc-registry-operations.ts ./scripts/nfc-registry-operations.ts
+COPY scripts/nfc-key-custody.ts ./scripts/nfc-key-custody.ts
+COPY scripts/nfc-key-import.ts ./scripts/nfc-key-import.ts
+COPY scripts/nfc-station/bundle.ts ./scripts/nfc-station/bundle.ts
 # The release this image was built from (the commit SHA). deployment/ops/deploy-release.sh refuses a migrate image whose
 # label differs from the app image's, so the migrations always come from the app's own commit.
 ARG RELEASE_ID=unknown

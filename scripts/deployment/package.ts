@@ -157,7 +157,12 @@ const keyGrantFiles = [
   "scripts/key-grant-queue-read.ts",
   "scripts/key-grant-rpc-check.ts",
   "scripts/key-grant-reconcile-one.ts",
-  "scripts/copy-content.ts"
+  "scripts/copy-content.ts",
+  "scripts/nfc-registry.ts",
+  "scripts/nfc-registry-operations.ts",
+  "scripts/nfc-key-custody.ts",
+  "scripts/nfc-key-import.ts",
+  "scripts/nfc-station/bundle.ts"
 ];
 const keyGrantMandatory = new Set([...keyGrantDirectories, ...keyGrantFiles]);
 

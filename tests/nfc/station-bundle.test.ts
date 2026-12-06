@@ -52,3 +52,25 @@ test("10: key refs must match the allowlist and differ within a card; short pass
   assert.throws(() => validateBundle(bundle([{ ...card(1), metaKeyRef: "nfc_tap_key_lower" }])));
   assert.throws(() => sealBundle(bundle(), "short"), RangeError);
 });
+
+// A correctly sealed bundle whose plaintext is not valid JSON: the ops CLI prints a fixed code, never
+// the decrypted text (a JSON parse error quotes it). Same header, KDF and AEAD as scripts/nfc-station/bundle.ts.
+test("10b: a malformed bundle is refused with a fixed code that carries none of its contents", async () => {
+  const { createCipheriv, pbkdf2Sync, randomBytes } = await import("node:crypto");
+  const { openBundleOrRefuse, refusalLine } = await import("../../scripts/nfc-key-custody");
+  const magic = Buffer.from("SPHNFCB2", "ascii");
+  const [salt, iv] = [randomBytes(16), randomBytes(12)];
+  const cipher = createCipheriv("aes-256-gcm", pbkdf2Sync(PASS, salt, 600_000, 32, "sha256"), iv, { authTagLength: 16 });
+  cipher.setAAD(magic);
+  const body = Buffer.concat([cipher.update("SENTINEL-NOT-JSON KEY_C0001_META deadbeef", "utf8"), cipher.final()]);
+  const sealed = Buffer.concat([magic, salt, iv, cipher.getAuthTag(), body]);
+  let caught: unknown;
+  try {
+    openBundleOrRefuse(sealed, PASS);
+  } catch (error) {
+    caught = error;
+  }
+  const line = refusalLine("nfc-registry", caught);
+  assert.equal(line, "nfc-registry refused: bundle-rejected");
+  assert.equal(/SENTINEL|KEY_C0001|deadbeef/.test(`${line} ${(caught as Error).message}`), false);
+});

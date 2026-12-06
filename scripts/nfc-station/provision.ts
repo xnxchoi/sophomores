@@ -1,22 +1,22 @@
-// Offline station only. One card's provisioning sequence over any APDU transport (the simulator
-// in a dry run; a reader only after both reviews and the owner's go). Order follows the slice plan
-// (docs/qa/auth-payment-nfc/inbox/2026-11-21-nfc-slice-plan.md §5): change every key, the
-// administrative key last, and verify under the replacement keys before going on.
+// Offline station only. One card's provisioning over any APDU transport (the simulator in a dry run;
+// a reader or phone only after both reviews and the owner's go). Slice plan §5: change every key, the
+// administrative key last, verify under the replacement keys before going on.
 //
-//  1. select, GetVersion: must be an NTAG 424 DNA; read the UID.
-//  2. factory check: EV2First on key 0 with the factory key. Nothing is written before this passes.
-//  3. write file 02h while its write right is still free (factory: [D] Table 8 p12).
-//  4. EV2First key 0 (factory), ChangeFileSettings (SDM on, write needs key 0), ChangeKey 1-4 from factory.
-//  5. SUN readback, unauthenticated: the server's own verifier must accept it under keys 1 and 2.
-//     Key 0 is still factory here, so a failed readback leaves the card recoverable.
-//  6. EV2First key 0 (factory), ChangeKey 0, then EV2First with the new key 0 must succeed.
+// Every run starts by reading the card's actual state, never from a journal or from how an earlier
+// run ended (a lost reply says nothing about whether the card applied a command):
+//   key 0 and keys 1-4: authenticate with the factory key, then (only if refused) the derived key;
+//   file 02h: our template for this ref, with or without SDM mirroring.
+// A key that is neither, a file holding another ref, or a card that refuses the link write is
+// quarantined (scripts/nfc-station/STATION.md). Otherwise the journal records the card BEFORE the first
+// write, and only the missing steps run. So a run that stops anywhere can be rerun with the same
+// root, ref and epoch, and the card finishes in the same state as an uninterrupted run.
 import { randomBytes } from "node:crypto";
 import { verifySunTap } from "../../src/lib/nfc/sun-verifier";
 import { buildFile02h, deriveCardKey, FILE_02H_LENGTH, KEY_SLOTS, PICC_OFFSET, SDM_MAC_OFFSET, SUN_PROFILE, type KeySlot } from "./layout";
 import {
   additionalFrame, changeAuthKey, changeFactoryKey, changeFileSettings, ev2FirstFinish, ev2FirstPart1, ev2FirstPart2,
   FACTORY_KEY, getVersion, isoReadBinary, isoUpdateBinary, NDEF_FILE_NO, sdmFileSettings, selectNdefApplication,
-  selectNdefFile, SW_MORE, SW_NATIVE_OK, SW_OK, type Session, type SdmProfile, type Transmit,
+  selectNdefFile, SW_MORE, SW_NATIVE_OK, SW_OK, type Response, type Session, type SdmProfile, type Transmit,
 } from "./protocol";
 
 /** Read free; write, read-write and change need key 0. Meta-read key 1, file-read key 2, counter retrieval key 0. */
@@ -26,9 +26,16 @@ export const STATION_SDM_PROFILE: SdmProfile = {
   piccDataOffset: PICC_OFFSET, macInputOffset: PICC_OFFSET, macOffset: SDM_MAC_OFFSET,
 };
 
+const SW_AUTH_ERROR = 0x91ae;
+const SW_AUTH_DELAY = 0x91ad;
+const SW_SECURITY = 0x6982;
+
 export type Step =
-  | "identify" | "factory-check" | "write-ndef" | "file-settings"
+  | "identify" | "state" | "journal" | "write-ndef" | "file-settings"
   | "key-1" | "key-2" | "key-3" | "key-4" | "sun-readback" | "key-0" | "key-0-check";
+
+/** Durable per-card recovery inputs; written before the first write command. No key bytes. */
+export type JournalEntry = Readonly<{ cardRef: string; uidHex: string; epoch: number; step: Step }>;
 
 export type ProvisionResult = Readonly<{
   uid: Buffer;
@@ -36,13 +43,17 @@ export type ProvisionResult = Readonly<{
   readbackCounter: number;
   metaKey: Buffer;
   fileKey: Buffer;
+  /** Steps this run performed (a resumed run skips what the card already had). */
   steps: readonly Step[];
 }>;
 
-/** Fixed messages only. `completed` tells the operator which keys the card now holds. */
+/**
+ * Fixed reasons only. "stopped": rerun with the same root, ref and epoch. "quarantine": set the card
+ * aside and follow scripts/nfc-station/STATION.md; the station will not touch it again.
+ */
 export class ProvisionAborted extends Error {
-  constructor(readonly step: Step, readonly completed: readonly Step[], reason: string) {
-    super(`stopped at ${step}: ${reason}`);
+  constructor(readonly step: Step, readonly completed: readonly Step[], readonly outcome: "stopped" | "quarantine", reason: string) {
+    super(`${outcome} at ${step}: ${reason} (see scripts/nfc-station/STATION.md)`);
   }
 }
 
@@ -51,75 +62,130 @@ export type ProvisionInput = Readonly<{
   cardRef: string;
   epoch: number;
   transmit: Transmit;
+  /** Must resolve only once the entry is durably stored. A rejection stops the run before any write. */
+  journal: (entry: JournalEntry) => Promise<void>;
   randomA?: () => Buffer;
 }>;
 
+type FileState = { written: boolean; mirroring: boolean };
+
 export async function provisionCard(input: ProvisionInput): Promise<ProvisionResult> {
-  const { transmit } = input;
   const randomA = input.randomA ?? (() => randomBytes(16));
   const completed: Step[] = [];
   let step: Step = "identify";
-  const stop = (reason: string): never => {
-    throw new ProvisionAborted(step, [...completed], reason);
+  const stop = (reason: string, outcome: "stopped" | "quarantine" = "stopped"): never => {
+    throw new ProvisionAborted(step, [...completed], outcome, reason);
+  };
+  // A transport failure is never read as an answer: the run stops and the next run re-reads the card.
+  const send = async (apdu: Buffer): Promise<Response> => {
+    try {
+      return await input.transmit(apdu);
+    } catch {
+      return stop("no answer from the card");
+    }
   };
   const expect = async (apdu: Buffer, sw: number) => {
-    const response = await transmit(apdu);
+    const response = await send(apdu);
     if (response.sw !== sw) stop(`status ${response.sw.toString(16).padStart(4, "0").toUpperCase()}`);
     return response.data;
   };
-  const authenticate = async (key: Uint8Array): Promise<Session> => {
+  /** One EV2First attempt: a session, "refused" on a clean 91AE, otherwise a stop. */
+  const attempt = async (keyNo: number, key: Uint8Array): Promise<Session | "refused"> => {
     await expect(selectNdefApplication(), SW_OK);
-    const encRndB = await expect(ev2FirstPart1(KEY_SLOTS.admin), SW_MORE);
-    if (encRndB.length !== 16) stop("authentication layout");
-    const pending = ev2FirstPart2(key, encRndB, randomA());
-    const answer = await expect(pending.apdu, SW_NATIVE_OK);
-    return ev2FirstFinish(key, pending, answer) ?? stop("card proof did not verify");
+    const part1 = await send(ev2FirstPart1(keyNo));
+    if (part1.sw === SW_AUTH_DELAY) stop("card is pausing logins; wait before retrying");
+    if (part1.sw !== SW_MORE || part1.data.length !== 16) stop("unclear authentication answer");
+    const pending = ev2FirstPart2(key, part1.data, randomA());
+    const answer = await send(pending.apdu);
+    if (answer.sw === SW_AUTH_ERROR) return "refused";
+    if (answer.sw === SW_AUTH_DELAY) stop("card is pausing logins; wait before retrying");
+    if (answer.sw !== SW_NATIVE_OK) stop("unclear authentication answer");
+    return ev2FirstFinish(key, pending, answer.data) ?? stop("card proof did not verify");
+  };
+  const authenticate = async (keyNo: number, key: Uint8Array) => {
+    const session = await attempt(keyNo, key);
+    return session === "refused" ? stop("key refused") : session;
   };
   const run = async (command: Buffer, session: Session, endsSession = false) => {
+    const response = await send(command);
     try {
-      session.acceptResponse(await transmit(command), endsSession);
+      session.acceptResponse(response, endsSession);
     } catch {
       stop("card refused or MAC mismatch");
     }
   };
-  const done = (name: Step) => completed.push(name);
+  const done = async (name: Step) => {
+    completed.push(name);
+    if (journalReady) await record(name);
+  };
 
   // 1. identify
   await expect(selectNdefApplication(), SW_OK);
   const frames: Buffer[] = [];
-  let response = await transmit(getVersion());
+  let response = await send(getVersion());
   while (response.sw === SW_MORE && frames.length < 2) {
     frames.push(response.data);
-    response = await transmit(additionalFrame());
+    response = await send(additionalFrame());
   }
   if (response.sw !== SW_NATIVE_OK) stop("GetVersion status");
   frames.push(response.data);
   const uid = identify(frames) ?? stop("not an NTAG 424 DNA");
   const key = (slot: KeySlot) => deriveCardKey(input.root, uid, slot, input.epoch);
-  done("identify");
+  let journalReady = false;
+  const record = async (name: Step) => {
+    try {
+      await input.journal({ cardRef: input.cardRef, uidHex: uid.toString("hex"), epoch: input.epoch, step: name });
+    } catch {
+      stop("journal not recorded");
+    }
+  };
+  await done("identify");
 
-  // 2. factory check (no write yet)
-  step = "factory-check";
-  await authenticate(FACTORY_KEY);
-  done(step);
-
-  // 3. NDEF file, written while its write right is still free
-  step = "write-ndef";
-  const file = buildFile02h(input.cardRef);
-  await expect(selectNdefApplication(), SW_OK);
-  await expect(selectNdefFile(), SW_OK);
-  await expect(isoUpdateBinary(file), SW_OK);
-  done(step);
-
-  // 4. file settings, then keys 1-4 from factory, in one session
-  step = "file-settings";
-  const session = await authenticate(FACTORY_KEY);
-  await run(changeFileSettings(session, NDEF_FILE_NO, sdmFileSettings(STATION_SDM_PROFILE)), session);
-  done(step);
+  // 2. state, read from the card. Factory first, so a fresh card sees no failed login.
+  step = "state";
+  const probe = async (slot: KeySlot): Promise<"factory" | "derived"> => {
+    if (await attempt(slot, FACTORY_KEY) !== "refused") return "factory";
+    if (await attempt(slot, key(slot)) !== "refused") return "derived";
+    return stop(`key ${slot} holds an unknown value`, "quarantine");
+  };
+  const admin = await probe(KEY_SLOTS.admin);
+  const adminKey = admin === "factory" ? FACTORY_KEY : key(KEY_SLOTS.admin);
+  const file = await readFileState(input.cardRef);
+  const others = new Map<KeySlot, "factory" | "derived">();
   for (const slot of [KEY_SLOTS.metaRead, KEY_SLOTS.fileRead, KEY_SLOTS.spare3, KEY_SLOTS.spare4] as const) {
-    step = `key-${slot}`;
-    await run(changeFactoryKey(session, slot, key(slot), input.epoch), session);
-    done(step);
+    others.set(slot, await probe(slot));
+  }
+  await done("state");
+
+  // 3. journal before the first write; a failure here means nothing is written
+  step = "journal";
+  await record("journal");
+  journalReady = true;
+  completed.push("journal");
+
+  // 4. NDEF file, then SDM settings, then keys 1-4: only what the card is missing
+  if (!file.written) {
+    step = "write-ndef";
+    await expect(selectNdefApplication(), SW_OK);
+    await expect(selectNdefFile(), SW_OK);
+    const write = await send(isoUpdateBinary(buildFile02h(input.cardRef)));
+    if (write.sw === SW_SECURITY) stop("card refuses the link write", "quarantine");
+    if (write.sw !== SW_OK) stop("link write status");
+    await done(step);
+  }
+  const pendingKeys = [...others].filter(([, state]) => state === "factory").map(([slot]) => slot);
+  if (!file.mirroring || pendingKeys.length > 0) {
+    const session = await authenticate(KEY_SLOTS.admin, adminKey);
+    if (!file.mirroring) {
+      step = "file-settings";
+      await run(changeFileSettings(session, NDEF_FILE_NO, sdmFileSettings(STATION_SDM_PROFILE)), session);
+      await done(step);
+    }
+    for (const slot of pendingKeys) {
+      step = `key-${slot}` as Step;
+      await run(changeFactoryKey(session, slot, key(slot), input.epoch), session);
+      await done(step);
+    }
   }
 
   // 5. SUN readback through the server's own verifier, before the admin key changes
@@ -132,18 +198,40 @@ export async function provisionCard(input: ProvisionInput): Promise<ProvisionRes
     cardRef: input.cardRef, profile: SUN_PROFILE, epochId: "station-readback", status: "active", lastReadCounter: null,
     metaReadKey: key(KEY_SLOTS.metaRead), fileReadKey: key(KEY_SLOTS.fileRead), matchesUid: (candidate) => candidate.equals(uid),
   }) ?? stop("SUN readback did not verify");
-  done(step);
+  await done(step);
 
   // 6. administrative key last, then prove access under it
-  step = "key-0";
-  const adminSession = await authenticate(FACTORY_KEY);
-  await run(changeAuthKey(adminSession, KEY_SLOTS.admin, key(KEY_SLOTS.admin), input.epoch), adminSession, true);
-  done(step);
+  if (admin === "factory") {
+    step = "key-0";
+    const session = await authenticate(KEY_SLOTS.admin, FACTORY_KEY);
+    await run(changeAuthKey(session, KEY_SLOTS.admin, key(KEY_SLOTS.admin), input.epoch), session, true);
+    await done(step);
+  }
   step = "key-0-check";
-  await authenticate(key(KEY_SLOTS.admin));
-  done(step);
+  await authenticate(KEY_SLOTS.admin, key(KEY_SLOTS.admin));
+  await done(step);
 
   return { uid, readbackCounter: proof.counter, metaKey: key(KEY_SLOTS.metaRead), fileKey: key(KEY_SLOTS.fileRead), steps: completed };
+
+  /** File 02h unauthenticated: our template (link written), and whether SDM is mirroring into it. */
+  async function readFileState(cardRef: string): Promise<FileState> {
+    await expect(selectNdefApplication(), SW_OK);
+    await expect(selectNdefFile(), SW_OK);
+    const bytes = await expect(isoReadBinary(FILE_02H_LENGTH), SW_OK);
+    if (bytes.length !== FILE_02H_LENGTH) stop("file read length");
+    const template = buildFile02h(cardRef);
+    if (bytes.equals(template)) return { written: true, mirroring: false };
+    const mirrors = [[PICC_OFFSET, 32], [SDM_MAC_OFFSET, 16]] as const;
+    const masked = Buffer.from(bytes);
+    let hex = true;
+    for (const [offset, length] of mirrors) {
+      hex &&= /^[0-9A-F]+$/.test(bytes.toString("ascii", offset, offset + length));
+      template.copy(masked, offset, offset, offset + length);
+    }
+    if (hex && masked.equals(template)) return { written: true, mirroring: true };
+    if (bytes.subarray(0, 25).equals(template.subarray(0, 25))) stop("card holds another ref", "quarantine");
+    return { written: false, mirroring: false };
+  }
 }
 
 /** [A] Table 12-13 p25-26 / [D] Table 56: vendor 04, type 04, hardware major 30h; UID is the first 7 production bytes. */

@@ -19,9 +19,12 @@ environment: a `NFC_TAP_KEY_*` entry is ignored, and the key file is the only so
 
 ## The key file (`NFC_TAP_KEY_FILE`)
 
-- Regular file, not a symlink. Mode `0600`. Owned by the same user the app runs as
-  (the code checks owner equals the app's user id). It sits in a root-owned directory
-  that is mounted read-only into the app (Courtney, 6 Dec).
+- Layout (Courtney, 6 Dec; corrected for traversal in review round 2):
+  - key **directory** `root:<app gid>`, mode `0750`: the app can enter it, only root adds files;
+  - key **file** owned by the app user, mode `0600`, `NFC_TAP_KEY_FILE` points at it.
+  A `0700` root-owned directory would stop the non-root app from reaching the file. The
+  directory, not the file, is mounted read-only into the app at the same path the
+  registry uses (see Batches). The code checks the file's owner equals the app's uid.
 - Read on every tap, so a replaced file takes effect without an app restart. Replace
   it atomically (write a new file, then rename) so a tap never reads half a file.
 - Contents, with no other top-level keys:
@@ -45,18 +48,47 @@ environment: a `NFC_TAP_KEY_*` entry is ignored, and the key file is the only so
 ## Batches
 
 - One sealed bundle holds at most 20 cards. The owner's 50 chips are three bundles.
-- On the host, `scripts/nfc-registry.ts keys --bundle <file> --key-file <path> --owner-uid <app uid>`
-  adds the bundle's keys to the key file. It never changes a key that is already
-  there, and it replaces the file atomically (0600 temp file, owner set, rename).
-  It needs Node and the repo's dependencies: run it as a one-off container from the app
-  image, as root, with the key directory mounted read-write and `--owner-uid` set to the
-  app's uid.
-- Mount the key **directory** into the app, not the file: the atomic rename makes a new
-  file, which a single-file bind mount would never show.
-- Registration (`scripts/nfc-registry.ts inventory`) then reads the same key file and
-  refuses to write any row unless every key in the bundle is present and matches. A
-  card row can never point at a key the app cannot read. Each card's counter starts at
-  the station's verified readback, so a captured readback URL never passes as a tap.
+- Both steps run as one-off containers from the **ops runner image**: the key-job runner
+  image (`deployment/Dockerfile.key-grant`, built by `build-key-grant-image`, pulled by
+  digest), which now also carries the NFC scripts. The app image has no scripts or tsx.
+  The flags follow `deployment/ops/kj-guard.sh`. Confirm the app's ids first with
+  `docker exec <app container> id -u` and `id -g` (the node image's user is 1000:1000).
+- **1. Keys** (root, key directory read-write, no network). Adds the bundle's keys, never
+  changes a key already there, leaves the file alone when nothing is new, and otherwise
+  replaces it atomically. A lock file in the directory serialises importers; if one is
+  left behind (`lock-busy`), remove `.nfc-key-import.lock` only when no import is running.
+  Root needs `CHOWN` (hand the file to the app user) and `DAC_READ_SEARCH` (read the
+  app-owned `0600` file); nothing else.
+
+```sh
+docker run --rm -it --pull=never --init --read-only --tmpfs /tmp:size=64m --network none \
+  --cap-drop ALL --cap-add CHOWN --cap-add DAC_READ_SEARCH --security-opt no-new-privileges --user 0:0 \
+  -v <host key dir>:/run/nfc-keys -v <bundle file>:/run/in/bundle.sealed:ro \
+  "$OPS_IMAGE" node --import tsx scripts/nfc-key-import.ts --bundle /run/in/bundle.sealed \
+  --key-file /run/nfc-keys/keys.json --app-uid <app uid> --app-gid <app gid>
+```
+
+- **2. Inventory** (the app's uid, key directory read-only at the app's own path). It reads
+  `NFC_TAP_KEY_FILE` from its env file (the app's exact value) and refuses unless it runs
+  as `--app-uid`, so a layout the app can't read fails here, before any row. It refuses
+  to write any row unless every key in the bundle is present and matches. Each card's
+  counter starts at the station's verified readback, so a captured readback URL never
+  passes as a tap. The env file carries the database and auth names of the key job's
+  `queue-read.env` (`kj-guard.sh` `check_env_file`) plus `NFC_TAP_FINGERPRINT_SECRET` and
+  `NFC_TAP_KEY_FILE`; confirm the set in a dry run against a non-production database.
+
+```sh
+docker run --rm -it --pull=never --init --read-only --tmpfs /tmp:size=64m --network "$DBNET" \
+  --cap-drop ALL --security-opt no-new-privileges --user <app uid>:<app gid> \
+  -v <host key dir>:/run/nfc-keys:ro -v <bundle file>:/run/in/bundle.sealed:ro -v <registry env>:/run/nfc/registry.env:ro \
+  "$OPS_IMAGE" node --env-file=/run/nfc/registry.env --import tsx scripts/nfc-registry.ts inventory \
+  --bundle /run/in/bundle.sealed --app-uid <app uid> --actor <super admin id>
+```
+
+- `bind` and `revoke` use the same container as inventory, without the key directory.
+  They run as a super admin through the same binding code the app uses.
+- Every failure prints one fixed code (for example `nfc-registry refused: key-missing`),
+  never a ref, key, fingerprint or bundle text.
 
 ## Custody summary (target design)
 
@@ -75,9 +107,10 @@ yet, and none of it has run on a real card.
 
 1. Add `NFC_TAP_ENABLED`, `NFC_TAP_FINGERPRINT_SECRET` and `NFC_TAP_KEY_FILE` to the
    production `app.env` allowlist. Do not add `NFC_TAP_KEY_*` names.
-2. Create the key file's directory, owned by root, and mount it read-only into the
-   app. The file inside is owned by the app user, mode `0600`, and is written only by
-   the `keys` command above, never by hand.
+2. Create the key directory with `install -d -o root -g <app gid> -m 0750 <host key dir>`
+   and mount the directory read-only into the app, so that `NFC_TAP_KEY_FILE` is
+   `/run/nfc-keys/keys.json` inside it. The file is written only by step 1 of Batches,
+   never by hand.
 3. Apply the `/nfc` raw-target rules and the log-redaction rules from
    [NFC-HANDOFF.md](NFC-HANDOFF.md) on the real edge. Run the synthetic sentinel corpus
    there. Do not use a real card for this.
@@ -86,5 +119,6 @@ yet, and none of it has run on a real card.
 ## Decided (Courtney, 6 Dec)
 
 - The key file is owned by the app user, mode `0600`, in a root-owned directory mounted
-  read-only into the app.
+  read-only into the app. Review round 2 adds: the directory's group is the app's gid
+  and its mode `0750`, so the app can reach the file.
 - 20 cards per bundle; the owner's 50 chips are three bundles.

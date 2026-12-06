@@ -40,6 +40,7 @@ async function dryRun(): Promise<void> {
     const commands: string[] = [];
     const result = await provisionCard({
       root, cardRef: ref, epoch: 1,
+      journal: async () => {}, // dry run: nothing to recover
       transmit: async (apdu) => {
         const response = await card.transmit(apdu);
         commands.push(`${apdu.subarray(0, 2).toString("hex").toUpperCase()} -> ${response.sw.toString(16).toUpperCase()}`);

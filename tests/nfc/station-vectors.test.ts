@@ -76,15 +76,59 @@ test("15: the card simulator answers NXP's published EV2First, ChangeFileSetting
   }
 });
 
-test("16: a simulated card provisions end to end, verifies through the server verifier, then refuses a rerun", async () => {
+const WRITE_INS = new Set([0xd6, 0x5f, 0xc4]); // ISOUpdateBinary, ChangeFileSettings, ChangeKey
+const isWrite = (apdu: Buffer) => WRITE_INS.has(apdu[1]);
+const station = (card: SimulatedNtag424, transmit = (apdu: Buffer) => card.transmit(apdu)) => ({
+  root: fixtureRoot(), cardRef: "TPtfQCm-rtLEdcIXzaW7tQ", epoch: 1, journal: async () => {}, transmit,
+});
+
+test("16: a simulated card provisions end to end, verifies through the server verifier, and a rerun writes nothing", async () => {
   const card = new SimulatedNtag424({ uid: hex("04A1B2C3D4E5F6") });
-  const input = { root: fixtureRoot(), cardRef: "TPtfQCm-rtLEdcIXzaW7tQ", epoch: 1, transmit: (apdu: Buffer) => card.transmit(apdu) };
-  const result = await provisionCard(input);
+  const result = await provisionCard(station(card));
   assert.equal(result.steps.at(-1), "key-0-check");
   assert.equal(result.readbackCounter, 1);
   assert.ok(card.keys.every((key) => !key.equals(Buffer.alloc(16))), "no factory key left");
   assert.equal(await wire(card, "00A4040C07D276000085010100"), "9000");
   assert.equal(await wire(card, "00A4000C02E10400"), "9000");
   assert.equal(await wire(card, "00D6000001FF"), "6982", "file 02h write needs key 0 after provisioning");
-  await assert.rejects(provisionCard(input), (error) => error instanceof ProvisionAborted && error.step === "factory-check" && error.completed.length === 1);
+  const sent: Buffer[] = [];
+  const rerun = await provisionCard(station(card, (apdu) => { sent.push(apdu); return card.transmit(apdu); }));
+  assert.deepEqual(rerun.steps, ["identify", "state", "journal", "sun-readback", "key-0-check"]);
+  assert.equal(sent.filter(isWrite).length, 0);
+});
+
+// Recovery, proved on the simulator: stop the run at every command, once with the reply lost after the
+// card applied it and once with the command never delivered. A clean rerun must finish the card.
+test("17: an interrupted run is recovered by a rerun; unknown keys and a failed journal write nothing", async () => {
+  const clean: Buffer[] = [];
+  const reference = new SimulatedNtag424({ uid: hex("04A1B2C3D4E5F6") });
+  await provisionCard(station(reference, (apdu) => { clean.push(apdu); return reference.transmit(apdu); }));
+  for (let index = 0; index < clean.length; index += 1) {
+    for (const mode of ["reply-lost", "not-delivered"] as const) {
+      const card = new SimulatedNtag424({ uid: hex("04A1B2C3D4E5F6") });
+      let count = 0;
+      await assert.rejects(provisionCard(station(card, async (apdu) => {
+        if (count++ !== index) return card.transmit(apdu);
+        if (mode === "reply-lost") await card.transmit(apdu);
+        throw new Error("transport");
+      })), (error) => error instanceof ProvisionAborted && error.outcome === "stopped", `${mode} at command ${index}`);
+      const result = await provisionCard(station(card));
+      assert.equal(result.steps.at(-1), "key-0-check", `${mode} at command ${index}`);
+      assert.ok(card.keys.every((key, slot) => key.equals(reference.keys[slot])), `${mode} at command ${index}: keys`);
+    }
+  }
+
+  const unknown = new SimulatedNtag424({ uid: hex("04A1B2C3D4E5F6") });
+  unknown.keys[3] = Buffer.alloc(16, 0x33);
+  const sent: Buffer[] = [];
+  await assert.rejects(provisionCard(station(unknown, (apdu) => { sent.push(apdu); return unknown.transmit(apdu); })),
+    (error) => error instanceof ProvisionAborted && error.outcome === "quarantine");
+  assert.equal(sent.filter(isWrite).length, 0, "quarantine before any write");
+
+  const fresh = new SimulatedNtag424({ uid: hex("04A1B2C3D4E5F6") });
+  const noJournal = { ...station(fresh, (apdu: Buffer) => { sent.push(apdu); return fresh.transmit(apdu); }),
+    journal: async () => { throw new Error("disk full"); } };
+  sent.length = 0;
+  await assert.rejects(provisionCard(noJournal), (error) => error instanceof ProvisionAborted && error.step === "journal");
+  assert.equal(sent.filter(isWrite).length, 0, "nothing written without a journal entry");
 });

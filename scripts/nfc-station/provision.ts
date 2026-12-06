@@ -10,7 +10,7 @@
 // A key that is neither, any other file state, or a card that refuses the link write is quarantined (scripts/nfc-station/STATION.md). Otherwise the journal records the card BEFORE the first
 // write, and only the missing steps run. So a run that stops anywhere can be rerun with the same
 // root, ref and epoch, and the card finishes in the same state as an uninterrupted run.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { verifySunTap } from "../../src/lib/nfc/sun-verifier";
 import { buildFile02h, deriveCardKey, FILE_02H_LENGTH, KEY_SLOTS, PICC_OFFSET, SDM_MAC_OFFSET, SUN_PROFILE, type KeySlot } from "./layout";
 import {
@@ -35,7 +35,15 @@ export type Step =
   | "key-1" | "key-2" | "key-3" | "key-4" | "sun-readback" | "key-0" | "key-0-check";
 
 /** Durable per-card recovery inputs; written before the first write command. No key bytes. */
-export type JournalEntry = Readonly<{ cardRef: string; uidHex: string; epoch: number; step: Step }>;
+export type JournalEntry = Readonly<{ cardRef: string; uidHex: string; epoch: number; rootId: string; step: Step }>;
+
+/**
+ * A nonsecret identifier of the setup root (a truncated hash under its own label). It goes in every journal
+ * entry, so a resume can refuse a different setup key before any write. It reveals nothing about the root.
+ */
+export function setupRootId(root: Uint8Array): string {
+  return createHash("sha256").update("sph-nfc-root-id/v1\0").update(root).digest().subarray(0, 8).toString("hex");
+}
 
 export type ProvisionResult = Readonly<{
   uid: Buffer;
@@ -66,6 +74,8 @@ export type ProvisionInput = Readonly<{
   journal: (entry: JournalEntry) => Promise<void>;
   /** The UID the journal already holds for this ref, when resuming it. Another card on the reader stops the run. */
   expectedUidHex?: string;
+  /** The setup-root id the journal holds for this ref. A different root stops the run before any write. */
+  expectedRootId?: string;
   randomA?: () => Buffer;
 }>;
 
@@ -133,6 +143,9 @@ export async function provisionCard(input: ProvisionInput): Promise<ProvisionRes
   if (response.sw !== SW_NATIVE_OK) stop("GetVersion status");
   frames.push(response.data);
   const uid = identify(frames) ?? stop("not an NTAG 424 DNA");
+  if (input.expectedRootId !== undefined && input.expectedRootId !== setupRootId(input.root)) {
+    stop("the setup key is not the one this card was started with");
+  }
   if (input.expectedUidHex !== undefined && input.expectedUidHex !== uid.toString("hex")) {
     stop("the card on the reader is not the card this ref was started on");
   }
@@ -140,7 +153,7 @@ export async function provisionCard(input: ProvisionInput): Promise<ProvisionRes
   let journalReady = false;
   const record = async (name: Step) => {
     try {
-      await input.journal({ cardRef: input.cardRef, uidHex: uid.toString("hex"), epoch: input.epoch, step: name });
+      await input.journal({ cardRef: input.cardRef, uidHex: uid.toString("hex"), epoch: input.epoch, rootId: setupRootId(input.root), step: name });
     } catch {
       stop("journal not recorded");
     }

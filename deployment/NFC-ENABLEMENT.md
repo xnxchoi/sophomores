@@ -47,7 +47,10 @@ environment: a `NFC_TAP_KEY_*` entry is ignored, and the key file is the only so
 
 ## Batches
 
-- One sealed bundle holds at most 20 cards. The owner's 50 chips are three bundles.
+- One sealed bundle holds at most 10 cards. The owner's 50 chips are five bundles.
+- The phone clears its plaintext batch only after ops confirms the import of that exact
+  sealed file. The app clears by the revision it sealed; a batch that changed since is
+  refused and kept.
 - Both steps run as one-off containers from the **ops runner image**: the key-job runner
   image (`deployment/Dockerfile.key-grant`, built by `build-key-grant-image`, pulled by
   digest), which now also carries the NFC scripts. The app image has no scripts or tsx.
@@ -79,9 +82,14 @@ docker run --rm -it --pull=never --init --read-only --tmpfs /tmp:size=64m --netw
     grants in `deployment/ops/nfc-registry-role.sql` (read users/admins and the NFC tables; write the NFC tables;
     column-level UPDATE on `users.id` for the row locks; no DELETE, TRUNCATE or DDL). The verifier is set on the
     host, never in SQL. Hardy runs the SQL once, as the owner, after the migrations.
-  - **Env file.** `registry.env` holds `DATABASE_URI` for that role, `NFC_TAP_FINGERPRINT_SECRET` and
-    `NFC_TAP_KEY_FILE`. Owner `1000:1000` (the app uid), mode `0400`, mounted read-only, loaded in-process with
-    `node --env-file`. Never `docker --env-file`, and never shared with the key job.
+  - **Env file.** `registry.env` holds `DATABASE_URI` for that role, `NFC_TAP_FINGERPRINT_SECRET`,
+    `NFC_TAP_KEY_FILE` and `PAYLOAD_SECRET`. `PAYLOAD_SECRET` (at least 32 characters) must be the production
+    app's own `PAYLOAD_SECRET`, copied from the same secret store; the registry refuses to boot without it.
+    Owner `1000:1000` (the app uid), mode `0400`, mounted read-only, loaded in-process with `node --env-file`.
+    Never `docker --env-file`, and never shared with the key job.
+  - **Pool.** The registry process's pool is `max: 1`, matching the role's CONNECTION LIMIT 1. Every write runs in
+    one transaction on `req`; a query made outside `req` while a transaction holds the only client would wait
+    forever. `tests/nfc/registry.db.test.ts` must show that parallel calls complete.
   - **Proof.** `tests/nfc/registry.db.test.ts` runs stock, bind and revoke as this role on a disposable Postgres
     (owner for setup only) and passes. It does not yet prove the documented `docker run` command with a
     production-equivalent `registry.env`; that run is a separate step on a non-production database.
@@ -112,6 +120,18 @@ yet, and none of it has run on a real card.
 - The fingerprint secret never goes to the station. Registration runs on the ops
   host, where it is already loaded.
 
+- A setup key is created only on a phone with no setup history. If the key is missing
+  but history exists, the app refuses to create one, because a new key would orphan every
+  card set up with the old one. The owner restores it from the sealed setup-key backup.
+- A replacement phone has no journal (the custody folder is excluded from backups), so
+  it reads as a first phone and offers both Create and Restore. It must restore from the
+  sealed backup. A restore is refused when the backup's setup root does not match the
+  journal's roots on that phone.
+- The journal, batch and history are excluded from device backups. Every custody read
+  that fails throws; an unreadable journal or batch is never treated as empty.
+- The sealed batch leaves the phone by the share sheet (AirDrop to the Mac). Nothing else
+  leaves the phone.
+
 ## Hardy's list (order matters)
 
 1. Add `NFC_TAP_ENABLED`, `NFC_TAP_FINGERPRINT_SECRET` and `NFC_TAP_KEY_FILE` to the
@@ -130,4 +150,5 @@ yet, and none of it has run on a real card.
 - The key file is owned by the app user, mode `0600`, in a root-owned directory mounted
   read-only into the app. Review round 2 adds: the directory's group is the app's gid
   and its mode `0750`, so the app can reach the file.
-- 20 cards per bundle; the owner's 50 chips are three bundles.
+- 10 cards per bundle (cap approved by the owner, 6 Dec); the owner's 50 chips are five
+  bundles. The phone batch is cleared only after ops confirms the import.

@@ -11,8 +11,8 @@ const TAG = 16;
 const PBKDF2 = { iterations: 600_000, digest: "sha256" } as const;
 const KEY_BYTES = 32;
 
-/** Decision 3 (owner-approved plan): a batch is capped at 20 cards (40 env entries). */
-export const MAX_CARDS_PER_BATCH = 20;
+/** A batch is capped at 10 cards (20 env entries). The owner approved the cap of 10 on 6 Dec 2026. */
+export const MAX_CARDS_PER_BATCH = 10;
 
 const CARD_REF = /^[A-Za-z0-9_-]{21}[AQgw]$/;
 const HEX16 = /^[0-9a-f]{32}$/;

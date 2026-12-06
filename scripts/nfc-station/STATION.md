@@ -38,3 +38,17 @@ Put the card in the quarantine box with a label (UID from the journal, date, rea
 Don't register it, don't bundle it, and don't try other roots or epochs on it. A
 quarantined card is discarded unless the owner decides otherwise. No recovery path
 changes a non-factory key: no NXP example covers it, so it isn't in the station.
+
+## A torn journal line
+
+A crash in the middle of a journal append leaves an unterminated last line. The next write run on the phone
+repairs it before anything else: the torn bytes move to `journal-torn-<uuid>.bin` in the station's custody folder,
+and the journal keeps its complete lines. Nothing needs to be done by hand, and nothing is restored or deleted from
+the server side.
+
+Why this is safe: the journal line is synced before the card's first write, so an unfinished line means no card
+write began for that step. The card is re-read on its next run, and the run resumes from its own journal ref.
+
+The quarantine file is kept, excluded from device backups, and holds journal fields only (no key bytes). Do not paste
+its contents into a chat or a ticket. A complete journal line that does not parse is not repaired: the phone refuses
+writes until the owner looks at it, because that is not a crash shape.

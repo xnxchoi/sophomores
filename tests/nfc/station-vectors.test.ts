@@ -4,7 +4,7 @@ import test from "node:test";
 import { aes128Cmac } from "../../src/lib/nfc/aes-cmac";
 import { diversifyStationAes128Key } from "../../src/lib/nfc/station-diversification";
 import { buildFile02h, deriveCardKey, fixtureRoot, stationKeyInput } from "../../scripts/nfc-station/layout";
-import { provisionCard, ProvisionAborted } from "../../scripts/nfc-station/provision";
+import { provisionCard, ProvisionAborted, setupRootId } from "../../scripts/nfc-station/provision";
 import { SimulatedNtag424 } from "../../scripts/nfc-station/simulator";
 
 // The same JSON file drives the Swift provisioning core (tools/nfc-provisioner-ios). Any drift fails here.
@@ -132,6 +132,15 @@ test("17: an interrupted run is recovered by a rerun; unknown keys and a failed 
   await assert.rejects(provisionCard(station(foreign, (apdu) => { sent.push(apdu); return foreign.transmit(apdu); })),
     (error) => error instanceof ProvisionAborted && error.outcome === "quarantine");
   assert.equal(sent.filter(isWrite).length, 0, "a foreign payload is never overwritten");
+
+  // Resuming a ref under another setup key stops at identify: nothing is written, nothing is journaled.
+  const otherRoot = new SimulatedNtag424({ uid: hex("04A1B2C3D4E5F6") });
+  sent.length = 0;
+  await assert.rejects(provisionCard({ ...station(otherRoot, (apdu) => { sent.push(apdu); return otherRoot.transmit(apdu); }),
+    root: Buffer.alloc(16, 9), expectedRootId: setupRootId(fixtureRoot()) }),
+    (error) => error instanceof ProvisionAborted && error.step === "identify");
+  assert.equal(sent.filter(isWrite).length, 0, "another setup key: nothing written");
+  assert.equal(setupRootId(fixtureRoot()).length, 16, "root id is 8 bytes, hex");
 
   // Resuming a ref with another card on the reader stops before the journal or any write.
   const other = new SimulatedNtag424({ uid: hex("04FFFFFFFFFFFF") });

@@ -65,6 +65,27 @@ export const ProductPageFields: Field[] = [{
         { name: "note", type: "text", localized: true, maxLength: 120, label: label.productFormatNote },
       ] },
     ] },
+    // The edition's own sections under its details (owner, 6 Dec: each edition its own page, edited in Payload). One block
+    // type; its kind picks the composition the page draws. Empty: the edition's default sections (and their catalogue copy).
+    { type: "collapsible", label: label.productSectionSections, fields: [
+      { name: "sections", type: "blocks", maxRows: 8, label: label.productSections, admin: where(label.productSectionsHelp), blocks: [{
+        slug: "edition-section", labels: { singular: label.productSectionKind, plural: label.productSections }, fields: [
+          { name: "kind", type: "select", required: true, label: label.productSectionKind, options: [
+            { label: label.productSectionKindCover, value: "cover" },
+            { label: label.productSectionKindYearbook, value: "yearbook" },
+            { label: label.productSectionKindMembership, value: "membership" },
+            { label: label.productSectionKindTicket, value: "ticket" },
+            { label: label.productSectionKindBlend, value: "blend" },
+            { label: label.productSectionKindPlate, value: "plate" },
+            { label: label.productSectionKindCustom, value: "custom" },
+          ] },
+          { name: "title", type: "text", localized: true, maxLength: 80, label: label.productSectionTitle },
+          { name: "body", type: "textarea", localized: true, maxLength: 400, label: label.productSectionBody },
+          // Only the compositions that draw a photograph offer the field (cover, yearbook, blend); the others would ignore it.
+          { name: "image", type: "upload", relationTo: "media", label: label.productSectionImage,
+            admin: { condition: (_data: unknown, siblingData: { kind?: string } | undefined) => ["cover", "yearbook", "blend"].includes(siblingData?.kind ?? "") } },
+        ] }] },
+    ] },
     { type: "collapsible", label: label.productSectionAbout, fields: [
       { name: "about", type: "group", label: label.productAbout, fields: [
         { name: "heading", type: "text", localized: true, maxLength: 40, label: label.productAboutHeading, admin: { placeholder: english.Customer.components_commerce_book_offer.aboutTheAuthor } },

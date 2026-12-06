@@ -56,6 +56,7 @@ import * as migration_20261204_000100_toss_key_fingerprint from './20261204_0001
 
 import * as migration_20261206_030100_commerce_order_requests from "./20261206_030100_commerce_order_requests";
 import * as migration_20261206_030200_member_saved_addresses from "./20261206_030200_member_saved_addresses";
+import * as migration_20261206_140543_product_page_sections from "./20261206_140543_product_page_sections";
 
 export const migrations = [
   {
@@ -323,4 +324,5 @@ export const migrations = [
   { up: migration_20261205_010000_cart_quantity_intent.up, down: migration_20261205_010000_cart_quantity_intent.down, name: '20261205_010000_cart_quantity_intent' },
   { up: migration_20261206_030100_commerce_order_requests.up, down: migration_20261206_030100_commerce_order_requests.down, name: "20261206_030100_commerce_order_requests" },
   { up: migration_20261206_030200_member_saved_addresses.up, down: migration_20261206_030200_member_saved_addresses.down, name: "20261206_030200_member_saved_addresses" },
+  { up: migration_20261206_140543_product_page_sections.up, down: migration_20261206_140543_product_page_sections.down, name: "20261206_140543_product_page_sections" },
 ];

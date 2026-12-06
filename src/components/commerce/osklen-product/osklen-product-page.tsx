@@ -119,7 +119,7 @@ export function OsklenProductPage({ product, offer, content, related, ticketName
       {feature && <MaterialCard section={feature} photo={photos[1] ?? photos[0]} />}
     </section>
 
-    {offer.editionKind !== "book-only" && <EditionSections kind={offer.editionKind} photos={photos} ticketName={ticketName} />}
+    {(offer.editionKind !== "book-only" || content.sections.length > 0) && <EditionSections kind={offer.editionKind} photos={photos} ticketName={ticketName} sections={content.sections} />}
     {related.length > 0 && <section aria-labelledby="more-editions" className="mt-20">
       <h2 id="more-editions" className="text-center text-[17px] font-medium">{t("moreEditions")}</h2>
       <EditionsRail count={others.length}>

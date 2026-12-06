@@ -39,6 +39,11 @@ const contentSchema = z.object({
   })),
   formats: list(z.object({ label: z.string().min(1), url: optional(httpsURL), note: optional(z.string()), effect: optional(z.enum(["none", "hologram", "radio"])) }), 4),
   inclusions: list(z.object({ label: z.string().min(1), note: optional(z.string()) }), 8),
+  // The edition's own sections under its details (page.sections, one block type with a kind). None: its default sections.
+  sections: list(z.object({
+    kind: z.enum(["cover", "yearbook", "membership", "ticket", "blend", "plate", "custom"]),
+    title: optional(z.string().trim().min(1).max(80)), body: optional(z.string().trim().min(1).max(400)), image: optional(media),
+  }), 8),
   // The product's own dispatch schedule (products.dispatchSchedule, outside the page group), under [ Delivery ].
   dispatchSchedule: optional(z.string().trim().min(1)),
   praise: list(z.object({ quote: z.string().min(1).max(600), name: z.string().min(1), role: optional(z.string()), url: optional(httpsURL) }), 8),

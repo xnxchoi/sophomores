@@ -56,8 +56,17 @@ export function InvitationDialog({
     { kind: "messages" }];
   const position = order.findIndex((entry) =>
     entry.kind === step.kind && (entry.kind !== "question" || (step.kind === "question" && entry.index === step.index)));
+  // Leaving (owner, 6 Dec): easy until the phone check's message is issued; from then until done, Escape and backdrop
+  // clicks stay put and × asks once, in this dialog ("Leave now?"), before it closes.
+  const [leaving, setLeaving] = useState(false);
+  const guarded = phone.snapshot.challenge !== null && step.kind !== "done";
+  const closeButton = useRef<HTMLButtonElement | null>(null);
   const close = () => dialogRef.current?.close();
-  const go = (next: Step, towards: 1 | -1 = 1) => { setError(null); setDirection(towards); setStep(next); };
+  // Back from "Leave now?" to the step, with focus on × again (the focused button leaves with the view).
+  const stay = () => { setLeaving(false); requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true })); };
+  // × asks once; on "Leave now?" it goes back, like Escape. Only Leave closes.
+  const requestClose = () => (!guarded ? close() : leaving ? stay() : setLeaving(true));
+  const go = (next: Step, towards: 1 | -1 = 1) => { setError(null); setLeaving(false); setDirection(towards); setStep(next); };
   const back = position > 0 ? () => go(order[position - 1], -1) : null;
   const forward = () => (position + 1 < order.length ? go(order[position + 1]) : void submit());
 
@@ -107,7 +116,7 @@ export function InvitationDialog({
     // Opens with a short fade and a slight scale from the centre (@starting-style), the backdrop fading with it; the
     // timing is invitationDialogMotion.open, passed in as CSS variables.
     <dialog
-      className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border-0 bg-bleu-800 p-0 text-blanc backdrop:bg-card/80 backdrop:backdrop-blur-md transition-[opacity,scale] duration-(--dialog-open-duration) ease-(--dialog-open-ease) starting:open:scale-(--dialog-open-scale) starting:open:opacity-0 backdrop:transition-opacity backdrop:duration-(--dialog-open-duration) backdrop:ease-(--dialog-open-ease) starting:open:backdrop:opacity-0"
+      className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border border-blanc/15 bg-noir p-0 text-blanc backdrop:cursor-none backdrop:bg-card/80 backdrop:backdrop-blur-md transition-[opacity,scale] duration-(--dialog-open-duration) ease-(--dialog-open-ease) starting:open:scale-(--dialog-open-scale) starting:open:opacity-0 backdrop:transition-opacity backdrop:duration-(--dialog-open-duration) backdrop:ease-(--dialog-open-ease) starting:open:backdrop:opacity-0"
       style={{
         ["--dialog-open-duration" as string]: `${invitationDialogMotion.open.duration}s`,
         ["--dialog-open-ease" as string]: `cubic-bezier(${invitationDialogMotion.open.ease.join(",")})`,
@@ -116,18 +125,32 @@ export function InvitationDialog({
       aria-labelledby="invitation-dialog-heading"
       data-lenis-prevent
       ref={dialogRef}
-      onClose={onClose}
+      onClose={() => { setLeaving(false); onClose(); }}
+      // Escape never closes once the check is under way; on "Leave now?" it goes back to the step. Handled on keydown:
+      // Chrome makes a second cancel in a row uncancelable without a click between (close watcher), so preventing only
+      // the cancel event would let a double Escape close the dialog. onCancel stays as the fallback.
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !guarded) return;
+        event.preventDefault();
+        if (leaving) stay();
+      }}
+      onCancel={(event) => {
+        if (!guarded) return;
+        event.preventDefault();
+        if (leaving) stay();
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) close();
+        if (event.target === event.currentTarget && !guarded) close();
       }}
     >
-      {/* Arc's fields and buttons on the Teaser's ultramarine: its semantic tokens mapped to white, the way the sign-in
-          sheet maps them to its monochrome (account-phase-views.tsx). data-arc-control keeps the legacy global input rule
-          off Arc's inputs. */}
-      <div data-arc-control="" className="flex flex-col gap-6 p-7 [--accent-strong:white] [--accent-subtle:transparent] [--accent:white] [--background:var(--bleu-800)] [--border-strong:white] [--border:rgb(255_255_255/0.4)] [--foreground:white] [--leading-body:1.25rem] [--muted-foreground:var(--blanc)] [--muted:rgb(255_255_255/0.08)] [--surface-muted:rgb(255_255_255/0.08)] [--surface:transparent] [--text-muted:var(--blanc)] [--text-secondary:var(--blanc)]">
+      {/* Monochrome like the rest of the site (owner, 6 Dec: "why was the modal blue?"; was bleu-800): the sign-in
+          page's noir ground with a faint rule. Arc's fields and buttons have their semantic tokens mapped to white, the way
+          the sign-in sheet maps them to its monochrome (account-phase-views.tsx). data-arc-control keeps the legacy global
+          input rule off Arc's inputs. */}
+      <div data-arc-control="" className="flex flex-col gap-6 p-7 [--accent-strong:white] [--accent-subtle:transparent] [--accent:white] [--background:var(--noir)] [--border-strong:white] [--border:rgb(255_255_255/0.4)] [--foreground:white] [--leading-body:1.25rem] [--muted-foreground:var(--blanc)] [--muted:rgb(255_255_255/0.08)] [--surface-muted:rgb(255_255_255/0.08)] [--surface:transparent] [--text-muted:var(--blanc)] [--text-secondary:var(--blanc)]">
         <div className="flex items-center gap-1 font-sans text-teaser-caption leading-[1.1] text-blanc uppercase">
-          <TextButton onClick={close} autoFocus label={t("close")}>×</TextButton>
-          {back && step.kind !== "done" && <TextButton onClick={back} label={t("back")}>←</TextButton>}
+          <TextButton ref={closeButton} onClick={requestClose} autoFocus label={t("close")}>×</TextButton>
+          {back && step.kind !== "done" && !leaving && <TextButton onClick={back} label={t("back")}>←</TextButton>}
           <span className="ml-auto">
             {t("from")} <BrandMark className="h-[0.72em] align-baseline" />
             <span className="sr-only">{content.brandWordmark}</span>
@@ -136,12 +159,23 @@ export function InvitationDialog({
 
         {/* Each step arrives from the side it was asked for: forward from the right, Back from the left. */}
         <motion.div
-          key={step.kind === "question" ? `question-${step.index}` : step.kind}
+          key={leaving ? "leave" : step.kind === "question" ? `question-${step.index}` : step.kind}
           className="flex flex-col gap-6"
           initial={{ opacity: 0, x: invitationDialogMotion.stepX * direction }}
           animate={{ opacity: 1, x: 0 }}
           transition={invitationDialogMotion.step}
         >
+        {leaving ? (
+          <div className="flex flex-col gap-5">
+            <h2 id="invitation-dialog-heading" className="font-teaser-serif text-teaser-heading leading-[1.2]">{t("leaveTitle")}</h2>
+            <p className="font-sans text-teaser-body leading-[1.3]">{t("leaveDetails")}</p>
+            {/* Leave on the left, the way forward on the right. */}
+            <div className="grid grid-cols-2 gap-3">
+              <ActionButton className="w-full" variant="secondary" status="idle" label={t("leave")} type="button" onClick={close} />
+              <ActionButton className="w-full" status="idle" label={t("keepGoing")} type="button" autoFocus onClick={stay} />
+            </div>
+          </div>
+        ) : <>
         {step.kind === "question" && (
           <p className="font-sans text-teaser-label text-blanc tabular-nums" aria-live="polite">
             {t("questionStep", { current: step.index + 1, total: questions.length })}
@@ -198,6 +232,7 @@ export function InvitationDialog({
             <PrimaryButton type="button" onClick={close}>{t("close")}</PrimaryButton>
           </div>
         )}
+        </>}
         </motion.div>
       </div>
     </dialog>
@@ -236,8 +271,8 @@ function PrimaryButton({ children, loading = false, pendingLabel, ...props }: { 
   return <ActionButton className="w-full" status={loading ? "pending" : "idle"} label={children} pendingLabel={pendingLabel ?? children} announce={Boolean(pendingLabel)} {...props} />;
 }
 
-function TextButton({ children, label, onClick, autoFocus }: { children: ReactNode; label: string; onClick: () => void; autoFocus?: boolean }) {
-  return <Button variant="ghost" size="md" onClick={onClick} autoFocus={autoFocus} aria-label={label} className="min-h-11 min-w-11">{children}</Button>;
+function TextButton({ children, label, onClick, autoFocus, ref }: { children: ReactNode; label: string; onClick: () => void; autoFocus?: boolean; ref?: RefObject<HTMLButtonElement | null> }) {
+  return <Button ref={ref} variant="ghost" size="md" onClick={onClick} autoFocus={autoFocus} aria-label={label} className="min-h-11 min-w-11">{children}</Button>;
 }
 
 type PhoneState = ReturnType<typeof useMailHerePhone>;

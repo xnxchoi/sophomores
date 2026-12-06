@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePointerTargets } from "./use-pointer-targets";
 
 import { useInteractiveCursorHover } from "@/components/core/cursorWrapper";
@@ -62,8 +62,11 @@ export default function RP_Cursor() {
     const root = cursr.current;
     if (typeof root.showPopover !== "function") return;
     const raise = () => {
-      if (root.matches(":popover-open")) root.hidePopover();
-      root.showPopover();
+      // A browser that refuses the top layer keeps the old fixed cursor rather than taking the page down with it.
+      try {
+        if (root.matches(":popover-open")) root.hidePopover();
+        root.showPopover();
+      } catch { /* the cursor stays at its z-index */ }
     };
     raise();
     const dialogs = new MutationObserver((records) => {
@@ -72,7 +75,7 @@ export default function RP_Cursor() {
     dialogs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
     return () => {
       dialogs.disconnect();
-      if (root.matches(":popover-open")) root.hidePopover();
+      try { if (root.matches(":popover-open")) root.hidePopover(); } catch { /* already gone */ }
     };
   }, []);
   const isTouchDevice = useDeviceInfo(useShallow((r) => r.isTouchDevice));
@@ -101,13 +104,15 @@ export default function RP_Cursor() {
     []
   );
   const { rouge } = colors;
-  const [currentBase, setCurrentBase] = useState(colors[cursorTheme]);
-
-  useEffect(() => {
-    setCurrentBase(colors[cursorTheme]);
-  }, [cursorTheme, colors]);
   const theme = useTheme((r) => r.theme);
   const navIsOpen = useRPStore(useShallow((l) => l.navIsOpen));
+  // The ink (owner, 6 Dec: a black dot on dark). The cursor store starts "light" until the theme sync below runs, so
+  // until then the ink comes straight from the Theme store, which holds the page's own theme (a locked /pre-launch is
+  // dark) from the first render: the first painted frame is never the other ink.
+  const [inkSynced, setInkSynced] = useState(false);
+  const pageInk = theme ? (navIsOpen ? (theme === "light" ? "dark" : "light") : theme) : cursorTheme;
+  const inkTheme = inkSynced ? cursorTheme : pageInk;
+  const currentBase = colors[inkTheme];
 
   const [isEnabled, setIsEnabled] = useState(!(isTouchDevice && isMobile));
   useEffect(() => {
@@ -174,7 +179,8 @@ export default function RP_Cursor() {
 
   const [circleVariant, setCircleVariant] = useState<CircleKeys>("hidden");
 
-  useEffect(() => {
+  // Before paint, with the theme sync below: the first frame already has the page's ink.
+  useLayoutEffect(() => {
     const isFocus = cursorState === "FOCUS";
     const isDrag = cursorState === "DRAG";
     const isTC = !(isFocus || isDrag) && !!cursorState;
@@ -324,11 +330,14 @@ export default function RP_Cursor() {
   const setBaseCursorTheme = useCursor((l) => l.setBaseCursorTheme);
   const resetCursorTheme = useCursor((l) => l.resetCursorTheme);
 
-  useEffect(() => {
+  // Before paint (owner, 6 Dec: a black dot on dark): the store starts "light", and a passive effect left that ink on
+  // screen for a frame on a dark page such as /pre-launch. The Theme store's theme is the page's own from the first render.
+  useLayoutEffect(() => {
     if (!theme) return;
 
     setBaseCursorTheme(navIsOpen?(theme==='light'?'dark':'light'):theme);
      resetCursorTheme();
+    setInkSynced(true);
   }, [
     navIsOpen,
     resetCursorTheme,
@@ -348,11 +357,11 @@ export default function RP_Cursor() {
       popover="manual"
       // The popover's UA box (inset 0, auto margin, border, padding, Canvas colours, scrolling) is undone here; the
       // cursor keeps its own size and position.
-      className={cn("cursor rp__cursor will-change-transform right-auto bottom-auto m-0 overflow-visible border-0 bg-transparent p-0 text-inherit", {
+      className={cn("cursor rp__cursor will-change-transform pointer-events-none right-auto bottom-auto m-0 overflow-visible border-0 bg-transparent p-0 text-inherit", {
         text__cursor: isTextCursor,
         "show_cursor": isEnabled
       })}
-      data-theme={cursorTheme}
+      data-theme={inkTheme}
       data-state={cursorState || "null"}
       ref={cursr}
       aria-hidden={!0}
@@ -378,20 +387,14 @@ export default function RP_Cursor() {
               >
                 <m.span
                   data-themed="color, background-color"
-                  // The caption sits on near-clear glass; a soft shadow in the other ink keeps it readable over bright
-                  // imagery without changing the glass.
-                  className={cn(
-                    "pointer-events-none relative inline-block w-full origin-[50%_50%_0] text-center font-dots text-sm leading-none font-bold tracking-[0.05rem] whitespace-nowrap mix-blend-difference",
-                    cursorTheme === "dark"
-                      ? "[text-shadow:0_0_2px_var(--noir),0_0_4px_color-mix(in_oklab,var(--noir)_60%,transparent)]"
-                      : "[text-shadow:0_0_2px_var(--blanc),0_0_4px_color-mix(in_oklab,var(--blanc)_60%,transparent)]"
-                  )}
+                  // No glow (owner, 6 Dec: "Fuck glow"; the 20 Nov shadow in the other ink is gone, visibility trade-off accepted).
+                  className="pointer-events-none relative inline-block w-full origin-[50%_50%_0] text-center font-dots text-sm leading-none font-bold tracking-[0.05rem] whitespace-nowrap mix-blend-difference"
                   key={cursorState}
                   style={{
                     fontFeatureSettings: "normal",
                     fontVariationSettings: "normal"
                   }}
-                  data-theme={cursorTheme}
+                  data-theme={inkTheme}
                   // The label arrives with its caption, easing out, where it waited 0.15 s on a slow-starting curve.
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1, transition: { type: "tween", ...cursorCaptionMotion.enter } }}
@@ -407,16 +410,9 @@ export default function RP_Cursor() {
                 key={"not_text"}
                 viewBox="0 0 100 100"
                 style={{ backgroundColor: "transparent" }}
-                // Owner: "custom cursor only - we need to ensure we don't sacrifice visibility". Two soft shadows in the
-                // cursor's other ink (no new colour) keep the ring and dot separable on mid-tone imagery. Resting dot
-                // over the home glow (60 positions): worst 3.57:1, against 1.18:1 without. FOCUS there stays
-                // 2.40-2.75:1 at 4 nav links; owner accepted for now, 20 Nov (.tmp/cursor-visibility-20261120).
-                className={cn(
-                  "absolute top-0 left-0 z-[999] h-full w-full",
-                  cursorTheme === "dark"
-                    ? "[filter:drop-shadow(0_0_1.5px_var(--noir))_drop-shadow(0_0_1.5px_var(--noir))]"
-                    : "[filter:drop-shadow(0_0_1.5px_var(--blanc))_drop-shadow(0_0_1.5px_var(--blanc))]"
-                )}
+                // Ring and dot in one ink, no glow (owner, 6 Dec: "It glow now. Fuck glow ... outer circle and inner circle
+                // should same color"): white on dark, black on light; the 20 Nov drop-shadows in the other ink are gone.
+                className="absolute top-0 left-0 z-[999] h-full w-full"
               >
                 <m.circle
                   ref={oCircle}
@@ -447,7 +443,7 @@ export default function RP_Cursor() {
                 />
                 <m.circle
                   ref={iCircle}
-                  className="inline stroke-0"
+                  className="inline stroke-0 transition-[fill] duration-150 ease-out-power3"
                   cx={50}
                   cy={50}
                   variants={innerVariants}

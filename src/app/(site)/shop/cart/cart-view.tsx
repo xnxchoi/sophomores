@@ -28,6 +28,7 @@ export function CartView(props: CartProps) {
     <PageFrame title={title} layout={step === "sign-in" ? "wide" : "editorial"}>{children}</PageFrame>}
     cart={(cart) => <div className="max-w-[34rem] rounded-[21px] bg-muted/80 px-5 pt-6 pb-6 lg:justify-self-end">
       <ShopCartLines {...cart} osklen page />
+      <ShippingAndReturns />
     </div>} />;
 }
 
@@ -81,6 +82,14 @@ export function CartContents({ products, signedIn, initialCapabilities, signInOf
           onSignIn={member ? undefined : () => setView("sign-in")} />}
     </CommerceProvider>
   </> });
+}
+
+/** On the cart page in every state of the lines (loading, failed, empty or filled), under the card's lines. */
+function ShippingAndReturns() {
+  const t = useTranslations("Customer.components_commerce_cart");
+  return <Link href="/help/shipping" className="group/focus mt-4 inline-flex min-h-8 items-center text-[11px] uppercase tracking-[0.04em] underline decoration-current/40 underline-offset-4 hover:decoration-current pointer-coarse:min-h-11">
+    <FocusShape className="outline-offset-4">{t("shippingAndReturns")}</FocusShape>
+  </Link>;
 }
 
 /** The gate mounts its children only once the account step reports a signed-in member, so mounting here means sign-in finished. */

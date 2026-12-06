@@ -50,7 +50,7 @@ export default async function OrderDetailPage({
   const t = await getTranslations("Customer.app_site_me_orders_id_page");
   const invitations = await getTranslations("Customer.app_site_shop_invitations_page");
   const orders = await getTranslations("Customer.components_commerce_orders");
-  return <PageFrame title={t("title")} displayTitle>
+  return <PageFrame title={t("title")}>
     <Link href="/me/orders" prefetch={false} className="group/focus mb-6 inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{orders("backToOrders")}</FocusShape></Link>
     {detail.kind === "record" && detail.record.status === "awaiting-transfer" && transfer ? <TransferInstructions transfer={transfer} /> :
       detail.kind === "receipt" ? <InvoiceCertificate receipt={receiptWithoutDelivery(detail.receipt)} principal={receiptPrincipal(user)} deliveryShape={deliveryShape(detail.receipt)} /> :

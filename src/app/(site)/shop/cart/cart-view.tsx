@@ -21,7 +21,7 @@ import type { MemberCapabilities } from "@/lib/member-auth/contracts";
  */
 export function CartView(props: CartProps) {
   return <CartContents {...props} frame={({ title, step, children }) =>
-    <PageFrame title={title} displayTitle layout={step === "sign-in" ? "wide" : props.signInOffInReview ? "editorial" : "wide"}>{children}</PageFrame>} />;
+    <PageFrame title={title} layout={step === "sign-in" ? "wide" : props.signInOffInReview ? "editorial" : "wide"}>{children}</PageFrame>} />;
 }
 
 export type CartProps = {

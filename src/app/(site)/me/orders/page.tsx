@@ -21,7 +21,7 @@ export default async function OrderListPage() {
   const user = isReviewCopyRequest() ? null : await authenticateCommerceMember(await getPayload(), await headers());
   if (!user) redirect(memberMainSignInHref("/me/orders"));
   const t = await getTranslations("Customer.app_site_me_orders_page");
-  return <PageFrame title={t("title")} displayTitle>
+  return <PageFrame title={t("title")}>
     <CommerceOrders key={String(user.id)} customerID={String(user.id)} />
   </PageFrame>;
 }

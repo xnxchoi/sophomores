@@ -2,6 +2,9 @@ import { tossKeyFingerprint } from "../../../src/lib/commerce/toss/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import { Socket } from "node:net";
 import { pathToFileURL } from "node:url";
@@ -96,6 +99,9 @@ export async function openProofDatabase(push = true, continuations: ReadonlySet<
   // The database proof runner names a per-run volume; a standalone run keeps the fixed name.
   const volume = process.env.SPHMRS_PROOF_VOLUME || `${target.container}-data`;
   assert.equal(container.Mounts.some((mount) => mount.Name === volume && mount.Destination === "/var/lib/postgresql/data"), true);
+  // Upload names are checked against a media folder (Payload adds -1, -2 to a taken name): the proof gets its own empty one,
+  // so what earlier local runs left in the checkout's media/ cannot change a filename it asserts.
+  const mediaDir = mkdtempSync(join(tmpdir(), "sphmrs-proof-media-"));
   const config = await buildConfig({
     secret: randomUUID(), telemetry: false, admin: { user: "admins", disable: true },
     onInit: payloadOnInit(),
@@ -113,7 +119,7 @@ export async function openProofDatabase(push = true, continuations: ReadonlySet<
       { slug: "admins", auth: true, fields: [] },
       { slug: "users", fields: [{ name: "email", type: "email" }, { name: "name", type: "text" },
         { name: "emailVerified", type: "checkbox", defaultValue: false }, membershipStatus] },
-      { slug: "media", upload: { disableLocalStorage: true }, fields: [] }, MemberWallets, MemberWalletCatchUp,
+      { slug: "media", upload: { disableLocalStorage: true, staticDir: mediaDir }, fields: [] }, MemberWallets, MemberWalletCatchUp,
     ],
     jobs: { ...walletCatchUpJobs, ...hooks.jobs, deleteJobOnComplete: false },
     ...(hooks.localization ? { localization: hooks.localization } : {}),
@@ -141,6 +147,8 @@ export async function openProofDatabase(push = true, continuations: ReadonlySet<
     try { await closeReconciliationPool(payload); }
     catch (error) { failures.push(error); }
     try { await control.end(); }
+    catch (error) { failures.push(error); }
+    try { rmSync(mediaDir, { recursive: true, force: true }); }
     catch (error) { failures.push(error); }
     if (failures.length) throw new AggregateError(failures, "Isolated proof cleanup failed");
   };

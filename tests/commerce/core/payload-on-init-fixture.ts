@@ -3,9 +3,13 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import type { Config } from "payload";
+import { guardAuthLocalOperations } from "../../../src/payload/auth/guard-auth-local-operations";
 
 // Execute the exact config hook without importing credentials, plugins or .env.
 // The isolated DB fixture also uses this hook, not a test-only error listener.
+// The hook runs from its source text, so a module-level import it uses is not in scope: the ones it may use are listed here,
+// the real functions (no stand-ins), and one it uses that is not listed fails here by name, not mid-run as a ReferenceError.
+const imports = { guardAuthLocalOperations };
 export function payloadOnInit(
   consoleTarget: Pick<Console, "error"> = console,
   mode: "site" | "nfc-read" | "nfc-write" = "site",
@@ -28,11 +32,20 @@ export function payloadOnInit(
   assert.ok(config && ts.isObjectLiteralExpression(config));
   const hook = config.properties.find((property) => ts.isPropertyAssignment(property) && property.name.getText(source) === "onInit");
   assert.ok(hook && ts.isPropertyAssignment(hook), "Production Payload onInit must own driver error listeners");
+  const imported = new Set(source.statements.filter(ts.isImportDeclaration).flatMap((statement) => {
+    const bindings = statement.importClause?.namedBindings;
+    return bindings && ts.isNamedImports(bindings) ? bindings.elements.map((element) => element.name.text) : [];
+  }));
+  const used = new Set<string>();
+  const visit = (node: ts.Node): void => { if (ts.isIdentifier(node) && imported.has(node.text)) used.add(node.text); ts.forEachChild(node, visit); };
+  visit(hook.initializer);
+  const missing = [...used].filter((name) => !(name in imports));
+  assert.deepEqual(missing, [], `Production onInit uses ${missing.join(", ")}: add it to the imports in tests/commerce/core/payload-on-init-fixture.ts`);
   // onInit captures the pool binding; unrelated auth initializers would import real auth configuration.
   const compiled = ts.transpileModule(`(() => { let authPool; return ${hook.initializer.getText(source)}; })()`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
-  const onInit = runInNewContext(compiled, { console: consoleTarget });
+  const onInit = runInNewContext(compiled, { console: consoleTarget, ...imports });
   assert.equal(typeof onInit, "function", `${mode} must install the production storage error hook`);
   return onInit as NonNullable<Config["onInit"]>;
 }

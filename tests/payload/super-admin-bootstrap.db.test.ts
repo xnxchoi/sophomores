@@ -33,7 +33,7 @@ test("two instances with different bootstrap addresses promote exactly one first
     collections: [{ slug: "admins", auth: { disableLocalStrategy: true, strategies: [] }, hooks: { beforeChange: [async ({ data }) => { await widen(); return data; }] },
       // Mirrors src/payload/collections/admins: the local strategy is off, so email is declared explicitly.
       fields: [{ name: "email", type: "email", unique: true, required: true, index: true }, { name: "name", type: "text", required: true },
-        { name: "role", type: "select", required: true, defaultValue: "editor", options: ["admin", "editor", "staff"] }] }],
+        { name: "role", type: "select", required: true, defaultValue: "viewer", options: ["admin", "editor", "staff", "viewer"] }] }],
   });
   const first = await getPayload({ config: await config(true), key: randomUUID() });
   const closeFirst = capturePayloadTestLifecycle(first);
@@ -74,7 +74,8 @@ test("two instances with different bootstrap addresses promote exactly one first
       }));
       const staffPayload = Object.create(first, { betterAuth: { value: auth } });
       const ctx = await auth.$context;
-      for (const [email, expectedRole] of [[extra, "staff"], [other, null]] as const) {
+      // A verified staff address is provisioned as Team (view only), until a super admin promotes it (owner, 29 Nov).
+      for (const [email, expectedRole] of [[extra, "viewer"], [other, null]] as const) {
         await ctx.internalAdapter.createUser({ email, emailVerified: true, name: "Fixture" }, { method: "email-otp" });
         assert.equal((await post("/email-otp/send-verification-otp", { email, type: "sign-in" })).ok, true);
         const otp = codes.get(email);
@@ -103,7 +104,7 @@ test("two instances with different bootstrap addresses promote exactly one first
     const lookup = { collection: "admins" as const, overrideAccess: true, where: { email: { equals: doc.email } } };
     try {
       await afterChange({ doc, req } as Parameters<typeof afterChange>[0]);
-      assert.equal((await first.find({ ...lookup, req })).docs[0]?.role, "staff");
+      assert.equal((await first.find({ ...lookup, req })).docs[0]?.role, "viewer");
       assert.equal((await second.find(lookup)).totalDocs, 0, "another connection cannot see the uncommitted row");
     } finally {
       await killTransaction(req);

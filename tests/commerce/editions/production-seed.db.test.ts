@@ -38,7 +38,7 @@ test("the live shop's five editions seed once through Payload, and a rerun or a 
   // Dry run: the full plan, nothing written.
   const dry = await seedProductionEditions(req, { apply: false, saleStartsAt });
   assert.deepEqual([dry.applied, dry.status], [false, "planned"]);
-  assert.deepEqual(dry.editions.map(({ state }) => state), ["new", "new", "new"]);
+  assert.deepEqual(dry.editions.map(({ state }) => state), Array(5).fill("new"));
   // Without an owner-approved claim cutoff the event would stay unapproved for publication.
   assert.deepEqual([dry.event.desired.publicationApproved, dry.event.desired.claimCutoffAt], [false, DOORS_AT]);
   assert.deepEqual(dry.editions.map(({ product, option, variant }) => [product, option, variant]), Array(5).fill(["create", "create", "create"]));
@@ -84,11 +84,11 @@ test("the live shop's five editions seed once through Payload, and a rerun or a 
     data: { description: "Staff copy." } });
   const before = await offers();
   const rerun = await seedProductionEditions(req, { apply: true, saleStartsAt: "2026-12-05T00:00:00.000Z", claimCutoffAt });
-  assert.deepEqual(rerun.editions.map(({ product, option, variant }) => [product, option, variant]), Array(3).fill(["exists", "exists", "exists"]));
+  assert.deepEqual(rerun.editions.map(({ product, option, variant }) => [product, option, variant]), Array(5).fill(["exists", "exists", "exists"]));
   // Staff edits are kept and reported as drift, never treated as the seed's own values.
-  assert.deepEqual([rerun.status, rerun.editions.map(({ state }) => state)], ["complete", ["complete", "complete", "complete"]]);
+  assert.deepEqual([rerun.status, rerun.editions.map(({ state }) => state)], ["complete", Array(5).fill("complete")]);
   assert.deepEqual(rerun.editions.map(({ drift }) => drift),
-    [["product.description", "product.saleStartsAt"], ["product.saleStartsAt"], ["product.saleStartsAt"]]);
+    [["product.description", "product.saleStartsAt"], ...Array(4).fill(["product.saleStartsAt"])]);
   // The event predates the cutoff input, so it keeps its own (doors, unapproved) and reports them as drift.
   assert.deepEqual(rerun.event.drift, ["claimCutoffAt", "publicationApproved"]);
   assert.equal(rerun.ownerItems.some((item) => item.includes("not approved for publication")), true);

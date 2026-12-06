@@ -43,9 +43,10 @@ const STAGGER_ORDER = [5, 4, 0, 1, 3, 2] as const;
 /**
  * The fingerprint from the Hideaway's header control, whose arcs scan when the pointer enters its link and settle when
  * it leaves; without hover (touch) it scans once as it appears. The reading header's account pill wears it, and so does
- * Sign in in the site header and the phone bar (owner, 7 Dec: "why is it just sign in the boring version").
+ * Sign in in the site header and the phone bar (owner, 7 Dec: "why is it just sign in the boring version"). In the phone
+ * bar it is 16 px, the mode switch's size, so the two sit flush at either end (owner, 7 Dec: "nice and flush in the bottom").
  */
-export function FingerprintScan() {
+export function FingerprintScan({ className }: { className?: string }) {
   const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
@@ -111,7 +112,7 @@ export function FingerprintScan() {
     };
   }, []);
   return (
-    <svg ref={svgRef} width={14} height={14} viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+    <svg ref={svgRef} width={14} height={14} viewBox="0 0 24 24" aria-hidden="true" className={cn("size-3.5 shrink-0", className)}>
       {ARC_PATHS.map((path, index) => (
         <path key={path} data-arc={index} d={path} strokeWidth="1.5" className="fill-none stroke-current" strokeLinecap="round" strokeLinejoin="round" />
       ))}
@@ -153,7 +154,7 @@ export function ReadingAccountButton({ bar = false, signedIn = false, setup = fa
       target="_self"
       className={cn("rp_btn relative flex h-6 m-0 px-4 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color,scale]! duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] gap-2", open && "border-current", bar && "h-auto! border-0! bg-transparent! px-1! text-foreground/75! backdrop-blur-none! transition-[opacity]! active:scale-100 group-active:opacity-60")}
     >
-      <FingerprintScan />
+      <FingerprintScan className={cn(bar && "size-4")} />
       <span className="max-sm:sr-only">{label}</span>
     </Link>
     </HitArea>

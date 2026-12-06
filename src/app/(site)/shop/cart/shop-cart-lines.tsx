@@ -27,10 +27,12 @@ import { RotateCw } from "lucide-react";
  * Their mono becomes our sans. The state is Auth's useCommerceCartState; Checkout is exactly CommerceCart's (signed out,
  * it asks for sign-in first). Both views use the same quantity action and published limit.
  */
-export function ShopCartLines({ products, signedIn, onSignIn, osklen = false, freeShippingThresholdKRW = null, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
+export function ShopCartLines({ products, signedIn, onSignIn, osklen = false, page = false, freeShippingThresholdKRW = null, localPendingFor, resolveProducts, editionCheckoutHref, salesClosed = false }: {
   products: readonly CartProduct[]; signedIn: boolean; onSignIn?: () => void;
 /** The drawer's Osklen treatment (the bag drawer passes it); the editions column keeps stripe.press's. */
 osklen?: boolean;
+/** The cart page's own actions (the drawer has its own close): a way back to the shop when checkout can't proceed, and Shipping and returns. */
+page?: boolean;
 /** The free-shipping threshold (Payload, to connect later): without it no progress is drawn. */
 freeShippingThresholdKRW?: number | null;
   /** The browser's lines are being added to the account now (CartContents' transfer after sign-in). */
@@ -171,7 +173,9 @@ freeShippingThresholdKRW?: number | null;
           <Button variant="bare" type="button" disabled aria-describedby="shop-cart-checkout-closed" className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 focus-visible:outline-2 pointer-coarse:min-h-11 disabled:opacity-60">{t("continueToCheckout")}</Button>
           <p id="shop-cart-checkout-closed" className="mt-2 pl-3.5 text-[12px] leading-[1.5] text-muted-foreground">{!salesClosed && editionStockReason ? t(editionStockReason) : offer("purchaseNotOpen")}</p>
         </>
-        : checkoutAvailable && checkoutHref && <Link href={checkoutHref} className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:min-h-11">{t("continueToCheckout")}</Link>}
+        : checkoutAvailable && checkoutHref ? <Link href={checkoutHref} className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:min-h-11">{t("continueToCheckout")}</Link>
+          : page && <Link href="/shop" className="mt-[18px] flex w-full items-center justify-center rounded-[40px] px-3 py-2.5 text-[13px] uppercase leading-[1.4] tracking-[0.04em] shadow-[inset_0_0_0_0.8px_currentColor] outline-offset-4 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 pointer-coarse:min-h-11">{t("continueToShop")}</Link>}
+    {page && <Link href="/help/shipping" className="group/focus mt-4 inline-flex min-h-8 items-center text-[11px] uppercase tracking-[0.04em] underline decoration-current/40 underline-offset-4 hover:decoration-current pointer-coarse:min-h-11"><FocusShape className="outline-offset-4">{t("shippingAndReturns")}</FocusShape></Link>}
     {totalKRW !== null && <p className="mt-3 text-[12px] leading-[1.5] text-muted-foreground">{t("estimateDetail")}</p>}
     {quantityFailed && <p role="status" className="mt-3 text-[11px] leading-[1.5] text-muted-foreground">{t("quantityFailed")}</p>}
     {quantityStale && <p role="status" className="mt-3 text-[11px] leading-[1.5] text-muted-foreground">{t("quantityStale")}</p>}

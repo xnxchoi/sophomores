@@ -72,7 +72,7 @@ All of this is one coordinated production change window, from the baseline (step
    mkdir -m 700 "$B/new"; cp -p "$B"/run.args "$B"/new/run.args
    printf '%s\n' '--mount=type=bind,src=<HOST_KEY_DIR>,dst=/run/nfc-keys,readonly' >> "$B"/new/run.args
    diff "$B"/run.args "$B"/new/run.args        # expect exactly one added line
-   install -m 644 -o root -g root "$B"/new/run.args /etc/sophomores/production/run.args
+   cp -p "$B"/new/run.args /etc/sophomores/production/run.args   # -p keeps the live file's mode and owner
    ```
 
    The line is one argument. It is read-only and ends in `readonly`, as the swap's own mount does.
@@ -83,7 +83,7 @@ All of this is one coordinated production change window, from the baseline (step
    cp -p "$B"/app.env "$B"/new/app.env
    printf '%s\n' 'NFC_TAP_KEY_FILE=/run/nfc-keys/keys.json' >> "$B"/new/app.env
    diff "$B"/app.env "$B"/new/app.env           # expect exactly one added line; NFC_TAP_ENABLED stays 0
-   install -m 600 -o root -g root "$B"/new/app.env /etc/sophomores/production/app.env
+   cp -p "$B"/new/app.env /etc/sophomores/production/app.env
    ```
 
 5. **Release.** Courtney runs the documented release with the new digests. It migrates first and then swaps; the
@@ -134,8 +134,8 @@ Undo is a config rollback plus a release back to the previous verified digest. I
 
    ```sh
    (cd "$B" && sha256sum -c baseline.sha256)  || { echo "baseline does not verify: stop"; exit 1; }
-   install -m 644 -o root -g root "$B"/run.args /etc/sophomores/production/run.args
-   install -m 600 -o root -g root "$B"/app.env /etc/sophomores/production/app.env
+   cp -p "$B"/run.args /etc/sophomores/production/run.args
+   cp -p "$B"/app.env /etc/sophomores/production/app.env
    cmp /etc/sophomores/production/run.args "$B"/run.args && cmp /etc/sophomores/production/app.env "$B"/app.env
    ```
 

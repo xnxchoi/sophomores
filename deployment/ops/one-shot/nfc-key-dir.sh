@@ -176,7 +176,8 @@ baseline_intact() {
 stage() {
   local dir="$1" host="$2" gid="$3" new_app="$4" new_mig="$5" new_rel="$6" pair_rel counts st
   check_backup "$dir"
-  mkdir -p -m 700 "$dir/new" || fail "could not make $dir/new"
+  mkdir -p "$dir/new" || fail "could not make $dir/new"
+  chmod 700 "$dir/new" || fail "could not set the mode of $dir/new"
   printf '%s\n' "$host" > "$dir/new/host-key-dir.txt" || fail "could not record the key folder"
   printf '%s\n' "$gid" > "$dir/new/app-gid.txt" || fail "could not record the app group"
   pair_rel="$(pair_release "$new_app" "$new_mig")" || fail "the new pair cannot be used"

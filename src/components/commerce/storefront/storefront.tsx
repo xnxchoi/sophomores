@@ -63,20 +63,6 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
   </main>;
 }
 
-/** An edition without a photograph of its own: a plain line, its name, price and the way to its page (coordinator, 3 Dec:
- * "Plain lines … no box or plate"). */
-export function EditionLine({ href, title, price, soldOut }: { href: string; title: string; price: string; soldOut: string | null }) {
-  return <li className="border-t border-foreground/15 last:border-b">
-    <Link href={href} className="group/focus flex min-h-12 items-center justify-between gap-6 py-2 text-sm leading-[1.35] transition-opacity hover:opacity-70 max-md:text-[13px]">
-      <FocusShape className="min-w-0 font-medium [overflow-wrap:anywhere]">{title}</FocusShape>
-      <span className="shrink-0 text-right tabular-nums text-foreground/85">
-        {price}
-        {soldOut && <span className="ml-2 text-xs text-muted-foreground">{soldOut}</span>}
-      </span>
-    </Link>
-  </li>;
-}
-
 /** One edition's card: its photo (the second on hover where it has one, as Osklen's), then name and price on one line;
  * a feed photo's credit under it, outside the link.
  * `tall`: the rail's portrait card (Osklen's 408 x 567); the pair's is a little squarer, and on wider windows no taller

@@ -480,8 +480,9 @@ function CartLink({ count, label }: { count: number | null | "loading"; label: s
         <ShoppingBagIcon className="size-3.5 shrink-0" />
         {typeof count === "number" && count > 0 && <span className="absolute -top-1.5 -right-2 min-w-3.5 rounded-full bg-foreground px-[3px] text-center text-[9px] leading-[14px] text-background tabular-nums">{count}</span>}
       </span>
+      {/* The count chip bleeds right only: a left bleed covered the word's last letter (Hamlet, 7 Dec). */}
       <span className="whitespace-pre max-md:hidden">
-        {label}{known && <>{" "}<span className={cn("-mx-[3px] -my-px rounded-[2px] px-[3px] py-px tabular-nums transition-[background-color,color] duration-500 ease-out", count > 0 && "bg-foreground text-background")}>{count}</span></>}
+        {label}{known && <>{" "}<span className={cn("-mr-[3px] -my-px rounded-[2px] px-[3px] py-px tabular-nums transition-[background-color,color] duration-500 ease-out", count > 0 && "bg-foreground text-background")}>{count}</span></>}
       </span>
     </Link>
   );

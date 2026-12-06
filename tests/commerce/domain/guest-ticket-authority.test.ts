@@ -301,7 +301,7 @@ async function memberTicket(t: { after: (fn: () => void) => void }, deps: Partia
       }));
     };
   const links = () => fake.transaction(member, req => readEventPassLinks(req, fake.rows["commerce-admissions"][0], order, buyerID));
-  const back = `/me/orders/${order.id}/admissions#wallet-pass-unavailable`;
+  const back = `/shop/orders/${order.id}#wallet-pass-unavailable`;
   return { fake, fence, intent, open, links, calls, back, passOrigin, held, safe, origin, order, logs, setUpstream: (next: () => Response | Promise<Response>) => { upstream = next; },
     setHolder: (next: () => Promise<boolean>) => { holder = next; },
     base: `/api/commerce/orders/${order.id}/admissions/${admission.id}/wallet-pass` };

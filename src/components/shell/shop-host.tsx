@@ -1,17 +1,10 @@
 "use client";
 
-import { createContext, use, useCallback } from "react";
+import { use, useCallback } from "react";
 import { Link, type RPLinkProps } from "@/components/core/Link/Link";
+import { ShopHostContext } from "./shop-host-context";
 
-/**
- * The host's side of the shop split (src/lib/site-host/shop-host.ts), read once per request by the site layout:
- * `commerce` says whether this host shows the shop interface. The origins are configured server-side, never inferred
- * from the browser or a request's forwarding headers.
- * The default (no provider) is the single host: everything shows, links stay relative.
- */
-export const ShopHostContext = createContext<{ commerce: boolean; shopOrigin: string | null; mainOrigin: string | null }>(
-  { commerce: true, shopOrigin: null, mainOrigin: null }
-);
+export { ShopHostContext };
 
 /** Whether this host shows the cart button and the rest of the shop's interface. */
 export function useShowsCommerce(): boolean {

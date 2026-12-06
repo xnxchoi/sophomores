@@ -90,7 +90,6 @@ export const segmentNamespaces = {
     "Customer.components_commerce_cart",
     "Customer.components_commerce_orders",
     "Customer.components_commerce_after_sale",
-    "Customer.components_commerce_order_admissions",
     "Customer.components_settings_SettingsRail",
     "Customer.settingsControls",
     "Customer.settingsSections"
@@ -114,7 +113,6 @@ export const segmentNamespaces = {
     "Customer.components_commerce_invitation_claim",
     "Customer.components_commerce_offer",
     "Customer.components_commerce_order_admissions",
-    "Customer.components_commerce_orders",
     // The Osklen product page's add-to-cart and gallery controls (osklen-product/), and the storefront's caption.
     "Customer.components_commerce_storefront",
     // The credit on an art card that shows a photo from the Unsplash feed (core/UnsplashCredit).

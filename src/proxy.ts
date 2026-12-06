@@ -3,7 +3,7 @@ import { authMode, getPreviewConfig, isPreviewHost } from "@/lib/preview-auth/ru
 import { cookieToken, renewedSessionCookie, verifySession } from "@/lib/preview-auth/session";
 import { GATE_PATH, safeNextPath } from "@/lib/preview-auth/gate-path";
 import { nfcProxy } from "@/lib/nfc/page-request";
-import { isCommercePath, isSharedShopPath, requestHost, shopOrigin } from "@/lib/site-host/shop-host";
+import { isCommercePath, isSharedShopPath, isSitePagePath, requestHost, shopOrigin } from "@/lib/site-host/shop-host";
 import { staffAuthOrigin } from "@/lib/auth/review-editor-policy";
 import { bookRedirect } from "@/lib/site-host/book-gate";
 import { APPLE_CALLBACK_PATH } from "@/lib/auth/social-providers";
@@ -71,8 +71,7 @@ function isDocument(request: NextRequest): boolean {
   return (
     ["GET", "HEAD"].includes(request.method) &&
     !isRsc(request) &&
-    !/^\/(?:_next|api)(?:\/|$)/.test(pathname) &&
-    !/\.[^/]+$/.test(pathname) &&
+    isSitePagePath(pathname) &&
     (request.headers.get("sec-fetch-mode") === "navigate" || (request.headers.get("accept") ?? "").includes("text/html"))
   );
 }
@@ -139,8 +138,8 @@ function privatePageResponse(request: NextRequest, response: Response): Response
 }
 
 /**
- * The host split is for document navigation. Purchases go to the shop; account, membership and other pages go to
- * the main site. Sign-in and purchase policies work on both. NFC and preview authorization take precedence.
+ * The purchase journey, including order history, stays on the shop. Sign-in, identity, membership and editorial
+ * pages stay on the main site. Policies work on both. NFC and preview authorization take precedence.
  */
 function shopHostRedirect(request: NextRequest, mainOrigin: string): NextResponse | null {
   const shop = shopOrigin();

@@ -31,10 +31,10 @@ test("documents use the configured purchase or account host in production and ad
   const id = "6d6482f3-78c2-49ef-a041-b29e207a409e";
   const groups = [
     { owner: "shop", paths: ["/shop", "/shop/cart", "/shop/editions/cart", "/shop/checkout", "/shop/payment",
-      "/tickets", "/account/continue", "/shop/orders/" + id, "/shop/orders/" + id + "/receipt"] },
-    { owner: "main", paths: ["/", "/account", "/me", "/me/orders", "/me/orders/" + id,
-      "/me/orders/" + id + "/admissions", "/me/settings/account", "/welcome", "/events/edition-i", "/shopper", "/tickets-and-more"] },
-    { owner: "either", paths: ["/sign-in", "/terms", "/privacy", "/refund", "/help", "/help/shipping"] }
+      "/tickets", "/account/continue", "/shop/orders/" + id, "/me/orders", "/me/orders/" + id, "/me/settings/addresses"] },
+    { owner: "main", paths: ["/", "/account", "/sign-in", "/me", "/me/settings", "/me/settings/account",
+      "/me/settings/security", "/welcome", "/events/edition-i", "/shopper", "/tickets-and-more"] },
+    { owner: "either", paths: ["/terms", "/privacy", "/refund", "/help", "/help/shipping"] }
   ];
   for (const apex of ["sophomores.co", "preview.sophomores.co"]) {
     const shop = "shop." + apex;
@@ -75,11 +75,11 @@ test("documents use the configured purchase or account host in production and ad
 
   process.env.SHOP_HOST = "shop.sophomores.co";
   process.env.NEXT_PUBLIC_SERVER_URL = "https://sophomores.co";
-  const head = await proxy(new NextRequest("https://shop.sophomores.co/me/orders?from=email", {
-    method: "HEAD", headers: { host: "shop.sophomores.co", accept: "text/html" }
+  const head = await proxy(new NextRequest("https://sophomores.co/me/orders/" + id + "?from=email", {
+    method: "HEAD", headers: { host: "sophomores.co", accept: "text/html" }
   }));
   assert.equal(head.status, 307);
-  assert.equal(head.headers.get("location"), "https://sophomores.co/me/orders?from=email");
+  assert.equal(head.headers.get("location"), "https://shop.sophomores.co/me/orders/" + id + "?from=email");
   delete process.env.SHOP_HOST;
   const single = await proxy(new NextRequest("https://sophomores.co/shop/checkout", {
     headers: { host: "sophomores.co", accept: "text/html" }

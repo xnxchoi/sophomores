@@ -8,7 +8,6 @@ import { useTranslations } from "next-intl";
 
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { SiteHostLink } from "@/components/shell/shop-host";
 import { Link } from "@/components/core/Link/Link";
 import { useCart, useEcommerce, usePayments } from "@payloadcms/plugin-ecommerce/client/react";
 import Script from "next/script";
@@ -215,7 +214,7 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
     try { clearMatchingIntent(value); }
     finally {
       // Re-enter the member-owned private page; never retain bank details in browser storage.
-      window.location.replace("/shop/orders/" + encodeURIComponent(id) + "/receipt");
+      window.location.replace("/me/orders/" + encodeURIComponent(id));
     }
   }
   async function confirm(value: PaymentIntent) {
@@ -427,7 +426,7 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
     <header className="border-t border-border pt-4"><h2 className="text-[13px] font-medium leading-none">{t(nativeQuote || guestQuote ? 'paymentMethod' : 'payment')}</h2></header>
     <p role="status" aria-live="polite" className="min-h-10 max-w-prose empty:hidden text-sm leading-relaxed wrap-anywhere text-foreground">{message || (stored === null ? t('paymentNeedsBrowserStorageEnableItAndReload') : stored && !intent ? t('savedPaymentInformationIsUnreadableContactSupportBeforeMaking') : reviewHold ? t('thisPaymentNeedsReviewContactSupportBeforeTryingAgain') : discovery.state === "error" ? t('existingPaymentsCouldNotBeCheckedTryAgainBefore') : recovery && !intent && discovery.state === "ready" && !discovery.attempts.length ? t('noUnresolvedPaymentAttemptWasFoundForThisAccount') : retained && providerUnavailable ? t('paymentsCannotBeCheckedNowAttemptKept') : paidPending ? t('paidConfirmationPending') : retained ? t('aPaymentAttemptIsSavedNothingWillReopenAutomatically') : discovery.state === "loading" ? t('checkingExistingPayments') : "")}</p>
     {!retained && discovery.attempts.length > 0 && <div><h3 className="pb-3 text-base">{t('existingPaymentAttempts')}</h3>
-      {discovery.attempts.map((attempt) => attempt.awaitingTransfer && attempt.orderID ? <Link key={attempt.transactionID} prefetch={false} href={"/shop/orders/" + attempt.orderID + "/receipt"}
+      {discovery.attempts.map((attempt) => attempt.awaitingTransfer && attempt.orderID ? <Link key={attempt.transactionID} prefetch={false} href={"/me/orders/" + attempt.orderID}
         onClick={() => {
           // One placed order consumes this cart; a lost prepare response may have saved only its original request ID.
           if (intent && !intent.transactionID && intent.cartID === attempt.cartID) clearMatchingIntent(intent);
@@ -472,6 +471,6 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
         {t('orderReference')}<span className="wrap-anywhere tabular-nums">{orderID}</span>
       </p>
       <CopyButton value={orderID} label={t('copyOrderReference')} className="min-h-12!" />
-    </div><div className="flex flex-wrap items-center gap-x-6 gap-y-2"><Link href={"/shop/orders/" + orderID + "/receipt"} prefetch={false} className="inline-flex h-[42px] items-center justify-center rounded-md bg-foreground px-5 text-base font-medium text-background outline-offset-4 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-foreground">{t('viewOrder')}</Link><SiteHostLink site="main" href={"/me/orders/" + orderID + "/admissions"} className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4 group-focus-visible/focus:outline-foreground">{t('manageGuestAdmissions')}</FocusShape></SiteHostLink></div></div>}
+    </div><div className="flex flex-wrap items-center gap-x-6 gap-y-2"><Link href={"/me/orders/" + orderID} prefetch={false} className="inline-flex h-[42px] items-center justify-center rounded-md bg-foreground px-5 text-base font-medium text-background outline-offset-4 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-foreground">{t('viewOrder')}</Link><Link href={"/shop/orders/" + orderID} className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4 group-focus-visible/focus:outline-foreground">{t('manageGuestAdmissions')}</FocusShape></Link></div></div>}
   </section>;
 }

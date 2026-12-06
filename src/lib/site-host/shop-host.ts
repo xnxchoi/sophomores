@@ -30,12 +30,18 @@ export function showsCommerce(headers: Headers): boolean {
   return host === null || requestHost(headers) === host;
 }
 
-/** Direct purchase pages, not the member's order history or settings. */
+/** The purchase journey includes post-purchase orders and saved shipping addresses. */
 export function isCommercePath(pathname: string): boolean {
-  return /^\/(shop|tickets)(\/|$)/.test(pathname) || /^\/account\/continue\/?$/.test(pathname);
+  return /^\/(?:shop|tickets|me\/orders)(?:\/|$)/.test(pathname)
+    || /^\/(?:account\/continue|me\/settings\/addresses)\/?$/.test(pathname);
 }
 
-/** The sign-in entry point and the existing purchase-policy links are usable on either host. */
+/** Existing policy links are useful on both the brand website and the shop. */
 export function isSharedShopPath(pathname: string): boolean {
-  return /^\/(sign-in|terms|privacy|refund|help(?:\/shipping)?)\/?$/.test(pathname);
+  return /^\/(?:terms|privacy|refund|help(?:\/shipping)?)\/?$/.test(pathname);
+}
+
+/** An HTML page path, not an API endpoint, a framework internal route or a file. */
+export function isSitePagePath(pathname: string): boolean {
+  return !/^\/(?:_next|api)(?:\/|$)/.test(pathname) && !/\.[^/]+$/.test(pathname);
 }

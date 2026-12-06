@@ -21,7 +21,7 @@ const passFailedMarker = "#wallet-pass-unavailable";
 const admissionsSchema = z.array(admissionSchema).max(3);
 const issuedClaimSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), expiresAt: z.iso.datetime({ offset: true }) });
 
-export function OrderAdmissions({ orderID, purchaseOrigin }: { orderID: string; purchaseOrigin: string | null }) {
+export function OrderAdmissions({ orderID }: { orderID: string }) {
   const t = useTranslations('Customer.components_commerce_order_admissions');
   const [state, setState] = useState<{ status: "loading" | "error" | "ready"; admissions: z.infer<typeof admissionsSchema> }>({ status: "loading", admissions: [] });
   const [retry, setRetry] = useState(0);
@@ -54,11 +54,11 @@ export function OrderAdmissions({ orderID, purchaseOrigin }: { orderID: string; 
     {state.status === "error" && <LoadFailure title={t('theseAdmissionsCouldNotBeLoadedCheckThatYou')} titleAs="p" titleRole="status"
       retry={() => setRetry((value) => value + 1)} retryLabel={t('retryAdmissions')} />}
     {state.status === "ready" && state.admissions.length === 0 && <p role="status" className="rounded-2xl border border-border bg-card p-5 text-sm leading-6 text-muted-foreground sm:p-6">{t('noAdmissionsAreAvailableForThisOrder')}</p>}
-    {state.status === "ready" && <div className="grid min-w-0 gap-4">{state.admissions.map((admission) => <AdmissionCard key={admission.admissionID} admission={admission} purchaseOrigin={purchaseOrigin} />)}</div>}
+    {state.status === "ready" && <div className="grid min-w-0 gap-4">{state.admissions.map((admission) => <AdmissionCard key={admission.admissionID} admission={admission} />)}</div>}
   </section>;
 }
 
-function AdmissionCard({ admission, purchaseOrigin }: { admission: z.infer<typeof admissionSchema>; purchaseOrigin: string | null }) {
+function AdmissionCard({ admission }: { admission: z.infer<typeof admissionSchema> }) {
   const t = useTranslations('Customer.components_commerce_order_admissions');
   const nameID = useId();
   const [name, setName] = useState(admission.name ?? "");
@@ -83,7 +83,7 @@ function AdmissionCard({ admission, purchaseOrigin }: { admission: z.infer<typeo
       if (action === "assign-name") { z.object({ success: z.literal(true) }).parse(result); setSavedName(name.trim()); setMessage(t('guestNameSaved')); }
       else {
         const issued = issuedClaimSchema.parse(result);
-        const link = new URL("/shop/invitations/claim", purchaseOrigin ?? window.location.origin);
+        const link = new URL("/shop/invitations/claim", window.location.origin);
         link.hash = "token=" + issued.token;
         setClaim((previous) => ({ url: link.href, expiresAt: issued.expiresAt, revision: (previous?.revision ?? 0) + 1 }));
         setMessage(t('shareThisPrivateLinkOnlyWithTheGuestTaking'));

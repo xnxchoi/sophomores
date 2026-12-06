@@ -26,7 +26,7 @@ type Fail = (status: number) => Response;
  */
 function failureFor(req: { headers: Headers }, orderID: string): Fail {
   if (req.headers.get("sec-fetch-mode") !== "navigate" || req.headers.get("accept") === "application/json") return unavailable;
-  const back = `/me/orders/${orderID}/admissions#wallet-pass-unavailable`;
+  const back = `/shop/orders/${orderID}#wallet-pass-unavailable`;
   return () => new Response(null, { status: 303, headers: { ...privateHeaders, Location: back } });
 }
 const appleType = "application/vnd.apple.pkpass";

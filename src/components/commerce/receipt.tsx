@@ -29,8 +29,8 @@ export async function TransferInstructions({ transfer }: { transfer: NonNullable
   </section>;
 }
 
-export async function InvoiceCertificate({ receipt, principal, deliveryShape, orderHref, purchase }: {
-  receipt: Omit<OrderReceipt, "address" | "fulfillment">; principal: string; deliveryShape: DeliveryShape; orderHref: string; purchase: boolean;
+export async function InvoiceCertificate({ receipt, principal, deliveryShape }: {
+  receipt: Omit<OrderReceipt, "address" | "fulfillment">; principal: string; deliveryShape: DeliveryShape;
 }) {
   const t = await getTranslations("Customer.components_commerce_orders");
   const download = "/api/invoice/pdf?order=" + encodeURIComponent(receipt.id);
@@ -45,15 +45,15 @@ export async function InvoiceCertificate({ receipt, principal, deliveryShape, or
       <div className="mt-3 flex flex-wrap items-center gap-x-5">
         <a href={download} className="group/focus inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-4">{t("receipt.download")}</FocusShape></a>
         <a href={download + "&view=inline"} className="group/focus inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-4">{t("receipt.open")}</FocusShape></a>
-        <ReceiptShare href={orderHref} label={t("receipt.copyLink")} />
+        <ReceiptShare orderID={receipt.id} label={t("receipt.copyLink")} />
       </div>
     </header>
-    <InvoicePanel receipt={receipt} purchase={purchase} />
+    <InvoicePanel receipt={receipt} />
     <div className="mt-8"><ReceiptDelivery key={principal + ":" + receipt.id} orderID={receipt.id} principal={principal} shape={deliveryShape} /></div>
   </section>;
 }
 
-async function InvoicePanel({ receipt, purchase }: { receipt: Omit<OrderReceipt, "address" | "fulfillment">; purchase: boolean }) {
+async function InvoicePanel({ receipt }: { receipt: Omit<OrderReceipt, "address" | "fulfillment"> }) {
   const [locale, t] = await Promise.all([getLocale(), getTranslations("Customer.components_commerce_orders")]);
   const money = new Intl.NumberFormat(locale, { style: "currency", currency: receipt.currency });
   const date = new Intl.DateTimeFormat(locale, { timeZone: "Asia/Seoul", dateStyle: "long" }).format(new Date(receipt.createdAt));
@@ -67,7 +67,7 @@ async function InvoicePanel({ receipt, purchase }: { receipt: Omit<OrderReceipt,
       <ReceiptRow label={t("shippingFee")}>{money.format(receipt.shippingAmount)}</ReceiptRow>
       <ReceiptRow label={t("recordedAmount")}><strong className="text-lg font-medium">{money.format(receipt.totalAmount)}</strong></ReceiptRow>
     </dl>
-    {!purchase && (benefits.membershipSignet || benefits.freeLaunchTicket) && <section className="border-b border-border pb-6">
+    {(benefits.membershipSignet || benefits.freeLaunchTicket) && <section className="border-b border-border pb-6">
       <h3 className="text-xl">{t("receipt.benefits")}</h3>
       <ul className="mt-3 space-y-2 text-sm">
         {benefits.membershipSignet && <li>{t("receipt.signet")}</li>}
@@ -75,7 +75,7 @@ async function InvoicePanel({ receipt, purchase }: { receipt: Omit<OrderReceipt,
         {benefits.privateBlend && <li>{t("receipt.privateBlend")}</li>}
         {benefits.cardCustomization && <li>{t("receipt.cardCustomization")}</li>}
       </ul>
-      {benefits.freeLaunchTicket && <Link href={"/me/orders/" + receipt.id + "/admissions"} prefetch={false} className="group/focus mt-2 inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-4">{t("openAdmissions")}</FocusShape></Link>}
+      {benefits.freeLaunchTicket && <Link href={"/shop/orders/" + receipt.id} prefetch={false} className="group/focus mt-2 inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-4">{t("openAdmissions")}</FocusShape></Link>}
     </section>}
   </div>;
 }

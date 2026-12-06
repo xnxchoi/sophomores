@@ -45,12 +45,13 @@ running_keys_match() {
 
 sudo_io_off() {
   local matches policy rc=0
+  local io_flags='log_(input|output|stdin|stdout|stderr|ttyin|ttyout)|iolog'
   [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || return 1
   LC_ALL=C visudo -c >/dev/null 2>&1 || return 1
-  matches="$(grep -Eir '^[[:blank:]]*[^#[:blank:]].*(log_input|log_output|iolog)' /etc/sudoers /etc/sudoers.d)" || rc=$?
+  matches="$(grep -Eir "^[^#]*($io_flags)" /etc/sudoers /etc/sudoers.d)" || rc=$?
   [ "$rc" = 1 ] && [ -z "$matches" ] || return 1
   policy="$(LC_ALL=C sudo -n -ll -U "$SUDO_USER" 2>&1)" || return 1
-  ! grep -Eiq 'log_input|log_output|iolog' <<<"$policy"
+  ! grep -Eiq "$io_flags" <<<"$policy"
 }
 
 finish_accepted() {
@@ -113,7 +114,7 @@ restore_test() {
 }
 
 [ "$(id -u)" = 0 ] || die "run as root"
-[ "$#" -le 2 ] || die "use --check, --apply <operator-member-uuid> or --undo"
+[ "$#" -le 1 ] || die "use --check, --apply or --undo"
 root_file "$ENV" 600 && root_file "$CONF" 600 && root_file "$SWAP" 755 && root_file "$RELEASE" 755 ||
   die "production files missing or unsafe"
 [ "$(readlink -f -- "$RECOVER")" = "$SWAP" ] &&
@@ -141,10 +142,9 @@ case "${1:---check}" in
   *) die "use --check, --apply or --undo" ;;
 esac
 
-[ "$#" = 2 ] && [[ "$2" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]] || die "provide the operator's member UUID"
 sudo_io_off || die "sudo input/output logging could not be ruled out"
 preflight
-[ ! -t 0 ] || die "pipe the client and secret on stdin; do not type them into the installer"
+[ ! -t 0 ] || die "pipe the two member UUIDs and two keys on stdin"
 exec 8<>/dev/tty || die "apply requires an attended terminal for payment/refund smoke"
 install -d -m 700 "$OPS"
 RUN="$(mktemp -d "$OPS/run.XXXXXXXX")"
@@ -172,7 +172,7 @@ sync "$STATE"
 stage="$RUN/live.env"
 install -d -m 755 "$GATE"
 sync "$GATE" "$STATE"
-timeout 60 python3 "$SRC/20261206-toss-live-env.py" stage "$ENV" "$2" > "$stage" || die "live widget input rejected"
+timeout 60 python3 "$SRC/20261206-toss-live-env.py" stage "$ENV" > "$stage" || die "member allowlist or live widget input rejected"
 install_env "$stage"
 rm -f -- "$stage"; stage=""
 "$SWAP" production "$IMAGE" --lock-held --refresh-env </dev/null

@@ -449,13 +449,13 @@ d start "$CAND_ID"
 step "check candidate"
 healthy "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not 2xx with the new release)"; restore; }
 if [ "$REFRESH_ENV" = 1 ]; then
-  grep '^TOSS_LIVE_CUTOVER_OPERATOR_ID=' "$ENV_FILE" | DOCKER_TIMEOUT=15 d exec -i "$CAND_ID" node -e "
-    const expected='TOSS_LIVE_CUTOVER_OPERATOR_ID='+process.env.TOSS_LIVE_CUTOVER_OPERATOR_ID;
+  grep '^TOSS_LIVE_CUTOVER_MEMBER_IDS=' "$ENV_FILE" | DOCKER_TIMEOUT=15 d exec -i "$CAND_ID" node -e "
+    const expected='TOSS_LIVE_CUTOVER_MEMBER_IDS='+process.env.TOSS_LIVE_CUTOVER_MEMBER_IDS;
     if(require('node:fs').readFileSync(0,'utf8').trimEnd()!==expected) process.exit(1);
     fetch('http://127.0.0.1:3000$HEALTH_PATH').then(async r => {
       process.exit(r.ok && (await r.json()).cutoverRestricted === true ? 0 : 1)
     }, () => process.exit(1))
-  " || { STEP="check candidate (operator-only checkout not confirmed)"; restore; }
+  " || { STEP="check candidate (restricted checkout not confirmed)"; restore; }
 fi
 step "check rollback target"
 rollback="$(previous_readiness "$OLD_ID" "$OLD_RELEASE")"

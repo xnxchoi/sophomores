@@ -17,12 +17,15 @@ an hour; the installer gives the owner 30 minutes after the swap for the smoke.
   eligible checkout total, not an invented price or a discount. Do not use a
   personalised edition, event bundle, or bank transfer. If no qualifying order
   exists, arrange one with the owner before cutting over.
-- Have a signed-in owner buyer account with valid checkout details, its verified
-  Payload member UUID (not the email or auth subject), the owner's
-  own card, and a separate authorized staff session ready in the Vault. Check the
+- Have a signed-in owner buyer account with valid checkout details, the owner's
+  own card, and a separate authorized staff session ready in the Vault. Verify
+  the owner and dedicated Toss reviewer can each sign in on the public shop.
+  Privately identify their two distinct Payload member UUIDs, not their emails
+  or authentication subjects. Follow the [Toss review path](../docs/qa/auth-payment-nfc/toss-review-path.md)
+  for account setup. Do not pass reviewer login credentials to the installer. Check the
   live webhook destination is the configured production Toss endpoint. Note
   pending TEST attempts: the exact-key fence does not move them to LIVE. Check
-  that the reviewed release containing the operator-only checkout gate is
+  that the reviewed release containing the restricted checkout gate is
   already serving with TEST credentials. Deploy that release separately first;
   the installer will not change the running image or accept a candidate that
   cannot prove its gate. Do not combine this with migrations,
@@ -38,7 +41,8 @@ an hour; the installer gives the owner 30 minutes after the swap for the smoke.
 ## Check and switch
 
 Run from the reviewed, root-controlled checkout. Before collecting keys, verify
-sudo I/O logging is off: no active `log_input`, `log_output`, or `iolog*`
+sudo I/O logging is off: no active `log_input`, `log_output`, `log_stdin`, `log_stdout`,
+`log_stderr`, `log_ttyin`, `log_ttyout`, or `iolog*`
 settings in `/etc/sudoers` or `/etc/sudoers.d`, and no such option or command
 tag in the operator's effective `sudo -ll` policy. This check validates sudoers
 with `visudo -c`, searches those files, and checks effective policy. If it
@@ -57,23 +61,26 @@ stdin-password mode:
 ```bash
 (
   set +x
-  read -rp 'Verified owner member UUID: ' operator </dev/tty
+  read -rsp 'Verified owner member UUID: ' owner </dev/tty; printf '\n' >/dev/tty
+  read -rsp 'Verified Toss reviewer member UUID: ' reviewer </dev/tty; printf '\n' >/dev/tty
   read -rsp 'Toss live widget client key: ' client </dev/tty; printf '\n' >/dev/tty
   read -rsp 'Toss live widget secret key: ' secret </dev/tty; printf '\n' >/dev/tty
-  printf '%s\n' "$client" "$secret" |
-    sudo -n bash deployment/ops/one-shot/20261206-toss-live-cutover.sh --apply "$operator"
+  printf '%s\n' "$owner" "$reviewer" "$client" "$secret" |
+    sudo -n bash deployment/ops/one-shot/20261206-toss-live-cutover.sh --apply
 )
 ```
 
 The installer locks against other deploys, backs up TEST to a root-only run
-directory and atomically stages mode, two keys, and the temporary operator
+directory and atomically stages mode, two keys, and the temporary two-member
 allowlist. Deploy swap uses
 the exact running image digest, stages and checks the new container, and keeps
 the original TEST container under `-toss-test`, without replacing the
 pre-cutover `-previous` container. The installer checks the running credentials
 against the staged file without returning their values. It never calls Toss.
-The signed-in owner alone can start or resume checkout during the smoke; other
-buyers see purchasing is not open. Do not announce sales until the gate opens
+The signed-in owner and dedicated Toss reviewer can start or resume checkout
+during the smoke; other buyers see purchasing is not open. The reviewer may
+inspect the window without entering card details. Only the owner makes the
+real smoke payment. Do not announce sales until the gate opens
 after acceptance.
 
 ## Owner-only smoke
@@ -96,8 +103,10 @@ after acceptance.
    attempts. Cross-check payment/order IDs, amounts and statuses against all
    LIVE payments, authorisations and in-flight entries in the Toss console
    for that window. A ledger-only attempt still needs an explicit disposition;
-   a console-only payment or unknown state is not a pass. Expect only the
-   owner's attempt, fully refunded in both records, with nothing in flight.
+   a console-only payment or unknown state is not a pass. Include the owner's
+   fully refunded payment and every attempt from the reviewer account, even
+   one that only reached the card window. Do not accept while anything is in
+   flight, or if any attempt belongs to an account outside the allowlist.
    Keep the reconciliation private; record the result, not customer details.
 5. Only then does Courtney enter `PASS`. The installer records acceptance,
    opens checkout, and verifies the app reports the gate open. A rejection,

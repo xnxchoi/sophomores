@@ -22,20 +22,21 @@ const snapshot = { version: 1 as const, customerID: 'customer-1', cartID: 'cart-
 const config = { mode: "live" as const, origin: 'https://shop.example.invalid',
   clientKey: 'live_gck_FAKEONLY001', secretKey: 'live_gsk_FAKEONLY002', localTestCheckout: false }
 
-test('operator-only cutover refuses another member at LIVE prepare before any ledger work', async () => {
-  const previous = process.env.TOSS_LIVE_CUTOVER_OPERATOR_ID
-  process.env.TOSS_LIVE_CUTOVER_OPERATOR_ID = snapshot.customerID
+test('cutover admits owner and reviewer and refuses another member at LIVE prepare before any ledger work', async () => {
+  const previous = process.env.TOSS_LIVE_CUTOVER_MEMBER_IDS
+  const reviewerID = "reviewer-1"
+  process.env.TOSS_LIVE_CUTOVER_MEMBER_IDS = [snapshot.customerID, reviewerID].join(",")
   try {
     const adapter = createTossAdapter({ config })
     const start = async (id: string) => adapter.initiatePayment({
       req: { user: { id, collection: 'users' }, data: { attemptID: 'malformed-on-purpose' } },
     } as unknown as Parameters<typeof adapter.initiatePayment>[0])
     await assert.rejects(start('different-member'), { message: 'Purchasing is not open', status: 409 })
-    // The authorised member reaches normal attempt validation, not the cutover refusal.
-    await assert.rejects(start(snapshot.customerID), { name: 'ZodError' })
+    // Both listed members reach normal attempt validation, not the cutover refusal.
+    for (const id of [snapshot.customerID, reviewerID]) await assert.rejects(start(id), { name: 'ZodError' })
   } finally {
-    if (previous === undefined) delete process.env.TOSS_LIVE_CUTOVER_OPERATOR_ID
-    else process.env.TOSS_LIVE_CUTOVER_OPERATOR_ID = previous
+    if (previous === undefined) delete process.env.TOSS_LIVE_CUTOVER_MEMBER_IDS
+    else process.env.TOSS_LIVE_CUTOVER_MEMBER_IDS = previous
   }
 })
 

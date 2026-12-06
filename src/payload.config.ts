@@ -152,7 +152,8 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       migrationDir: path.resolve(dirname, "./payload/migrations"),
       pool: {
         connectionString: DATABASE_URI,
-        ...(readOnly ? { max: 3, options: "-c default_transaction_read_only=on" } : tapOnly ? { max: 4 } : {})
+        // The NFC writer role has CONNECTION LIMIT 1; the registry's pool matches it, so every write is serial.
+        ...(readOnly ? { max: 3, options: "-c default_transaction_read_only=on" } : mode === "nfc-write" ? { max: 1 } : tapOnly ? { max: 4 } : {})
       },
       disableCreateDatabase: tapOnly,
       idType: "uuid",

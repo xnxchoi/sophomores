@@ -3,7 +3,7 @@
 // and the per-card journal (scripts/nfc-station/STATION.md). Pure: no Keychain, files or CoreNFC.
 import Foundation
 
-public let maxCardsPerBatch = 20 // scripts/nfc-station/bundle.ts MAX_CARDS_PER_BATCH
+public let maxCardsPerBatch = 10 // scripts/nfc-station/bundle.ts MAX_CARDS_PER_BATCH (owner-approved cap of 10)
 
 /// A new public card ref: 16 random bytes, unpadded base64url (22 characters ending in A, Q, g or w).
 public func newCardRef() throws -> String {
@@ -49,7 +49,7 @@ public struct BatchCard: Codable, Equatable {
 
 /// The plaintext of a sealed bundle (sealBundle in Bundle.swift encrypts it).
 public func bundleJSON(batch: String, cards: [BatchCard]) throws -> Data {
-    guard (1...maxCardsPerBatch).contains(cards.count) else { throw NFCCoreError.bundle("a batch holds 1 to 20 cards") }
+    guard (1...maxCardsPerBatch).contains(cards.count) else { throw NFCCoreError.bundle("a batch holds 1 to 10 cards") }
     struct Plain: Encodable { let format = "sph-nfc-bundle/v1"; let batch: String; let profile = "aes-sun-v1"; let cards: [BatchCard] }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
@@ -77,4 +77,33 @@ public func journalCardRef(uidHex: String, in journal: Data) -> (cardRef: String
         found = (cardRef, rootId)
     }
     return found
+}
+
+/// The plaintext of a setup-key backup: its format tag and the 16-byte setup key as lowercase hex.
+/// It is sealed like a bundle (sealBundle) before it leaves the phone.
+public func rootBackupJSON(root: [UInt8]) throws -> Data {
+    guard root.count == 16 else { throw NFCCoreError.bundle("setup key must be 16 bytes") }
+    let hex = root.map { String(format: "%02x", $0) }.joined()
+    return try JSONSerialization.data(withJSONObject: ["format": "sph-nfc-root-backup/v1", "root": hex], options: [.sortedKeys])
+}
+
+/// Parses a setup-key backup. Any other shape, format tag, length or non-lowercase-hex text throws, and no partial key is returned.
+public func parseRootBackup(_ json: Data) throws -> [UInt8] {
+    guard let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+          object.count == 2,
+          object["format"] as? String == "sph-nfc-root-backup/v1",
+          let hex = object["root"] as? String,
+          hex.count == 32,
+          hex.allSatisfy({ "0123456789abcdef".contains($0) }) else {
+        throw NFCCoreError.bundle("setup-key backup rejected")
+    }
+    var bytes: [UInt8] = []
+    var index = hex.startIndex
+    while index < hex.endIndex {
+        let next = hex.index(index, offsetBy: 2)
+        guard let byte = UInt8(hex[index..<next], radix: 16) else { throw NFCCoreError.bundle("setup-key backup rejected") }
+        bytes.append(byte)
+        index = next
+    }
+    return bytes
 }

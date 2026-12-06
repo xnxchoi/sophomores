@@ -40,11 +40,12 @@ test("08: wrong passphrase, flipped ciphertext byte and bad magic all fail close
   assert.throws(() => openBundle(badMagic, PASS), /header rejected/);
 });
 
-test("09: the batch cap of 20 cards is enforced", () => {
-  const twenty = Array.from({ length: MAX_CARDS_PER_BATCH }, (_, i) => card(i + 1));
-  assert.doesNotThrow(() => validateBundle(bundle(twenty)));
-  const twentyOne = [...twenty, card(21)];
-  assert.throws(() => validateBundle(bundle(twentyOne)), RangeError);
+test("09: the batch cap of 10 cards is enforced", () => {
+  assert.equal(MAX_CARDS_PER_BATCH, 10);
+  const ten = Array.from({ length: MAX_CARDS_PER_BATCH }, (_, i) => card(i + 1));
+  assert.doesNotThrow(() => validateBundle(bundle(ten)));
+  const eleven = [...ten, card(11)];
+  assert.throws(() => validateBundle(bundle(eleven)), RangeError);
 });
 
 test("10: key refs must match the allowlist and differ within a card; short passphrases refused", () => {

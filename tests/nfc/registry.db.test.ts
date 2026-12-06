@@ -184,6 +184,21 @@ test("NFC registry: stock from a station bundle, bind, refuse the readback repla
   assert.deepEqual(await bindCard(await issuer(), first, member), { ref: first, status: "active" });
   await assert.rejects(bindCard(await issuer(), second, member), { code: "binding-refused" }, "one active card per member");
 
+  // Parallel calls on the writer's one-connection pool: every call settles. A call that waited forever for a client
+  // held by a transaction would fail this step at the deadline, not hang the proof.
+  const beforeParallel = await counts();
+  let deadline: NodeJS.Timeout | undefined;
+  const settled = await Promise.race([
+    Promise.allSettled(Array.from({ length: 4 }, async () => bindCard(await issuer(), second, member))),
+    new Promise<never>((_, reject) => { deadline = setTimeout(() => reject(new Error("parallel calls did not settle")), 60_000); }),
+  ]).finally(() => clearTimeout(deadline));
+  assert.equal(settled.length, 4);
+  for (const outcome of settled) {
+    assert.equal(outcome.status, "rejected");
+    assert.equal((outcome.reason as { code?: string }).code, "binding-refused");
+  }
+  assert.deepEqual(await counts(), beforeParallel, "refused parallel binds write nothing");
+
   // The station's own readback URI is stale; a fresh read of the same card resolves for its member.
   const principal = { userId: member, emailVerified: true };
   assert.equal(await resolveNfcTap(await req(), principal, readbacks[1], secrets), null);

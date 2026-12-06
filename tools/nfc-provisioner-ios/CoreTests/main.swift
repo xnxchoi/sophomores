@@ -220,5 +220,29 @@ if let station = root["stationRuns"] as? [String: Any], let runs = station["runs
     check(false, "stationRuns section missing from the vector file")
 }
 
+// Setup-key backup: the sealed round trip, and every refused form.
+func rejects(_ body: () throws -> Void) -> Bool {
+    do { try body(); return false } catch { return true }
+}
+let rootBytes: [UInt8] = (0..<16).map { UInt8($0 * 16 + 3) }
+let backupPassphrase = "backup passphrase 12+"
+let plainBackup = try! rootBackupJSON(root: rootBytes)
+check((try? parseRootBackup(plainBackup)) == rootBytes, "backup: plain round trip")
+let sealedBackup = try! sealBundle(json: plainBackup, passphrase: backupPassphrase)
+check((try? parseRootBackup(try openBundle(sealed: sealedBackup, passphrase: backupPassphrase))) == rootBytes, "backup: sealed round trip")
+check(rejects { _ = try openBundle(sealed: sealedBackup, passphrase: "wrong passphrase here") }, "backup: wrong passphrase refused")
+check(rejects { _ = try rootBackupJSON(root: [1, 2, 3]) }, "backup: wrong key length refused on encode")
+let goodHex = hexString(rootBytes)
+let malformedBackups = [
+    "{\"format\":\"sph-nfc-root-backup/v2\",\"root\":\"\(goodHex)\"}",
+    "{\"format\":\"sph-nfc-root-backup/v1\",\"root\":\"\(String(goodHex.dropLast()))\"}",
+    "{\"format\":\"sph-nfc-root-backup/v1\",\"root\":\"\(goodHex.uppercased())\"}",
+    "{\"format\":\"sph-nfc-root-backup/v1\",\"root\":\"\(goodHex)\",\"extra\":1}",
+    "not json",
+]
+for text in malformedBackups {
+    check(rejects { _ = try parseRootBackup(Data(text.utf8)) }, "backup: refused malformed form")
+}
+
 print(failures == 0 ? "core vectors: all checks passed" : "core vectors: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

@@ -125,6 +125,21 @@ test("17: an interrupted run is recovered by a rerun; unknown keys and a failed 
     (error) => error instanceof ProvisionAborted && error.outcome === "quarantine");
   assert.equal(sent.filter(isWrite).length, 0, "quarantine before any write");
 
+  // Someone else's NDEF payload on a card whose write right is still free: quarantined, never overwritten.
+  const foreign = new SimulatedNtag424({ uid: hex("04A1B2C3D4E5F6") });
+  Buffer.from("0010D1010C5504example.com/x", "ascii").copy(foreign.files[2].data);
+  sent.length = 0;
+  await assert.rejects(provisionCard(station(foreign, (apdu) => { sent.push(apdu); return foreign.transmit(apdu); })),
+    (error) => error instanceof ProvisionAborted && error.outcome === "quarantine");
+  assert.equal(sent.filter(isWrite).length, 0, "a foreign payload is never overwritten");
+
+  // Resuming a ref with another card on the reader stops before the journal or any write.
+  const other = new SimulatedNtag424({ uid: hex("04FFFFFFFFFFFF") });
+  sent.length = 0;
+  await assert.rejects(provisionCard({ ...station(other, (apdu) => { sent.push(apdu); return other.transmit(apdu); }), expectedUidHex: "04a1b2c3d4e5f6" }),
+    (error) => error instanceof ProvisionAborted && error.step === "identify");
+  assert.equal(sent.filter(isWrite).length, 0, "wrong card: nothing written");
+
   const fresh = new SimulatedNtag424({ uid: hex("04A1B2C3D4E5F6") });
   const noJournal = { ...station(fresh, (apdu: Buffer) => { sent.push(apdu); return fresh.transmit(apdu); }),
     journal: async () => { throw new Error("disk full"); } };

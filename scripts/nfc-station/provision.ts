@@ -5,9 +5,9 @@
 // Every run starts by reading the card's actual state, never from a journal or from how an earlier
 // run ended (a lost reply says nothing about whether the card applied a command):
 //   key 0 and keys 1-4: authenticate with the factory key, then (only if refused) the derived key;
-//   file 02h: our template for this ref, with or without SDM mirroring.
-// A key that is neither, a file holding another ref, or a card that refuses the link write is
-// quarantined (scripts/nfc-station/STATION.md). Otherwise the journal records the card BEFORE the first
+//   file 02h: its settings (GetFileSettings, MAC-checked) and content: factory settings with a blank file
+//   or exactly our link, or our settings with our link mirroring.
+// A key that is neither, any other file state, or a card that refuses the link write is quarantined (scripts/nfc-station/STATION.md). Otherwise the journal records the card BEFORE the first
 // write, and only the missing steps run. So a run that stops anywhere can be rerun with the same
 // root, ref and epoch, and the card finishes in the same state as an uninterrupted run.
 import { randomBytes } from "node:crypto";
@@ -15,7 +15,7 @@ import { verifySunTap } from "../../src/lib/nfc/sun-verifier";
 import { buildFile02h, deriveCardKey, FILE_02H_LENGTH, KEY_SLOTS, PICC_OFFSET, SDM_MAC_OFFSET, SUN_PROFILE, type KeySlot } from "./layout";
 import {
   additionalFrame, changeAuthKey, changeFactoryKey, changeFileSettings, ev2FirstFinish, ev2FirstPart1, ev2FirstPart2,
-  FACTORY_KEY, getVersion, isoReadBinary, isoUpdateBinary, NDEF_FILE_NO, sdmFileSettings, selectNdefApplication,
+  FACTORY_FILE02_SETTINGS, FACTORY_KEY, file02SettingsAnswer, getFileSettings, getVersion, isoReadBinary, isoUpdateBinary, NDEF_FILE_NO, sdmFileSettings, selectNdefApplication,
   selectNdefFile, SW_MORE, SW_NATIVE_OK, SW_OK, type Response, type Session, type SdmProfile, type Transmit,
 } from "./protocol";
 
@@ -64,10 +64,13 @@ export type ProvisionInput = Readonly<{
   transmit: Transmit;
   /** Must resolve only once the entry is durably stored. A rejection stops the run before any write. */
   journal: (entry: JournalEntry) => Promise<void>;
+  /** The UID the journal already holds for this ref, when resuming it. Another card on the reader stops the run. */
+  expectedUidHex?: string;
   randomA?: () => Buffer;
 }>;
 
-type FileState = { written: boolean; mirroring: boolean };
+/** What the card needs, from a positively recognised state only. */
+type FileState = { write: boolean; settings: boolean };
 
 export async function provisionCard(input: ProvisionInput): Promise<ProvisionResult> {
   const randomA = input.randomA ?? (() => randomBytes(16));
@@ -130,6 +133,9 @@ export async function provisionCard(input: ProvisionInput): Promise<ProvisionRes
   if (response.sw !== SW_NATIVE_OK) stop("GetVersion status");
   frames.push(response.data);
   const uid = identify(frames) ?? stop("not an NTAG 424 DNA");
+  if (input.expectedUidHex !== undefined && input.expectedUidHex !== uid.toString("hex")) {
+    stop("the card on the reader is not the card this ref was started on");
+  }
   const key = (slot: KeySlot) => deriveCardKey(input.root, uid, slot, input.epoch);
   let journalReady = false;
   const record = async (name: Step) => {
@@ -143,14 +149,25 @@ export async function provisionCard(input: ProvisionInput): Promise<ProvisionRes
 
   // 2. state, read from the card. Factory first, so a fresh card sees no failed login.
   step = "state";
-  const probe = async (slot: KeySlot): Promise<"factory" | "derived"> => {
-    if (await attempt(slot, FACTORY_KEY) !== "refused") return "factory";
-    if (await attempt(slot, key(slot)) !== "refused") return "derived";
+  const probeSession = async (slot: KeySlot): Promise<["factory" | "derived", Session]> => {
+    const factory = await attempt(slot, FACTORY_KEY);
+    if (factory !== "refused") return ["factory", factory];
+    const derived = await attempt(slot, key(slot));
+    if (derived !== "refused") return ["derived", derived];
     return stop(`key ${slot} holds an unknown value`, "quarantine");
   };
-  const admin = await probe(KEY_SLOTS.admin);
+  const probe = async (slot: KeySlot) => (await probeSession(slot))[0];
+  const [admin, adminProbe] = await probeSession(KEY_SLOTS.admin);
   const adminKey = admin === "factory" ? FACTORY_KEY : key(KEY_SLOTS.admin);
-  const file = await readFileState(input.cardRef);
+  // The configured settings, read over the admin session (MAC-checked), not inferred from the file's text.
+  const settingsAnswer = await send(getFileSettings(adminProbe, NDEF_FILE_NO));
+  let settings: Buffer;
+  try {
+    settings = adminProbe.acceptDataResponse(settingsAnswer);
+  } catch {
+    return stop("file settings answer did not verify");
+  }
+  const file = await readFileState(input.cardRef, settings);
   const others = new Map<KeySlot, "factory" | "derived">();
   for (const slot of [KEY_SLOTS.metaRead, KEY_SLOTS.fileRead, KEY_SLOTS.spare3, KEY_SLOTS.spare4] as const) {
     others.set(slot, await probe(slot));
@@ -164,7 +181,7 @@ export async function provisionCard(input: ProvisionInput): Promise<ProvisionRes
   completed.push("journal");
 
   // 4. NDEF file, then SDM settings, then keys 1-4: only what the card is missing
-  if (!file.written) {
+  if (file.write) {
     step = "write-ndef";
     await expect(selectNdefApplication(), SW_OK);
     await expect(selectNdefFile(), SW_OK);
@@ -174,9 +191,9 @@ export async function provisionCard(input: ProvisionInput): Promise<ProvisionRes
     await done(step);
   }
   const pendingKeys = [...others].filter(([, state]) => state === "factory").map(([slot]) => slot);
-  if (!file.mirroring || pendingKeys.length > 0) {
+  if (file.settings || pendingKeys.length > 0) {
     const session = await authenticate(KEY_SLOTS.admin, adminKey);
-    if (!file.mirroring) {
+    if (file.settings) {
       step = "file-settings";
       await run(changeFileSettings(session, NDEF_FILE_NO, sdmFileSettings(STATION_SDM_PROFILE)), session);
       await done(step);
@@ -213,24 +230,33 @@ export async function provisionCard(input: ProvisionInput): Promise<ProvisionRes
 
   return { uid, readbackCounter: proof.counter, metaKey: key(KEY_SLOTS.metaRead), fileKey: key(KEY_SLOTS.fileRead), steps: completed };
 
-  /** File 02h unauthenticated: our template (link written), and whether SDM is mirroring into it. */
-  async function readFileState(cardRef: string): Promise<FileState> {
+  /**
+   * Classifies file 02h from the configured settings plus its unauthenticated content. Only these states go on:
+   * factory settings with a blank file (all zero) or exactly our link; our settings with our link mirroring.
+   * Anything else (someone else's payload, other settings) is quarantined before any write.
+   */
+  async function readFileState(cardRef: string, settings: Buffer): Promise<FileState> {
     await expect(selectNdefApplication(), SW_OK);
     await expect(selectNdefFile(), SW_OK);
     const bytes = await expect(isoReadBinary(FILE_02H_LENGTH), SW_OK);
     if (bytes.length !== FILE_02H_LENGTH) stop("file read length");
     const template = buildFile02h(cardRef);
-    if (bytes.equals(template)) return { written: true, mirroring: false };
-    const mirrors = [[PICC_OFFSET, 32], [SDM_MAC_OFFSET, 16]] as const;
-    const masked = Buffer.from(bytes);
-    let hex = true;
-    for (const [offset, length] of mirrors) {
-      hex &&= /^[0-9A-F]+$/.test(bytes.toString("ascii", offset, offset + length));
-      template.copy(masked, offset, offset, offset + length);
+    if (settings.equals(FACTORY_FILE02_SETTINGS)) {
+      if (bytes.every((byte) => byte === 0)) return { write: true, settings: true };
+      if (bytes.equals(template)) return { write: false, settings: true };
+      return stop("file 02h holds a payload that is not blank and not this card's link", "quarantine");
     }
-    if (hex && masked.equals(template)) return { written: true, mirroring: true };
-    if (bytes.subarray(0, 25).equals(template.subarray(0, 25))) stop("card holds another ref", "quarantine");
-    return { written: false, mirroring: false };
+    if (settings.equals(file02SettingsAnswer(sdmFileSettings(STATION_SDM_PROFILE)))) {
+      const masked = Buffer.from(bytes);
+      let hex = true;
+      for (const [offset, length] of [[PICC_OFFSET, 32], [SDM_MAC_OFFSET, 16]] as const) {
+        hex &&= /^[0-9A-F]+$/.test(bytes.toString("ascii", offset, offset + length));
+        template.copy(masked, offset, offset, offset + length);
+      }
+      if (hex && masked.equals(template)) return { write: false, settings: false };
+      return stop("file 02h has our settings but not this card's link", "quarantine");
+    }
+    return stop("file 02h settings are neither factory nor ours", "quarantine");
   }
 }
 

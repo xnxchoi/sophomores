@@ -155,6 +155,36 @@ if let ntag = root["ntag424"] as? [String: Any],
     check(false, "ntag424 section missing from the vector file")
 }
 
+// CommMode.MAC (GetFileSettings, AN12196 Table 7) and malformed EV2First lengths.
+if let ntag = root["ntag424"] as? [String: Any], let macCommands = ntag["macCommands"] as? [[String: Any]] {
+    do {
+        for v in macCommands {
+            let s = v["session"] as! [String: Any]
+            let session = NtagSession(ti: hexBytes(s["ti"] as! String), encKey: hexBytes(s["encKey"] as! String),
+                                      macKey: hexBytes(s["macKey"] as! String), cmdCtr: v["cmdCtr"] as! Int)
+            check(hexString(try getFileSettings(session, fileNo: hexBytes(v["header"] as! String)[0])) == (v["apdu"] as! String).lowercased(),
+                  "ntag424 \(v["source"] as! String) command")
+            let answer = hexBytes(v["answer"] as! String)
+            check(try session.acceptDataResponse(data: answer, sw: 0x9100) == Array(answer.prefix(answer.count - 8)),
+                  "ntag424 \(v["source"] as! String) response MAC")
+        }
+        let factory = (ntag["factoryFile02Settings"] as! [String: String])["answer"]!.lowercased()
+        check(hexString(factoryFile02Settings) == factory, "factory file 02h settings match Node")
+        let zero = [UInt8](repeating: 0, count: 16)
+        for (rndB, rndA, response) in [([UInt8](repeating: 0, count: 15), zero, [UInt8](repeating: 0, count: 32)),
+                                       (zero, [UInt8](repeating: 0, count: 15), [UInt8](repeating: 0, count: 32)),
+                                       (zero, zero, [UInt8](repeating: 0, count: 31))] {
+            check(try ev2FirstSession(key: zero, encryptedRndB: rndB, rndA: rndA, response: response) == nil,
+                  "EV2First rejects lengths \(rndB.count)/\(rndA.count)/\(response.count)")
+        }
+        check(try ev2FirstVerify(key: zero, rndA: [1], response: [UInt8](repeating: 0, count: 32)) == nil, "EV2First verify rejects a short RndA")
+    } catch {
+        check(false, "ntag424 MAC mode: \(error)")
+    }
+} else {
+    check(false, "ntag424 macCommands missing from the vector file")
+}
+
 // Provisioning sequence: replay the Node station's recorded simulator runs (vector file `stationRuns`).
 // Swift must send exactly the recorded commands, given the recorded card answers, and end the same way.
 if let station = root["stationRuns"] as? [String: Any], let runs = station["runs"] as? [[String: Any]] {

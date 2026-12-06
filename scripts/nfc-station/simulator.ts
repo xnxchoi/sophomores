@@ -73,6 +73,7 @@ export class SimulatedNtag424 {
       case 0xaf: return this.pendingAuth ? this.ev2First2(body) : this.getVersion();
       case 0x5f: return this.changeFileSettings(body);
       case 0xc4: return this.changeKey(body);
+      case 0xf5: return this.getFileSettings(body);
       default: return fail(0x911c);
     }
   }
@@ -203,6 +204,35 @@ export class SimulatedNtag424 {
     const auth = this.auth as Auth;
     auth.ctr += 1;
     return ok(truncateMac(aes128Cmac(auth.macKey, Buffer.concat([Buffer.of(0x00), ctrLe(auth.ctr), auth.ti]))));
+  }
+
+  /** GetFileSettings in CommMode.MAC ([A] §4.3 Table 7): authenticated only in this model. */
+  private getFileSettings(body: Buffer): Response {
+    const auth = this.auth;
+    if (!auth) return fail(0x91ae);
+    if (body.length !== 9) return fail(0x917e);
+    const macT = truncateMac(aes128Cmac(auth.macKey, Buffer.concat([Buffer.of(0xf5), ctrLe(auth.ctr), auth.ti, body.subarray(0, 1)])));
+    if (!timingSafeEqual(macT, body.subarray(1))) {
+      this.auth = null;
+      return fail(0x911e);
+    }
+    const file = this.files[body[0]];
+    if (!file) return fail(0x91f0);
+    const nibbles = (a: number, b: number, c: number, d: number) => {
+      const value = (a << 12) | (b << 8) | (c << 4) | d;
+      return Buffer.of(value & 0xff, value >> 8);
+    };
+    const size = Buffer.alloc(3);
+    size.writeUIntLE(file.data.length, 0, 3);
+    const offsets = (sdm: Sdm) => Buffer.concat([sdm.piccOffset, sdm.macInputOffset, sdm.macOffset].map((v) => {
+      const out = Buffer.alloc(3);
+      out.writeUIntLE(v, 0, 3);
+      return out;
+    }));
+    const sdm = body[0] === 2 && this.sdm ? Buffer.concat([Buffer.of(0xc1), nibbles(this.sdm.metaRead, this.sdm.fileRead, 0xf, this.sdm.ctrRet), offsets(this.sdm)]) : Buffer.alloc(0);
+    const data = Buffer.concat([Buffer.of(0x00, file.option), nibbles(file.read, file.write, file.readWrite, file.change), size, sdm]);
+    auth.ctr += 1;
+    return ok(Buffer.concat([data, truncateMac(aes128Cmac(auth.macKey, Buffer.concat([Buffer.of(0x00), ctrLe(auth.ctr), auth.ti, data])))]));
   }
 
   /** [D] §10.7.1 Table 69 p65-67, limited to the shape this station writes (see protocol.sdmFileSettings). */

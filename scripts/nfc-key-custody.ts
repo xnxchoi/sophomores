@@ -66,10 +66,13 @@ function assertKeyDirectory(dir: string, appGid: number): void {
   }
 }
 
-function readExisting(path: string): Map<string, Buffer> {
+/** The existing key file, refused (even for a no-op import) unless it is the app's regular 0600 file. */
+function readExisting(path: string, appUid: number, appGid: number): Map<string, Buffer> {
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (!stat) return new Map();
-  if (!stat.isFile()) throw new NfcOpsRefusal("key-file-rejected");
+  if (!stat.isFile() || stat.uid !== appUid || stat.gid !== appGid || (stat.mode & 0o777) !== 0o600) {
+    throw new NfcOpsRefusal("key-file-rejected");
+  }
   try {
     return new Map(parseNfcKeyFile(readFileSync(path, "utf8")));
   } catch {
@@ -88,7 +91,7 @@ export function importBundleKeys(path: string, bundle: Bundle, appUid: number, a
   const dir = dirname(path);
   assertKeyDirectory(dir, appGid);
   return withImportLock(dir, lockWaitMs, () => {
-    const keys = readExisting(path);
+    const keys = readExisting(path, appUid, appGid);
     let added = 0;
     for (const card of bundle.cards) {
       for (const [name, hex] of [[card.metaKeyRef, card.metaKeyHex], [card.fileKeyRef, card.fileKeyHex]] as const) {

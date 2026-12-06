@@ -70,7 +70,7 @@ public func ev2FirstPart2(key: [UInt8], encryptedRndB: [UInt8], rndA: [UInt8]) t
 /// Checks the card's part 2 answer: E(K, TI || RndA<<<8 || PDcap2 || PCDcap2).
 /// Returns TI when the card proved it holds the same key; nil otherwise.
 public func ev2FirstVerify(key: [UInt8], rndA: [UInt8], response: [UInt8]) throws -> [UInt8]? {
-    guard response.count == 32 else { return nil }
+    guard key.count == 16, rndA.count == 16, response.count == 32 else { return nil }
     let plain = try aesBlockCrypt(key: key, input: response, encrypt: false, cbcIV: [UInt8](repeating: 0, count: 16))
     guard Array(plain[4..<20]) == rotateLeftOne(rndA) else { return nil }
     return Array(plain[0..<4])

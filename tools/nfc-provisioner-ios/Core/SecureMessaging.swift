@@ -91,6 +91,29 @@ public final class NtagSession {
         return try wrapNative(ins: ins, body: header + ciphertext + macT)
     }
 
+    /// CommMode.MAC command with no data ([A] §4.3 Table 7 p20): header || MACt over Cmd, CmdCtr, TI, header.
+    public func macCommand(ins: UInt8, header: [UInt8]) throws -> [UInt8] {
+        guard !ended else { throw SecureMessagingError.sessionEnded }
+        return try wrapNative(ins: ins, body: header + (try mac([ins] + littleEndian16(cmdCtr) + ti + header)))
+    }
+
+    /// A CommMode.MAC answer: data || MACt over 00 || CmdCtr+1 || TI || data. Returns the data.
+    public func acceptDataResponse(data answer: [UInt8], sw: UInt16) throws -> [UInt8] {
+        guard !ended else { throw SecureMessagingError.sessionEnded }
+        guard sw == Ntag424.swNativeOK, answer.count >= 8 else {
+            ended = true
+            throw sw == Ntag424.swNativeOK ? SecureMessagingError.responseMac : SecureMessagingError.cardRefused(sw)
+        }
+        let data = Array(answer.prefix(answer.count - 8))
+        let expected = try mac([0x00] + littleEndian16(cmdCtr + 1) + ti + data)
+        guard zip(answer.suffix(8), expected).reduce(UInt8(0), { $0 | ($1.0 ^ $1.1) }) == 0 else {
+            ended = true
+            throw SecureMessagingError.responseMac
+        }
+        cmdCtr += 1
+        return data
+    }
+
     /// Accepts a 9100 answer whose data is MACt over 00 || CmdCtr+1 || TI. `endsSession` is only for
     /// ChangeKey of the session's own key: [A] Table 26 step 18 p39 answers a bare 9100.
     public func acceptResponse(data: [UInt8], sw: UInt16, endsSession: Bool = false) throws {
@@ -117,6 +140,8 @@ public final class NtagSession {
 /// Finishes AuthenticateEV2First: checks the card's proof and derives the session keys
 /// (SesAuthENCKey = CMAC(K, SV1), SesAuthMACKey = CMAC(K, SV2)). Nil on a wrong proof.
 public func ev2FirstSession(key: [UInt8], encryptedRndB: [UInt8], rndA: [UInt8], response: [UInt8]) throws -> NtagSession? {
+    // Same length rules as protocol.ts ev2FirstPart2/ev2FirstFinish: anything else is no session, never an index fault.
+    guard key.count == 16, encryptedRndB.count == 16, rndA.count == 16, response.count == 32 else { return nil }
     guard let ti = try ev2FirstVerify(key: key, rndA: rndA, response: response) else { return nil }
     let rndB = try aesBlockCrypt(key: key, input: encryptedRndB, encrypt: false, cbcIV: [UInt8](repeating: 0, count: 16))
     return NtagSession(
@@ -157,6 +182,19 @@ public func sdmFileSettings(_ p: SdmProfile) throws -> [UInt8] {
     return [0x40] + (try accessNibbles(p.read, p.write, p.readWrite, p.change)) + [0xC1]
         + (try accessNibbles(p.metaRead, p.fileRead, 0xF, p.ctrRet))
         + (try offset3(p.piccDataOffset)) + (try offset3(p.macInputOffset)) + (try offset3(p.macOffset))
+}
+
+/// GetFileSettings in CommMode.MAC ([A] §4.3 Table 7 p20): command F5, CmdHeader = FileNo.
+public func getFileSettings(_ session: NtagSession, fileNo: UInt8) throws -> [UInt8] {
+    try session.macCommand(ins: 0xF5, header: [fileNo])
+}
+
+/// File 02h as it leaves the factory, as GetFileSettings returns it (protocol.ts FACTORY_FILE02_SETTINGS).
+public let factoryFile02Settings: [UInt8] = [0x00, 0x00, 0xE0, 0xEE, 0x00, 0x01, 0x00]
+
+/// GetFileSettings' answer once `settings` is applied to file 02h: the size sits after the rights.
+public func file02SettingsAnswer(_ settings: [UInt8]) -> [UInt8] {
+    [0x00] + Array(settings[0..<3]) + [0x00, 0x01, 0x00] + Array(settings[3...])
 }
 
 /// [A] §5.9 Table 18: command 5F, CmdHeader = FileNo.

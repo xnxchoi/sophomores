@@ -159,6 +159,25 @@ export class Session {
     return wrapNative(ins, Buffer.concat([header, ciphertext, macT]));
   }
 
+  /** CommMode.MAC command with no data ([A] §4.3 Table 7 p20): header || MACt over Cmd, CmdCtr, TI, header. */
+  macCommand(ins: number, header: Uint8Array): Buffer {
+    if (this.ended) throw new Error("session ended");
+    return wrapNative(ins, Buffer.concat([header, this.mac(Buffer.concat([Buffer.of(ins), ctrLe(this.ctr), this.ti, header]))]));
+  }
+
+  /** A CommMode.MAC answer: data || MACt over 00 || CmdCtr+1 || TI || data. Returns the data; ends the session on a mismatch. */
+  acceptDataResponse(response: Response): Buffer {
+    if (this.ended) throw new Error("session ended");
+    const data = response.data.subarray(0, Math.max(0, response.data.length - 8));
+    const expected = this.mac(Buffer.concat([Buffer.of(0x00), ctrLe(this.ctr + 1), this.ti, data]));
+    if (response.sw !== SW_NATIVE_OK || response.data.length < 8 || !timingSafeEqual(response.data.subarray(data.length), expected)) {
+      this.ended = true;
+      throw new ProtocolError(response.sw === SW_NATIVE_OK ? "response MAC" : "card refused", response.sw);
+    }
+    this.ctr += 1;
+    return Buffer.from(data);
+  }
+
   /**
    * Accepts a 9100 answer whose data is MACt over 00 || CmdCtr+1 || TI, then advances the counter.
    * `endsSession` is only for ChangeKey of the key this session was opened with:
@@ -231,6 +250,20 @@ export function sdmFileSettings(p: SdmProfile): Buffer {
     offset3(p.macInputOffset),
     offset3(p.macOffset),
   ]);
+}
+
+/** GetFileSettings in CommMode.MAC ([A] §4.3 Table 7 p20): command F5, CmdHeader = FileNo. */
+export const getFileSettings = (session: Session, fileNo: number) => session.macCommand(0xf5, Buffer.of(fileNo));
+
+/**
+ * File 02h as it leaves the factory, as GetFileSettings returns it: FileType 00, FileOption 00 (plain, no SDM),
+ * rights Read E / Write E / ReadWrite E / Change 0, size 256 ([D] Table 5 p10, Table 8 p12, Table 69 order).
+ */
+export const FACTORY_FILE02_SETTINGS = Buffer.from("0000E0EE000100", "hex");
+
+/** What GetFileSettings returns once ChangeFileSettings applied `settings` to file 02h: the size sits after the rights. */
+export function file02SettingsAnswer(settings: Uint8Array): Buffer {
+  return Buffer.concat([Buffer.of(0x00), settings.subarray(0, 3), Buffer.of(0x00, 0x01, 0x00), settings.subarray(3)]);
 }
 
 /** [A] §5.9 Table 18 p31-32: command 5F, CmdHeader = FileNo, CommMode.Full. */

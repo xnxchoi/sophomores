@@ -173,6 +173,25 @@
         "answer": ""
       }
     ],
+    "macCommands": [
+      {
+        "source": "[A] §4.3 Table 7 p20 (GetFileSettings, file 02, CommMode.MAC)",
+        "session": {
+          "ti": "7A21085E",
+          "encKey": "00000000000000000000000000000000",
+          "macKey": "8248134A386E86EB7FAF54A52E536CB6",
+          "keyNo": 0
+        },
+        "cmdCtr": 0,
+        "header": "02",
+        "apdu": "90F5000009026597A457C8CD442C00",
+        "answer": "0040EEEE000100D1FE001F00004400004400002000006A00002A474282E7A47986"
+      }
+    ],
+    "factoryFile02Settings": {
+      "source": "[D] Table 5 p10, Table 8 p12 (file 02h factory: plain, rights E/E/E/0, 256 bytes), in GetFileSettings order. Not a published exchange: a fresh card that answers otherwise is quarantined (fails safe).",
+      "answer": "0000E0EE000100"
+    },
     "stationFileSettings": {
       "source": "sphmrs profile, not an NXP vector. Field order and presence per [D] §10.7.1 Table 69 p65-67; same shape as [A] Table 18. Read free, write/read-write/change key 0, meta-read key 1, file-read key 2, counter retrieval key 0, PICC and MAC input at 53, MAC at 91.",
       "data": "4000E0C1F0123500003500005B0000"
@@ -193,6 +212,10 @@
       {
         "item": "ChangeKey of a non-factory key 1-4 (recovery)",
         "note": "No published vector with a non-zero OldKey; not in the station sequence."
+      },
+      {
+        "item": "Factory file 02h settings and content",
+        "note": "Assumed 0000E0EE000100 and an all-zero file ([D] Tables 5, 8). A fresh card that differs is quarantined, not written."
       }
     ]
   },
@@ -249,6 +272,11 @@
           {
             "command": "90af000020fa575d908f8d923e7deae31927d694212675591bdd0a6b8b7302a27ac1e5bda800",
             "response": "e738d3acaa54410cd62061b61ceaa1fa9b1b0b86b4bdf2e0f7d58a612d9a9d95",
+            "sw": "9100"
+          },
+          {
+            "command": "90f50000090250dea0d395bbd7af00",
+            "response": "0000e0ee00010016c524c2a27c624d",
             "sw": "9100"
           },
           {
@@ -498,6 +526,11 @@
             "sw": "9100"
           },
           {
+            "command": "90f500000902e9a880e66b30779d00",
+            "response": "0000e0ee000100e89758c1c1c01d74",
+            "sw": "9100"
+          },
+          {
             "command": "00a4040c07d276000085010100",
             "response": "",
             "sw": "9000"
@@ -672,6 +705,11 @@
           {
             "command": "90af0000207c02a2a50176c537dd9df7da330e6f8dd59e532f7a29df1e9db45c013f61017900",
             "response": "57fdd317c3d4d55ab79b211ae3329d540f99e1c5d5413b80928a6ec1d8687bae",
+            "sw": "9100"
+          },
+          {
+            "command": "90f500000902235f6fb8b31f51ed00",
+            "response": "004000e0000100c1f0123500003500005b0000a2ed4b22e36b5128",
             "sw": "9100"
           },
           {
@@ -913,6 +951,11 @@
           {
             "command": "90af0000208b732e4805c4eb2a808290ec1d720f56527cacfe2ff65fbd9d60cb9b1146adb100",
             "response": "82c5cae76335ed960fadf3115e1426112aa15be9ff993f08efc4871ac526a460",
+            "sw": "9100"
+          },
+          {
+            "command": "90f5000009022c8efc5962f1711d00",
+            "response": "0000e0ee00010068f8006aa6eb8094",
             "sw": "9100"
           },
           {

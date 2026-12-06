@@ -55,6 +55,7 @@ public func provisionCard(
     root: [UInt8], cardRef: String, epoch: UInt8,
     send: SendAPDU,
     journal: (JournalEntry) async throws -> Void,
+    expectedUidHex: String? = nil,
     randomA: () throws -> [UInt8]
 ) async throws -> ProvisionResult {
     var completed: [ProvisionStep] = []
@@ -99,16 +100,23 @@ public func provisionCard(
             throw stop("card refused or MAC mismatch")
         }
     }
-    /// File 02h unauthenticated: our template (link written), and whether SDM is mirroring into it.
-    func readFileState() async throws -> (written: Bool, mirroring: Bool) {
+    /// File 02h from its configured settings plus its content. Only these go on: factory settings with a blank
+    /// file or exactly our link; our settings with our link mirroring. Anything else is quarantined before any write.
+    func readFileState(settings: [UInt8]) async throws -> (write: Bool, settings: Bool) {
         _ = try await expect(Ntag424.selectApplication, Ntag424.swOK)
         _ = try await expect(NtagFile.selectNdefFile, Ntag424.swOK)
         let bytes = try await expect(try NtagFile.readBinary(length: file02hLength), Ntag424.swOK)
         guard bytes.count == file02hLength else { throw stop("file read length") }
-        if bytes == template { return (true, false) }
-        if mirrorsAreHex(bytes) && masked(bytes, with: template) == template { return (true, true) }
-        if Array(bytes.prefix(25)) == Array(template.prefix(25)) { throw stop("card holds another ref", .quarantine) }
-        return (false, false)
+        if settings == factoryFile02Settings {
+            if bytes.allSatisfy({ $0 == 0 }) { return (true, true) }
+            if bytes == template { return (false, true) }
+            throw stop("file 02h holds a payload that is not blank and not this card's link", .quarantine)
+        }
+        if settings == file02SettingsAnswer(try sdmFileSettings(.station)) {
+            if mirrorsAreHex(bytes) && masked(bytes, with: template) == template { return (false, false) }
+            throw stop("file 02h has our settings but not this card's link", .quarantine)
+        }
+        throw stop("file 02h settings are neither factory nor ours", .quarantine)
     }
 
     // 1. identify
@@ -123,6 +131,9 @@ public func provisionCard(
     frames.append(reply.data)
     guard let version = try? parseTagVersion(frames), version.isNtag424DNA else { throw stop("not an NTAG 424 DNA") }
     let uid = version.uid
+    if let expectedUidHex, expectedUidHex != uid.map({ String(format: "%02x", $0) }).joined() {
+        throw stop("the card on the reader is not the card this ref was started on")
+    }
     func key(_ slot: UInt8) throws -> [UInt8] { try deriveCardKey(root: root, uid: uid, slot: slot, epoch: epoch) }
     var journalReady = false
     func record(_ name: ProvisionStep) async throws {
@@ -137,14 +148,21 @@ public func provisionCard(
 
     // 2. state, read from the card. Factory first, so a fresh card sees no failed login.
     step = .state
-    func probe(_ slot: UInt8) async throws -> Bool { // true: already changed to the derived key
-        if try await attempt(slot, Ntag424.factoryKey) != nil { return false }
-        if try await attempt(slot, try key(slot)) != nil { return true }
+    func probeSession(_ slot: UInt8) async throws -> (changed: Bool, session: NtagSession) {
+        if let session = try await attempt(slot, Ntag424.factoryKey) { return (false, session) }
+        if let session = try await attempt(slot, try key(slot)) { return (true, session) }
         throw stop("key \(slot) holds an unknown value", .quarantine)
     }
-    let adminChanged = try await probe(StationSlot.admin)
+    func probe(_ slot: UInt8) async throws -> Bool { try await probeSession(slot).changed } // true: already the derived key
+    let (adminChanged, adminProbe) = try await probeSession(StationSlot.admin)
     let adminKey = adminChanged ? try key(StationSlot.admin) : Ntag424.factoryKey
-    let file = try await readFileState()
+    // The configured settings, read over the admin session (MAC-checked), not inferred from the file's text.
+    let settingsAnswer = try await transmit(try getFileSettings(adminProbe, fileNo: NtagFile.ndefFileNo))
+    let settings: [UInt8]
+    do { settings = try adminProbe.acceptDataResponse(data: settingsAnswer.data, sw: settingsAnswer.sw) } catch {
+        throw stop("file settings answer did not verify")
+    }
+    let file = try await readFileState(settings: settings)
     var pendingKeys: [UInt8] = []
     for slot in StationSlot.others {
         if !(try await probe(slot)) { pendingKeys.append(slot) }
@@ -158,7 +176,7 @@ public func provisionCard(
     completed.append(.journal)
 
     // 4. NDEF file, then SDM settings, then keys 1-4: only what the card is missing
-    if !file.written {
+    if file.write {
         step = .writeNdef
         _ = try await expect(Ntag424.selectApplication, Ntag424.swOK)
         _ = try await expect(NtagFile.selectNdefFile, Ntag424.swOK)
@@ -167,9 +185,9 @@ public func provisionCard(
         guard write.sw == Ntag424.swOK else { throw stop("link write status") }
         try await done(step)
     }
-    if !file.mirroring || !pendingKeys.isEmpty {
+    if file.settings || !pendingKeys.isEmpty {
         let session = try await authenticate(StationSlot.admin, adminKey)
-        if !file.mirroring {
+        if file.settings {
             step = .fileSettings
             try await run(try changeFileSettings(session, fileNo: NtagFile.ndefFileNo, settings: sdmFileSettings(.station)), session)
             try await done(step)

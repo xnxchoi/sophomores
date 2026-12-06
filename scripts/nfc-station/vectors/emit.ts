@@ -10,7 +10,8 @@ import { createHash as sha } from "node:crypto";
 import { provisionCard, ProvisionAborted, STATION_SDM_PROFILE } from "../provision";
 import { SimulatedNtag424 } from "../simulator";
 import {
-  changeAuthKey, changeFactoryKey, changeFileSettings, ev2FirstFinish, ev2FirstPart2, sdmFileSettings, Session,
+  changeAuthKey, changeFactoryKey, changeFileSettings, ev2FirstFinish, ev2FirstPart2, FACTORY_FILE02_SETTINGS,
+  getFileSettings, sdmFileSettings, Session,
 } from "../protocol";
 
 const h = (value: string) => Buffer.from(value, "hex");
@@ -110,11 +111,29 @@ const secureCommands = [
   session.acceptResponse({ data: h(v.answer), sw: 0x9100 }, v.command === "changeAuthKey");
   return v;
 });
+// CommMode.MAC GetFileSettings, [A] §4.3 Table 7 p20: command MAC and response MAC.
+const macCommands = [{
+  source: "[A] §4.3 Table 7 p20 (GetFileSettings, file 02, CommMode.MAC)",
+  session: { ti: "7A21085E", encKey: "00000000000000000000000000000000", macKey: "8248134A386E86EB7FAF54A52E536CB6", keyNo: 0 },
+  cmdCtr: 0, header: "02", apdu: "90F5000009026597A457C8CD442C00",
+  answer: "0040EEEE000100D1FE001F00004400004400002000006A0000" + "2A474282E7A47986",
+}].map((v) => {
+  const session = new Session(h(v.session.ti), h(v.session.encKey), h(v.session.macKey), v.cmdCtr);
+  if (getFileSettings(session, h(v.header)[0]).toString("hex").toUpperCase() !== v.apdu) throw new Error(`${v.source} command`);
+  session.acceptDataResponse({ data: h(v.answer), sw: 0x9100 });
+  return v;
+});
 const stationSettings = sdmFileSettings(STATION_SDM_PROFILE).toString("hex").toUpperCase();
 if (stationSettings !== "4000E0C1F0123500003500005B0000") throw new Error("station SDM settings drift");
 const ntag424 = {
   ev2First: [table14],
   secureCommands,
+  macCommands,
+  factoryFile02Settings: {
+    source: "[D] Table 5 p10, Table 8 p12 (file 02h factory: plain, rights E/E/E/0, 256 bytes), in GetFileSettings order. " +
+      "Not a published exchange: a fresh card that answers otherwise is quarantined (fails safe).",
+    answer: FACTORY_FILE02_SETTINGS.toString("hex").toUpperCase(),
+  },
   stationFileSettings: {
     source: "sphmrs profile, not an NXP vector. Field order and presence per [D] §10.7.1 Table 69 p65-67; same shape as [A] Table 18. " +
       "Read free, write/read-write/change key 0, meta-read key 1, file-read key 2, counter retrieval key 0, PICC and MAC input at 53, MAC at 91.",
@@ -126,6 +145,7 @@ const ntag424 = {
     { item: "ISOSelectFile E104 and ISOReadBinary", note: "Rule only ([D] §10.9.1-10.9.2 p77-80); [A] Table 20 p33 publishes the select form for E105." },
     { item: "SDM counter on re-sent settings", note: "[D] §9.3.1 p35 resets the counter when SDM is enabled; re-sending with SDM on is unspecified. The station never re-sends." },
     { item: "ChangeKey of a non-factory key 1-4 (recovery)", note: "No published vector with a non-zero OldKey; not in the station sequence." },
+    { item: "Factory file 02h settings and content", note: "Assumed 0000E0EE000100 and an all-zero file ([D] Tables 5, 8). A fresh card that differs is quarantined, not written." },
   ],
 };
 

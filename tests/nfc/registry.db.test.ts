@@ -95,10 +95,10 @@ test("NFC registry: stock from a station bundle, bind, refuse the readback repla
   writeFileSync(join(inputs, "changed.json"), JSON.stringify({ ...bundle, cards: [{ ...cards[0], fileKeyHex: "00".repeat(16) }] }));
   const repo = fileURLToPath(new URL("../..", import.meta.url));
   const driver = "node --import /app/node_modules/tsx/dist/loader.mjs /w/tests/nfc/key-custody-driver.ts";
-  const inContainer = (user: string, script: string) => execFileSync("docker", [
+  const inContainer = (user: string, script: string, extraCaps: string[] = []) => execFileSync("docker", [
     "run", "--rm", "--pull=never", "--network", "none", "--platform", "linux/amd64", "--cap-drop", "ALL",
     // Root needs CHOWN (hand the file to the app user) and DAC_READ_SEARCH (read the app-owned 0600 file).
-    ...(user === "0:0" ? ["--cap-add", "CHOWN", "--cap-add", "DAC_READ_SEARCH"] : []), "--user", user,
+    ...(user === "0:0" ? ["--cap-add", "CHOWN", "--cap-add", "DAC_READ_SEARCH"] : []), ...extraCaps.flatMap((cap) => ["--cap-add", cap]), "--user", user,
     "-v", `${volume}:/keys${user === "0:0" ? "" : ":ro"}`, "-v", `${repo}:/w:ro`, "-v", `${inputs}:/in:ro`,
     "--workdir", "/tmp", "--entrypoint", "sh", image, "-c", script,
   ], { encoding: "utf8", timeout: 120_000 }).trim().split("\n").map((line) => JSON.parse(line));
@@ -120,6 +120,11 @@ test("NFC registry: stock from a station bundle, bind, refuse the readback repla
   assert.deepEqual(again, { added: 0 });
   assert.equal(same.ino, owner.ino);
   assert.deepEqual(conflict, { refused: "key-conflict" });
+  // An existing file with the wrong mode is refused even when the import would change nothing.
+  // (Test setup only: FOWNER lets the fixture change the app-owned file's mode; the importer never has it.)
+  inContainer("0:0", "chmod 0644 /keys/nfc/keys.json && echo '{}'", ["FOWNER"]);
+  assert.deepEqual(asRoot(`${driver} import-file /in/bundle.json`), [{ refused: "key-file-rejected" }]);
+  inContainer("0:0", "chmod 0600 /keys/nfc/keys.json && echo '{}'", ["FOWNER"]);
   // Six importers with disjoint bundles start their critical sections together; none of their keys is lost.
   const importers = [1, 2, 3, 4, 5, 6];
   const results = asRoot(`${importers.map((n) => `${driver} import-synthetic ${n} ${importers.length} &`).join(" ")} wait`);

@@ -158,9 +158,15 @@ restore_check() {
   restored_mig="$(q "$SCRATCH" -c "SELECT name FROM payload_migrations ORDER BY name DESC LIMIT 1")"
   [ -n "$restored_mig" ] && [ "$restored_mig" = "$live_mig" ] || die "latest migration: restored '$restored_mig', live '$live_mig'"
   # NFC handoff rows are never in a dump: where the table exists, the restore must hold none.
-  if [ "$(q "$SCRATCH" -c "SELECT to_regclass('public.nfc_tap_handoffs') IS NOT NULL")" = t ]; then
-    [ "$(q "$SCRATCH" -c "SELECT count(*) FROM public.nfc_tap_handoffs")" = 0 ] || die "the restore holds NFC handoff rows"
-  fi
+  # Each query's own status is checked: a failed query is a failure, never "no table" or "no rows".
+  local has_handoffs handoff_rows
+  has_handoffs="$(q "$SCRATCH" -c "SELECT to_regclass('public.nfc_tap_handoffs') IS NOT NULL")" || die "cannot check the restore for the NFC handoff table"
+  case "$has_handoffs" in
+    t) handoff_rows="$(q "$SCRATCH" -c "SELECT count(*) FROM public.nfc_tap_handoffs")" || die "cannot count NFC handoff rows in the restore"
+       [ "$handoff_rows" = 0 ] || die "the restore holds NFC handoff rows" ;;
+    f) ;;
+    *) die "unexpected answer checking the restore for the NFC handoff table" ;;
+  esac
   say "PASS: $f restored into $SCRATCH: $restored tables, latest migration $restored_mig (same as live); scratch dropped"
 }
 

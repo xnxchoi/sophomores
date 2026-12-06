@@ -83,17 +83,17 @@ const session14 = { ti: "9D00C4DF", encKey: table14.encKey, macKey: table14.macK
 const session23 = { ti: "7614281A", encKey: "4CF3CB41A22583A61E89B158D252FC53", macKey: "5529860B2FC5FB6154B7F28361D30BF9", keyNo: 0 };
 const secureCommands = [
   {
-    source: "[A] §5.9 Table 18 p31-32 (ChangeFileSettings, file 02, SDM)",
+    source: "[A] §5.9 Table 18 p31-32 (ChangeFileSettings, file 02, SDM); session from [A] Table 14 p27-28",
     command: "changeFileSettings", session: session14, cmdCtr: 1, header: "02", data: "4000E0C1F121200000430000430000",
     apdu: "905F0000190261B6D97903566E84C3AE5274467E89EAD799B7C1A0EF7A0400", answer: "57BFF87B1241E93D",
   },
   {
-    source: "[A] §5.16.1 Table 25 p37-38 (ChangeKey 02 from the factory key, CRC32 over NewKey)",
+    source: "[A] §5.16.1 Table 25 p37-38 (ChangeKey 02 from the factory key, CRC32 over NewKey); session from [A] §5.14 Table 23 p36",
     command: "changeFactoryKey", session: session23, cmdCtr: 2, header: "02", data: "F3847D627727ED3BC9C4CC050489B966", keyVer: 1,
     apdu: "90C4000029022CF362B7BF4311FF3BE1DAA295E8C68DE09050560D19B9E16C2393AE9CD1FAC75D0CE20BCD1D06E600", answer: "203BB55D1089D587",
   },
   {
-    source: "[A] §5.16.2 Table 26 p38-39 (ChangeKey 00 while authenticated with 00; bare 9100, session ends)",
+    source: "[A] §5.16.2 Table 26 p38-39 (ChangeKey 00 while authenticated with 00; bare 9100, session ends); session from [A] §5.14 Table 23 p36",
     command: "changeAuthKey", session: session23, cmdCtr: 3, header: "00", data: "5004BF991F408672B1EF00F08F9E8647", keyVer: 1,
     apdu: "90C400002900C0EB4DEEFEDDF0B513A03A95A75491818580503190D4D05053FF75668A01D6FDA6610234BDED643200", answer: "",
   },

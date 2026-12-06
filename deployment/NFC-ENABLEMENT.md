@@ -48,6 +48,11 @@ environment: a `NFC_TAP_KEY_*` entry is ignored, and the key file is the only so
 - On the host, `scripts/nfc-registry.ts keys --bundle <file> --key-file <path> --owner-uid <app uid>`
   adds the bundle's keys to the key file. It never changes a key that is already
   there, and it replaces the file atomically (0600 temp file, owner set, rename).
+  It needs Node and the repo's dependencies: run it as a one-off container from the app
+  image, as root, with the key directory mounted read-write and `--owner-uid` set to the
+  app's uid.
+- Mount the key **directory** into the app, not the file: the atomic rename makes a new
+  file, which a single-file bind mount would never show.
 - Registration (`scripts/nfc-registry.ts inventory`) then reads the same key file and
   refuses to write any row unless every key in the bundle is present and matches. A
   card row can never point at a key the app cannot read. Each card's counter starts at

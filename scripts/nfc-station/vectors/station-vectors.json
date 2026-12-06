@@ -126,7 +126,7 @@
     ],
     "secureCommands": [
       {
-        "source": "[A] §5.9 Table 18 p31-32 (ChangeFileSettings, file 02, SDM)",
+        "source": "[A] §5.9 Table 18 p31-32 (ChangeFileSettings, file 02, SDM); session from [A] Table 14 p27-28",
         "command": "changeFileSettings",
         "session": {
           "ti": "9D00C4DF",
@@ -141,7 +141,7 @@
         "answer": "57BFF87B1241E93D"
       },
       {
-        "source": "[A] §5.16.1 Table 25 p37-38 (ChangeKey 02 from the factory key, CRC32 over NewKey)",
+        "source": "[A] §5.16.1 Table 25 p37-38 (ChangeKey 02 from the factory key, CRC32 over NewKey); session from [A] §5.14 Table 23 p36",
         "command": "changeFactoryKey",
         "session": {
           "ti": "7614281A",
@@ -157,7 +157,7 @@
         "answer": "203BB55D1089D587"
       },
       {
-        "source": "[A] §5.16.2 Table 26 p38-39 (ChangeKey 00 while authenticated with 00; bare 9100, session ends)",
+        "source": "[A] §5.16.2 Table 26 p38-39 (ChangeKey 00 while authenticated with 00; bare 9100, session ends); session from [A] §5.14 Table 23 p36",
         "command": "changeAuthKey",
         "session": {
           "ti": "7614281A",

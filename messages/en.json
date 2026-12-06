@@ -1255,7 +1255,21 @@
       "boxMembership": "Membership and a launch ticket",
       "boxPlate": "A metal membership plate, with one free replacement",
       "boxBlend": "[Placeholder] A LOSTINSEOUL private blend made only for this edition",
-      "boxCustomCard": "[Placeholder] A customised card, arranged with our staff after purchase"
+      "boxCustomCard": "[Placeholder] A customised card, arranged with our staff after purchase",
+      "sectionCoverTitle": "Your cover",
+      "sectionCoverBody": "Printed for you, with your name on it.",
+      "sectionYearbookTitle": "The yearbook",
+      "sectionYearbookBody": "A page with your name, a quote and an image, subject to editorial approval. A permanent place in the yearbook.",
+      "sectionMembershipTitle": "Membership",
+      "sectionMembershipBody": "Your membership comes with this edition.",
+      "sectionTicketTitle": "Launch ticket",
+      "sectionTicketBody": "Admits you to {event}.",
+      "sectionBlendTitle": "[Placeholder] The private blend",
+      "sectionBlendBody": "[Placeholder] A LOSTINSEOUL blend made only for this edition. Name and story to come.",
+      "sectionPlateTitle": "The metal membership plate",
+      "sectionPlateBody": "A metal membership plate, with one free replacement.",
+      "sectionCustomTitle": "[Placeholder] Made for you",
+      "sectionCustomBody": "[Placeholder] A customised card, arranged with our staff after purchase. Process to come."
     },
     "components_commerce_storefront": {
       "title": "Shop",

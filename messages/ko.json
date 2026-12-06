@@ -1255,7 +1255,21 @@
       "boxMembership": "",
       "boxPlate": "",
       "boxBlend": "",
-      "boxCustomCard": ""
+      "boxCustomCard": "",
+      "sectionCoverTitle": "",
+      "sectionCoverBody": "",
+      "sectionYearbookTitle": "",
+      "sectionYearbookBody": "",
+      "sectionMembershipTitle": "",
+      "sectionMembershipBody": "",
+      "sectionTicketTitle": "",
+      "sectionTicketBody": "",
+      "sectionBlendTitle": "",
+      "sectionBlendBody": "",
+      "sectionPlateTitle": "",
+      "sectionPlateBody": "",
+      "sectionCustomTitle": "",
+      "sectionCustomBody": ""
     },
     "components_commerce_storefront": {
       "title": "숍",

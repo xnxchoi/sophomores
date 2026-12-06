@@ -16,6 +16,7 @@ import { EditionsRail } from "../storefront/storefront-motion";
 import { AddToCart } from "./add-to-cart";
 import { ProductGallery } from "./product-gallery";
 import { editionBoxCopy, editionBoxLines } from "./_shared/edition-box";
+import { EditionSections } from "./edition-sections";
 
 export type RelatedProduct = { productID: string; title: string; images: readonly { image?: unknown }[]; content: ProductPageContent;
   priceKRW: number; soldOut: boolean };
@@ -109,6 +110,7 @@ export function OsklenProductPage({ product, offer, content, related, ticketName
       </div>}
     </section>
 
+    {offer.editionKind !== "book-only" && <EditionSections kind={offer.editionKind} photos={photos} ticketName={ticketName} />}
     {related.length > 0 && <section aria-labelledby="more-editions" className="mt-20">
       <h2 id="more-editions" className="text-center text-[17px] font-medium">{t("moreEditions")}</h2>
       {pictured.length > 0 && <EditionsRail count={pictured.length}>

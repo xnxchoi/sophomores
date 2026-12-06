@@ -79,7 +79,7 @@ export const FLAME_APPEARANCE = Object.freeze({
   }),
   /**
    * The strike on Take a light. Owner, 5 Dec: "too dim", no "lighting" moment; the owner then delegated the call ("do
-   * the rest"), and Courtney's brief (6 Dec) asks for a harder, warmer strike ported from source, not by feel. The
+   * the rest", relayed in msg_6d0e71cc02f3), and Courtney's brief (6 Dec) asks for a harder, warmer strike ported from source, not by feel. The
    * light follows the flame's own ignition reference, docs/design/flame-envelope/ignition-sequence.mov, measured frame
    * by frame (method, tables and script: docs/qa/flame-strike-20261206.md): a dim blue pilot, warm white within two
    * frames, a warm hold, a cool dip, a warm second flare, then the resting blue glow. Reference time t maps to ignition
@@ -90,7 +90,7 @@ export const FLAME_APPEARANCE = Object.freeze({
    * `bandWarmth` and `bandTint`, the same for the 90–99 % brightness band (the body, which the core's clipping does
    * not wash out); `body`, the pilot gate: the reference's lit area over its settled area until it first reaches 1
    * (p .131), then held at 1, because past the pilot the field's own catch sweep and rise own its size.
-   * The last key is rest (core 1, body 1, no warmth; the reference reads .96 / .99 there).
+   * The last key is rest (core 1, body 1, no warmth; the reference reads .96 / .99 and band warmth .19 there).
    */
   ignitionCatch: Object.freeze({
     /**
@@ -98,7 +98,15 @@ export const FLAME_APPEARANCE = Object.freeze({
      * strike on, so its 1.46 is a floor; 3.5 puts the strike (x2.6) above #40's x2.2 peak.
      */
     coreGainScale: 3.5,
-    /** Not measured: the pixel luminance range over which a pixel takes the core's warmth instead of the band's. */
+    /**
+     * The catch sweep's reach, right to left, in ignition progress (was .30, agent-set 25 Oct): the reference reaches
+     * its settled area at p .131, so the sweep plus its .055 feather completes there.
+     */
+    catchSweep: .076,
+    /**
+     * Not measured: the pixel luminance range, before the strike's gain, over which a pixel takes the core's warmth
+     * instead of the band's.
+     */
     coreLuminance: Object.freeze({ from: .5, to: .9 }),
     keys: Object.freeze([
       { progress: 0, core: .29, body: .06, warmth: .14, tint: [.16, .19, .27], bandWarmth: 0, bandTint: [.22, .3, 1] },

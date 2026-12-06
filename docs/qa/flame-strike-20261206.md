@@ -1,6 +1,6 @@
 # Flame strike: ported from the ignition reference (6 Dec)
 
-Owner, 5 Dec: Take a light is "too dim", no "lighting" moment. Owner delegated the call ("do the rest"); Courtney's
+Owner, 5 Dec: Take a light is "too dim", no "lighting" moment. The owner delegated the call ("do the rest", relayed by Courtney in msg_6d0e71cc02f3); Courtney's
 brief, 6 Dec: strike harder and warmer, a clear ignition beat, a brighter and warmer core at the strike, then settle to
 the current glow; port the curve from source, not by feel.
 
@@ -80,19 +80,45 @@ So at the strike the whole flame goes warm white; through the hold the core stay
   it first reaches its settled size (p .131), then held at 1 (later keys are 1 by that rule, not measured: past the
   pilot the field's own catch sweep and rise own its size). The right-to-left sweep and the height rise (accepted
   25 Oct) are unchanged.
-- Warmth mixes each pixel toward the measured colour, luminance kept, after the hue blend: pixels above luminance .9
-  take the core's colour and warmth, below .5 the band's, smoothly between (**not measured: .5-.9**). Replaces #40's
-  blue-white flash (`vec3(.63,.78,.91)` at 30 %).
-- The last key is rest (core 1, area 1, no warmth; the reference reads 0.96 / 0.99) so the ignition hands over to the
+- Warmth mixes each pixel toward the measured colour, luminance kept, after the hue blend. Pixels whose luminance
+  *before the strike's gain* is above .9 take the core's colour and warmth, below .5 the band's, smoothly between
+  (**not measured: .5-.9**; ranked before the gain so the gain does not push the body into the core's tier). Replaces
+  #40's blue-white flash (`vec3(.63,.78,.91)` at 30 %).
+- The catch sweep (right to left) reaches across by p .131, where the reference reaches its settled area: its reach
+  is .076 plus the existing .055 feather (`catchSweep`; was .30, agent-set 25 Oct, no owner decision on its timing
+  found in the owner rules, the QA docs or the code). The height floor (.14) and the plume rise are unchanged.
+- The last key is rest (core 1, area 1, no warmth; the reference reads 0.96 / 0.99 and band warmth 0.19) so the ignition hands over to the
   resting glow without a step. Rest itself is unchanged: gain 1 over the breathing 1.35-2.3, no tint.
 - The strike belongs to the one-time entry. Once scroll scrubbing takes over (after a reverse), its light eases to rest
-  at the scrub's own response (`IGNITION_TIMING.scrubResponse`, 14), so a parked or reversing scroll, the 0.18 scrub
-  floor and the retained first-light frame all show the resting glow, not a held strike.
+  at the scrub's own response (`IGNITION_TIMING.scrubResponse`, 14, frame delta capped at .1), so a parked or
+  reversing scroll and the 0.18 scrub floor show the resting glow, not a held strike. The retained first-light frame is
+  off screen when it is set, so it rests at once and re-entry opens on the resting glow.
 
-On our clock: pilot 0.30-0.41 s, strike 0.41 -> 0.47 s (x1.0 -> x2.5, blue -> warm white), warm hold to ~1.3 s,
+On our clock (gain; the sweep now also completes by about 0.65 s): pilot 0.30-0.41 s, strike 0.41 -> 0.47 s (x1.0 -> x2.5, blue -> warm white), warm hold to ~1.3 s,
 dip ~1.8 s, flare ~2.2 s, settled 3.0 s.
 
+## Live walk (local build, 6 Dec)
+
+Built and served locally (`next start`, guarded) against the local `shelly_live` DB, with the home-entry warp window
+opened by a one-off Local API call (Courtney's go). Walked in Playwright's Chromium (own profile) at 390x844 (DPR 3,
+touch), 390x844 (DPR 2) and 1440x900 (DPR 2), recording video; frames are in `.tmp/flame-strike-3/` (git-ignored).
+
+- The footer flame waits for the "Take a light" line to type out (60 % of it in view once). A jump straight to the
+  page bottom skips it at 390, so the walk centres the line first, as a real scroll does.
+- 1440 and 390: black hold, then a white flash sweeps in from the right along the base in about 0.25 s, the body
+  cools blue through the hold (band warmth ~.4), turns white-grey again on the second flare, and settles to the resting
+  blue. Emission gain (dataset): x1.1 -> x5.6 at the strike, x2.4-2.7 in the dip, x5.1 at the flare, x2.1 then
+  breathing at rest.
+- What it does not do: the strike is a strip low along the base, because the field's height is at its .14 floor until
+  the rise. The reference's flame is about 70 % of its settled size at the strike. Raising that floor reworks the
+  plume rise; left for the coordinator / owner.
+- The warmth reads white-hot, not amber: faithful to the reference, whose strike core is 254/251/240.
+
 ## Script
+
+The band table uses the same frames, with the 90-99 % luma band in place of the top 1 % (no 254+ exclusion).
+
+
 
 ```python
 """Ignition keys for the footer flame's strike, measured from docs/design/flame-envelope/ignition-sequence.mov.

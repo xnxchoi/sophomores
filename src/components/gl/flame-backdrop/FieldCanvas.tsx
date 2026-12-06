@@ -232,6 +232,8 @@ function FieldPlane({
         window.innerHeight,
         viewport.current.reversing
       );
+      // The retained first-light frame is off screen: it rests now, so re-entry never opens on the strike's light.
+      if (ignitionState.current.scrubbing && bounds.top >= window.innerHeight) strikeShare.current = 0;
       invalidate();
     };
     const scroll = (next: number) => {
@@ -382,9 +384,12 @@ function FieldPlane({
     // It belongs to the one-time entry: once scroll scrubbing takes over it eases to rest at the scrub's own response,
     // so a parked or reversing scroll never holds the strike's light.
     const strike = ignitionLight(ignition ? ignitionState.current.progress : 1);
-    strikeShare.current = ignitionState.current.scrubbing
-      ? MathUtils.damp(strikeShare.current, 0, IGNITION_TIMING.scrubResponse, frameDelta)
-      : 1;
+    // Off screen (not advancing) a scrub has nothing to ease in view: the retained first-light frame rests at once.
+    strikeShare.current = !ignitionState.current.scrubbing
+      ? 1
+      : advancing
+        ? MathUtils.damp(strikeShare.current, 0, IGNITION_TIMING.scrubResponse, Math.min(frameDelta, .1))
+        : 0;
     const share = strikeShare.current;
     values.uEmissionGain.value = emissionGainAt(seconds) * MathUtils.lerp(RESTING_LIGHT.gain, strike.gain, share);
     values.uCatchBody.value = MathUtils.lerp(RESTING_LIGHT.body, strike.body, share);

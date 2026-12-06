@@ -1,7 +1,8 @@
 # NFC handoff: deployment boundary and retention
 
 Do not enable NFC until these checks pass against the actual edge, origin and
-backup systems. The checked-in preview Nginx configuration is not the public
+backup systems. Environment names, the key file contract and the VPS
+order are in [NFC-ENABLEMENT.md](NFC-ENABLEMENT.md). The checked-in preview Nginx configuration is not the public
 ingress and must not be used as evidence for these checks.
 
 ## Payload runtime profiles

@@ -48,7 +48,10 @@ environment: a `NFC_TAP_KEY_*` entry is ignored, and the key file is the only so
   refuses to write any row unless every key in the bundle is present and matches. A
   card row can never point at a key the app cannot read.
 
-## Custody summary
+## Custody summary (target design)
+
+This is the design the station is being built to. No root, bundle or key file exists
+yet, and none of it has run on a real card.
 
 - Setup roots are generated on the iPhone station and stay on that device, in a
   Keychain item that is not synchronised. One sealed backup goes offline. Setup roots

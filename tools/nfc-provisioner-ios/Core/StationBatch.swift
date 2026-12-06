@@ -66,19 +66,6 @@ public func journalLine(_ entry: JournalEntry, at date: Date) -> Data {
     return line + Data("\n".utf8)
 }
 
-/// The ref and setup-root id the journal holds for a UID (the latest entry), so a stopped card resumes with its
-/// own ref, under the same setup key, and never a new one.
-public func journalCardRef(uidHex: String, in journal: Data) -> (cardRef: String, rootId: String)? {
-    var found: (cardRef: String, rootId: String)?
-    for line in journal.split(separator: UInt8(ascii: "\n")) {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
-              object["uidHex"] as? String == uidHex, let cardRef = object["cardRef"] as? String,
-              let rootId = object["rootId"] as? String else { continue }
-        found = (cardRef, rootId)
-    }
-    return found
-}
-
 /// The plaintext of a setup-key backup: its format tag and the 16-byte setup key as lowercase hex.
 /// It is sealed like a bundle (sealBundle) before it leaves the phone.
 public func rootBackupJSON(root: [UInt8]) throws -> Data {

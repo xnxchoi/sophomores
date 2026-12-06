@@ -162,25 +162,42 @@ fi
 #    installed (not config-files only), and the daily timer is enabled.
 if ! command -v apt-config >/dev/null 2>&1; then emit UNKNOWN auto-updates "apt-config is not installed"
 else
+  # Exactly one verdict. Every query's exit status and output are read. PASS needs every query to exit 0 with a recognised
+  # state. A recognised inactive or disabled state is WARN even when its command exits non-zero. Anything unrecognised is
+  # UNKNOWN, and UNKNOWN wins over WARN. A failed query with output is never trusted as a state.
   cfg="$(apt-config dump 2>/dev/null)"; cfg_rc=$?
-  if [ "$cfg_rc" != 0 ]; then emit UNKNOWN auto-updates "apt-config could not dump its effective configuration"; fi
   periodic="$(sed -nE 's/^APT::Periodic::Unattended-Upgrade "([^"]*)";.*/\1/p' <<<"$cfg" | tail -1)"
   enable_v="$(sed -nE 's/^APT::Periodic::Enable "([^"]*)";.*/\1/p' <<<"$cfg" | tail -1)"
   pkg="$(dpkg-query -W -f='${Status}' unattended-upgrades 2>/dev/null)"; pkg_rc=$?
+  case "$pkg_rc:$pkg" in
+    0:"install ok installed") pkg_st=installed ;;
+    0:*)                      pkg_st=partial ;;     # a recognised status, not fully installed
+    1:)                       pkg_st=absent ;;      # dpkg-query: not installed, no output
+    *)                        pkg_st=unknown ;;
+  esac
   timer_on="$(systemctl is-enabled apt-daily-upgrade.timer 2>/dev/null)"; en_rc=$?
+  case "$timer_on" in
+    enabled) en_st=enabled ;;
+    disabled|masked|static|indirect|generated|linked|transient|alias) en_st=$timer_on ;;
+    *) en_st=unknown ;;
+  esac
   timer_act="$(systemctl is-active apt-daily-upgrade.timer 2>/dev/null)"; act_rc=$?
-  # A query that fails to run is not a state: it is labelled, so the verdict below cannot read it as "off" or "absent".
-  if [ -z "$timer_on" ] || [ -z "$timer_act" ]; then q_failed=1; else q_failed=0; fi
-  if [ "$pkg_rc" != 0 ] && [ -z "$pkg" ]; then pkg="query-failed"; fi
+  case "$timer_act" in
+    active) act_st=active ;;
+    inactive|failed|activating|deactivating|dead) act_st=$timer_act ;;
+    *) act_st=unknown ;;
+  esac
   # Labels only: the raw configuration values are not printed.
   up_lbl=off; [ "$periodic" = 1 ] && up_lbl=on; [ -z "$periodic" ] && up_lbl=unset
   en_lbl=on; [ "$enable_v" = 0 ] && en_lbl=off; [ -z "$enable_v" ] && en_lbl=unset
-  pk_lbl="not fully installed"; [ "$pkg" = "install ok installed" ] && pk_lbl=installed
-  tm_lbl="not active"; [ "$timer_on" = enabled ] && [ "$timer_act" = active ] && tm_lbl="enabled and active"
-  if [ "$q_failed" = 1 ]; then emit UNKNOWN auto-updates "the systemd timer query did not return a state; daily timer not confirmed"
-  elif [ "$up_lbl" = on ] && [ "$en_lbl" = on ] && [ "$pk_lbl" = installed ] && [ "$tm_lbl" = "enabled and active" ]; then
+  if [ "$cfg_rc" != 0 ] || [ "$pkg_st" = unknown ] || [ "$en_st" = unknown ] || [ "$act_st" = unknown ]; then
+    emit UNKNOWN auto-updates "a query did not return a recognised state; nothing is claimed"
+  elif [ "$cfg_rc" = 0 ] && [ "$up_lbl" = on ] && [ "$en_lbl" = on ] && [ "$pkg_st" = installed ] \
+       && [ "$en_st" = enabled ] && [ "$en_rc" = 0 ] && [ "$act_st" = active ] && [ "$act_rc" = 0 ]; then
     emit PASS auto-updates "periodic upgrade on, package installed, timer enabled and active"
-  else emit WARN auto-updates "periodic upgrade $up_lbl, periodic enable $en_lbl, package $pk_lbl, daily timer $tm_lbl"; fi
+  else
+    emit WARN auto-updates "periodic upgrade $up_lbl, periodic enable $en_lbl, package $pkg_st, daily timer $en_st and $act_st"
+  fi
 fi
 
 # 7. fail2ban: the service alone is not enough; the sshd jail has to be active.

@@ -95,6 +95,11 @@ CASE="NOPASSWD not confirmed absent under an uninspected include"; fixture "$R";
 CASE="indented includedir is traversed, its NOPASSWD found"; fixture "$R"; mkdir -p "$R/extra"; echo "deploy ALL=(ALL) NOPASSWD: /usr/bin/x" > "$R/extra/deploy"; printf '%s\n' "  #includedir $R/extra" >> "$R/sudoers"; run "$R"; exitis 0; expect sudoers-nopasswd WARN
 CASE="systemd timer query returns no state"; fixture "$R"; stub systemctl 'exit 1'; run "$R"; exitis 0; expect auto-updates UNKNOWN
 CASE="apt-config fails to run"; fixture "$R"; stub apt-config 'exit 1'; run "$R"; exitis 0; expect auto-updates UNKNOWN
+CASE="package query fails but prints installed (no PASS)"; fixture "$R"; stub dpkg-query 'printf "install ok installed"; exit 1'; run "$R"; exitis 0; expect auto-updates UNKNOWN
+CASE="apt-config prints config but exits non-zero (no PASS)"; fixture "$R"; stub apt-config 'printf "%s\n" "APT::Periodic::Unattended-Upgrade \"1\";" "APT::Periodic::Enable \"1\";"; exit 1'; run "$R"; exitis 0; expect auto-updates UNKNOWN
+CASE="timer disabled, is-enabled exits 1 with a recognised state (WARN)"; fixture "$R"; stub systemctl 'case "$*" in *is-active*) echo active;; *) echo disabled; exit 1;; esac'; run "$R"; exitis 0; expect auto-updates WARN
+CASE="timer inactive, is-active exits 3 with a recognised state (WARN)"; fixture "$R"; stub systemctl 'case "$*" in *is-active*) echo inactive; exit 3;; *) echo enabled;; esac'; run "$R"; exitis 0; expect auto-updates WARN
+CASE="auto-updates reports exactly one verdict"; fixture "$R"; stub dpkg-query 'printf "install ok installed"; exit 1'; run "$R"; exitis 0; [ "$(grep -c '^[A-Z]* *auto-updates ' <<<"$OUT")" = 1 ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "BAD  $CASE: not exactly one auto-updates line"; }
 
 echo "pass $pass"; echo "fail $fail"
 [ "$fail" = 0 ]

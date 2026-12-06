@@ -6,7 +6,16 @@ import { ensureStaffAdminProvisioned, isStaffAddress, isVerifiedStaff } from "@/
 import { adminMagicLinkAllowed } from "@/lib/auth/cms-login";
 
 type Admin = { id: string; email: string; role: "admin" | "editor" | "staff"; name: string };
-type Where = { role?: { equals: string }; email?: { equals: string } };
+type Where = { role?: { equals: string }; email?: { equals: string }; and?: Where[] };
+const matches = (row: Admin, where: Where): boolean =>
+  (!where.role || row.role === where.role.equals) && (!where.email || row.email === where.email.equals)
+  && (where.and?.every((condition) => matches(row, condition)) ?? true);
+
+const productionEnv = {
+  NODE_ENV: "production", NEXT_PUBLIC_SERVER_URL: "https://sophomores.co",
+  PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL: " Fixture.Owner@Example.invalid ",
+};
+const fixtureOwner = "fixture.owner@example.invalid";
 
 // In-memory admins table behind the Local API calls the bootstrap makes; writes apply on commit.
 function fakePayload(rows: Admin[], options: { transaction?: boolean; swallowCommit?: boolean } = {}) {
@@ -25,14 +34,19 @@ function fakePayload(rows: Admin[], options: { transaction?: boolean; swallowCom
       sessions: { tx: { db: { execute: async () => { calls.push("lock"); return { rows: [] }; } } } },
       beginTransaction: async () => options.transaction === false ? null : "tx",
       // swallowCommit: like the installed adapter, a failed commit rolls back without throwing.
-      commitTransaction: async () => { if (!options.swallowCommit) for (const [id, data] of staged) Object.assign(table.get(id)!, data); staged.clear(); },
+      commitTransaction: async () => {
+        if (!options.swallowCommit) for (const [id, data] of staged) {
+          table.set(id, { ...table.get(id), ...data } as Admin);
+        }
+        staged.clear();
+      },
       rollbackTransaction: async () => { staged.clear(); },
     },
-    find: async ({ collection, where, overrideAccess }: { collection: string; where: Where; overrideAccess: boolean }) => {
+    find: async ({ collection, where = {}, overrideAccess }: { collection: string; where?: Where; overrideAccess: boolean }) => {
       assert.equal(collection, "admins");
       assert.equal(overrideAccess, true);
       calls.push("find");
-      const docs = [...table.values()].filter((row) => (!where.role || row.role === where.role.equals) && (!where.email || row.email === where.email.equals));
+      const docs = [...table.values()].filter((row) => matches(row, where));
       return { docs, totalDocs: docs.length };
     },
     update: async ({ id, data }: { id: string; data: Partial<Admin> }) => { calls.push(`update:${id}:${data.role}`); staged.set(id, data); return { ...table.get(id), ...data }; },
@@ -48,6 +62,52 @@ function fakePayload(rows: Admin[], options: { transaction?: boolean; swallowCom
   } as unknown as Payload;
   return { payload, table, calls, logs, logged };
 }
+
+test("the production one-off creates the configured CMS principal atomically and is idempotent", async () => {
+  const { createProductionSuperAdmin } = await import("@/payload/seed/super-admin");
+  const f = fakePayload([]);
+  const writes: string[] = [];
+  f.payload.create = (async ({ collection, data, req, overrideAccess }: Parameters<Payload["create"]>[0]) => {
+    assert.equal(collection, "admins");
+    assert.equal(await req?.transactionID, "tx");
+    assert.equal(overrideAccess, true);
+    assert.deepEqual(data, { name: "fixture.owner", email: fixtureOwner, role: "admin" });
+    writes.push("create");
+    return { id: "owner", ...data };
+  }) as Payload["create"];
+  // The same fixture models a durable read after committing the created row.
+  f.payload.db.commitTransaction = async () => {
+    if (writes.length) f.table.set("owner", staff("owner", fixtureOwner, "admin"));
+  };
+  assert.equal(await createProductionSuperAdmin(f.payload, productionEnv), "created");
+  assert.equal(await createProductionSuperAdmin(f.payload, productionEnv), "present");
+  assert.deepEqual(writes, ["create"]);
+  assert.deepEqual(f.calls.filter((call) => call !== "find"), ["lock", "read-back", "lock"]);
+});
+
+test("the production one-off refuses an uncommitted create, a nonempty CMS, or a non-production profile", async () => {
+  const { createProductionSuperAdmin } = await import("@/payload/seed/super-admin");
+  const f = fakePayload([]);
+  f.payload.create = (async () => ({ id: "not-durable" })) as Payload["create"];
+  await assert.rejects(createProductionSuperAdmin(f.payload, productionEnv));
+  for (const row of [staff("different", "different@example.invalid", "admin"), staff("target", fixtureOwner)]) {
+    const occupied = fakePayload([row]);
+    await assert.rejects(createProductionSuperAdmin(occupied.payload, productionEnv));
+    assert.deepEqual([...occupied.table.values()], [row]);
+    assert.equal(occupied.calls.includes("create"), false);
+  }
+  for (const env of [
+    { ...productionEnv, PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL: "invalid" },
+    { ...productionEnv, NEXT_PUBLIC_SERVER_URL: "https://preview.sophomores.co" },
+    { ...productionEnv, REVIEW_OWNER_EMAIL: "reviewer@example.invalid" },
+    { ...productionEnv, PREVIEW_RUNTIME: "sandbox" },
+    { ...productionEnv, NODE_ENV: "development" },
+  ]) {
+    const unsafe = fakePayload([]);
+    await assert.rejects(createProductionSuperAdmin(unsafe.payload, env));
+    assert.deepEqual(unsafe.calls, []);
+  }
+});
 
 const env = { PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL: " Owner@Example.com " };
 const staff = (id: string, email: string, role: Admin["role"] = "staff"): Admin => ({ id, email, role, name: id });

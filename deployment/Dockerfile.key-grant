@@ -17,6 +17,7 @@ COPY public/fonts/Pretendard/Pretendard-Regular.otf public/fonts/Pretendard/Pret
 COPY scripts/key-grant-tick.ts ./scripts/key-grant-tick.ts
 COPY scripts/payment-recheck-tick.ts ./scripts/payment-recheck-tick.ts
 COPY scripts/seed-preview-commerce.ts ./scripts/seed-preview-commerce.ts
+COPY scripts/bootstrap-production-super-admin.ts ./scripts/bootstrap-production-super-admin.ts
 COPY docs/reference/commerce-policy-drafts.md ./docs/reference/commerce-policy-drafts.md
 COPY scripts/key-grant-alert.ts ./scripts/key-grant-alert.ts
 COPY scripts/key-grant-queue-read.ts ./scripts/key-grant-queue-read.ts

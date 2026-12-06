@@ -33,6 +33,7 @@ function errorSummary(error: unknown): Record<string, string> {
 
 type Environment = Record<string, string | undefined>;
 const emailSchema = z.email();
+const firstSuperAdminLock = "first-super-admin";
 
 export function bootstrapSuperAdminEmail(env: Environment = process.env): string | null {
   const value = env.PAYLOAD_BOOTSTRAP_SUPERADMIN_EMAIL?.trim().toLowerCase();
@@ -56,7 +57,7 @@ export async function ensureFirstSuperAdmin(payload: Payload, env: Environment =
   try {
     if (!owns || !(await req.transactionID)) throw new Error("Super admin bootstrap requires its own transaction");
     // One first-admin decision at a time across every instance sharing this database.
-    await lockCommerce(req, ["first-super-admin"]);
+    await lockCommerce(req, [firstSuperAdminLock]);
     const existing = await payload.find({ collection: "admins", req, overrideAccess: true, depth: 0, limit: 1,
       where: { role: { equals: "admin" } } });
     let result: SuperAdminBootstrapResult = "present";
@@ -94,6 +95,47 @@ export async function ensureFirstSuperAdmin(payload: Payload, env: Environment =
     payload.logger.error({ ...errorSummary(error), msg: "Super admin bootstrap failed." });
     return "failed";
   }
+}
+
+export function productionSuperAdminEmail(env: Environment): string {
+  const email = bootstrapSuperAdminEmail(env);
+  if (!email || env.NODE_ENV !== "production" || staffAuthOrigin(env) !== "https://sophomores.co"
+    || env.PREVIEW_RUNTIME !== undefined || isReviewEditorProfile(staffAuthOrigin(env), env)) {
+    throw new Error("First super admin requires the production bootstrap configuration.");
+  }
+  return email;
+}
+
+/** One-off release path. It creates a CMS principal, never a verified customer, credential, or session. */
+export async function createProductionSuperAdmin(
+  payload: Payload,
+  env: Environment = process.env,
+): Promise<"created" | "present"> {
+  const email = productionSuperAdminEmail(env);
+  const req = await createLocalReq({}, payload);
+  if (!(await initTransaction(req))) throw new Error("First super admin requires a PostgreSQL transaction.");
+  let id: string | undefined;
+  try {
+    await lockCommerce(req, [firstSuperAdminLock]);
+    const own = await payload.find({ collection: "admins", req, overrideAccess: true, depth: 0, limit: 1,
+      where: { and: [{ email: { equals: email } }, { role: { equals: "admin" } }] } });
+    if (!own.docs[0]) {
+      const occupied = await payload.find({ collection: "admins", req, overrideAccess: true, depth: 0, limit: 1 });
+      if (occupied.totalDocs !== 0) throw new Error("First super admin requires an empty CMS staff collection.");
+      const row = await payload.create({ collection: "admins", req, overrideAccess: true, depth: 0,
+        data: { name: email.split("@")[0] || "Staff Member", email, role: "admin" } });
+      id = row.id;
+    }
+    await commitTransaction(req);
+  } catch (error) {
+    await killTransaction(req);
+    throw error;
+  }
+  if (id === undefined) return "present";
+  // Some adapter commit failures are swallowed. Never print a success until the row is visible outside the transaction.
+  const durable = await payload.findByID({ collection: "admins", id, overrideAccess: true, depth: 0, disableErrors: true });
+  if (durable?.email !== email || durable.role !== "admin") throw new Error("First super admin did not commit.");
+  return "created";
 }
 
 export const superAdminEnsurePlugin: Plugin = (config: Config): Config => ({

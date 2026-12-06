@@ -61,7 +61,8 @@ export function CartContents({ products, signedIn, initialCapabilities, signInOf
       className="group/focus -ml-1 mb-6 inline-flex min-h-11 items-center gap-2 px-1 text-xs uppercase tracking-[0.04em] underline decoration-current/40 underline-offset-4 hover:decoration-current">
       <FocusShape className="inline-flex items-center gap-[inherit] outline-offset-4"><ArrowLeftIcon aria-hidden="true" className="size-4" />{copy.backToCart}</FocusShape>
     </Button>
-    <CommerceAccountGate signInOffInReview={signInOffInReview} initialCapabilities={initialCapabilities} returnTo={returnTo}>
+    {/* The frame's title is this step's "Sign in"; the step doesn't repeat it. */}
+    <CommerceAccountGate signInOffInReview={signInOffInReview} initialCapabilities={initialCapabilities} returnTo={returnTo} stepTitled>
       <SignedIn onReady={() => { setMember(true); setView("cart"); }} />
     </CommerceAccountGate>
   </> });

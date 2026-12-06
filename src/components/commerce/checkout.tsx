@@ -41,6 +41,8 @@ type CommerceAccountGateProps = {
   signInOffInReview?: boolean;
   /** Checkout page only: show the step indicator and the flat two-column layout. */
   progress?: boolean;
+  /** The host page's title already says "Sign in" (the cart's sign-in step): the step's own heading is hidden. */
+  stepTitled?: boolean;
   /** The purchase step Apple and Google sign-in return to (Auth owns the exact paths). */
   returnTo?: "ticket-checkout" | "shop-cart" | "editions-cart" | "shop-checkout";
 };
@@ -51,7 +53,7 @@ export function CommerceAccountGate({ signInOffInReview, ...props }: CommerceAcc
 }
 
 /** Account flow stays mounted; only fresh authoritative membership reveals commerce. */
-function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmailOnly = false, accountIntroduction, identityCheckDetails, noAccountMessage, progress = false, returnTo = "ticket-checkout",
+function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmailOnly = false, accountIntroduction, identityCheckDetails, noAccountMessage, progress = false, stepTitled = false, returnTo = "ticket-checkout",
   access = returnTo === "shop-cart" || returnTo === "editions-cart" ? "account" : returnTo === "shop-checkout" ? "purchase" : "member" }: CommerceAccountGateProps) {
   const headingID = useId();
   const client = useMemo(() => {
@@ -76,13 +78,15 @@ function EnabledCommerceAccountGate({ initialCapabilities, children, inlineEmail
   }, [access]);
   const onSessionExpired = useCallback(() => { setEligible(false); setAccountGeneration((value) => value + 1); }, []);
   const account = <MemberAccountFlow key={accountGeneration} client={client} initialCapabilities={inlineEmailOnly ? { ...initialCapabilities, apple: false, google: false, kakao: false, magicLink: false } : initialCapabilities}
-    headingId={headingID} flow="signup" presentation="ticket-checkout" purchaseGate={access === "purchase"} noAccountMessage={noAccountMessage} onSnapshot={onSnapshot} />;
+    headingId={headingID} flow="signup" presentation="ticket-checkout" stepTitled={stepTitled} purchaseGate={access === "purchase"} noAccountMessage={noAccountMessage} onSnapshot={onSnapshot} />;
   const content = <>
-    {progress ? <div hidden={eligible} inert={eligible} className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:grid-cols-[minmax(0,1fr)_28rem] lg:gap-x-16 xl:gap-x-24">
+    {/* data-sign-in-step: while the page itself asks for sign-in, the header's own Sign in pill steps aside
+        (header-actions.tsx AccountEntry; owner, 6 Dec: "saying sign in so many times"). */}
+    {progress ? <div hidden={eligible} inert={eligible} data-sign-in-step={eligible ? undefined : ""} className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:grid-cols-[minmax(0,1fr)_28rem] lg:gap-x-16 xl:gap-x-24">
       {accountIntroduction != null && <div className="min-w-0 lg:sticky lg:top-28 lg:col-start-2 lg:row-start-1 lg:self-start">{accountIntroduction}</div>}
       {/* The account step follows the page theme and sits flat in the column, like the sections after it. */}
       <div className="min-w-0 lg:col-start-1 lg:row-start-1">{account}</div>
-    </div> : <div hidden={eligible} inert={eligible}>
+    </div> : <div hidden={eligible} inert={eligible} data-sign-in-step={eligible ? undefined : ""}>
       {accountIntroduction}
       <div className="min-w-0">{account}</div>
     </div>}

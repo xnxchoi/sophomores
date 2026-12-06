@@ -11,6 +11,7 @@ import { useHeaderCartRefresh } from "@/components/auth/header-cart-refresh";
 import { PageFrame } from "@/components/commerce/page-frame";
 import { CommerceAccountGate, CommerceProvider } from "@/components/commerce/checkout";
 import { CommerceCart } from "@/components/commerce/cart";
+import { ShopCartLines } from "./shop-cart-lines";
 import type { CartProduct } from "@/lib/commerce/cart-products";
 import { readGuestCartIntentKey, subscribeGuestCart, writeThroughGuestCart, type WriteThroughResult } from "@/lib/commerce/browser-cart";
 import type { MemberCapabilities } from "@/lib/member-auth/contracts";
@@ -20,8 +21,14 @@ import type { MemberCapabilities } from "@/lib/member-auth/contracts";
  * the account step returns them to the cart, not payment.
  */
 export function CartView(props: CartProps) {
+  // The cart step is the bag as a page: the title on the left, the same lines the bag drawer shows on a soft card on the
+  // right (the drawer's surface and ShopCartLines, so state, removal and checkout are the cart's, unchanged). The account
+  // step keeps the wide frame.
   return <CartContents {...props} frame={({ title, step, children }) =>
-    <PageFrame title={title} layout={step === "sign-in" ? "wide" : props.signInOffInReview ? "editorial" : "wide"}>{children}</PageFrame>} />;
+    <PageFrame title={title} layout={step === "sign-in" ? "wide" : "editorial"}>{children}</PageFrame>}
+    cart={(cart) => <div className="max-w-[34rem] rounded-[21px] bg-muted/80 px-5 pt-6 pb-6 lg:justify-self-end">
+      <ShopCartLines {...cart} osklen />
+    </div>} />;
 }
 
 export type CartProps = {

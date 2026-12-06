@@ -308,12 +308,9 @@ export interface Admin {
   id: string;
   email: string;
   name: string;
-  /**
-   * What this person can do in admin. New @sophomores.co sign-ins start as Team (view only); a Super Admin changes it here.
-   */
   role: 'admin' | 'editor' | 'staff' | 'viewer';
   /**
-   * Can link Apple Music and sync setlists. Only a super admin can change this.
+   * Lets this person link Apple Music and sync setlists.
    */
   setlistCurator?: boolean | null;
   updatedAt: string;
@@ -486,7 +483,15 @@ export interface Cart {
         quantity: number;
         variant?: (string | null) | Variant;
         ticketKind?: string | null;
-        quantityIntent?: unknown;
+        quantityIntent?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
         id?: string | null;
       }[]
     | null;
@@ -535,41 +540,14 @@ export interface Product {
   maximumPerPerson?: number | null;
   publicationApproved?: boolean | null;
   reservedQuantity?: number | null;
-  /**
-   * Everything on this product's page in the shop, grouped by where it shows.
-   */
   page?: {
-    /**
-     * The book's name on its shelf card and spine. Empty: the product title.
-     */
     shelfTitle?: string | null;
-    /**
-     * Its place on the shop shelf, lowest first. Empty: after the numbered books.
-     */
     shelfOrder?: number | null;
-    /**
-     * The picture behind the book on the shop shelf. Empty: the product's first image, else a photo from the Unsplash feed.
-     */
     stageArt?: (string | null) | Media;
-    /**
-     * While the image is empty, show a photo from the Unsplash feed. Site setting follows Unsplash feed › Placeholders.
-     */
     stageArtPlaceholder?: ('site' | 'on' | 'off') | null;
-    /**
-     * While the product has no photos of its own, its /shop card shows a photo from the Unsplash feed. Site setting follows Unsplash feed › Placeholders.
-     */
     photosPlaceholder?: ('site' | 'on' | 'off') | null;
-    /**
-     * The small bracketed label above the title on the product page. Empty: no label.
-     */
     kicker?: string | null;
-    /**
-     * The italic line under the title, shown as + byline +. Empty: hidden.
-     */
     byline?: string | null;
-    /**
-     * Under [ Description ] on the product page. Empty: the product's short description.
-     */
     longDescription?: {
       root: {
         type: string;
@@ -585,9 +563,6 @@ export interface Product {
       };
       [k: string]: unknown;
     } | null;
-    /**
-     * Extra rows under the buy row (other formats or links). Empty: none.
-     */
     formats?:
       | {
           label?: string | null;
@@ -598,7 +573,7 @@ export interface Product {
         }[]
       | null;
     /**
-     * Rows under [ Included ] on the product page, after The book (and, for a bundle, Membership and one ticket, named on the event's Ticket tab). For what this edition adds. Empty: only those rows.
+     * Membership and one ticket are added to a bundle automatically.
      */
     inclusions?:
       | {
@@ -607,13 +582,7 @@ export interface Product {
           id?: string | null;
         }[]
       | null;
-    /**
-     * After the buy box: a heading, text and links. Empty: hidden.
-     */
     about?: {
-      /**
-       * The bracketed heading. Empty: the default below.
-       */
       heading?: string | null;
       body?: {
         root: {
@@ -638,9 +607,6 @@ export interface Product {
           }[]
         | null;
     };
-    /**
-     * Quotes in a full-width band under the book on the product page. Empty: hidden.
-     */
     praise?:
       | {
           quote?: string | null;
@@ -650,9 +616,6 @@ export interface Product {
           id?: string | null;
         }[]
       | null;
-    /**
-     * Under [ Colophon ] → Details on the product page.
-     */
     details?: {
       trimWidthMM?: number | null;
       trimHeightMM?: number | null;
@@ -662,15 +625,9 @@ export interface Product {
        * Also sets the 3D book's length while its page images are missing.
        */
       pages?: number | null;
-      /**
-       * Front-matter pages numbered i, ii, iii before page 1. Leave empty if there are none.
-       */
       romanCount?: number | null;
       words?: number | null;
     };
-    /**
-     * A list under [ Colophon ] on the product page. Empty: hidden.
-     */
     typefaces?:
       | {
           name: string;
@@ -678,27 +635,18 @@ export interface Product {
           id?: string | null;
         }[]
       | null;
-    /**
-     * A list under [ Colophon ] on the product page. Empty: hidden.
-     */
     materials?:
       | {
           item?: string | null;
           id?: string | null;
         }[]
       | null;
-    /**
-     * A list under [ Colophon ] on the product page. Empty: hidden.
-     */
     techniques?:
       | {
           item?: string | null;
           id?: string | null;
         }[]
       | null;
-    /**
-     * Images beside the colophon on the product page. Empty: hidden.
-     */
     gallery?:
       | {
           image: string | Media;
@@ -707,40 +655,31 @@ export interface Product {
         }[]
       | null;
     /**
-     * The 3D book on the shop shelf and in Open book. Cover art, emboss, foil and gloss share the cover's layout (stripe.press's atlas): 1920 × 1300 px, back on the left, spine at 875–1044 px, front on the right. Edition I shows one book for all its editions: édition personnelle's maps and pages are that book; another edition's own maps replace them only while it is chosen.
+     * Cover art, emboss, foil and gloss share the cover's layout: 1920 × 1300 px, back on the left, spine at 875–1044 px, front on the right. Edition I shows one book for all its editions: édition personnelle's maps and pages are that book; another edition's own maps replace them only while it is chosen.
      */
     book?: {
-      /**
-       * The printed cover, full colour. Empty: the plain grey placeholder.
-       */
       coverDiffuse?: (string | null) | Media;
       /**
-       * The material's grain (cloth, paper): a small seamless greyscale tile, 512 × 512 px, spread across the whole cover. Not cover art. Empty: paper grain.
+       * Seamless greyscale tile, 512 × 512 px, spread across the whole cover.
        */
       coverBumpBase?: (string | null) | Media;
       /**
-       * Raised or pressed areas, greyscale: white up, black down. Empty: flat.
+       * Greyscale: white is raised, black is pressed.
        */
       coverBumpCustom?: (string | null) | Media;
       /**
-       * Where foil shines: white is foil, black is none. Empty: no foil.
+       * White is foil, black is none.
        */
       coverFoil?: (string | null) | Media;
       /**
-       * Where the cover is glossy: white is gloss. Empty: matte.
+       * White is gloss.
        */
       coverGloss?: (string | null) | Media;
       /**
-       * Not shown yet: the 3D book uses one shared glitter tile.
+       * Not used yet.
        */
       coverGlitter?: (string | null) | Media;
-      /**
-       * The material of this product's book cover in the shop. Empty: its kind's default (personnelle paper, privée cloth, Premium and sur mesure gloss), otherwise paper.
-       */
       finish?: ('paper' | 'cloth' | 'gloss') | null;
-      /**
-       * A round sticker on the front of this product's book in the shop. Empty: its kind's default (privée "10", sur mesure "custom"), otherwise none.
-       */
       sticker?: {
         /**
          * Up to 12 characters. A sticker image replaces it.
@@ -751,12 +690,12 @@ export interface Product {
          */
         image?: (string | null) | Media;
         /**
-         * Shows no sticker, not even the default.
+         * Hides the default sticker too.
          */
         off?: boolean | null;
       };
       /**
-       * While this book's details are open, the page takes these colours, in light and dark mode alike. Pick both. Empty: the site's own colours.
+       * While this book's details are open, the page takes these colours, in light and dark mode alike. Pick both.
        */
       pageColours?: {
         ground?:
@@ -817,7 +756,7 @@ export interface Product {
           | null;
       };
       /**
-       * Images: upload each page in the list below. PDF: turn the printed book's PDF into pages. Draft: lay out pages from text you write here. For PDF or Draft, press Make pages.
+       * For PDF or Draft, press Make pages.
        */
       insideSource?: ('images' | 'pdf' | 'draft') | null;
       draft?: {
@@ -848,7 +787,7 @@ export interface Product {
         };
       };
       /**
-       * The book's pages in reading order, one image per page, 1312 × 2000 px. Make pages fills this list and saves it as a draft: publish the product to show them in the shop. Empty: Open book shows disabled.
+       * One image per page, 1312 × 2000 px, in reading order. Make pages saves a draft: publish the product to show them in the shop.
        */
       pages?:
         | {
@@ -925,9 +864,6 @@ export interface Variant {
 export interface Media {
   id: string;
   alt?: string | null;
-  /**
-   * Added from the Unsplash feed. The image loads from Unsplash and shows its credit.
-   */
   unsplash?: {
     photoID?: string | null;
     photographer?: string | null;
@@ -1181,9 +1117,6 @@ export interface HomePage {
    * Large center serif statement revealed on scroll.
    */
   centerHeadline: string;
-  /**
-   * No longer shown on the page.
-   */
   stories?:
     | {
         title: string;
@@ -1192,9 +1125,6 @@ export interface HomePage {
         id?: string | null;
       }[]
     | null;
-  /**
-   * No longer shown on the page.
-   */
   messages?:
     | {
         from: string;
@@ -1202,9 +1132,6 @@ export interface HomePage {
         id?: string | null;
       }[]
     | null;
-  /**
-   * The loop's three stages, in order.
-   */
   principles?:
     | {
         title: string;
@@ -1213,50 +1140,20 @@ export interface HomePage {
         id?: string | null;
       }[]
     | null;
-  /**
-   * The line after the third stage, as the loop comes back to the first.
-   */
   orbitReturn?: string | null;
-  /**
-   * Texts from sophomores, shown one at a time.
-   */
   textMessages?:
     | {
         text: string;
         id?: string | null;
       }[]
     | null;
-  /**
-   * Shown after the texts.
-   */
   commentaryLine1?: string | null;
-  /**
-   * The closing heading before the light.
-   */
   closingHeadline?: string | null;
-  /**
-   * Typed out before the flame lights.
-   */
   lightLine?: string | null;
-  /**
-   * Shown in the flame's light, under the event's name, date and place.
-   */
   eventPitch?: string | null;
-  /**
-   * Shown before the ticket opening date. Hidden when the event has no sale date.
-   */
   ticketsOpenLabel?: string | null;
-  /**
-   * Beside the pre-register button.
-   */
   perksLine?: string | null;
-  /**
-   * The button that opens the pre-registration.
-   */
   preRegisterLabel?: string | null;
-  /**
-   * No longer shown on the page.
-   */
   peopleHeadline?: string | null;
   values?:
     | {
@@ -1264,17 +1161,8 @@ export interface HomePage {
         id?: string | null;
       }[]
     | null;
-  /**
-   * No longer shown on the page.
-   */
   invitationHeadline?: string | null;
-  /**
-   * No longer shown on the page.
-   */
   rsvpButtonLabel?: string | null;
-  /**
-   * No longer shown on the page.
-   */
   rsvpButtonSubtext?: string | null;
   footerCopyright: string;
   footerDomain: string;
@@ -1288,7 +1176,7 @@ export interface HomePage {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * UNVERIFIED lost-email claims. Intake and review metadata only; no ownership proof, account association or recovery grant.
+ * UNVERIFIED lost-email claims. Intake and review metadata only.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "account-recovery-requests".
@@ -1300,7 +1188,7 @@ export interface AccountRecoveryRequest {
    */
   phone: string;
   /**
-   * Unverified contact address, not an account email change.
+   * Unverified contact address.
    */
   contactEmail: string;
   claimVerification: string;
@@ -1324,8 +1212,6 @@ export interface AccountRecoveryRequest {
   createdAt: string;
 }
 /**
- * People who signed up on the Teaser page. Rows come only from the sign-up form; only staff see email and phone.
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "pre-launch-signups".
  */
@@ -1333,13 +1219,10 @@ export interface PreLaunchSignup {
   id: string;
   email: string;
   /**
-   * International format (+82…). Empty when the phone step was skipped.
+   * International format (+82…).
    */
   phone?: string | null;
   phoneVerifiedAt?: string | null;
-  /**
-   * Each answer keeps the question as it was asked.
-   */
   answers?:
     | {
         key: string;
@@ -1546,9 +1429,6 @@ export interface Setlist {
     playlistId?: string | null;
     playlistUrl?: string | null;
   };
-  /**
-   * Drag entries to reorder them. Deleting one does not change the others’ relative order.
-   */
   runningOrder?: {
     docs?: (string | SetlistPosition)[];
     hasNextPage?: boolean;
@@ -1611,7 +1491,7 @@ export interface Notification {
   createdAt: string;
 }
 /**
- * Short notices under the bell on every page. Only switched-on notices show, newest first; a newer one opens the stack for visitors who haven't seen it.
+ * Only switched-on notices show. A newer one opens the stack for visitors who haven't seen it.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "site-notices".
@@ -1621,7 +1501,7 @@ export interface SiteNotice {
   title: string;
   text: string;
   /**
-   * Optional. A site path such as /shop, or an https address.
+   * A site path such as /shop, or an https address.
    */
   href?: string | null;
   active?: boolean | null;
@@ -1630,7 +1510,7 @@ export interface SiteNotice {
   createdAt: string;
 }
 /**
- * Replaces the site’s built-in text, one key per entry. Leave a language blank to keep its built-in text. Saved changes show the next time a page opens.
+ * Replaces the site’s built-in text, one key per entry.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "interface-copy".
@@ -1643,16 +1523,13 @@ export interface InterfaceCopy {
   key: string;
   builtInEn?: string | null;
   en?: string | null;
-  /**
-   * Blank means the site shows the English.
-   */
   builtInKo?: string | null;
   ko?: string | null;
   updatedAt: string;
   createdAt: string;
 }
 /**
- * Events on /events. Publish to show one; drafts stay hidden. Sale state comes from the linked ticketing event.
+ * Sale state comes from the linked ticketing event.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "events".
@@ -1663,53 +1540,29 @@ export interface Event {
    * The page is /events/<address>, for example seoul-2026.
    */
   slug: string;
-  /**
-   * Optional. Links the page to the event tickets are sold for.
-   */
   ticketEvent?: (string | null) | CommerceEvent;
-  /**
-   * Large image on the event's page, under the brief. Empty: a photo from the Unsplash feed.
-   */
   heroImage?: (string | null) | Media;
-  /**
-   * While the image is empty, show a photo from the Unsplash feed. Site setting follows Unsplash feed › Placeholders.
-   */
   heroImagePlaceholder?: ('site' | 'on' | 'off') | null;
   details: {
-    /**
-     * The event's name on /events, its page and anywhere the site names it.
-     */
     title: string;
     /**
-     * Seoul time. Sorts /events and shows beside the title.
+     * Seoul time.
      */
     startsAt: string;
     /**
-     * Optional. Shown after the start time. After it, the event moves to Past.
+     * Seoul time. After it, the event moves to Past.
      */
     endsAt?: string | null;
     /**
      * Postponed or Cancelled shows a mark beside the title; Cancelled also hides tickets.
      */
     status: 'scheduled' | 'postponed' | 'cancelled';
-    /**
-     * One short line under the title on the event's page. Empty: nothing shows.
-     */
     tagline?: string | null;
-    /**
-     * The night's concept, for the event's page and its captions. Empty: nothing shows.
-     */
     concept?: string | null;
-    /**
-     * The night's theme. Empty: nothing shows.
-     */
     theme?: string | null;
-    /**
-     * Two or three lines under the title on /events and the event's page.
-     */
     brief?: string | null;
     /**
-     * Right column of the event's page; the first name also shows on /events. The map link opens in a new tab (https only).
+     * The first name also shows on /events. Map links must be https.
      */
     venues?:
       | {
@@ -1719,9 +1572,6 @@ export interface Event {
           id?: string | null;
         }[]
       | null;
-    /**
-     * Right column of the event's page, under the venue: the running order, one row per slot.
-     */
     schedule?:
       | {
           time: string;
@@ -1730,9 +1580,6 @@ export interface Event {
           id?: string | null;
         }[]
       | null;
-    /**
-     * The long text on the event's page, under the image.
-     */
     body?: {
       root: {
         type: string;
@@ -1750,94 +1597,34 @@ export interface Event {
     } | null;
   };
   warp?: {
-    /**
-     * First words on the Teaser page, left half, before the warp.
-     */
     preludeLeft?: string | null;
-    /**
-     * Shown on the opening teaser screen, before the warp.
-     */
     preludeRight?: string | null;
-    /**
-     * First line that passes during the warp.
-     */
     passage1?: string | null;
-    /**
-     * Name on the notice card.
-     */
     notice1Sender?: string | null;
-    /**
-     * Time label on the notice card, for example 'now'.
-     */
     notice1Time?: string | null;
-    /**
-     * The first notice card after the warp.
-     */
     notice1Body?: string | null;
-    /**
-     * Name on the notice card.
-     */
     notice2Sender?: string | null;
-    /**
-     * Time label on the notice card, for example 'now'.
-     */
     notice2Time?: string | null;
-    /**
-     * The second notice card after the warp.
-     */
     notice2Body?: string | null;
-    /**
-     * Big headline after the ring.
-     */
     centerHeadline?: string | null;
-    /**
-     * The skip link at the bottom of the warp.
-     */
     skipLabel?: string | null;
-    /**
-     * Names in the chapter menu, top to bottom.
-     */
     chapterLabels?: {
-      /**
-       * One name in the chapter menu.
-       */
       hero?: string | null;
-      /**
-       * One name in the chapter menu.
-       */
       origin?: string | null;
-      /**
-       * One name in the chapter menu.
-       */
       strategy?: string | null;
-      /**
-       * One name in the chapter menu.
-       */
       people?: string | null;
-      /**
-       * One name in the chapter menu.
-       */
       contacts?: string | null;
     };
   };
   shop?: {
-    /**
-     * Small label above the event's name in the shop. Empty: the shop's own label shows.
-     */
     kicker?: string | null;
-    /**
-     * Two or three lines about the night in the shop's event section. Empty: nothing shows.
-     */
     blurb?: string | null;
   };
   ticket?: {
     /**
-     * Fills {ticket} in lines such as 'Includes one free {ticket}'. Empty: Member Ticket.
+     * Fills {ticket} in lines such as 'Includes one free {ticket}'.
      */
     name?: string | null;
-    /**
-     * One line under the ticket in the account, for example what to bring. Empty: nothing shows.
-     */
     note?: string | null;
   };
   updatedAt: string;
@@ -1852,16 +1639,10 @@ export interface TeamMember {
   id: string;
   user: string | User;
   /**
-   * Shown on the roster. Required to publish.
+   * Required to publish.
    */
   displayName?: string | null;
-  /**
-   * Shown on the roster.
-   */
   portrait?: (string | null) | Media;
-  /**
-   * Show the account's own image when no portrait is uploaded.
-   */
   useAccountImage?: boolean | null;
   role: string;
   bio?: string | null;
@@ -1874,9 +1655,6 @@ export interface TeamMember {
    */
   patronage?: boolean | null;
   status: 'draft' | 'published';
-  /**
-   * Lower numbers come first.
-   */
   order?: number | null;
   updatedAt: string;
   createdAt: string;
@@ -2072,9 +1850,17 @@ export interface Order {
   transferConfirmedAt?: string | null;
   transferConfirmedBy?: string | null;
   transferDisposition?: string | null;
+  latestOrderRequest?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   commerceVersion: 'legacy' | 'commerce-v1';
   commerceAttemptID?: string | null;
-  latestOrderRequest?: unknown;
   commerceSnapshot?:
     | {
         [k: string]: unknown;
@@ -2415,7 +2201,15 @@ export interface CommerceOrderRequest {
   reason: 'changed-mind' | 'damaged' | 'wrong-item' | 'late' | 'other';
   note?: string | null;
   decisionReason?: string | null;
-  progress?: unknown;
+  progress?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   decidedAt?: string | null;
   decidedBy?: (string | null) | Admin;
   updatedAt: string;
@@ -3790,9 +3584,9 @@ export interface OrdersSelect<T extends boolean = true> {
   transferConfirmedAt?: T;
   transferConfirmedBy?: T;
   transferDisposition?: T;
+  latestOrderRequest?: T;
   commerceVersion?: T;
   commerceAttemptID?: T;
-  latestOrderRequest?: T;
   commerceSnapshot?: T;
   fulfillment?:
     | T
@@ -4262,7 +4056,7 @@ export interface CommercePublication {
   createdAt?: string | null;
 }
 /**
- * Shown in the site footer once every business fact is filled. Policy text replaces the matching page when present.
+ * Shown in the site footer only when every field is filled. Policy text replaces the matching page.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "business-info".
@@ -4279,9 +4073,6 @@ export interface BusinessInfo {
   mailOrderRegistration?: string | null;
   customerServicePhone?: string | null;
   customerServiceEmail?: string | null;
-  /**
-   * Enter the company that hosts the site. It shows with the seller information in the footer.
-   */
   hostingProvider?: string | null;
   terms?: {
     root: {
@@ -4346,8 +4137,6 @@ export interface BankTransferSetting {
   createdAt?: string | null;
 }
 /**
- * Prose on the Help pages. An empty field shows nothing.
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "help-content".
  */
@@ -4366,8 +4155,6 @@ export interface HelpContent {
   createdAt?: string | null;
 }
 /**
- * The site's title and description for search and link previews, and the setlist /music shows.
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "site-editorial".
  */
@@ -4377,33 +4164,18 @@ export interface SiteEditorial {
   siteDescription?: string | null;
   featuredSetlist?: (string | null) | Setlist;
   /**
-   * The current event. Used by the shop event section, product pages and the Teaser; its Teaser, Shop and Ticket tabs supply the wording.
+   * Changing it changes the shop event section, product pages and the Teaser.
    */
   featuredEvent?: (string | null) | Event;
   /**
-   * Books on the shop shelf, after the past events and before Edition I. Not for sale: each opens to its title, line and link. Up to 6.
+   * Not for sale. Each opens to its title, line and link.
    */
   shopShelfPieces?:
     | {
-        /**
-         * On the book's cover, in the shelf's title list and above its page.
-         */
         title: string;
-        /**
-         * On the cover under the title, and on its page. Empty: the title shows alone.
-         */
         line?: string | null;
-        /**
-         * The art card behind the book while it is in view on the shop. Empty: a photo from the Unsplash feed.
-         */
         image?: (string | null) | Media;
-        /**
-         * While the image is empty, show a photo from the Unsplash feed. Site setting follows Unsplash feed › Placeholders.
-         */
         imagePlaceholder?: ('site' | 'on' | 'off') | null;
-        /**
-         * Opens from its page in a new tab, for example the piece on LOSTINSEOUL's site. Empty: no link.
-         */
         url?: string | null;
         id?: string | null;
       }[]
@@ -4412,7 +4184,7 @@ export interface SiteEditorial {
   createdAt?: string | null;
 }
 /**
- * When the Teaser shows at /. Outside the window, and without an entry link, visitors see the default home.
+ * Outside the window, and without an entry link, visitors see the default home.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "home-entry".
@@ -4432,7 +4204,7 @@ export interface HomeEntry {
   entryLinks?:
     | {
         /**
-         * Made by the server when you save. Copy it after saving.
+         * Created when you save.
          */
         code: string;
         note?: string | null;
@@ -4443,25 +4215,17 @@ export interface HomeEntry {
   createdAt?: string | null;
 }
 /**
- * The questions in the sign-up on the Teaser page, after the phone step.
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "pre-launch-form".
  */
 export interface PreLaunchForm {
   id: string;
-  /**
-   * One step each, in this order. Up to 6.
-   */
   questions?:
     | {
         /**
-         * Fixed ID for this question, such as working-on. Keep it when you reword the question.
+         * Keep it when you reword the question.
          */
         key: string;
-        /**
-         * Shown as the step's heading.
-         */
         label: string;
         placeholder?: string | null;
         required?: boolean | null;
@@ -4472,7 +4236,7 @@ export interface PreLaunchForm {
   createdAt?: string | null;
 }
 /**
- * Photos from one Unsplash collection fill empty event images, product stage art and shelf piece images. Each photo is stored once and credited where it shows.
+ * Photos from one Unsplash collection fill empty event images, product stage art and shelf piece images.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "unsplash-feed".
@@ -4480,16 +4244,10 @@ export interface PreLaunchForm {
 export interface UnsplashFeed {
   id: string;
   /**
-   * The ID at the end of the collection's address on unsplash.com. Empty: no photos are added.
+   * The ID at the end of the collection's address on unsplash.com.
    */
   collectionID?: string | null;
-  /**
-   * The collection is read again, and new photos added, at most this often.
-   */
   refreshHours?: number | null;
-  /**
-   * Which empty images show a photo from this collection. Each event, product and shelf piece can override this.
-   */
   placeholders?: {
     eventHeroImage?: boolean | null;
     productStageArt?: boolean | null;

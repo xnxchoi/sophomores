@@ -1,0 +1,11 @@
+# /etc/systemd/system/production-nfc-handoff-cleanup.timer: the NFC handoff cleanup once a minute.
+[Unit]
+Description=Delete expired NFC tap handoffs every minute (sophomores_production)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

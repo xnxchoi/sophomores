@@ -269,10 +269,18 @@ struct ScanView: View {
         do {
             let sealed = try store.sealedSetupKeyBackup(passphrase: passphrase)
             backupLink = try store.exportFile(sealed, name: "sph-nfc-setup-key-backup.sealed")
-            message = "Backup sealed. Share it off this phone, apart from the batch."
         } catch {
             message = "The backup couldn't be sealed. Nothing was changed."
+            refresh()
+            return
         }
+        do {
+            try store.markBackupSealed()
+            message = "Backup sealed. Share it off this phone, apart from the batch."
+        } catch {
+            message = "The backup file was written, but this phone couldn't record that. Seal it again before the first write."
+        }
+        refresh()
     }
 }
 

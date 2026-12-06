@@ -9,7 +9,6 @@
 import CryptoKit
 import Darwin
 import Foundation
-import Security
 
 enum StationStoreError: Error, Equatable {
     case keychain(OSStatus)
@@ -35,17 +34,31 @@ enum CustodyState: Equatable {
 }
 
 final class StationStore {
-    static let shared = StationStore()
+    /// The phone's store: Application Support on the device, and the Keychain for the setup key.
+    static let shared = StationStore(
+        directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("NFCStation", isDirectory: true),
+        vault: KeychainVault())
 
-    private let service = "co.sophomores.nfc-station"
-    private let account = "setup-root-v1"
     private let directory: URL
+    private let vault: SetupKeyVault
+    /// Sets the backup-exclusion flag on a file or folder. Tests replace it to exercise the failure path.
+    typealias ExclusionSetter = (URL) throws -> Void
+    /// Reads the backup-exclusion flag back. Tests replace it to exercise the failure path.
+    typealias ExclusionCheck = (URL) throws -> Bool
+    private let setExclusion: ExclusionSetter
+    private let checkExclusion: ExclusionCheck
     /// Serialises every mutation of the custody files (write, export, clear, restore), so no two run at once.
     private let lock = NSLock()
 
-    private init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        directory = base.appendingPathComponent("NFCStation", isDirectory: true)
+    /// A folder for the custody files and a vault for the setup key. Tests pass a temporary folder and a memory vault.
+    init(directory: URL, vault: SetupKeyVault,
+         setExclusion: @escaping ExclusionSetter = StationStore.deviceExclusion,
+         checkExclusion: @escaping ExclusionCheck = StationStore.deviceExclusionCheck) {
+        self.directory = directory
+        self.vault = vault
+        self.setExclusion = setExclusion
+        self.checkExclusion = checkExclusion
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                  attributes: [.protectionKey: FileProtectionType.complete])
     }
@@ -54,22 +67,26 @@ final class StationStore {
     private var batchURL: URL { directory.appendingPathComponent("batch.json") }
     private var historyURL: URL { directory.appendingPathComponent("history.json") }
 
-    private var keyQuery: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: account,
-         kSecAttrSynchronizable as String: false]
-    }
-
     // MARK: positive checks
 
     /// Whether a custody file is there. A check that cannot be made throws; it is never read as "absent".
     private func exists(_ url: URL) throws -> Bool {
         do {
-            return try url.checkResourceIsReachable()
+            _ = try FileManager.default.attributesOfItem(atPath: url.path)
+            return true
         } catch {
+            if isNoSuchFile(error) { return false }
             throw StationStoreError.unreadable(url.lastPathComponent)
         }
+    }
+
+    /// The error for a file that is not there. Anything else (permissions, I/O) is an error, never "absent".
+    private func isNoSuchFile(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain {
+            return nsError.code == CocoaError.fileNoSuchFile.rawValue || nsError.code == CocoaError.fileReadNoSuchFile.rawValue
+        }
+        return nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(ENOENT)
     }
 
     private func anyJournalOrBatch() throws -> Bool {
@@ -80,14 +97,7 @@ final class StationStore {
 
     /// The setup key's bytes, or nil when none is stored. A Keychain error or a malformed item throws.
     private func storedKey() throws -> [UInt8]? {
-        var query = keyQuery
-        query[kSecReturnData as String] = true
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess else { throw StationStoreError.keychain(status) }
-        guard let data = item as? Data, data.count == 16 else { throw StationStoreError.badSetupKey }
-        return [UInt8](data)
+        try vault.read()
     }
 
     /// The history, or nil when no history file is there.
@@ -149,31 +159,26 @@ final class StationStore {
     /// First setup only. Refused if any key or custody file exists, or if the state is unclear.
     func createSetupKey() throws {
         lock.lock(); defer { lock.unlock() }
+        try markExcluded(directory)
         let state = custody()
         guard state == .absent else {
             throw state == .present ? StationStoreError.alreadyHasSetupKey : StationStoreError.lostSetupKey
         }
         try writeProbe()
         let root = try randomBytes(16)
-        var item = keyQuery
-        item[kSecValueData as String] = Data(root)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw StationStoreError.keychain(status) }
+        try vault.write(root)
         do {
             try writeHistory(rootId: setupRootId(root: root), backupSealed: false)
         } catch {
             // Without the history the key would look like a first run next time. Remove it again.
-            SecItemDelete(keyQuery as CFDictionary)
+            vault.delete()
             throw error
         }
     }
 
     /// The offline backup of the setup key, sealed with the owner's passphrase. Only this data leaves the phone.
     func sealedSetupKeyBackup(passphrase: String) throws -> Data {
-        let sealed = try sealBundle(json: try rootBackupJSON(root: try setupKey()), passphrase: passphrase)
-        try recordBackupSealed()
-        return sealed
+        try sealBundle(json: try rootBackupJSON(root: try setupKey()), passphrase: passphrase)
     }
 
     /// Whether a sealed setup-key backup was made on this phone. nil when the history cannot be read.
@@ -185,8 +190,11 @@ final class StationStore {
         }
     }
 
-    private func recordBackupSealed() throws {
+    /// Records that a sealed backup was written on this phone. Call only after the shareable file exists. The flag says
+    /// nothing about an off-phone copy: that is not verified.
+    func markBackupSealed() throws {
         lock.lock(); defer { lock.unlock() }
+        try markExcluded(directory)
         guard let history = try readHistory() else { throw StationStoreError.unreadable("history") }
         try writeHistory(rootId: history.rootId, backupSealed: true)
     }
@@ -196,6 +204,7 @@ final class StationStore {
     /// there is one, and every journal record when there is a journal.
     func restoreSetupKey(fromSealed sealed: Data, passphrase: String) throws {
         lock.lock(); defer { lock.unlock() }
+        try markExcluded(directory)
         let state = custody()
         guard state == .lost || state == .absent else {
             throw state == .present ? StationStoreError.alreadyHasSetupKey : StationStoreError.unavailableState
@@ -211,15 +220,11 @@ final class StationStore {
         for record in try readJournal() where record.rootId != rootId {
             throw StationStoreError.backupMismatch
         }
-        var item = keyQuery
-        item[kSecValueData as String] = Data(root)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw StationStoreError.keychain(status) }
+        try vault.write(root)
         do {
             try writeHistory(rootId: rootId, backupSealed: history?.backupSealed ?? false)
         } catch {
-            SecItemDelete(keyQuery as CFDictionary)
+            vault.delete()
             throw error
         }
     }
@@ -241,6 +246,7 @@ final class StationStore {
     /// Adds one step, durable before it returns. A throw means the step was not recorded and the caller must not write.
     func appendJournal(_ entry: JournalEntry) throws {
         lock.lock(); defer { lock.unlock() }
+        try markExcluded(directory)
         try repairTornJournalTail()
         var existing = Data()
         if try exists(journalURL) {
@@ -294,6 +300,7 @@ final class StationStore {
             try writeHistory(rootId: setupRootId(root: key), backupSealed: false)
         }
         guard custody() == .present else { throw StationStoreError.unavailableState }
+        _ = try readJournal()   // a malformed journal refuses here, before any card is touched
         _ = try batch()
         try writeProbe()
     }
@@ -301,6 +308,7 @@ final class StationStore {
     /// Adds or replaces a card. Refuses a full batch before writing anything, and serialises with every other change.
     func addToBatch(_ card: BatchCard) throws {
         lock.lock(); defer { lock.unlock() }
+        try markExcluded(directory)
         var cards = try batch().filter { $0.ref != card.ref }
         guard cards.count < maxCardsPerBatch else { throw StationStoreError.batchFull }
         cards.append(card)
@@ -327,6 +335,7 @@ final class StationStore {
     /// Removes the plaintext keys from the phone. Only the revision the owner acknowledged can be cleared.
     func clearBatch(acknowledgedRevision: String) throws {
         lock.lock(); defer { lock.unlock() }
+        try markExcluded(directory)
         guard try batchRevision() == acknowledgedRevision else { throw StationStoreError.revisionChanged }
         if try exists(batchURL) {
             try FileManager.default.removeItem(at: batchURL)
@@ -348,6 +357,7 @@ final class StationStore {
             throw StationStoreError.notWritable
         }
         do {
+            try markExcluded(temp)
             let handle = try FileHandle(forWritingTo: temp)
             try handle.write(contentsOf: data)
             try handle.synchronize()
@@ -371,15 +381,24 @@ final class StationStore {
         guard fsync(descriptor) == 0 else { throw StationStoreError.notWritable }
     }
 
-    /// Marks a file or folder excluded from device backups, then reads the flag back. A flag that does not take is a throw.
-    private func markExcluded(_ url: URL) throws {
+    /// Sets the backup-exclusion flag through the file system: the device's behaviour.
+    static func deviceExclusion(_ url: URL) throws {
         var file = url
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
+        try file.setResourceValues(values)
+    }
+
+    /// Reads the backup-exclusion flag through the file system: the device's behaviour.
+    static func deviceExclusionCheck(_ url: URL) throws -> Bool {
+        try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true
+    }
+
+    /// Marks a file or folder excluded from device backups, then reads the flag back. A flag that does not take throws.
+    private func markExcluded(_ url: URL) throws {
         do {
-            try file.setResourceValues(values)
-            let check = try url.resourceValues(forKeys: [.isExcludedFromBackupKey])
-            guard check.isExcludedFromBackup == true else { throw StationStoreError.notWritable }
+            try setExclusion(url)
+            guard try checkExclusion(url) else { throw StationStoreError.notWritable }
         } catch {
             throw StationStoreError.notWritable
         }

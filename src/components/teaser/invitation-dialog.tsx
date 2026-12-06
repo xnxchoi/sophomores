@@ -107,7 +107,7 @@ export function InvitationDialog({
     // Opens with a short fade and a slight scale from the centre (@starting-style), the backdrop fading with it; the
     // timing is invitationDialogMotion.open, passed in as CSS variables.
     <dialog
-      className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border-0 bg-bleu-800 p-0 text-blanc backdrop:bg-card/80 backdrop:backdrop-blur-md transition-[opacity,scale] duration-(--dialog-open-duration) ease-(--dialog-open-ease) starting:open:scale-(--dialog-open-scale) starting:open:opacity-0 backdrop:transition-opacity backdrop:duration-(--dialog-open-duration) backdrop:ease-(--dialog-open-ease) starting:open:backdrop:opacity-0"
+      className="m-auto max-h-[calc(100svh-48px)] w-[min(480px,calc(100vw-32px))] overflow-y-auto rounded-teaser-card border border-blanc/15 bg-noir p-0 text-blanc backdrop:bg-card/80 backdrop:backdrop-blur-md transition-[opacity,scale] duration-(--dialog-open-duration) ease-(--dialog-open-ease) starting:open:scale-(--dialog-open-scale) starting:open:opacity-0 backdrop:transition-opacity backdrop:duration-(--dialog-open-duration) backdrop:ease-(--dialog-open-ease) starting:open:backdrop:opacity-0"
       style={{
         ["--dialog-open-duration" as string]: `${invitationDialogMotion.open.duration}s`,
         ["--dialog-open-ease" as string]: `cubic-bezier(${invitationDialogMotion.open.ease.join(",")})`,
@@ -121,10 +121,11 @@ export function InvitationDialog({
         if (event.target === event.currentTarget) close();
       }}
     >
-      {/* Arc's fields and buttons on the Teaser's ultramarine: its semantic tokens mapped to white, the way the sign-in
-          sheet maps them to its monochrome (account-phase-views.tsx). data-arc-control keeps the legacy global input rule
-          off Arc's inputs. */}
-      <div data-arc-control="" className="flex flex-col gap-6 p-7 [--accent-strong:white] [--accent-subtle:transparent] [--accent:white] [--background:var(--bleu-800)] [--border-strong:white] [--border:rgb(255_255_255/0.4)] [--foreground:white] [--leading-body:1.25rem] [--muted-foreground:var(--blanc)] [--muted:rgb(255_255_255/0.08)] [--surface-muted:rgb(255_255_255/0.08)] [--surface:transparent] [--text-muted:var(--blanc)] [--text-secondary:var(--blanc)]">
+      {/* Monochrome like the rest of the site (owner, 6 Dec: "why was the modal blue?"; was bleu-800): the sign-in
+          page's noir ground with a faint rule. Arc's fields and buttons have their semantic tokens mapped to white, the way
+          the sign-in sheet maps them to its monochrome (account-phase-views.tsx). data-arc-control keeps the legacy global
+          input rule off Arc's inputs. */}
+      <div data-arc-control="" className="flex flex-col gap-6 p-7 [--accent-strong:white] [--accent-subtle:transparent] [--accent:white] [--background:var(--noir)] [--border-strong:white] [--border:rgb(255_255_255/0.4)] [--foreground:white] [--leading-body:1.25rem] [--muted-foreground:var(--blanc)] [--muted:rgb(255_255_255/0.08)] [--surface-muted:rgb(255_255_255/0.08)] [--surface:transparent] [--text-muted:var(--blanc)] [--text-secondary:var(--blanc)]">
         <div className="flex items-center gap-1 font-sans text-teaser-caption leading-[1.1] text-blanc uppercase">
           <TextButton onClick={close} autoFocus label={t("close")}>×</TextButton>
           {back && step.kind !== "done" && <TextButton onClick={back} label={t("back")}>←</TextButton>}

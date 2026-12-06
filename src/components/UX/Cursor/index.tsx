@@ -54,6 +54,27 @@ export default function RP_Cursor() {
     document.addEventListener("pointermove", updatePosition, { passive: true });
     return () => document.removeEventListener("pointermove", updatePosition);
   }, []);
+  // Above modals (owner, 6 Dec: in the Pre-register dialog "the cursor was behind the modal"). showModal() puts a
+  // <dialog> in the browser's top layer, over every z-index, and the site hides the system cursor everywhere, so the
+  // drawn cursor has to live in the top layer too: it is a manual popover, shown on mount and shown again (moved to the
+  // top of the layer) whenever a modal dialog opens. Clicks still pass through (pointer-events: none).
+  useEffect(() => {
+    const root = cursr.current;
+    if (typeof root.showPopover !== "function") return;
+    const raise = () => {
+      if (root.matches(":popover-open")) root.hidePopover();
+      root.showPopover();
+    };
+    raise();
+    const dialogs = new MutationObserver((records) => {
+      if (records.some(({ target }) => target instanceof HTMLDialogElement && target.open && target.matches(":modal"))) raise();
+    });
+    dialogs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+    return () => {
+      dialogs.disconnect();
+      if (root.matches(":popover-open")) root.hidePopover();
+    };
+  }, []);
   const isTouchDevice = useDeviceInfo(useShallow((r) => r.isTouchDevice));
   const [isTextCursor, setIsTextCursor] = useState(!1);
   const marquee = useCursor(useShallow((l) => l.marquee));
@@ -324,7 +345,10 @@ export default function RP_Cursor() {
 
   return (
     <m.span
-      className={cn("cursor rp__cursor will-change-transform", {
+      popover="manual"
+      // The popover's UA box (inset 0, auto margin, border, padding, Canvas colours, scrolling) is undone here; the
+      // cursor keeps its own size and position.
+      className={cn("cursor rp__cursor will-change-transform right-auto bottom-auto m-0 overflow-visible border-0 bg-transparent p-0 text-inherit", {
         text__cursor: isTextCursor,
         "show_cursor": isEnabled
       })}

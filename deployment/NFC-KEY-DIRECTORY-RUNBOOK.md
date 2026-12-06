@@ -54,9 +54,10 @@ you expect.
 
    ```sh
    # In the caller's shell, not in a subshell: every later block reads BACKUP_DIR from here.
+   umask 077
    BACKUP_DIR=/var/lib/sophomores-ops/nfc-key-dir-$(date -u +%Y%m%dT%H%M%SZ)
-   if [ -e "$BACKUP_DIR" ]; then echo "BACKUP_DIR already exists: STOP and pick a new folder"; else install -d -m 700 "$BACKUP_DIR"; fi
-   (
+   # mkdir without -p: it fails if the folder already exists, so nothing is ever copied into an existing backup.
+   mkdir "$BACKUP_DIR" && (
      set -eo pipefail
      case "${BACKUP_DIR:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "BACKUP_DIR is not a backup folder: STOP"; exit 1 ;; esac
      test -d "$BACKUP_DIR"
@@ -76,7 +77,7 @@ you expect.
      [ "$APP_REL" = "$LIVE_REL" ]
      printf '%s\n' "$APP_REL" > "$BACKUP_DIR"/prev-release.txt
      echo "BASELINE-OK $BACKUP_DIR"
-   )
+   ) || echo "BACKUP-STOP: $BACKUP_DIR was not created as a new folder, or a copy failed. Nothing further is run; pick a new folder and start again."
    ```
 
    The two labels must be equal, which is the "same release" check in `deploy-release.sh`. The cosign provenance of

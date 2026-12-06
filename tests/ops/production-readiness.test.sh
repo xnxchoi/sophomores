@@ -9,7 +9,10 @@ SK="test_sk_SECRETVALUE123"; CK="test_ck_CLIENTVALUE456"
 pass=0; fail=0
 build() { # build <root> : the stubs and a fresh ready state
   local R="$1"; rm -rf "$R"; mkdir -p "$R/bin" "$R/le/sophomores.co" "$R/le/shop.sophomores.co" "$R/backups" "$R/logrotate"
-  : >"$R/le/sophomores.co/cert.pem"; : >"$R/le/shop.sophomores.co/cert.pem"
+  # Lineage names are not assumed: the apex's certificate is in sophomores-wave1 (as on the VPS), the shop's in its own.
+  mkdir -p "$R/le/sophomores-wave1"; rmdir "$R/le/sophomores.co" 2>/dev/null || true
+  printf 'DNS:sophomores.co\nDNS:www.sophomores.co\nserved:sophomores.co\n' >"$R/le/sophomores-wave1/cert.pem"
+  printf 'DNS:shop.sophomores.co\nserved:shop.sophomores.co\n' >"$R/le/shop.sophomores.co/cert.pem"
   echo x >"$R/logrotate/sophomores-production-nginx"; echo x >"$R/logrotate/sophomores-nginx-default"
   echo dump >"$R/backups/sophomores_production-20261206T000000Z.dump"; echo sum >"$R/backups/sophomores_production-20261206T000000Z.dump.sha256"
   printf 'TOSS_SECRET_KEY=%s\nTOSS_CLIENT_KEY=%s\n' "$SK" "$CK" >"$R/app.env"
@@ -33,7 +36,15 @@ esac
 SH
   cat >"$R/bin/openssl" <<'SH'
 #!/bin/bash
-[ "${STUB_CERT:-ok}" = ok ]
+# s_client serves the host's own name (STUB_SERVED overrides it); x509 reads a file (-in) or stdin
+case "$*" in
+  *s_client*) h="$(sed -E 's/.*-servername ([^ ]+).*/\1/' <<<"$*")"; echo "served:${STUB_SERVED:-$h}" ;;
+  *subjectAltName*) cat "${!#}" ;;
+  *-checkend*) [ "${STUB_CERT:-ok}" = ok ] ;;
+  *-fingerprint*)
+    if [[ "$*" == *" -in "* ]]; then grep -m1 '^served:' "${!#}" | sed 's/^/SHA256 Fingerprint=/'
+    else grep -m1 '^served:' | sed 's/^/SHA256 Fingerprint=/'; fi ;;
+esac
 SH
   cat >"$R/bin/logrotate" <<'SH'
 #!/bin/bash
@@ -65,6 +76,8 @@ build $R; case_run bad "certificate expiring" $R STUB_CERT=expiring
 build $R; case_run bad "certbot timer down" $R STUB_CERTBOT=inactive
 build $R; case_run bad "disk low" $R STUB_FREE_KIB=1048576
 build $R; case_run bad "key-grant tick failed" $R STUB_TICK_RES=failed
+build $R; case_run bad "served certificate is not its lineage's" $R STUB_SERVED=wrong.example
+build $R; printf "DNS:other.example\n" > "$R/le/shop.sophomores.co/cert.pem"; case_run bad "no lineage names the shop host" $R
 build $R; case_run bad "logrotate skips a log" $R STUB_LOGROTATE=skip
 build $R; echo "NFC_TAP_ENABLED=0" >>"$R/app.env"; case_run bad "NFC_TAP_ENABLED set (any value)" $R
 build $R; rm -f "$R/backups"/*; case_run bad "no production dump" $R

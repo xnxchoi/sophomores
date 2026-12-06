@@ -63,5 +63,45 @@ do {
     check(false, "bundle: \(error)")
 }
 
+// Read-only check against the published AN12196 exchanges (Tables 9, 12, 14).
+// The fake card answers only the commands the check may send; anything else fails.
+check(hexString(Ntag424.selectApplication) == "00a4040c07d276000085010100", "ISOSelect NDEF application APDU")
+check(hexString(Ntag424.authenticateEV2FirstPart1(keyNo: 0)) == "9071000002000000", "EV2First part 1 APDU")
+do {
+    let part2 = try ev2FirstPart2(key: Ntag424.factoryKey, encryptedRndB: hexBytes("a04c124213c186f22399d33ac2a30215"),
+                                  rndA: hexBytes("13c5db8a5930439fc3def9a4c675360f"))
+    check(hexString(part2.apdu) == "90af000020" + "35c3e05a752e0144bac0de51c1f22c56b34408a23d8aea266cab947ea8e0118d" + "00",
+          "EV2First part 2 APDU (AN12196 Table 14)")
+    let ti = try ev2FirstVerify(key: Ntag424.factoryKey, rndA: part2.rndA,
+                                response: hexBytes("3fa64db5446d1f34cd6ea311167f5e4985b89690c04a05f17fa7ab2f08120663"))
+    check(ti.map(hexString) == "9d00c4df", "EV2First card proof gives TI 9D00C4DF")
+    check(try ev2FirstVerify(key: [UInt8](repeating: 1, count: 16), rndA: part2.rndA,
+                             response: hexBytes("3fa64db5446d1f34cd6ea311167f5e4985b89690c04a05f17fa7ab2f08120663")) == nil,
+          "EV2First proof rejected under a different key")
+
+    var sentINS: [UInt8] = []
+    let answers: [String: (String, UInt16)] = [
+        "00a4040c07d276000085010100": ("", 0x9000),
+        "9060000000": ("04040830001105", 0x91AF),
+        "9071000002000000": ("a04c124213c186f22399d33ac2a30215", 0x91AF),
+        hexString(part2.apdu): ("3fa64db5446d1f34cd6ea311167f5e4985b89690c04a05f17fa7ab2f08120663", 0x9100),
+    ]
+    var versionFrames = ["04040201011105", "04968caa5c5e80cd65935d402118"]
+    let report = try await runReadOnlyCheck(send: { apdu in
+        sentINS.append(apdu[1])
+        if hexString(apdu) == "90af000000", !versionFrames.isEmpty {
+            let frame = versionFrames.removeFirst()
+            return (hexBytes(frame), versionFrames.isEmpty ? 0x9100 : 0x91AF)
+        }
+        guard let answer = answers[hexString(apdu)] else { throw ReadOnlyCheckError.layout("unexpected APDU") }
+        return (hexBytes(answer.0), answer.1)
+    }, randomA: { hexBytes("13c5db8a5930439fc3def9a4c675360f") })
+    check(report.key0 == .factoryDefault, "read-only check reports the factory key")
+    check(report.version.isNtag424DNA && hexString(report.version.uid) == "04968caa5c5e80", "GetVersion parsed (AN12196 Table 12)")
+    check(Set(sentINS).isSubset(of: [0xA4, 0x60, 0xAF, 0x71]), "read-only check sends only select, GetVersion, additional frame, authenticate")
+} catch {
+    check(false, "read-only check: \(error)")
+}
+
 print(failures == 0 ? "core vectors: all checks passed" : "core vectors: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

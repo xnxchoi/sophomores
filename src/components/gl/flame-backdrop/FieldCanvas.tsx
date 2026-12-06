@@ -188,6 +188,8 @@ function FieldPlane({
       uIgnitionProgress: { value: 1 },
       uViewportExposure: { value: 1 },
       uCatchBody: { value: 1 },
+      uStrikeHeight: { value: 1 },
+      uStrikeShare: { value: 0 },
       uCatchWarmth: { value: 0 },
       uCatchTint: { value: new Vector3(1, 1, 1) },
       uCatchBandWarmth: { value: 0 },
@@ -393,6 +395,9 @@ function FieldPlane({
     const share = strikeShare.current;
     values.uEmissionGain.value = emissionGainAt(seconds) * MathUtils.lerp(RESTING_LIGHT.gain, strike.gain, share);
     values.uCatchBody.value = MathUtils.lerp(RESTING_LIGHT.body, strike.body, share);
+    // The field's height follows the reference's measured size on entry (never below the rise's .14 floor).
+    values.uStrikeHeight.value = Math.max(FLAME_APPEARANCE.ignitionCatch.heightFloor, strike.body);
+    values.uStrikeShare.value = ignition ? share : 0;
     values.uCatchWarmth.value = strike.warmth * share;
     values.uCatchTint.value.set(...strike.tint);
     values.uCatchBandWarmth.value = strike.bandWarmth * share;

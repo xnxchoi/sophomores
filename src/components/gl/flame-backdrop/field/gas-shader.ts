@@ -7,7 +7,10 @@ import {
 import { FLAME_BLEND_WEIGHTS, FLAME_NEW_MOTION_PACE } from "./blend";
 import { FLAME_APPEARANCE } from "../appearance";
 
-/** CPU mirror of the shared UV transform for continuity regression sampling. */
+/**
+ * CPU mirror of the shared UV transform for continuity regression sampling: the rise as scroll scrubbing draws it
+ * (uStrikeShare 0). On the entry clock the shader blends the height toward the measured strike size instead.
+ */
 export function ignitionUvSample(
   v: number,
   progress: number,
@@ -62,6 +65,7 @@ export function createGasFlameShader(
       .replace("__COLOR_NG__", w.color.next.toFixed(2))
       .replace("__ANIMATION_NG__", w.animation.next.toFixed(2))
       .replace("__MOTION_PACE__", pace.toFixed(2))
+      .replace("__HEIGHT_FLOOR__", FLAME_APPEARANCE.ignitionCatch.heightFloor.toFixed(3))
       .replace("__CATCH_SWEEP__", FLAME_APPEARANCE.ignitionCatch.catchSweep.toFixed(3))
       .replace("__CORE_LUMINANCE_FROM__", FLAME_APPEARANCE.ignitionCatch.coreLuminance.from.toFixed(2))
       .replace("__CORE_LUMINANCE_TO__", FLAME_APPEARANCE.ignitionCatch.coreLuminance.to.toFixed(2))
@@ -74,6 +78,10 @@ uniform float uViewportExposure;
 uniform float uMotionTime;
 // The strike's light (FLAME_APPEARANCE.ignitionCatch, sampled per frame by ignitionLight).
 uniform float uCatchBody;
+// The entry clock's measured height (ignitionLight body, floored at the rise's .14) and its share (1 on entry, easing
+// to 0 once scroll scrubbing takes over, which keeps the rise below).
+uniform float uStrikeHeight;
+uniform float uStrikeShare;
 uniform float uCatchWarmth;
 uniform vec3 uCatchTint;
 uniform float uCatchBandWarmth;
@@ -127,7 +135,7 @@ void main() {
   }
   // Original noise, reaction and color body receive only a continuous temporal pace.
   float motionTime = uMotionTime * __MOTION_PACE__;
-  float heightScale = mix(.14, 1.0, smoothstep(.18, .95, progress));
+  float heightScale = mix(mix(__HEIGHT_FLOOR__, 1.0, smoothstep(.18, .95, progress)), uStrikeHeight, uStrikeShare);
   float hearth = .06 + (.25 - .06) * heightScale;
   float exposureOffset = max(0.0, hearth - .42 * clamp(uViewportExposure, 0.0, 1.0));
   vec2 ignitionUv = vec2(vUv.x, .06 + (vUv.y + exposureOffset - .06) / heightScale);

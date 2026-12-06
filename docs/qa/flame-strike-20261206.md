@@ -109,9 +109,19 @@ touch), 390x844 (DPR 2) and 1440x900 (DPR 2), recording video; frames are in `.t
   cools blue through the hold (band warmth ~.4), turns white-grey again on the second flare, and settles to the resting
   blue. Emission gain (dataset): x1.1 -> x5.6 at the strike, x2.4-2.7 in the dip, x5.1 at the flare, x2.1 then
   breathing at rest.
-- What it does not do: the strike is a strip low along the base, because the field's height is at its .14 floor until
-  the rise. The reference's flame is about 70 % of its settled size at the strike. Raising that floor reworks the
-  plume rise; left for the coordinator / owner.
+- First pass: the strike read as a strip low along the base, because the field's height sat at its .14 floor until
+  the rise. Courtney (msg_4850e3d0edd7): port the measured ~70 % size at the strike into the rise.
+
+## Height port (follow-up)
+
+On the entry clock the field's height follows the keys' `body` (the reference's measured size: .30 at p .040, .69 at
+the strike, .83 at p .070, settled at p .131) above the rise's .14 floor (`heightFloor`), instead of the 25 Oct rise
+`mix(.14, 1, smoothstep(.18, .95, p))`. The reference's later overshoot (up to 2x its settled size) is not ported.
+Once scroll scrubbing takes over, the height eases back to the 25 Oct rise with the strike's light (`uStrikeShare`),
+so scrolling still grows the flame with the footer's exposure.
+
+Walk (same harness, 390 DPR 3 touch, 390 DPR 2, 1440): the flame now comes up tall and white-grey within about two
+frames at the strike, holds, cools blue, flares white again, settles blue. Frames: `.tmp/flame-height/`.
 - The warmth reads white-hot, not amber: faithful to the reference, whose strike core is 254/251/240.
 
 ## Script

@@ -104,6 +104,12 @@ export const FLAME_APPEARANCE = Object.freeze({
      */
     catchSweep: .076,
     /**
+     * The plume rise's floor (the field's smallest height share, unchanged from 25 Oct). On the entry clock the height
+     * follows the keys' `body` (the reference's measured size, ~.69 at the strike, settled by p .131) above this floor;
+     * the reference's later overshoot (up to 2x its settled size) is not ported, like `body` itself.
+     */
+    heightFloor: .14,
+    /**
      * Not measured: the pixel luminance range, before the strike's gain, over which a pixel takes the core's warmth
      * instead of the band's.
      */

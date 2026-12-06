@@ -66,7 +66,14 @@ send() {
   esac
   curl "${args[@]}" "$scheme://$host:$port/" 2>/dev/null || echo 000
 }
-in_answer() { grep -qiE "$SENT" "$W/$1.h" "$W/$1.b" 2>/dev/null; }
+# no_echo <case> [own id]: no card value (SENT) and no confirmation id (CID, ALT) anywhere in the answer, except the one
+# id a forwarded confirmation page legitimately shows: its own (document cases: CID; unknown-confirmation: ALT).
+no_echo() {
+  local pat="$SENT"
+  [ "${2:-}" = "$CID" ] || pat="$pat|$CID"
+  [ "${2:-}" = "$ALT" ] || pat="$pat|$ALT"
+  ! grep -qiE "$pat" "$W/$1.h" "$W/$1.b" 2>/dev/null
+}
 # A refusal: an empty 400, no-store, no Location, no sentinel anywhere in the answer.
 refused() {
   local id="$1" st; run=$((run + 1)); st="$(send "$@")"
@@ -76,7 +83,7 @@ refused() {
   [ "$4" = HEAD ] || [ ! -s "$W/$id.b" ] || { bad "$id" "the 400 has a body"; return 0; }
   grep -qi '^cache-control:.*no-store' "$W/$id.h" || { bad "$id" "no Cache-Control no-store"; return 0; }
   ! grep -qi '^location:' "$W/$id.h" || { bad "$id" "a Location header"; return 0; }
-  ! in_answer "$id" || { bad "$id" "the sentinel is in the answer"; return 0; }
+  no_echo "$id" || { bad "$id" "a card value or confirmation id is in the answer"; return 0; }
   ok
 }
 # Forwarded to the app, with positive evidence it was the app that answered. With NFC_TAP_ENABLED=0 the app answers
@@ -115,7 +122,9 @@ forwarded() {
       [ "$st" = 200 ] && [ "$ct" = text/html ] && grep -qi '^vary:.*next-router-state-tree' "$W/$id.h" ||
         { bad "$id" "status $st ($ct): not the app's page"; return 0; } ;;
   esac
-  ! in_answer "$id" || { bad "$id" "the sentinel is in the answer"; return 0; }
+  local own=""
+  case "$id" in document|document-rsc|document-rsc-hash) own="$CID" ;; unknown-confirmation) own="$ALT" ;; esac
+  no_echo "$id" "$own" || { bad "$id" "a card value or another confirmation id is in the answer"; return 0; }
   ok
 }
 
@@ -166,7 +175,7 @@ fi
 run=$((run + 1)); st="$(send other-host https "$OTHER" GET "$TAP")"
 case "$st" in
   000) bad other-host "transport failure: no answer" ;;
-  400|401|403|404|421|444|503) if in_answer other-host; then bad other-host "the sentinel is in the answer"; else ok; fi ;;
+  400|401|403|404|421|444|503) if no_echo other-host; then ok; else bad other-host "a card value or confirmation id is in the answer"; fi ;;
   *) bad other-host "status $st from the default server: not a refusal" ;;
 esac
 

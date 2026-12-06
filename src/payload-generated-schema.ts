@@ -104,6 +104,10 @@ export const enum_setlists_provider = pgEnum("enum_setlists_provider", [
   "spotify",
   "both"
 ]);
+export const enum_events_hero_image_placeholder = pgEnum(
+  "enum_events_hero_image_placeholder",
+  ["site", "on", "off"]
+);
 export const enum_events_details_status = pgEnum("enum_events_details_status", [
   "scheduled",
   "postponed",
@@ -113,6 +117,10 @@ export const enum_events_status = pgEnum("enum_events_status", [
   "draft",
   "published"
 ]);
+export const enum__events_v_version_hero_image_placeholder = pgEnum(
+  "enum__events_v_version_hero_image_placeholder",
+  ["site", "on", "off"]
+);
 export const enum__events_v_version_details_status = pgEnum(
   "enum__events_v_version_details_status",
   ["scheduled", "postponed", "cancelled"]
@@ -214,6 +222,14 @@ export const enum_products_commerce_model = pgEnum(
   "enum_products_commerce_model",
   ["legacy-v1", "native-edition-v2"]
 );
+export const enum_products_page_stage_art_placeholder = pgEnum(
+  "enum_products_page_stage_art_placeholder",
+  ["site", "on", "off"]
+);
+export const enum_products_page_photos_placeholder = pgEnum(
+  "enum_products_page_photos_placeholder",
+  ["site", "on", "off"]
+);
 export const enum_products_page_book_finish = pgEnum(
   "enum_products_page_book_finish",
   ["paper", "cloth", "gloss"]
@@ -304,6 +320,14 @@ export const enum__products_v_version_page_book_draft_pages_kind = pgEnum(
 export const enum__products_v_version_commerce_model = pgEnum(
   "enum__products_v_version_commerce_model",
   ["legacy-v1", "native-edition-v2"]
+);
+export const enum__products_v_version_page_stage_art_placeholder = pgEnum(
+  "enum__products_v_version_page_stage_art_placeholder",
+  ["site", "on", "off"]
+);
+export const enum__products_v_version_page_photos_placeholder = pgEnum(
+  "enum__products_v_version_page_photos_placeholder",
+  ["site", "on", "off"]
 );
 export const enum__products_v_version_page_book_finish = pgEnum(
   "enum__products_v_version_page_book_finish",
@@ -425,11 +449,7 @@ export const enum_orders_commerce_refund_source = pgEnum(
 );
 export const enum_transactions_payment_method = pgEnum(
   "enum_transactions_payment_method",
-  ["portone","toss"]
-);
-export const enum_transactions_portone_payment_mode = pgEnum(
-  "enum_transactions_portone_payment_mode",
-  ["test", "live", "manual"]
+  ["portone", "toss"]
 );
 export const enum_transactions_toss_payment_mode = pgEnum(
   "enum_transactions_toss_payment_mode",
@@ -447,6 +467,10 @@ export const enum_transactions_status = pgEnum("enum_transactions_status", [
 export const enum_transactions_currency = pgEnum("enum_transactions_currency", [
   "KRW"
 ]);
+export const enum_transactions_portone_payment_mode = pgEnum(
+  "enum_transactions_portone_payment_mode",
+  ["test", "live", "manual"]
+);
 export const enum_transactions_checkout_method = pgEnum(
   "enum_transactions_checkout_method",
   ["card", "bank-transfer"]
@@ -581,6 +605,10 @@ export const enum__commerce_publication_v_version_status = pgEnum(
 export const enum__commerce_publication_v_published_locale = pgEnum(
   "enum__commerce_publication_v_published_locale",
   ["en", "ko"]
+);
+export const enum_site_editorial_shop_shelf_pieces_image_placeholder = pgEnum(
+  "enum_site_editorial_shop_shelf_pieces_image_placeholder",
+  ["site", "on", "off"]
 );
 export const enum_home_entry_warpstart_tz = pgEnum(
   "enum_home_entry_warpstart_tz",
@@ -1788,10 +1816,18 @@ export const pre_launch_signups = pgTable(
       precision: 3
     }),
     messageConsentVersion: varchar("message_consent_version"),
-    messageConfirmedAt: timestamp("message_confirmed_at", { mode: "string", withTimezone: true, precision: 3 }),
+    messageConfirmedAt: timestamp("message_confirmed_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
     messageConfirmationHash: varchar("message_confirmation_hash"),
     messageConfirmationEmail: varchar("message_confirmation_email"),
-    messageConfirmationExpiresAt: timestamp("message_confirmation_expires_at", { mode: "string", withTimezone: true, precision: 3 }),
+    messageConfirmationExpiresAt: timestamp("message_confirmation_expires_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    }),
     source: varchar("source").default("pre-launch-modal"),
     updatedAt: timestamp("updated_at", {
       mode: "string",
@@ -1809,9 +1845,11 @@ export const pre_launch_signups = pgTable(
       .notNull()
   },
   (columns) => [
-    uniqueIndex("pre_launch_signups_message_confirmation_hash_idx").on(columns.messageConfirmationHash),
     uniqueIndex("pre_launch_signups_email_idx").on(columns.email),
     uniqueIndex("pre_launch_signups_phone_idx").on(columns.phone),
+    uniqueIndex("pre_launch_signups_message_confirmation_hash_idx").on(
+      columns.messageConfirmationHash
+    ),
     index("pre_launch_signups_updated_at_idx").on(columns.updatedAt),
     index("pre_launch_signups_created_at_idx").on(columns.createdAt)
   ]
@@ -2463,6 +2501,35 @@ export const site_notices_locales = pgTable(
   ]
 );
 
+export const interface_copy = pgTable(
+  "interface_copy",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    key: varchar("key").notNull(),
+    en: varchar("en"),
+    ko: varchar("ko"),
+    updatedAt: timestamp("updated_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", {
+      mode: "string",
+      withTimezone: true,
+      precision: 3
+    })
+      .defaultNow()
+      .notNull()
+  },
+  (columns) => [
+    uniqueIndex("interface_copy_key_idx").on(columns.key),
+    index("interface_copy_updated_at_idx").on(columns.updatedAt),
+    index("interface_copy_created_at_idx").on(columns.createdAt)
+  ]
+);
+
 export const events_details_venues = pgTable(
   "events_details_venues",
   {
@@ -2560,6 +2627,9 @@ export const events = pgTable(
     heroImage: uuid("hero_image_id").references(() => media.id, {
       onDelete: "set null"
     }),
+    heroImagePlaceholder: enum_events_hero_image_placeholder(
+      "hero_image_placeholder"
+    ).default("site"),
     details_startsAt: timestamp("details_starts_at", {
       mode: "string",
       withTimezone: true,
@@ -2758,6 +2828,9 @@ export const _events_v = pgTable(
         onDelete: "set null"
       }
     ),
+    version_heroImagePlaceholder: enum__events_v_version_hero_image_placeholder(
+      "version_hero_image_placeholder"
+    ).default("site"),
     version_details_startsAt: timestamp("version_details_starts_at", {
       mode: "string",
       withTimezone: true,
@@ -3576,6 +3649,12 @@ export const products = pgTable(
     page_stageArt: uuid("page_stage_art_id").references(() => media.id, {
       onDelete: "set null"
     }),
+    page_stageArtPlaceholder: enum_products_page_stage_art_placeholder(
+      "page_stage_art_placeholder"
+    ).default("site"),
+    page_photosPlaceholder: enum_products_page_photos_placeholder(
+      "page_photos_placeholder"
+    ).default("site"),
     page_details_trimWidthMM: numeric("page_details_trim_width_m_m", {
       mode: "number"
     }),
@@ -4240,6 +4319,14 @@ export const _products_v = pgTable(
         onDelete: "set null"
       }
     ),
+    version_page_stageArtPlaceholder:
+      enum__products_v_version_page_stage_art_placeholder(
+        "version_page_stage_art_placeholder"
+      ).default("site"),
+    version_page_photosPlaceholder:
+      enum__products_v_version_page_photos_placeholder(
+        "version_page_photos_placeholder"
+      ).default("site"),
     version_page_details_trimWidthMM: numeric(
       "version_page_details_trim_width_m_m",
       { mode: "number" }
@@ -4737,15 +4824,6 @@ export const transactions = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     paymentMethod: enum_transactions_payment_method("payment_method"),
-    portone_paymentID: varchar("portone_payment_i_d"),
-    portone_prepareKey: varchar("portone_prepare_key"),
-    portone_snapshot: jsonb("portone_snapshot"),
-    portone_snapshotHash: varchar("portone_snapshot_hash"),
-    portone_paymentMode: enum_transactions_portone_payment_mode(
-      "portone_payment_mode"
-    ),
-    portone_storeID: varchar("portone_store_i_d"),
-    portone_channelKey: varchar("portone_channel_key"),
     toss_paymentID: varchar("toss_payment_i_d"),
     toss_prepareKey: varchar("toss_prepare_key"),
     toss_snapshot: jsonb("toss_snapshot"),
@@ -4777,6 +4855,15 @@ export const transactions = pgTable(
     }),
     amount: numeric("amount", { mode: "number" }),
     currency: enum_transactions_currency("currency").default("KRW"),
+    portone_paymentID: varchar("portone_payment_i_d"),
+    portone_prepareKey: varchar("portone_prepare_key"),
+    portone_snapshot: jsonb("portone_snapshot"),
+    portone_snapshotHash: varchar("portone_snapshot_hash"),
+    portone_paymentMode: enum_transactions_portone_payment_mode(
+      "portone_payment_mode"
+    ),
+    portone_storeID: varchar("portone_store_i_d"),
+    portone_channelKey: varchar("portone_channel_key"),
     checkoutMethod: enum_transactions_checkout_method("checkout_method"),
     commerceReviewHold: boolean("commerce_review_hold").default(false),
     commerceResolutionConflict: boolean("commerce_resolution_conflict").default(
@@ -4798,14 +4885,12 @@ export const transactions = pgTable(
       .notNull()
   },
   (columns) => [
-    uniqueIndex("transactions_portone_portone_payment_i_d_idx").on(
-      columns.portone_paymentID
+    uniqueIndex("transactions_toss_toss_payment_i_d_idx").on(
+      columns.toss_paymentID
     ),
-    uniqueIndex("transactions_portone_portone_prepare_key_idx").on(
-      columns.portone_prepareKey
+    uniqueIndex("transactions_toss_toss_prepare_key_idx").on(
+      columns.toss_prepareKey
     ),
-    uniqueIndex("transactions_toss_toss_payment_i_d_idx").on(columns.toss_paymentID),
-    uniqueIndex("transactions_toss_toss_prepare_key_idx").on(columns.toss_prepareKey),
     check("transactions_provider_data_check", sql`CASE WHEN ${columns.paymentMethod}::text = 'toss' THEN
           ${columns.toss_paymentID} IS NOT NULL AND ${columns.toss_prepareKey} IS NOT NULL
           AND ${columns.toss_snapshot} IS NOT NULL AND ${columns.toss_snapshotHash} IS NOT NULL
@@ -4825,6 +4910,12 @@ export const transactions = pgTable(
     index("transactions_customer_idx").on(columns.customer),
     index("transactions_order_idx").on(columns.order),
     index("transactions_cart_idx").on(columns.cart),
+    uniqueIndex("transactions_portone_portone_payment_i_d_idx").on(
+      columns.portone_paymentID
+    ),
+    uniqueIndex("transactions_portone_portone_prepare_key_idx").on(
+      columns.portone_prepareKey
+    ),
     index("transactions_updated_at_idx").on(columns.updatedAt),
     index("transactions_created_at_idx").on(columns.createdAt)
   ]
@@ -5932,6 +6023,7 @@ export const payload_locked_documents_rels = pgTable(
     "setlist-positionsID": uuid("setlist_positions_id"),
     notificationsID: uuid("notifications_id"),
     "site-noticesID": uuid("site_notices_id"),
+    "interface-copyID": uuid("interface_copy_id"),
     eventsID: uuid("events_id"),
     "team-membersID": uuid("team_members_id"),
     addressesID: uuid("addresses_id"),
@@ -6011,6 +6103,9 @@ export const payload_locked_documents_rels = pgTable(
     ),
     index("payload_locked_documents_rels_site_notices_id_idx").on(
       columns["site-noticesID"]
+    ),
+    index("payload_locked_documents_rels_interface_copy_id_idx").on(
+      columns["interface-copyID"]
     ),
     index("payload_locked_documents_rels_events_id_idx").on(columns.eventsID),
     index("payload_locked_documents_rels_team_members_id_idx").on(
@@ -6181,6 +6276,11 @@ export const payload_locked_documents_rels = pgTable(
       columns: [columns["site-noticesID"]],
       foreignColumns: [site_notices.id],
       name: "payload_locked_documents_rels_site_notices_fk"
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [columns["interface-copyID"]],
+      foreignColumns: [interface_copy.id],
+      name: "payload_locked_documents_rels_interface_copy_fk"
     }).onDelete("cascade"),
     foreignKey({
       columns: [columns["eventsID"]],
@@ -6613,6 +6713,10 @@ export const site_editorial_shop_shelf_pieces = pgTable(
     image: uuid("image_id").references(() => media.id, {
       onDelete: "set null"
     }),
+    imagePlaceholder:
+      enum_site_editorial_shop_shelf_pieces_image_placeholder(
+        "image_placeholder"
+      ).default("site"),
     url: varchar("url")
   },
   (columns) => [
@@ -6813,6 +6917,18 @@ export const unsplash_feed = pgTable("unsplash_feed", {
   id: uuid("id").defaultRandom().primaryKey(),
   collectionID: varchar("collection_i_d").default("ss4mf7XDnBo"),
   refreshHours: numeric("refresh_hours", { mode: "number" }).default(24),
+  placeholders_eventHeroImage: boolean("placeholders_event_hero_image").default(
+    true
+  ),
+  placeholders_productStageArt: boolean(
+    "placeholders_product_stage_art"
+  ).default(true),
+  placeholders_productPhotos: boolean("placeholders_product_photos").default(
+    false
+  ),
+  placeholders_shelfPieceImage: boolean(
+    "placeholders_shelf_piece_image"
+  ).default(false),
   syncedAt: timestamp("synced_at", {
     mode: "string",
     withTimezone: true,
@@ -7394,6 +7510,7 @@ export const relations_site_notices = relations(site_notices, ({ many }) => ({
     relationName: "_locales"
   })
 }));
+export const relations_interface_copy = relations(interface_copy, () => ({}));
 export const relations_events_details_venues_locales = relations(
   events_details_venues_locales,
   ({ one }) => ({
@@ -8781,6 +8898,11 @@ export const relations_payload_locked_documents_rels = relations(
       references: [site_notices.id],
       relationName: "site-notices"
     }),
+    "interface-copyID": one(interface_copy, {
+      fields: [payload_locked_documents_rels["interface-copyID"]],
+      references: [interface_copy.id],
+      relationName: "interface-copy"
+    }),
     eventsID: one(events, {
       fields: [payload_locked_documents_rels.eventsID],
       references: [events.id],
@@ -9105,8 +9227,10 @@ type DatabaseSchema = {
   enum_tracks_sync_status: typeof enum_tracks_sync_status;
   enum_setlists_status: typeof enum_setlists_status;
   enum_setlists_provider: typeof enum_setlists_provider;
+  enum_events_hero_image_placeholder: typeof enum_events_hero_image_placeholder;
   enum_events_details_status: typeof enum_events_details_status;
   enum_events_status: typeof enum_events_status;
+  enum__events_v_version_hero_image_placeholder: typeof enum__events_v_version_hero_image_placeholder;
   enum__events_v_version_details_status: typeof enum__events_v_version_details_status;
   enum__events_v_version_status: typeof enum__events_v_version_status;
   enum__events_v_published_locale: typeof enum__events_v_published_locale;
@@ -9120,6 +9244,8 @@ type DatabaseSchema = {
   enum_products_page_formats_effect: typeof enum_products_page_formats_effect;
   enum_products_page_book_draft_pages_kind: typeof enum_products_page_book_draft_pages_kind;
   enum_products_commerce_model: typeof enum_products_commerce_model;
+  enum_products_page_stage_art_placeholder: typeof enum_products_page_stage_art_placeholder;
+  enum_products_page_photos_placeholder: typeof enum_products_page_photos_placeholder;
   enum_products_page_book_finish: typeof enum_products_page_book_finish;
   enum_products_page_book_page_colours_ground: typeof enum_products_page_book_page_colours_ground;
   enum_products_page_book_page_colours_ink: typeof enum_products_page_book_page_colours_ink;
@@ -9128,6 +9254,8 @@ type DatabaseSchema = {
   enum__products_v_version_page_formats_effect: typeof enum__products_v_version_page_formats_effect;
   enum__products_v_version_page_book_draft_pages_kind: typeof enum__products_v_version_page_book_draft_pages_kind;
   enum__products_v_version_commerce_model: typeof enum__products_v_version_commerce_model;
+  enum__products_v_version_page_stage_art_placeholder: typeof enum__products_v_version_page_stage_art_placeholder;
+  enum__products_v_version_page_photos_placeholder: typeof enum__products_v_version_page_photos_placeholder;
   enum__products_v_version_page_book_finish: typeof enum__products_v_version_page_book_finish;
   enum__products_v_version_page_book_page_colours_ground: typeof enum__products_v_version_page_book_page_colours_ground;
   enum__products_v_version_page_book_page_colours_ink: typeof enum__products_v_version_page_book_page_colours_ink;
@@ -9145,10 +9273,10 @@ type DatabaseSchema = {
   enum_orders_fulfillment_return_disposition: typeof enum_orders_fulfillment_return_disposition;
   enum_orders_commerce_refund_source: typeof enum_orders_commerce_refund_source;
   enum_transactions_payment_method: typeof enum_transactions_payment_method;
-  enum_transactions_portone_payment_mode: typeof enum_transactions_portone_payment_mode;
   enum_transactions_toss_payment_mode: typeof enum_transactions_toss_payment_mode;
   enum_transactions_status: typeof enum_transactions_status;
   enum_transactions_currency: typeof enum_transactions_currency;
+  enum_transactions_portone_payment_mode: typeof enum_transactions_portone_payment_mode;
   enum_transactions_checkout_method: typeof enum_transactions_checkout_method;
   enum_variants_status: typeof enum_variants_status;
   enum__variants_v_version_status: typeof enum__variants_v_version_status;
@@ -9178,6 +9306,7 @@ type DatabaseSchema = {
   enum__commerce_publication_v_version_shipping_countries: typeof enum__commerce_publication_v_version_shipping_countries;
   enum__commerce_publication_v_version_status: typeof enum__commerce_publication_v_version_status;
   enum__commerce_publication_v_published_locale: typeof enum__commerce_publication_v_published_locale;
+  enum_site_editorial_shop_shelf_pieces_image_placeholder: typeof enum_site_editorial_shop_shelf_pieces_image_placeholder;
   enum_home_entry_warpstart_tz: typeof enum_home_entry_warpstart_tz;
   enum_home_entry_warpend_tz: typeof enum_home_entry_warpend_tz;
   admins: typeof admins;
@@ -9236,6 +9365,7 @@ type DatabaseSchema = {
   notifications: typeof notifications;
   site_notices: typeof site_notices;
   site_notices_locales: typeof site_notices_locales;
+  interface_copy: typeof interface_copy;
   events_details_venues: typeof events_details_venues;
   events_details_venues_locales: typeof events_details_venues_locales;
   events_details_schedule: typeof events_details_schedule;
@@ -9405,6 +9535,7 @@ type DatabaseSchema = {
   relations_notifications: typeof relations_notifications;
   relations_site_notices_locales: typeof relations_site_notices_locales;
   relations_site_notices: typeof relations_site_notices;
+  relations_interface_copy: typeof relations_interface_copy;
   relations_events_details_venues_locales: typeof relations_events_details_venues_locales;
   relations_events_details_venues: typeof relations_events_details_venues;
   relations_events_details_schedule_locales: typeof relations_events_details_schedule_locales;

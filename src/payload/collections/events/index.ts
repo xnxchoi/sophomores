@@ -133,7 +133,15 @@ export const Events: CollectionConfig = {
               fields: [
                 { name: "name", label: label.eventVenueName, type: "text", required: true, localized: true },
                 { name: "address", label: label.eventVenueAddress, type: "text", localized: true },
-                { name: "mapUrl", label: label.eventVenueMapUrl, type: "text", admin: { placeholder: "https://naver.me/…" } }
+                { name: "mapUrl", label: label.eventVenueMapUrl, type: "text", admin: { placeholder: "https://naver.me/…" } },
+                // Optional; with both, the event page draws the venue on a map (owner via Courtney, 7 Dec).
+                {
+                  type: "row",
+                  fields: [
+                    { name: "latitude", label: label.eventVenueLatitude, type: "number", min: -90, max: 90, admin: { placeholder: "37.5665", step: 0.000001 } },
+                    { name: "longitude", label: label.eventVenueLongitude, type: "number", min: -180, max: 180, admin: { placeholder: "126.9780", step: 0.000001 } }
+                  ]
+                }
               ]
             },
             {

@@ -27,7 +27,7 @@ test("hydrated cross-host links let the browser navigate to the configured host 
     "@/components/core/Button": "export const ActionButton = () => null; export const Button = () => null; export const CopyButton = () => null;",
     "next/server": "export const connection = async () => {};",
     "next-intl/server": 'export const getLocale = async () => "en"; export const getTranslations = async () => key => key;',
-    "payload": "export const getPayload = async () => ({});",
+    "payload": "export const getPayload = async () => ({}); export const createLocalReq = () => { throw new Error('Signed-out order request'); };",
     "@payload-config": "export default {};",
     "@/lib/commerce/catalogue": `
       export const loadPublishedCommerceShipping = async () => ({ title: "Shipping", shippingFeeKRW: 3000, dispatchSchedule: "Weekdays" });
@@ -51,12 +51,16 @@ test("hydrated cross-host links let the browser navigate to the configured host 
       }] } } } } });
     `,
     "@/lib/commerce/receipt/http": "export const readOrderDetail = () => { throw new Error('Signed-out order read'); }; export const receiptPrincipal = () => null;",
-    "@/lib/commerce/bank-transfer": "export const expireOwnedTransfer = () => { throw new Error('Signed-out transfer read'); };"
+    "@/lib/commerce/bank-transfer": "export const expireOwnedTransfer = () => { throw new Error('Signed-out transfer read'); };",
+    "@/components/commerce/receipt": "export const InvoiceCertificate = () => null; export const OrderRecordView = () => null; export const TransferInstructions = () => null;",
+    "@/components/commerce/order-after-sale": "export const OrderAfterSale = () => null;",
+    "./page.client": "export const SavedAddresses = () => null;"
   };
   const sources = new Map(Object.values(modules).map(source => ["data:text/javascript," + encodeURIComponent(source), source]));
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (/\/(?:core\/Link\/Link|commerce\/(?:payment|orders)|help\/shipping\/page|me\/(?:orders(?:\/\[id\])?|settings\/addresses)\/page)\.tsx$/.test(context.parentURL ?? "") && modules[specifier])
+      const parent = (context.parentURL ?? "").replace(/%5Bid%5D/gi, "[id]");
+      if (/\/(?:core\/Link\/Link|commerce\/(?:payment|orders)|help\/shipping\/page|me\/(?:orders(?:\/\[id\])?|settings\/addresses)\/page)\.tsx$/.test(parent) && modules[specifier])
         return { url: "data:text/javascript," + encodeURIComponent(modules[specifier]), shortCircuit: true };
       return nextResolve(specifier, context);
     },
@@ -104,16 +108,19 @@ test("hydrated cross-host links let the browser navigate to the configured host 
     { path: "/me/settings/addresses", next: "/me/settings/addresses", render: AddressesSettingsPage },
     { path: "/account/continue", next: "/shop", render: () => ContinuePage({ searchParams: Promise.resolve({}) }) }
   ];
-  const surfaces = ["account", "shop", "completed-payment", "orders", "shipping-help", "signed-out", "expired-session"];
-  for (const surface of surfaces) {
-    const sessionUnavailable = surface === "signed-out" || surface === "expired-session";
+  const surfaces = [
+    ...["account", "shop", "completed-payment", "orders", "shipping-help"].map(surface => ({ surface, page: null })),
+    ...["signed-out", "expired-session"].flatMap(surface => signedOutPages.map(page => ({ surface, page })))
+  ];
+  for (const { surface, page } of surfaces) {
+    const sessionUnavailable = page !== null;
     const commerce = surface === "shop" || surface === "completed-payment" || surface === "orders" || sessionUnavailable;
     const paths = commerce ? ["/", "/me", "/sign-in"] : ["/shop/cart", "/me/orders", "/me/settings/addresses"];
     let hydratedClicks = 0;
     const content = surface === "completed-payment" ? <CommercePayment recovery providerUnavailable />
       : surface === "orders" ? <CommerceOrders customerID="fixture-member" />
       : surface === "shipping-help" ? await ShippingHelpPage()
-      : sessionUnavailable ? signedOutPages.map(({ path }) => <SiteHostLink key={path} site="shop" href={path} prefetch={false}>{path}</SiteHostLink>)
+      : page ? <SiteHostLink site="shop" href={page.path} prefetch={false}>{page.path}</SiteHostLink>
       : paths.map(path => <SiteHostLink key={path} site={commerce ? "main" : "shop"} href={path}
         onClick={() => { hydratedClicks++; }}>{path}</SiteHostLink>);
     const view = <AppRouterContext value={router}><TransitionRouter><ShopHostContext value={{ commerce, mainOrigin, shopOrigin }}>
@@ -143,19 +150,17 @@ test("hydrated cross-host links let the browser navigate to the configured host 
         dom.window.sessionStorage.setItem(commercePaymentIntentPrefix + "fixture-member", JSON.stringify(attempt));
       if (surface === "expired-session") dom.window.document.cookie = "session=expired-fixture; Path=/";
       await act(async () => { root = hydrateRoot(container, view); });
-      if (sessionUnavailable) {
-        for (const { path, next, render } of signedOutPages) {
-          const link = [...container.querySelectorAll("a")].find(anchor => anchor.textContent === path);
-          assert.ok(link);
-          await act(async () => { link.click(); });
-          assert.deepEqual(pushes.splice(0), [path]);
-          // Run the actual server page a Flight navigation would request, not a substitute redirect.
-          await assert.rejects(render(), error => {
-            assert.ok(error instanceof Error);
-            assert.equal(getURLFromRedirectError(error as Parameters<typeof getURLFromRedirectError>[0]), mainOrigin + "/sign-in?next=" + next);
-            return true;
-          });
-        }
+      if (page) {
+        const link = container.querySelector("a");
+        assert.ok(link);
+        await act(async () => { link.click(); });
+        assert.deepEqual(pushes.splice(0), [page.path]);
+        // Run the actual server page a Flight navigation would request, not a substitute redirect.
+        await assert.rejects(page.render(), error => {
+          assert.ok(error instanceof Error);
+          assert.equal(getURLFromRedirectError(error as Parameters<typeof getURLFromRedirectError>[0]), mainOrigin + "/sign-in?next=" + page.next);
+          return true;
+        });
         assert.deepEqual(browserNavigations, []);
       } else if (surface === "completed-payment") {
         const viewOrder = messages.Customer.components_commerce_payment.viewOrder;

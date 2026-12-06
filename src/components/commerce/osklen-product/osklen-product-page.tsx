@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { RefundTerms } from "../refund-terms";
 import { physicalDetails, stagePhoto, type EditionProduct } from "../product-page/product-page";
 import { productPhotos, type ProductMedia, type ProductPageContent } from "../product-page/_shared/content";
-import { EditionCard, EditionLine } from "../storefront/storefront";
+import { EditionCard } from "../storefront/storefront";
 import { EditionsRail } from "../storefront/storefront-motion";
 import { AddToCart } from "./add-to-cart";
 import { ProductGallery } from "./product-gallery";
@@ -46,9 +46,13 @@ export function OsklenProductPage({ product, offer, content, related, ticketName
   const unavailable = offer.availableQuantity === 0 ? "editionSoldOut" as const : typeof offer.availableQuantity !== "number" ? "editionAvailabilityUnknown" as const : null;
   const editions = [{ productID: product.productID, title, current: true }, ...related.map((entry) => ({ productID: entry.productID, title: entry.title, current: false }))];
   const details = physicalDetails(content, locale, book);
-  // As /shop: editions with a photograph of their own on the rail, the rest as plain lines under it.
-  const others = related.map((entry) => ({ entry, photos: productPhotos(entry.images, entry.content) }));
-  const pictured = others.filter(({ photos }) => photos.length > 0), plain = others.filter(({ photos }) => photos.length === 0);
+  // As /shop (owner, 6 Dec): every other edition is a rail card, with the photograph its own page shows (own images, else
+  // stagePhoto); the plate only where it has no image at all. No plain-line list.
+  const others = related.map((entry) => {
+    const ownPhotos = productPhotos(entry.images, entry.content);
+    const staged = stagePhoto({ images: entry.images } as EditionProduct, entry.content.stageArt);
+    return { entry, photos: ownPhotos.length > 0 ? ownPhotos : staged ? [staged] : [] };
+  });
   return <main className="pb-24 text-foreground">
     <div className="relative">
       {photos.length > 0 ? <ProductGallery photos={photos} label={book("gallery")} /> : <div className="h-[calc(4.5rem+1rem)] md:h-[50dvh]" />}
@@ -113,16 +117,12 @@ export function OsklenProductPage({ product, offer, content, related, ticketName
     {offer.editionKind !== "book-only" && <EditionSections kind={offer.editionKind} photos={photos} ticketName={ticketName} />}
     {related.length > 0 && <section aria-labelledby="more-editions" className="mt-20">
       <h2 id="more-editions" className="text-center text-[17px] font-medium">{t("moreEditions")}</h2>
-      {pictured.length > 0 && <EditionsRail count={pictured.length}>
-        {pictured.map(({ entry, photos }) => <li key={entry.productID} className="w-[408px] shrink-0 snap-start max-md:w-1/2">
+      <EditionsRail count={others.length}>
+        {others.map(({ entry, photos }) => <li key={entry.productID} className="w-[408px] shrink-0 snap-start max-md:w-1/2">
           <EditionCard href={href(entry.productID)} title={entry.title} photos={photos} price={money.format(entry.priceKRW)}
             soldOut={entry.soldOut ? book("editionSoldOut") : null} />
         </li>)}
-      </EditionsRail>}
-      {plain.length > 0 && <ul role="list" className={cn("px-[30px] max-md:px-4", pictured.length > 0 ? "mt-10" : "mt-5")}>
-        {plain.map(({ entry }) => <EditionLine key={entry.productID} href={href(entry.productID)} title={entry.title} price={money.format(entry.priceKRW)}
-          soldOut={entry.soldOut ? book("editionSoldOut") : null} />)}
-      </ul>}
+      </EditionsRail>
     </section>}
   </main>;
 }

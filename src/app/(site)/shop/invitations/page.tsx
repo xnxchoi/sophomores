@@ -8,6 +8,7 @@ import { hasGuestSponsorMembership } from "@/lib/commerce/membership";
 import { guestPayState } from "@/lib/commerce/payments/guest-pay-ready";
 import { adapterConfig } from "@/lib/commerce/payments/adapter";
 import { canSettleTestCard, nativeProductionCheckoutState } from "@/lib/commerce/payments/native-live";
+import { allowsLiveCheckout } from "@/lib/commerce/payments/cutover-access";
 import { readBankTransferSettings } from "@/payload/globals/bank-transfer-settings";
 import { GuestTicketPurchase } from "@/components/commerce/guest-ticket-purchase";
 import { PageFrame } from "@/components/commerce/page-frame";
@@ -29,8 +30,10 @@ export default async function GuestInvitationsPage() {
     if (!await hasGuestSponsorMembership(payload, String(user.id))) return frame(t("membersOnly"));
     const offer = await loadCommerceOffer(payload, undefined, sale.productID);
     if (!offer?.ticketTarget || offer.event.id !== sale.eventID || offer.productID !== sale.productID) return frame(t("unavailable"));
-    const payState = guestPayState();
-    const channel = payState === "ready" ? adapterConfig({}) : null;
+    const readiness = guestPayState();
+    const configured = readiness === "ready" ? adapterConfig({}) : null;
+    const payState = configured && !allowsLiveCheckout(configured.mode, String(user.id)) ? "closed" : readiness;
+    const channel = payState === "ready" ? configured : null;
     let bankTransferAvailable = false;
     if (nativeProductionCheckoutState(channel) !== "disabled") {
       try { bankTransferAvailable = (await readBankTransferSettings(payload)).enabled; }

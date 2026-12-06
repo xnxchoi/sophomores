@@ -77,7 +77,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     if (unpublished) redirect("/shop/editions");
   }
 
-  const checkoutState = cartCheckout ? await readNativeCheckoutState() : "disabled";
+  const checkoutState = cartCheckout ? await readNativeCheckoutState(cartCheckout.viewerID) : "disabled";
   return <PageFrame title={t("title")} titleHidden layout="wide">
     {/* stripe.press spec §7 (owner): the top row is one way back, nothing else; Help and the rest sit in the foot row. */}
     <nav aria-label={t("navigation")} className="mb-8">

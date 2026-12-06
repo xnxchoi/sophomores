@@ -25,17 +25,18 @@ export async function loadCartProps(): Promise<CartProps> {
   let products: readonly CartProduct[] = [];
   try { products = await loadCartProducts(await getPayload({ config })); }
   catch { console.error("Published cart pricing is unavailable."); }
-  let signedIn = false;
+  let memberID: string | undefined;
   try {
     const runtime = getPayloadMemberRuntime();
     if (runtime && !isReviewCopyRequest()) {
       const requestHeaders = await headers();
       const user = await authenticateCommerceMember(await getPayload({ config }), requestHeaders);
-      signedIn = user !== null && await signedInCommerceAccount(new Request(runtime.config.origin, { headers: requestHeaders }), runtime) === String(user.id);
+      const signedInID = await signedInCommerceAccount(new Request(runtime.config.origin, { headers: requestHeaders }), runtime);
+      if (user && signedInID === String(user.id)) memberID = signedInID;
     }
   } catch { console.error("Cart account could not be loaded."); }
-  const editionCheckoutHref = await readNativeCheckoutHref();
-  return { products, signedIn, initialCapabilities: await loadPublicMemberCapabilities(),
+  const editionCheckoutHref = await readNativeCheckoutHref(memberID);
+  return { products, signedIn: memberID !== undefined, initialCapabilities: await loadPublicMemberCapabilities(),
     signInOffInReview: isReviewCopyRequest(), copy: { title: t("title"), signInTitle: t("signInTitle"), backToCart: t("backToCart") },
     // Edition lines are named and priced on demand from the published catalogue (owner launch gap, 28 Nov).
     resolveProducts: resolveCartEditions, editionCheckoutHref, salesClosed: salesClosed() || !editionCheckoutHref };

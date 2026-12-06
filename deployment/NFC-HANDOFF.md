@@ -115,8 +115,9 @@ map $request_uri $sophomores_nfc_class {
 - Handoffs expire after two minutes by the database clock. A valid new tap
   replaces the member's prior row. Deploy `ops/nfc-handoff-cleanup.sql` as a
   single non-overlapping job each minute with psql stop-on-error enabled and
-  a narrowly scoped role (SELECT/DELETE on the handoff table; no other write
-  grants). Each invocation removes at most 500 expired rows, skips locked
+  a narrowly scoped role: SELECT and DELETE on the handoff table, and UPDATE on its
+  `id` column only (`FOR UPDATE SKIP LOCKED` needs the UPDATE privilege). No other write
+  grants; `deployment/ops/one-shot/20261206-nfc-prep.sh` grants exactly these. Each invocation removes at most 500 expired rows, skips locked
   rows, and has bounded lock and statement timeouts. Do not run it on a GET.
 - Monitor job success and oldest expired-row age, not IDs, cookie hashes or
   card data. Alert if oldest expired age exceeds five minutes or batches

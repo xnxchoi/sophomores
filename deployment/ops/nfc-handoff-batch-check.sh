@@ -21,5 +21,5 @@ if [ "$hits" -eq "$RUNS" ]; then
   echo "FAIL nfc-batch-limit: the last $RUNS cleanup batches each removed at least $LIMIT rows (the limit); capacity needs fixing before enablement"
   exit 1
 fi
-echo "PASS nfc-batch-limit: the last $RUNS batches are under the $LIMIT-row limit"
+echo "PASS nfc-batch-limit: fewer than $RUNS consecutive batches hit the $LIMIT-row limit (not all of the last $RUNS are at it)"
 exit 0

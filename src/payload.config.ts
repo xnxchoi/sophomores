@@ -59,7 +59,7 @@ reportTossConfiguration();
 
 const superAdmin = ({ req }: { req: { user?: unknown } }) => isCmsSuperAdmin(req.user);
 
-const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
+const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write", registryWriter = false) => {
   const tapOnly = mode !== "site";
   const readOnly = mode === "nfc-read";
   let authPool: PostgresAdapter["pool"] | undefined;
@@ -152,8 +152,8 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
       migrationDir: path.resolve(dirname, "./payload/migrations"),
       pool: {
         connectionString: DATABASE_URI,
-        // The NFC writer role has CONNECTION LIMIT 1; the registry's pool matches it, so every write is serial.
-        ...(readOnly ? { max: 3, options: "-c default_transaction_read_only=on" } : mode === "nfc-write" ? { max: 1 } : tapOnly ? { max: 4 } : {})
+        // The registry's writer role has CONNECTION LIMIT 1; the registry process's pool matches it. The app's tap path keeps its own pool.
+        ...(readOnly ? { max: 3, options: "-c default_transaction_read_only=on" } : registryWriter ? { max: 1 } : tapOnly ? { max: 4 } : {})
       },
       disableCreateDatabase: tapOnly,
       idType: "uuid",
@@ -171,11 +171,11 @@ const buildSiteConfig = (mode: "site" | "nfc-read" | "nfc-write") => {
 export default buildSiteConfig("site");
 
 /** NFC uses the canonical Auth schema without the site jobs, commerce or startup seeding. */
-export function buildNfcPayloadConfig(readOnly: boolean) {
+export function buildNfcPayloadConfig(readOnly: boolean, registryWriter = false) {
   // node-postgres gives connection-string options precedence over pool options.
   if (process.env.PAYLOAD_DROP_DATABASE === "true" ||
     new URL(DATABASE_URI).searchParams.has("options")) {
     throw new Error("NFC inspection is unavailable");
   }
-  return buildSiteConfig(readOnly ? "nfc-read" : "nfc-write");
+  return buildSiteConfig(readOnly ? "nfc-read" : "nfc-write", !readOnly && registryWriter);
 }

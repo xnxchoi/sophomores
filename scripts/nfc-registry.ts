@@ -54,7 +54,7 @@ async function main(): Promise<void> {
   // Read the key file before Payload starts, as the app user (inventory only).
   const keyFile = command === "inventory" ? loadInventoryKeys(Number(required(args, "app-uid"))) : undefined;
   const { getNfcPayload } = await import("../src/payload");
-  const { payload } = await getNfcPayload(false);
+  const { payload } = await getNfcPayload(false, { registryWriter: true });
   const lookup = await createLocalReq({ req: { headers: new Headers() } }, payload);
   const actorId = required(args, "actor");
   const actor = await payload.findByID({ collection: "admins", id: actorId, overrideAccess: true, depth: 0, req: lookup, disableErrors: true });

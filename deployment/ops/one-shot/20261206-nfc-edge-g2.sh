@@ -108,23 +108,34 @@ restore() {
 # sinks <pattern>: every place an NFC target could be written, read after the probes. Each read must succeed; prints the
 # number of matching lines. Regular files under the nginx log folder, the docker logs of every running container since
 # the start (nginx, the apps, the Hideaway holder that answers unknown hosts), and the journal since the start.
+# Each inventory is listed into a file first and its exit status checked; an inventory missing a required member (the
+# access and NFC logs; the nginx and production app containers) or an empty journal fails, so a failed or partial
+# listing can never read as "no hits".
 sinks() {
-  local pat="$1" total=0 c rc name
+  local pat="$1" total=0 c rc name f n
+  find "$LOGDIR" -type f -print0 >"$RUN/sink-files.lst" || { echo "unlisted:$LOGDIR"; return 1; }
+  for f in "$ACCESS" "$NFCLOG"; do grep -qzxF -- "$f" "$RUN/sink-files.lst" || { echo "missing:$f"; return 1; }; done
+  n=0
   while IFS= read -r -d '' f; do
     rc=0; c="$(grep -cE -- "$pat" "$f")" || rc=$?
     { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } || { echo "unreadable:$f"; return 1; }
-    total=$((total + c))
-  done < <(find "$LOGDIR" -type f -print0)
+    total=$((total + c)); n=$((n + 1))
+  done <"$RUN/sink-files.lst"
+  [ "$n" -ge 2 ] || { echo "empty:$LOGDIR"; return 1; }
+  d ps --format '{{.Names}}' >"$RUN/sink-containers.lst" || { echo "unlisted:containers"; return 1; }
+  for name in nginx sophomores-production-app; do grep -qxF -- "$name" "$RUN/sink-containers.lst" || { echo "missing:container:$name"; return 1; }; done
   while IFS= read -r name; do
     d logs --since "$START_UTC" "$name" >"$RUN/sink.log" 2>&1 || { echo "unreadable:docker:$name"; return 1; }
     rc=0; c="$(grep -cE -- "$pat" "$RUN/sink.log")" || rc=$?
     { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } || { echo "unreadable:docker:$name"; return 1; }
     total=$((total + c))
-  done < <(d ps --format '{{.Names}}')
+  done <"$RUN/sink-containers.lst"
   journalctl --since "$START_LOCAL" -o cat --no-pager >"$RUN/sink.log" 2>&1 || { echo "unreadable:journal"; return 1; }
+  # This run itself writes to the journal (sudo, the key-grant timer each minute): nothing listed means nothing was read.
+  { [ -s "$RUN/sink.log" ] && ! grep -qxF -- '-- No entries --' "$RUN/sink.log"; } || { echo "empty:journal"; return 1; }
   rc=0; c="$(grep -cE -- "$pat" "$RUN/sink.log")" || rc=$?
   { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } || { echo "unreadable:journal"; return 1; }
-  rm -f "$RUN/sink.log"
+  rm -f "$RUN/sink.log" "$RUN/sink-files.lst" "$RUN/sink-containers.lst"
   echo "$((total + c))"
 }
 

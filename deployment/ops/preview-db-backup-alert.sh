@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # sophomores-preview-db-backup-alert <failed unit>
 #
-# OnFailure of preview-db-backup.service and preview-db-restore-check.service (via preview-db-backup-alert@.service):
+# OnFailure of the database backup and restore-check units and of production-nfc-handoff-cleanup.service (via
+# preview-db-backup-alert@.service):
 # one plain email to the owner through the key-grant alert mailbox (Zoho SMTP, owner 25 Nov: "email alerts via Zoho is
 # fine"), at most once an hour per unit. It reads the mail settings from the key-grant job's env file without sourcing
 # it, passes the password to curl through a 0600 netrc file in the unit's RuntimeDirectory (removed by systemd when the
@@ -12,7 +13,7 @@ umask 077
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 UNIT="${1:-}"
-[[ "$UNIT" =~ ^(preview-db-(review-)?|production-db-)(backup|restore-check)\.service$ ]] || { echo "usage: sophomores-preview-db-backup-alert preview-db-backup.service|preview-db-restore-check.service|preview-db-review-backup.service|preview-db-review-restore-check.service|production-db-backup.service|production-db-restore-check.service" >&2; exit 2; }
+[[ "$UNIT" =~ ^((preview-db-(review-)?|production-db-)(backup|restore-check)|production-nfc-handoff-cleanup)\.service$ ]] || { echo "usage: sophomores-preview-db-backup-alert preview-db-backup.service|preview-db-restore-check.service|preview-db-review-backup.service|preview-db-review-restore-check.service|production-db-backup.service|production-db-restore-check.service|production-nfc-handoff-cleanup.service" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "root required" >&2; exit 2; }
 
 MAIL_ENV=/var/lib/sophomores-key-grant/mail/alert-mail.env
@@ -45,7 +46,10 @@ printf 'machine %s login %s password %s\n' "$HOST" "$USER_" "$PASS" >"$WORK/netr
     "$FROM" "$TO" "$TAG" "$UNIT" "$(hostname)" "$(date -R)"
   [ "$TEST" != 1 ] || printf 'This is a test of the alert path, sent by hand. Nothing failed.\n\n'
   printf '%s failed at %s (KST %s).\n\n' "$UNIT" "$(date -u +%FT%TZ)" "$(TZ=Asia/Seoul date '+%F %H:%M')"
-  printf 'What to do: deployment/VPS-OPS.md, "Preview database backup". Rerun with\n  sudo systemctl start %s\n\n' "$UNIT"
+  case "$UNIT" in
+    production-nfc-handoff-cleanup.service) printf 'What to do: deployment/NFC-HANDOFF.md, "Expiry and backups" (expired NFC handoffs are not being removed). Rerun with\n  sudo systemctl start %s\n\n' "$UNIT" ;;
+    *) printf 'What to do: deployment/VPS-OPS.md, "Preview database backup". Rerun with\n  sudo systemctl start %s\n\n' "$UNIT" ;;
+  esac
   printf 'Last journal lines:\n'
   journalctl -u "$UNIT" -n 15 --no-pager -o short-iso 2>&1 | cut -c1-300
 } >"$WORK/mail.txt"

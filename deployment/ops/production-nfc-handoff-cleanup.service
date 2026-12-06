@@ -1,0 +1,16 @@
+# /etc/systemd/system/production-nfc-handoff-cleanup.service: one batch of expired NFC tap handoffs deleted from the
+# production database (installer 20261206-nfc-prep.sh). The installed SQL is nfc-handoff-cleanup.sql followed by
+# nfc-handoff-stale-check.sql. It runs as the narrow role sophomores_production_nfc_cleanup (SELECT and DELETE on
+# public.nfc_tap_handoffs only; no password: it connects only through the container's local socket), stops on the first
+# error, and fails while an expired handoff older than 5 minutes remains, which mails the owner at most once an hour.
+[Unit]
+Description=Delete expired NFC tap handoffs (sophomores_production)
+Requires=docker.service
+After=docker.service
+OnFailure=preview-db-backup-alert@%n.service
+
+[Service]
+Type=oneshot
+StandardInput=file:/usr/local/share/sophomores/nfc-handoff-cleanup.sql
+ExecStart=/usr/bin/docker exec -i sophomores-production-pg psql -U sophomores_production_nfc_cleanup -d sophomores_production -X -q -At -v ON_ERROR_STOP=1
+TimeoutStartSec=60

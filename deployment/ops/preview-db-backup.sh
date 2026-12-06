@@ -17,7 +17,8 @@
 #
 # restore-check restores the newest dump into the fixed scratch database sophomores_preview_restore_check in the same
 # container. It passes when pg_restore exits 0, the restored database has every table the dump lists, and its latest
-# applied Payload migration equals the live database's. The scratch database is dropped afterwards, pass or fail.
+# applied Payload migration equals the live database's, and (where the table exists) it holds no NFC tap handoff rows:
+# dumps exclude that table's data (6 Dec 2026, NFC enablement). The scratch database is dropped afterwards, pass or fail.
 #
 # Off-host copy: each kept dump is also encrypted with age to the owner's backup recipient
 # (/etc/sophomores/preview-backup-recipients.txt, public keys only) into /var/backups/sophomores-preview-outbox (root:deploy
@@ -69,12 +70,15 @@ backup() {
   tmp="$DIR/.partial-$stamp.dump"
   [ ! -e "$final" ] || die "$final already exists"
   trap 'rm -f -- "$tmp"' EXIT
-  d exec "$PG_CONTAINER" sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$0" -Fc -Z 6' "$DB" >"$tmp" || die "pg_dump failed"
+  # NFC tap handoffs are short-lived browser handoffs (NFC-HANDOFF.md, "Expiry and backups"): their rows are never
+  # backed up; the table's definition is.
+  d exec "$PG_CONTAINER" sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$0" -Fc -Z 6 --exclude-table-data=public.nfc_tap_handoffs' "$DB" >"$tmp" || die "pg_dump failed"
   [ -s "$tmp" ] || die "pg_dump wrote nothing"
   # The dump must be readable as a whole: pg_restore lists its table of contents from the bytes on the host.
   # A here-string, not a pipe: grep -c exits 1 on zero matches and would read as a failed pg_restore under pipefail.
   list="$(d exec -i "$PG_CONTAINER" pg_restore --list <"$tmp")" || die "pg_restore cannot read the dump"
   entries="$(grep -c ' TABLE DATA ' <<<"$list" || true)"
+  ! grep -q ' TABLE DATA public nfc_tap_handoffs ' <<<"$list" || die "the dump carries NFC handoff rows"
   if [ "$entries" = 0 ]; then
     # Only the PRODUCTION database, and only while it really has no user tables, may produce an empty dump (the first
     # production release backs up a database nothing has migrated yet). Everything else with no table data is a failure.
@@ -153,6 +157,10 @@ restore_check() {
   live_mig="$(q "$DB" -c "SELECT name FROM payload_migrations ORDER BY name DESC LIMIT 1")"
   restored_mig="$(q "$SCRATCH" -c "SELECT name FROM payload_migrations ORDER BY name DESC LIMIT 1")"
   [ -n "$restored_mig" ] && [ "$restored_mig" = "$live_mig" ] || die "latest migration: restored '$restored_mig', live '$live_mig'"
+  # NFC handoff rows are never in a dump: where the table exists, the restore must hold none.
+  if [ "$(q "$SCRATCH" -c "SELECT to_regclass('public.nfc_tap_handoffs') IS NOT NULL")" = t ]; then
+    [ "$(q "$SCRATCH" -c "SELECT count(*) FROM public.nfc_tap_handoffs")" = 0 ] || die "the restore holds NFC handoff rows"
+  fi
   say "PASS: $f restored into $SCRATCH: $restored tables, latest migration $restored_mig (same as live); scratch dropped"
 }
 

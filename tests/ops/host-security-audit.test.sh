@@ -26,10 +26,13 @@ fixture() { # fixture <case-dir> : a clean host with stubs and fixtures; every i
   stub docker 'printf "%s\n" "sophomores-production-app|127.0.0.1:3000->3000/tcp" "sophomores-production-pg|127.0.0.1:5432->5432/tcp"'
   stub sshd 'case "$*" in *user=root*) printf "%s\n" "permitrootlogin no" "kbdinteractiveauthentication no";; *) printf "%s\n" "passwordauthentication no" "kbdinteractiveauthentication no" "authenticationmethods publickey" "allowusers deploy AUDITMARKER-7f3a9c";; esac'
   stub ufw 'printf "%s\n" "Status: active" "Default: deny (incoming), allow (outgoing)"'
-  stub systemctl 'echo enabled'
+  stub systemctl 'case "$*" in *is-active*) echo active;; *) echo enabled;; esac'
   stub fail2ban-client 'exit 0'
   stub dpkg-query 'printf "install ok installed"'
-  stub apt-config 'echo "APT::Periodic::Unattended-Upgrade \"1\";"'
+  stub apt-config 'printf "%s\n" "APT::Periodic::Unattended-Upgrade \"1\";" "APT::Periodic::Enable \"1\";"'
+  echo "dump" > "$R/backups/sophomores_review-20261207T000000Z.dump"
+  (cd "$R/backups" && sha256sum -- sophomores_review-20261207T000000Z.dump > sophomores_review-20261207T000000Z.dump.sha256)
+  echo "enc" > "$R/outbox/sophomores_review-20261207T000000Z.dump.age"
 }
 run() { # run <case-dir> [VAR=value ...] : runs the audit with the stubs and fixtures; sets OUT and RC
   local R="$1"; shift
@@ -75,6 +78,17 @@ CASE="apt periodic upgrade off"; fixture "$R"; stub apt-config 'echo ""'; run "$
 CASE="package in config-files only"; fixture "$R"; stub dpkg-query 'printf "install ok config-files"'; run "$R"; exitis 0; expect auto-updates WARN
 CASE="fail2ban sshd jail not active"; fixture "$R"; stub fail2ban-client 'exit 1'; run "$R"; exitis 0; expect fail2ban WARN
 CASE="off-host delivery is never PASS"; fixture "$R"; run "$R"; exitis 0; expect offhost-delivery UNVERIFIED
+CASE="udp/68 (DHCP client) is expected"; fixture "$R"; stub ss 'printf "%s\n" "tcp LISTEN 0 128 127.0.0.1:5432 0.0.0.0:*" "udp UNCONN 0 0 0.0.0.0:68 0.0.0.0:*"'; run "$R"; exitis 0; expect listening-ports PASS
+CASE="mapped container port: Postgres on public 80"; fixture "$R"; stub docker 'echo "x|0.0.0.0:80->5432/tcp"'; run "$R"; exitis 1; expect docker-published FAIL
+CASE="indented @include in a drop-in is not inspected"; fixture "$R"; printf '%s\n' "  @include /etc/sudoers.extra" > "$R/sudoers.d/deploy"; run "$R"; exitis 0; expect sudoers-coverage UNKNOWN
+CASE="nested includedir to an uninspected directory"; fixture "$R"; echo "#includedir /etc/sudoers.other" > "$R/sudoers.d/deploy"; run "$R"; exitis 0; expect sudoers-coverage UNKNOWN
+CASE="sidecar names another file"; fixture "$R"; echo "$(sha256sum "$R/backups/sophomores_preview-20261207T000000Z.dump" | cut -d' ' -f1)  sophomores_preview-20261207T000000Z.dump" > "$R/backups/sophomores_production-20261207T000000Z.dump.sha256"; run "$R"; exitis 1; expect backup-sophomores_production FAIL
+CASE="review dump missing (WARN)"; fixture "$R"; rm -f "$R/backups/sophomores_review-"*; run "$R"; exitis 0; expect backup-sophomores_review WARN
+CASE="review copy missing from outbox (WARN)"; fixture "$R"; rm -f "$R/outbox/sophomores_review-"*; run "$R"; exitis 0; expect outbox-sophomores_review WARN
+CASE="daily apt timer not active"; fixture "$R"; stub systemctl 'case "$*" in *is-active*) echo inactive;; *) echo enabled;; esac'; run "$R"; exitis 0; expect auto-updates WARN
+CASE="apt periodic enable overridden to 0"; fixture "$R"; stub apt-config 'printf "%s\n" "APT::Periodic::Unattended-Upgrade \"1\";" "APT::Periodic::Enable \"0\";"'; run "$R"; exitis 0; expect auto-updates WARN
+CASE="nftables input chain without drop"; fixture "$R"; stub ufw 'echo "Status: inactive"'; stub nft 'printf "%s\n" "table inet filter {" "  chain input {" "    type filter hook input priority 0; policy accept;" "  }" "}"'; run "$R"; exitis 0; expect firewall WARN
+CASE="nftables input chain with drop"; fixture "$R"; stub ufw 'echo "Status: inactive"'; stub nft 'printf "%s\n" "table inet filter {" "  chain input {" "    type filter hook input priority 0; policy drop;" "  }" "}"'; run "$R"; exitis 0; expect firewall PASS
 
 echo "pass $pass"; echo "fail $fail"
 [ "$fail" = 0 ]

@@ -31,6 +31,7 @@ else
          if (host ~ /^127\./ || host == "[::1]" || host == "::1") next; print $1 "/" port }' <<<"$listeners" | sort -u | tr '\n' ' ')"
     bad=""; odd=""
     for p in $pubs; do
+      case "$p" in udp/68) continue ;; esac   # the DHCP client's own socket: expected
       case "${p#*/}" in 22|80|443) ;; 5432|2375|2376) bad="$bad $p" ;; *) odd="$odd $p" ;; esac
     done
     if [ -n "$bad" ]; then emit FAIL listening-ports "publicly bound, must not be:$bad"
@@ -51,13 +52,19 @@ else
     IFS=',' read -ra toks <<<"$ports"
     for t in "${toks[@]}"; do
       t="${t# }"
-      [[ "$t" =~ ^(.+):([0-9]+(-[0-9]+)?)-\>.*$ ]] || continue
-      ip="${BASH_REMATCH[1]}"; range="${BASH_REMATCH[2]}"
+      [[ "$t" =~ ^(.+):([0-9]+(-[0-9]+)?)-\>([0-9]+(-[0-9]+)?)/.*$ ]] || continue
+      ip="${BASH_REMATCH[1]}"; range="${BASH_REMATCH[2]}"; cports="${BASH_REMATCH[4]}"
       case "$ip" in 127.*|"[::1]"|::1) continue ;; esac
+      # The container port matters as much as the host port: a database or API port remapped onto 80 or 443 is still a FAIL.
+      clo="${cports%-*}"; chi="${cports#*-}"
       lo="${range%-*}"; hi="${range#*-}"
-      hit=0; for p in 5432 2375 2376; do if [ "$lo" -le "$p" ] && [ "$p" -le "$hi" ]; then hit=1; fi; done
+      hit=0
+      for p in 5432 2375 2376; do
+        if [ "$clo" -le "$p" ] && [ "$p" -le "$chi" ]; then hit=1; fi
+        if [ "$lo" -le "$p" ] && [ "$p" -le "$hi" ]; then hit=1; fi
+      done
       if [ "$hit" = 1 ]; then dfail="$dfail $name"
-      elif [ "$lo" = "$hi" ] && { [ "$lo" = 80 ] || [ "$lo" = 443 ]; }; then :
+      elif [ "$lo" = "$hi" ] && [ "$clo" = "$chi" ] && { [ "$lo" = 80 ] || [ "$lo" = 443 ]; }; then :
       else dwarn="$dwarn $name:$range"; fi
     done
   done <<<"$dk"
@@ -70,10 +77,25 @@ fi
 if command -v ufw >/dev/null 2>&1 && ufw status verbose 2>/dev/null | grep -q '^Status: active'; then
   if ufw status verbose 2>/dev/null | grep -q 'Default: deny (incoming)'; then emit PASS firewall "ufw active, incoming default deny"
   else emit WARN firewall "ufw active, incoming default is not deny"; fi
-elif command -v nft >/dev/null 2>&1 && ruleset="$(nft list ruleset 2>/dev/null)" && grep -q 'hook input' <<<"$ruleset"; then
-  if grep -q 'policy drop' <<<"$ruleset"; then emit PASS firewall "nftables input chain, policy drop"
-  else emit WARN firewall "nftables input chain present, policy drop not verified"; fi
-else emit WARN firewall "no active ufw or nftables input rules found (iptables not inspected)"; fi
+elif command -v nft >/dev/null 2>&1 && ruleset="$(nft list ruleset 2>/dev/null)"; then
+  # The same chain must both hook input and carry policy drop. Families seen are reported, so the claim stays in scope.
+  verdict="$(awk '
+    /^[[:space:]]*table /  { fam = $2 }
+    /^[[:space:]]*chain /  { chain = $2; hooked[chain] = 0; drop[chain] = 0; fams[chain] = fam; order[++n] = chain }
+    /type filter hook input/ { hooked[chain] = 1 }
+    /policy drop/          { drop[chain] = 1 }
+    END {
+      ok = ""; seen = ""
+      for (i = 1; i <= n; i++) { c = order[i]
+        if (hooked[c]) seen = seen " " fams[c]
+        if (hooked[c] && drop[c]) ok = ok " " fams[c] }
+      if (ok != "") print "OK" ok; else print "NO" seen
+    }' <<<"$ruleset")"
+  case "$verdict" in
+    OK*) emit PASS firewall "nftables input chain with policy drop (families:${verdict#OK})" ;;
+    *)   emit WARN firewall "nftables: no input chain with policy drop found (input hooks in families:${verdict#NO}); iptables not inspected" ;;
+  esac
+else emit WARN firewall "no active ufw or nftables ruleset found (iptables not inspected)"; fi
 
 # 4. sshd, evaluated per context as sshd does (sshd -T -C user, host, addr). The contract (VPS-OPS.md) is keys only and no root
 #    login. Contexts checked: root and deploy at localhost (127.0.0.1). Every other Match context is labelled, not checked.
@@ -110,24 +132,42 @@ else
       if [ -r "$f" ]; then files+=("$f"); else unread=1; fi
     done
   done
-  n="$(cat "${files[@]}" 2>/dev/null | grep -v '^[[:space:]]*#' | grep -c 'NOPASSWD')"
-  if [ "$n" -gt 0 ]; then emit WARN sudoers-nopasswd "$n NOPASSWD rule line(s) across ${#files[@]} inspected file(s); review with the owner"
+  # Each file is read on its own, so a read error is never swallowed by a pipeline. Comment lines are not rules.
+  n=0
+  for f in "${files[@]}"; do
+    c="$(awk '!/^[[:space:]]*#/ && /NOPASSWD/ { k++ } END { print k + 0 }' "$f" 2>/dev/null)"; rc=$?
+    if [ "$rc" != 0 ]; then unread=1; else n=$((n + c)); fi
+  done
+  if [ "$n" -gt 0 ]; then emit WARN sudoers-nopasswd "$n NOPASSWD rule line(s) across ${#files[@]} readable file(s); review with the owner"
   elif [ "$unread" = 1 ]; then emit UNKNOWN sudoers-nopasswd "no NOPASSWD in the readable files, but some policy files were unreadable"
-  else emit PASS sudoers-nopasswd "no NOPASSWD rules in ${#files[@]} inspected file(s)"; fi
-  inc_files="$(grep -cE '^[#@]include ' "$SUDOERS" 2>/dev/null)"
-  if [ "${inc_files:-0}" -gt 0 ]; then emit UNKNOWN sudoers-coverage "$inc_files @include line(s) in the main file; the files they name were not inspected"
-  else emit PASS sudoers-coverage "no @include lines; every include directory was inspected"; fi
+  else emit PASS sudoers-nopasswd "no NOPASSWD rules in ${#files[@]} readable file(s)"; fi
+  # Include directives, indented or not, in the files read. A directive is covered only when it names a directory read above.
+  okdirs=" $SUDOERS_DIR $incs "
+  uninsp="$(awk -v ok="$okdirs" '/^[[:space:]]*[#@](include|includedir)[[:space:]]/ { if (index(ok, " " $2 " ") == 0) n++ } END { print n + 0 }' "${files[@]}" 2>/dev/null)"; rc1=$?
+  total="$(awk '/^[[:space:]]*[#@](include|includedir)[[:space:]]/ { n++ } END { print n + 0 }' "${files[@]}" 2>/dev/null)"; rc2=$?
+  if [ "$rc1" != 0 ] || [ "$rc2" != 0 ]; then emit UNKNOWN sudoers-coverage "include directives could not be read"
+  elif [ "$uninsp" -gt 0 ]; then emit UNKNOWN sudoers-coverage "$uninsp include directive(s) name files that were not inspected"
+  elif [ "$unread" = 1 ]; then emit UNKNOWN sudoers-coverage "every include directive names an inspected directory, but some files were unreadable"
+  else emit PASS sudoers-coverage "$total include directive(s), all naming inspected directories"; fi
 fi
 
 # 6. Unattended security updates, from the effective apt configuration: the periodic upgrade is on, the package is fully
 #    installed (not config-files only), and the daily timer is enabled.
 if ! command -v apt-config >/dev/null 2>&1; then emit UNKNOWN auto-updates "apt-config is not installed"
 else
-  periodic="$(apt-config dump 2>/dev/null | sed -nE 's/^APT::Periodic::Unattended-Upgrade "([^"]*)";.*/\1/p' | tail -1)"
+  cfg="$(apt-config dump 2>/dev/null)"
+  periodic="$(sed -nE 's/^APT::Periodic::Unattended-Upgrade "([^"]*)";.*/\1/p' <<<"$cfg" | tail -1)"
+  enable_v="$(sed -nE 's/^APT::Periodic::Enable "([^"]*)";.*/\1/p' <<<"$cfg" | tail -1)"
   pkg="$(dpkg-query -W -f='${Status}' unattended-upgrades 2>/dev/null)"
-  timer="$(systemctl is-enabled apt-daily-upgrade.timer 2>/dev/null)"
-  if [ "$periodic" = 1 ] && [ "$pkg" = "install ok installed" ] && [ "$timer" = enabled ]; then emit PASS auto-updates "effective config on, package installed, timer enabled"
-  else emit WARN auto-updates "periodic=${periodic:-unset}, package=${pkg:-unknown}, timer=${timer:-unknown}"; fi
+  timer_on="$(systemctl is-enabled apt-daily-upgrade.timer 2>/dev/null)"; timer_act="$(systemctl is-active apt-daily-upgrade.timer 2>/dev/null)"
+  # Labels only: the raw configuration values are not printed.
+  up_lbl=off; [ "$periodic" = 1 ] && up_lbl=on; [ -z "$periodic" ] && up_lbl=unset
+  en_lbl=on; [ "$enable_v" = 0 ] && en_lbl=off; [ -z "$enable_v" ] && en_lbl=unset
+  pk_lbl="not fully installed"; [ "$pkg" = "install ok installed" ] && pk_lbl=installed
+  tm_lbl="not active"; [ "$timer_on" = enabled ] && [ "$timer_act" = active ] && tm_lbl="enabled and active"
+  if [ "$up_lbl" = on ] && [ "$en_lbl" = on ] && [ "$pk_lbl" = installed ] && [ "$tm_lbl" = "enabled and active" ]; then
+    emit PASS auto-updates "periodic upgrade on, package installed, timer enabled and active"
+  else emit WARN auto-updates "periodic upgrade $up_lbl, periodic enable $en_lbl, package $pk_lbl, daily timer $tm_lbl"; fi
 fi
 
 # 7. fail2ban: the service alone is not enough; the sshd jail has to be active.
@@ -142,16 +182,27 @@ newest_of() { # newest_of <dir> <glob> : "<epoch> <file>" of the newest match, o
   find "$1" -maxdepth 1 -type f -name "$2" -printf '%Ts %f\n' 2>/dev/null | sort -rn | head -1
 }
 age_txt() { echo "$(($1 / 3600)) h $((($1 % 3600) / 60)) min"; }
-for prefix in sophomores_production sophomores_preview; do
+# verify_exact <dump path>: the sidecar must name this exact file, and its digest must equal this file's own digest.
+# A sidecar that names another file, or a stale or empty one, never passes.
+verify_exact() {
+  local dump="$1" sc="$1.sha256" want name got
+  [ -f "$sc" ] || return 2
+  want="$(awk 'NR == 1 { print $1; exit }' "$sc" 2>/dev/null)"; name="$(awk 'NR == 1 { sub(/^\*/, "", $2); print $2; exit }' "$sc" 2>/dev/null)"
+  [ -n "$want" ] && [ "$name" = "$(basename "$dump")" ] || return 1
+  got="$(sha256sum -- "$dump" 2>/dev/null | cut -d' ' -f1)"
+  [ -n "$got" ] && [ "$got" = "$want" ] || return 1
+}
+for prefix in sophomores_production sophomores_preview sophomores_review; do
   tier=WARN; [ "$prefix" = sophomores_production ] && tier=FAIL
   newest="$(newest_of "$BACKUP_ROOT" "${prefix}-*.dump")"
   if [ -z "$newest" ]; then emit "$tier" "backup-$prefix" "no $prefix dump in the backup folder"
   else
     age=$((now - ${newest%% *})); f="${newest#* }"
+    verify_exact "$BACKUP_ROOT/$f"; vrc=$?
     if [ "$age" -gt "$limit" ]; then emit "$tier" "backup-$prefix" "newest $(age_txt "$age") old (limit 26 h)"
-    elif [ ! -f "$BACKUP_ROOT/$f.sha256" ]; then emit "$tier" "backup-$prefix" "newest ($(age_txt "$age") old) has no checksum file"
-    elif ! (cd "$BACKUP_ROOT" && sha256sum -c --quiet -- "$f.sha256" >/dev/null 2>&1); then emit "$tier" "backup-$prefix" "newest ($(age_txt "$age") old) does not match its checksum"
-    else emit PASS "backup-$prefix" "newest $(age_txt "$age") old, checksum verifies"; fi
+    elif [ "$vrc" = 2 ]; then emit "$tier" "backup-$prefix" "newest ($(age_txt "$age") old) has no checksum file"
+    elif [ "$vrc" != 0 ]; then emit "$tier" "backup-$prefix" "newest ($(age_txt "$age") old) does not verify against its own checksum"
+    else emit PASS "backup-$prefix" "newest $(age_txt "$age") old, its own checksum verifies"; fi
   fi
   newest="$(newest_of "$OUTBOX" "${prefix}-*.dump.age")"
   if [ -z "$newest" ]; then emit "$tier" "outbox-$prefix" "no encrypted $prefix copy in the outbox"

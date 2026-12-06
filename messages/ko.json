@@ -1258,12 +1258,7 @@
       "edition": "에디션",
       "enlargePhoto": "사진 크게 보기",
       "closePhotos": "사진 닫기",
-      "photoOf": "{count}장 중 {index}번째 사진",
-      "searchLabel": "에디션 검색",
-      "searchPlaceholder": "에디션 이름",
-      "searchSubmit": "검색",
-      "searchHeading": "검색",
-      "searchEmpty": "“{query}”에 맞는 에디션이 없어요."
+      "photoOf": "{count}장 중 {index}번째 사진"
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "이 검토용 사이트에서는 고객 로그인을 쓸 수 없어요.",

@@ -1258,12 +1258,7 @@
       "edition": "Edition",
       "enlargePhoto": "Enlarge photo",
       "closePhotos": "Close photos",
-      "photoOf": "Photo {index} of {count}",
-      "searchLabel": "Search editions",
-      "searchPlaceholder": "Edition name",
-      "searchSubmit": "Search",
-      "searchHeading": "Search",
-      "searchEmpty": "No editions match “{query}”."
+      "photoOf": "Photo {index} of {count}"
     },
     "components_commerce_checkout": {
       "customerSignInIsOffInThisReviewCopy": "Customer sign-in is off in this review copy.",

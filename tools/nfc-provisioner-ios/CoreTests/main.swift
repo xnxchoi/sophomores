@@ -103,5 +103,57 @@ do {
     check(false, "read-only check: \(error)")
 }
 
+// Write-path secure messaging against the ntag424 section (NXP-published exchanges, same file the Node core emits).
+if let ntag = root["ntag424"] as? [String: Any],
+   let ev2 = ntag["ev2First"] as? [[String: String]],
+   let commands = ntag["secureCommands"] as? [[String: Any]],
+   let station = ntag["stationFileSettings"] as? [String: String] {
+    do {
+        for v in ev2 {
+            let part2 = try ev2FirstPart2(key: hexBytes(v["key"]!), encryptedRndB: hexBytes(v["part1Answer"]!), rndA: hexBytes(v["rndA"]!))
+            check(hexString(part2.apdu) == v["part2"]!.lowercased(), "ntag424 EV2First part 2: \(v["source"]!)")
+            let session = try ev2FirstSession(key: hexBytes(v["key"]!), encryptedRndB: hexBytes(v["part1Answer"]!),
+                                              rndA: hexBytes(v["rndA"]!), response: hexBytes(v["part2Answer"]!))
+            check(session.map { hexString($0.ti) } == v["cardTi"]!.lowercased(), "ntag424 EV2First TI")
+            check(session.map { hexString($0.encKey) + hexString($0.macKey) } == (v["encKey"]! + v["macKey"]!).lowercased(),
+                  "ntag424 EV2First session keys")
+        }
+        for v in commands {
+            let s = v["session"] as! [String: Any]
+            let make = { NtagSession(ti: hexBytes(s["ti"] as! String), encKey: hexBytes(s["encKey"] as! String),
+                                     macKey: hexBytes(s["macKey"] as! String), cmdCtr: v["cmdCtr"] as! Int) }
+            let session = make()
+            let header = hexBytes(v["header"] as! String)[0]
+            let data = hexBytes(v["data"] as! String)
+            let kind = v["command"] as! String
+            let keyVersion = UInt8((v["keyVer"] as? Int) ?? 0)
+            let apdu: [UInt8]
+            switch kind {
+            case "changeFileSettings": apdu = try changeFileSettings(session, fileNo: header, settings: data)
+            case "changeFactoryKey": apdu = try changeFactoryKey(session, keyNo: header, newKey: data, keyVersion: keyVersion)
+            default: apdu = try changeAuthKey(session, keyNo: header, newKey: data, keyVersion: keyVersion)
+            }
+            check(hexString(apdu) == (v["apdu"] as! String).lowercased(), "ntag424 \(v["source"] as! String)")
+            let answer = hexBytes(v["answer"] as! String)
+            try session.acceptResponse(data: answer, sw: 0x9100, endsSession: kind == "changeAuthKey")
+            if kind != "changeAuthKey" {
+                check(session.cmdCtr == (v["cmdCtr"] as! Int) + 1, "ntag424 counter advances on a verified answer")
+                var flipped = answer; flipped[7] ^= 0x01
+                let other = make()
+                _ = try changeFileSettings(other, fileNo: header, settings: data) // any command at this counter
+                var rejected = false
+                do { try other.acceptResponse(data: flipped, sw: 0x9100) } catch { rejected = true }
+                check(rejected, "ntag424 flipped response MAC rejected")
+            }
+        }
+        check(hexString(ntagCrc32(hexBytes("F3847D627727ED3BC9C4CC050489B966"))) == "789dfadc", "ntag424 CRC32 (AN12196 Table 25)")
+        check(hexString(try sdmFileSettings(.station)) == station["data"]!.lowercased(), "ntag424 station file settings match Node")
+    } catch {
+        check(false, "ntag424: \(error)")
+    }
+} else {
+    check(false, "ntag424 section missing from the vector file")
+}
+
 print(failures == 0 ? "core vectors: all checks passed" : "core vectors: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

@@ -76,7 +76,7 @@ async function recordRefundRequest(req: PayloadRequest, orderID: string, reason:
     const order = await readCommerce(req, 'orders', orderID)
     if (order.commerceVersion !== 'commerce-v1') throw new APIError('Historical orders cannot be refunded here', 409, undefined, true)
     if (order.status === 'refunded') return null
-    await assertOrderRequestAllowsRefund(req, orderID, orderRequestID)
+    const inspectedDefectReturn = await assertOrderRequestAllowsRefund(req, orderID, orderRequestID)
     if (!refundableOrderStatuses.includes(String(order.status))) throw new APIError('This order cannot be refunded', 409, undefined, true)
     if (!Array.isArray(order.transactions) || order.transactions.length !== 1) throw new APIError('Order payment unavailable', 409, undefined, true)
     const transactionID = relationshipID(order.transactions[0])
@@ -96,9 +96,9 @@ async function recordRefundRequest(req: PayloadRequest, orderID: string, reason:
     if (config.mode === 'test' && !isSettledTestCardPayment(order, transaction)) return { refused: 'other-payment-channel' }
     // What may be refunded, then the cutoff, both before anything is written or sent.
     const policy = refundPolicy(transaction.toss.snapshot)
-    if (!policy.refundable) return { refused: policy.reason }
+    if (!policy.refundable && !(policy.reason === 'personalised-edition' && inspectedDefectReturn)) return { refused: policy.reason }
     let cutoff: number | null = null
-    if (policy.cutoff === 'event') {
+    if (policy.refundable && policy.cutoff === 'event') {
       const eventID = transaction.toss.snapshot.eventID
       if (eventID == null) throw new APIError('Event unavailable', 409, undefined, true)
       cutoff = refundCutoff((await readCommerce(req, 'commerce-events', eventID)).partIStartsAt)

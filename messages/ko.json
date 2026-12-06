@@ -2151,6 +2151,7 @@
       "refundDue": "환불 금액: {amount}",
       "requestCancel": "취소 요청하기",
       "requestReturn": "반품 요청하기",
+      "reportItemProblem": "상품 문제 알리기",
       "kindLabel": "반품 또는 교환",
       "kind": {
         "return": "반품",
@@ -2173,7 +2174,7 @@
       "unavailable": {
         "shipped": "이미 발송된 주문이라 취소할 수 없어요. 상품을 받은 뒤 반품을 요청해 주세요.",
         "closed": "이 주문은 취소나 반품을 요청할 수 없어요.",
-        "personalised-edition": "맞춤 제작한 에디션이라 반품할 수 없어요.",
+        "personalised-edition": "맞춤 제작한 에디션은 마음이 바뀌어도 반품할 수 없어요. 상품이 파손되어 도착했거나 주문한 것과 다른 상품을 받았다면 알려주세요.",
         "not-refundable-product": "반품할 수 없는 상품이에요."
       },
       "returnUntil": "{date}까지 반품을 요청할 수 있어요."

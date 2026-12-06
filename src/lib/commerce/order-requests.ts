@@ -88,15 +88,21 @@ export async function assertNoApprovedCancellation(req: PayloadRequest, orderID:
 }
 
 type Unavailable = "shipped" | "closed" | "personalised-edition" | "not-refundable-product";
-type Eligibility = { action: "cancel" | "return"; unavailable?: never } | { action: null; unavailable: Unavailable };
+type Eligibility = { action: "cancel" | "return"; unavailable?: never; defectOnly?: true } | { action: null; unavailable: Unavailable; defectOnly?: never };
+const isDefectReturn = ({ kind, reason }: Pick<RequestRecord, "kind" | "reason">) =>
+  kind === "return" && (reason === "damaged" || reason === "wrong-item");
 
 export function orderRequestEligibility(order: Order, eventStartsAt?: unknown, now?: number): Eligibility {
   if (!refundableOrderStatuses.includes(order.status ?? "")) return { action: null, unavailable: "closed" };
   const policy = refundPolicy(order.commerceSnapshot);
+  const stage = order.fulfillment?.status ?? "pending";
+  const tossCard = order.paymentMethod === "card" && order.paymentProvider === "toss" && !order.transferConfirmedAt;
+  if (!policy.refundable && policy.reason === "personalised-edition" && stage === "delivered" && tossCard) {
+    return { action: "return", defectOnly: true };
+  }
   if (!policy.refundable) return { action: null, unavailable: policy.reason };
   if (refundTerms(policy, eventStartsAt, now).kind === "closed") return { action: null, unavailable: "closed" };
-  if (order.paymentMethod !== "card" || order.paymentProvider !== "toss" || order.transferConfirmedAt) return { action: null, unavailable: "closed" };
-  const stage = order.fulfillment?.status ?? "pending";
+  if (!tossCard) return { action: null, unavailable: "closed" };
   if (stage === "pending" || stage === "packed") return { action: "cancel" };
   if (stage === "delivered" && policy.cutoff === "none") return { action: "return" };
   return { action: null, unavailable: stage === "shipped" ? "shipped" : "closed" };
@@ -134,8 +140,9 @@ export async function readOrderAfterSale(req: PayloadRequest, customer: string, 
   return project(req, order, request);
 }
 
-const admits = (allowed: Eligibility, kind: RequestRecord["kind"]) =>
-  allowed.action === (kind === "exchange" ? "return" : kind);
+const admits = (allowed: Eligibility, request: Pick<RequestRecord, "kind" | "reason">) =>
+  allowed.action === (request.kind === "exchange" ? "return" : request.kind) &&
+  (!allowed.defectOnly || isDefectReturn(request));
 const unavailable = () => new APIError("Order request unavailable", 409, undefined, true);
 
 export async function submitOrderRequest(req: PayloadRequest, customer: string, input: z.infer<typeof orderRequestInput>) {
@@ -150,7 +157,7 @@ export async function submitOrderRequest(req: PayloadRequest, customer: string, 
       if (previous.kind !== input.kind || previous.reason !== input.reason || (previous.note ?? "") !== (input.note ?? "")) throw unavailable();
       return project(req, order, current);
     }
-    if (current?.state === "requested" || current?.state === "approved" || !admits(await requestEligibility(req, order), input.kind)) throw unavailable();
+    if (current?.state === "requested" || current?.state === "approved" || !admits(await requestEligibility(req, order), input)) throw unavailable();
     await createCommerce(req, collection, { order: order.id, replayKey, kind: input.kind, reason: input.reason,
       note: input.note, state: "requested" });
     const [created] = await readRequests(req, order.id);
@@ -184,9 +191,10 @@ async function mayDecline(req: PayloadRequest, record: RequestRecord, refund: Aw
 /** Called under order-benefits by the existing refund path, including the generic admin action. */
 export async function assertOrderRequestAllowsRefund(req: PayloadRequest, orderID: string, requestID?: string) {
   const [record] = await readRequests(req, orderID);
-  if (!requestID && record?.state !== "requested" && record?.state !== "approved") return;
+  if (!requestID && record?.state !== "requested" && record?.state !== "approved") return false;
   if (!requestID || record?.id !== requestID || record.state !== "approved" ||
       record.kind === "exchange" || (record.kind === "return" && !progressOf(record).inspected)) throw unavailable();
+  return isDefectReturn(record);
 }
 
 /** Fence staff resolution before the provider can be called; a failed commit cannot authorize dispatch. */
@@ -232,7 +240,7 @@ export async function decideOrderRequest(req: PayloadRequest, input: z.infer<typ
     switch (input.decision) {
       case "approve":
         if (record.state === "completed") return null;
-        if (record.state === "requested" && admits(await eligibility(req, order), record.kind)) {
+        if (record.state === "requested" && admits(await eligibility(req, order), record)) {
           await updateCommerce(req, collection, record.id, { state: "approved", decidedAt: audit.at,
             decidedBy: staff.id, decisionReason: audit.reason });
         } else if (record.state !== "approved") throw unavailable();

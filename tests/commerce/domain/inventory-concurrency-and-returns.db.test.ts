@@ -627,6 +627,70 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     }
   });
 
+  await t.test("a delivered personalised edition only accepts defect returns and only refunds after inspection", async () => {
+    const { readOrderAfterSale, readLatestStaffOrderRequest, submitOrderRequest, decideOrderRequest } = await import("../../../src/lib/commerce/order-requests");
+    const { requestOrderRefund } = await import("../../../src/lib/commerce/payments/refund");
+    const { reconcileProviderPayment } = await import("../../../src/lib/commerce/payments/endpoints");
+    const { admin } = await fixture(1);
+    const event = await seedEvent(payload, "Personalised return fixture");
+    const f = await prepare(payload, await seedNativeCart(payload, await seedMember(payload), editions[1], event));
+    const orderID = await receipt(await settle(payload, f));
+    const read = async () => readOrderAfterSale(await request(f.user), f.customerID, orderID);
+    const submit = async (kind: "return" | "exchange" | "cancel", reason: "damaged" | "wrong-item" | "changed-mind" | "late" | "other") =>
+      submitOrderRequest(await request(f.user), f.customerID, { orderID, kind, reason, idempotencyKey: randomUUID() });
+    assert.equal((await read()).action, null);
+    await assert.rejects(submit("return", "damaged"), /Order request unavailable/);
+    await payload.db.updateOne({ collection: "orders", id: orderID,
+      data: { fulfillment: { status: "delivered", deliveredAt: new Date().toISOString() } } });
+    assert.deepEqual(await read(), { action: "return", defectOnly: true, request: null, returnUntil: null });
+    for (const reason of ["changed-mind", "late", "other"] as const) await assert.rejects(submit("return", reason), /Order request unavailable/);
+    await assert.rejects(submit("exchange", "damaged"), /Order request unavailable/);
+    await assert.rejects(submit("cancel", "wrong-item"), /Order request unavailable/);
+    let posts = 0;
+    const deps = {
+      config: providerConfig,
+      cancelPayment: async ({ paymentId, amount }: { paymentId: string; amount: number }) => {
+        assert.equal(paymentId, f.paymentID);
+        assert.equal(amount, f.total);
+        posts++;
+        return { ok: true } as const;
+      },
+      reconcile: (req: PayloadRequest, paymentID: string) => reconcileProviderPayment(req, paymentID, {
+        config: providerConfig,
+        getPayment: async () => ({
+          id: f.paymentID, status: "CANCELLED", method: "CARD", lastTransactionKey: "fixture-personalised-defect-refund",
+          customer: { id: f.customerID }, currency: "KRW",
+          amount: { total: f.total, paid: f.total, cancelled: f.total }, disputes: [],
+        }),
+      }),
+    };
+    assert.deepEqual(await requestOrderRefund({ req: await request(admin), orderID, reason: "Generic refund", deps }),
+      { outcome: "refused", reason: "personalised-edition" });
+    const latest = async () => {
+      const row = await readLatestStaffOrderRequest(await request(admin), orderID);
+      assert.ok(row);
+      return row;
+    };
+    const decide = async (decision: Parameters<typeof decideOrderRequest>[1]["decision"], requestID: string) =>
+      decideOrderRequest(await request(admin), { action: "order-request-decision", orderID, requestID,
+        decision, reason: "Audited fixture decision" }, deps);
+    assert.equal((await submit("return", "damaged")).request?.state, "requested");
+    await decide("decline", (await latest()).id);
+    assert.equal((await submit("return", "wrong-item")).request?.state, "requested");
+    const { id } = await latest();
+    await decide("approve", id);
+    await assert.rejects(decide("refund-return", id), /Order request unavailable/);
+    await decide("receive-return", id);
+    await assert.rejects(decide("refund-return", id), /Order request unavailable/);
+    await decide("inspect-return", id);
+    assert.equal(posts, 0);
+    await delay(2200);
+    assert.equal((await decide("refund-return", id)).outcome, "refunded");
+    assert.equal(posts, 1);
+    assert.equal((await latest()).state, "completed");
+    assert.equal((await read()).request?.refundAmount, f.total);
+  });
+
   await t.test("a verified external refund leaves the physical return open until receipt and inspection", async () => {
     const { readLatestStaffOrderRequest, submitOrderRequest, decideOrderRequest } = await import("../../../src/lib/commerce/order-requests");
     const { reconcileProviderPayment } = await import("../../../src/lib/commerce/payments/endpoints");

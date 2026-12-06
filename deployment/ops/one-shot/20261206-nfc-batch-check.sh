@@ -19,7 +19,7 @@ OPS=/var/lib/sophomores-ops/nfc-batch-check-20261206
 RUN="$OPS/run-$(date -u +%Y%m%dT%H%M%SZ)"; RECEIPT="$RUN/receipt.txt"
 # The reviewed repo files, pinned whole.
 declare -A PIN=(
-  [preview-db-backup-alert.sh]=399bb3681cf686e5bb77d62f6224edbbbce41c5fb760c8d1c483a47de64775be
+  [preview-db-backup-alert.sh]=e711bf0c1849e0d22c6058da2737049466fac9bd518b687e2ab56e45d599a1ef
   [nfc-handoff-batch-check.sh]=6807f66868134143e8774d9079b8ab2316827c011615b599307e2eabcf31b489
   [production-nfc-handoff-batch-check.service]=96e3dd4a1f81e94ef48e0847f1fb75fa08c703dee5e83bf3760010c6b84a8521
   [production-nfc-handoff-batch-check.timer]=22169c86dc22648cee19917b58ba59440bd90f0a3aea9db862fe615931ff962e
@@ -33,15 +33,35 @@ case "${1:-}" in ""|--check) ;; --apply) MODE=apply ;; *) echo "nfc-batch-check:
 say() { if [ -d "$RUN" ]; then echo "nfc-batch-check: $*" | tee -a "$RECEIPT"; else echo "nfc-batch-check: $*"; fi; }
 die() { say "FAIL: $*"; exit 1; }
 sha() { sha256sum < "$1" | cut -d' ' -f1; }
+RB_FAIL=""
+rb_fail() { RB_FAIL="$RB_FAIL $*;"; }
+running() { case "$(systemctl is-active "$1" 2>/dev/null || true)" in active|activating|deactivating|reloading) return 0 ;; *) return 1 ;; esac; }
+# Rolls back what apply changed. Every step is checked; a failed step is named, and the rollback then says so.
 undo() {
-  say "undo: restoring the alert handler and removing the batch check"
-  if [ -f "$RUN/alert.orig" ]; then install -m 700 -o root -g root "$RUN/alert.orig" "$ALERT_BIN" || say "undo: could not restore $ALERT_BIN"; fi
+  say "undo: restoring the alert handler, stopping the batch check and removing its files"
+  if [ -f "$RUN/alert.orig" ]; then
+    install -m 700 -o root -g root "$RUN/alert.orig" "$ALERT_BIN" 2>/dev/null || rb_fail "alert handler not restored"
+    [ "$(sha "$ALERT_BIN" 2>/dev/null || echo missing)" = "$(sha "$RUN/alert.orig")" ] || rb_fail "restored alert handler does not match its backup"
+  else
+    rb_fail "no backup of the alert handler"
+  fi
+  systemctl stop "$SVC" >/dev/null 2>&1 || true
   systemctl disable --now "$TMR" >/dev/null 2>&1 || true
-  rm -f "/etc/systemd/system/$SVC" "/etc/systemd/system/$TMR" "$CHECK_DST"
-  systemctl daemon-reload || true
-  say "undo done; the cleanup units and their alert are unchanged"
+  running "$SVC" && rb_fail "$SVC still running"
+  running "$TMR" && rb_fail "$TMR still active"
+  systemctl is-enabled "$TMR" >/dev/null 2>&1 && rb_fail "$TMR still enabled"
+  rm -f "/etc/systemd/system/$SVC" "/etc/systemd/system/$TMR" "$CHECK_DST" || rb_fail "could not remove the batch-check files"
+  for f in "/etc/systemd/system/$SVC" "/etc/systemd/system/$TMR" "$CHECK_DST"; do [ ! -e "$f" ] || rb_fail "$f still present"; done
+  systemctl daemon-reload || rb_fail "daemon-reload failed"
+  if [ -z "$RB_FAIL" ]; then
+    say "undo done; the cleanup units and their alert are unchanged"
+    return 0
+  fi
+  say "ROLLBACK INCOMPLETE:$RB_FAIL. Receipt: $RECEIPT. Recovery by hand: install -m 700 -o root -g root $RUN/alert.orig $ALERT_BIN (its sha256 must be the backup's); systemctl disable --now $TMR; systemctl stop $SVC; remove /etc/systemd/system/$SVC, /etc/systemd/system/$TMR and $CHECK_DST; systemctl daemon-reload"
+  return 1
 }
-finish() { local rc=$?; if [ "$rc" != 0 ] && [ "$APPLIED" = 1 ]; then undo; fi; }
+# On a failed apply the rollback runs; a rollback that does not complete turns the exit into a failure.
+finish() { local rc=$?; if [ "$rc" != 0 ] && [ "$APPLIED" = 1 ]; then undo || rc=1; fi; exit "$rc"; }
 trap finish EXIT
 
 [ "$(id -u)" = 0 ] || die "run as root"
@@ -50,6 +70,12 @@ for f in "${!PIN[@]}"; do
   [ "$(sha "$SRC/$f")" = "${PIN[$f]}" ] || die "the repo's $f is not the reviewed file"
 done
 systemctl is-enabled "$CLEANUP_TMR" >/dev/null 2>&1 || die "the cleanup timer is not enabled; install 20261206-nfc-prep.sh first"
+# A repeat or half-finished install is refused before anything is changed: its files would be replaced, and a later
+# rollback would remove the earlier install's unit and timer.
+for d in "$CHECK_DST" "/etc/systemd/system/$SVC" "/etc/systemd/system/$TMR"; do
+  [ ! -e "$d" ] && [ ! -L "$d" ] || die "$d already exists: the batch check is installed or half-installed; refused, nothing changed"
+done
+systemctl is-enabled "$TMR" >/dev/null 2>&1 && die "$TMR is already enabled; refused, nothing changed" || true
 cur="$(sha "$ALERT_BIN" 2>/dev/null || echo missing)"
 ok=0; for b in "${ALERT_BEFORE[@]}" "${PIN[preview-db-backup-alert.sh]}"; do [ "$cur" = "$b" ] && ok=1; done
 [ "$ok" = 1 ] || die "the installed alert handler is not a reviewed version ($cur)"

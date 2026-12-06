@@ -48,7 +48,7 @@ printf 'machine %s login %s password %s\n' "$HOST" "$USER_" "$PASS" >"$WORK/netr
   printf '%s failed at %s (KST %s).\n\n' "$UNIT" "$(date -u +%FT%TZ)" "$(TZ=Asia/Seoul date '+%F %H:%M')"
   case "$UNIT" in
     production-nfc-handoff-cleanup.service) printf 'What to do: deployment/NFC-HANDOFF.md, "Expiry and backups" (expired NFC handoffs are not being removed). Rerun with\n  sudo systemctl start %s\n\n' "$UNIT" ;;
-    production-nfc-handoff-batch-check.service) printf 'What to do: deployment/NFC-HANDOFF.md, "Expiry and backups" (the last three cleanup batches hit the row limit: capacity, before enablement). Rerun with\n  sudo systemctl start %s\n\n' "$UNIT" ;;
+    production-nfc-handoff-batch-check.service) printf 'What to do: the batch-limit check did not pass. The journal lines below end with its result: FAIL (the last three cleanup batches hit the 500-row limit; deployment/NFC-HANDOFF.md, "Expiry and backups") or UNKNOWN (the cleanup journal could not be read). Rerun with\n  sudo systemctl start %s\n\n' "$UNIT" ;;
     *) printf 'What to do: deployment/VPS-OPS.md, "Preview database backup". Rerun with\n  sudo systemctl start %s\n\n' "$UNIT" ;;
   esac
   printf 'Last journal lines:\n'

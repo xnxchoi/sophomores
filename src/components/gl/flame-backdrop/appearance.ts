@@ -78,16 +78,40 @@ export const FLAME_APPEARANCE = Object.freeze({
     next: .25,
   }),
   /**
-   * The catch on Take a light (owner, 5 Dec: no "lighting" moment). As the gas catches, the field's light swells
-   * above its resting glow and settles back, and the catch's white flash shows (was a 6 % tint, unreadable).
-   * `swellGain`: extra emission at the peak (x(1 + gain)); `swellPeak`/`swellEnd`: ignition progress where it peaks
-   * and has settled; `flashMix`: the white flash's share at its peak.
+   * The strike on Take a light (owner, 5 Dec: "too dim", no "lighting" moment; 6 Dec, via Courtney: strike harder and
+   * warmer, ported from source, not by feel). The light follows the flame's own ignition reference,
+   * docs/design/flame-envelope/ignition-sequence.mov, measured frame by frame (method and full table:
+   * docs/qa/flame-strike-20261206.md): a dim blue pilot, warm white within two frames, a warm hold, a cool dip, a warm
+   * second flare, then the resting blue glow. Reference time t maps to ignition progress (t - .17 s) / 3.28 s.
+   *
+   * Each key: `progress`; `core`, the reference's core brightness over its settled core; `body`, its lit area over
+   * the settled area (capped at 1: the field's own rise owns growth beyond that); `warmth`, how far the core's colour
+   * has moved from the settled blue to the strike's warm white (0–1); `tint`, the core's measured colour.
    */
   ignitionCatch: Object.freeze({
-    swellGain: 1.2,
-    swellPeak: .4,
-    swellEnd: .85,
-    flashMix: .3,
+    /**
+     * The one value not measured: emission gain per unit of core brightness above settled. The reference's core clips
+     * at 254 from the strike on, so its 1.46 is a floor; 3.5 puts the strike (x2.6) above #40's x2.2 peak.
+     */
+    coreGainScale: 3.5,
+    keys: Object.freeze([
+      { progress: 0, core: .29, body: .06, warmth: .14, tint: [.16, .19, .27] },
+      { progress: .040, core: .98, body: .30, warmth: .64, tint: [.63, .66, .72] },
+      { progress: .061, core: 1.43, body: .69, warmth: 1, tint: [.98, .96, .92] },
+      { progress: .070, core: 1.46, body: .83, warmth: .97, tint: [1, .99, .95] },
+      { progress: .131, core: 1.37, body: 1, warmth: 1, tint: [.95, .93, .78] },
+      { progress: .223, core: 1.35, body: 1, warmth: 1, tint: [.94, .92, .67] },
+      { progress: .284, core: 1.29, body: 1, warmth: .95, tint: [.87, .87, .84] },
+      { progress: .375, core: 1.39, body: 1, warmth: 1, tint: [.97, .94, .78] },
+      { progress: .436, core: 1.30, body: 1, warmth: 1, tint: [.90, .89, .68] },
+      { progress: .497, core: 1.14, body: 1, warmth: .26, tint: [.60, .80, .89] },
+      { progress: .588, core: 1.02, body: 1, warmth: .10, tint: [.50, .72, .85] },
+      { progress: .680, core: 1.41, body: 1, warmth: 1, tint: [.98, .96, .77] },
+      { progress: .741, core: 1.33, body: 1, warmth: 1, tint: [.97, .91, .54] },
+      { progress: .832, core: 1.04, body: 1, warmth: .45, tint: [.59, .73, .76] },
+      { progress: .924, core: 1.19, body: 1, warmth: .94, tint: [.75, .82, .73] },
+      { progress: 1, core: 1, body: 1, warmth: 0, tint: [.42, .69, .85] },
+    ] as const),
   }),
   exposure: Object.freeze({
     /**

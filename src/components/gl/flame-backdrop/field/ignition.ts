@@ -27,13 +27,39 @@ function finite(value: number, nonnegative = false): void {
   if (!Number.isFinite(value) || (nonnegative && value < 0)) throw new RangeError('Ignition values must be finite and clocks nonnegative.');
 }
 
-/** The catch's light swell: 1 at rest, rising to 1 + swellGain at swellPeak, back to 1 by swellEnd. */
-export function ignitionSwell(progress: number): number {
-  const { swellGain, swellPeak, swellEnd } = FLAME_APPEARANCE.ignitionCatch;
-  if (progress <= 0 || progress >= swellEnd) return 1;
-  const rise = MathUtils.smoothstep(progress, 0, swellPeak);
-  const fall = 1 - MathUtils.smoothstep(progress, swellPeak, swellEnd);
-  return 1 + swellGain * rise * fall;
+export interface IgnitionLight {
+  /** Emission multiplier over the resting glow. */
+  readonly gain: number;
+  /** The field's alpha before its catch sweep and rise (the reference's lit area, capped at 1). */
+  readonly body: number;
+  /** Share of the warm tint, luminance kept (0 = resting colour). */
+  readonly warmth: number;
+  readonly tint: readonly [number, number, number];
+}
+
+const RESTING_LIGHT: IgnitionLight = { gain: 1, body: 1, warmth: 0, tint: [1, 1, 1] };
+
+/** The strike's light at an ignition progress, linear between the measured keys (FLAME_APPEARANCE.ignitionCatch). */
+export function ignitionLight(progress: number): IgnitionLight {
+  const { coreGainScale, keys } = FLAME_APPEARANCE.ignitionCatch;
+  if (!(progress < 1)) return RESTING_LIGHT;
+  const p = Math.max(0, progress);
+  const next = keys.findIndex(key => key.progress > p);
+  const to = keys[next];
+  const from = keys[next - 1];
+  const t = (p - from.progress) / (to.progress - from.progress);
+  const core = MathUtils.lerp(from.core, to.core, t);
+  return {
+    // Below the settled core (the pilot) the light dims in proportion; above it the strike's gain scales up.
+    gain: core < 1 ? core : 1 + coreGainScale * (core - 1),
+    body: MathUtils.lerp(from.body, to.body, t),
+    warmth: MathUtils.lerp(from.warmth, to.warmth, t),
+    tint: [
+      MathUtils.lerp(from.tint[0], to.tint[0], t),
+      MathUtils.lerp(from.tint[1], to.tint[1], t),
+      MathUtils.lerp(from.tint[2], to.tint[2], t),
+    ],
+  };
 }
 
 /** Linear reference time; the shader owns the catch, rapid base spread and plume rise. */

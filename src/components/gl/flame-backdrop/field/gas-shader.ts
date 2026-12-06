@@ -5,7 +5,6 @@ import {
   type MaterialLightingWeights
 } from "./body-material";
 import { FLAME_BLEND_WEIGHTS, FLAME_NEW_MOTION_PACE } from "./blend";
-import { FLAME_APPEARANCE } from "../appearance";
 
 /** CPU mirror of the shared UV transform for continuity regression sampling. */
 export function ignitionUvSample(
@@ -62,7 +61,6 @@ export function createGasFlameShader(
       .replace("__COLOR_NG__", w.color.next.toFixed(2))
       .replace("__ANIMATION_NG__", w.animation.next.toFixed(2))
       .replace("__MOTION_PACE__", pace.toFixed(2))
-      .replace("__CATCH_FLASH__", FLAME_APPEARANCE.ignitionCatch.flashMix.toFixed(2))
   );
 }
 
@@ -70,6 +68,10 @@ const IGNITION_WRAPPER = `
 uniform float uIgnitionProgress;
 uniform float uViewportExposure;
 uniform float uMotionTime;
+// The strike's light (FLAME_APPEARANCE.ignitionCatch, sampled per frame by ignitionLight).
+uniform float uCatchBody;
+uniform float uCatchWarmth;
+uniform vec3 uCatchTint;
 
 float ignitionHash(float seed) {
   return fract(sin(seed * 127.1) * 43758.5453);
@@ -131,12 +133,15 @@ void main() {
   if (progress < 1.0) {
     float catchArrival = (1.0 - vUv.x) * .30;
     float catchGain = smoothstep(catchArrival, catchArrival + .055, progress);
-    float pilot = smoothstep(0.0, .18, progress);
-    gl_FragColor.a *= catchGain * pilot;
-    float flash = smoothstep(.22, .38, progress) * (1.0 - smoothstep(.48, .70, progress));
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.63, .78, .91), flash * __CATCH_FLASH__);
+    gl_FragColor.a *= catchGain * uCatchBody;
   }
   applyApprovedBlend(vUv);
+  if (progress < 1.0) {
+    // Warm the strike after the hue blend, keeping each pixel's luminance (the gain owns brightness).
+    vec3 luminanceWeights = vec3(.2126, .7152, .0722);
+    vec3 warm = uCatchTint * dot(gl_FragColor.rgb, luminanceWeights) / max(dot(uCatchTint, luminanceWeights), .001);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, warm, clamp(uCatchWarmth, 0.0, 1.0));
+  }
   vec3 sparkLight = ignitionCrackles(vUv, progress);
   float sparkAlpha = max(max(sparkLight.r, sparkLight.g), sparkLight.b);
   if (sparkAlpha > .00001) {

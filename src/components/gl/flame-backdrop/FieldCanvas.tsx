@@ -25,7 +25,7 @@ import { canPlayField } from "./field/playback";
 import { advanceFieldTime } from "./field/runtime";
 import {
   advanceIgnition,
-  ignitionSwell,
+  ignitionLight,
   INITIAL_IGNITION,
   latchReverseIntent,
   latestViewportIntersection,
@@ -183,6 +183,9 @@ function FieldPlane({
       uCssPixel: { value: 0 },
       uIgnitionProgress: { value: 1 },
       uViewportExposure: { value: 1 },
+      uCatchBody: { value: 1 },
+      uCatchWarmth: { value: 0 },
+      uCatchTint: { value: new Vector3(1, 1, 1) },
       uEmissionGain: { value: emissionGainAt(0) },
       uPointer: { value: new Vector2() },
       uPointerStrength: { value: 0 },
@@ -369,9 +372,12 @@ function FieldPlane({
     values.uTime.value = seconds % config.motion.loopSeconds;
     values.uMotionTime.value = seconds;
     values.uColorTime.value = seconds;
-    // The catch swells above the resting glow and settles (FLAME_APPEARANCE.ignitionCatch).
-    values.uEmissionGain.value =
-      emissionGainAt(seconds) * (ignition ? ignitionSwell(ignitionState.current.progress) : 1);
+    // The strike's light: the measured reference keys on top of the resting glow (FLAME_APPEARANCE.ignitionCatch).
+    const light = ignitionLight(ignition ? ignitionState.current.progress : 1);
+    values.uEmissionGain.value = emissionGainAt(seconds) * light.gain;
+    values.uCatchBody.value = light.body;
+    values.uCatchWarmth.value = light.warmth;
+    values.uCatchTint.value.set(...light.tint);
     values.uIgnitionProgress.value = ignition
       ? ignitionState.current.progress
       : 1;

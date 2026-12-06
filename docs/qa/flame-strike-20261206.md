@@ -1,0 +1,100 @@
+# Flame strike: ported from the ignition reference (6 Dec)
+
+Owner, 5 Dec: Take a light is "too dim", no "lighting" moment. Owner delegated the call ("do the rest"); Courtney's
+brief, 6 Dec: strike harder and warmer, a clear ignition beat, a brighter and warmer core at the strike, then settle to
+the current glow; port the curve from source, not by feel.
+
+## Source
+
+- blink.capital has no ignition to port: its footer light is `<video autoplay loop muted playsinline>` with
+  `/videos/3000.mp4` (`.contacts__background`: top 60%, height 180%, over `linear-gradient(180deg,#000 75%,transparent)`).
+  Its CSS (`index.cTofM0tm.css`, `entry.RsSda9MC.css`) and JS (`tToSm3dq.js`) have no entrance or ignition timing.
+  The video's pixels were not measured (Courtney: "Go with ignition-sequence.mov. No Blink download.").
+- Ported from the flame's own ignition reference, `docs/design/flame-envelope/ignition-sequence.mov`
+  (484x860, 30 fps, 5.87 s; the 25 Oct footer-ignition work cites it for ignition and motion).
+
+## Method
+
+Frames scaled to 121x215 RGB. Core = mean of the brightest 1% of pixels by Rec.709 luma; lit area = share of pixels
+with luma > 20; settled = the mean from 3.5 s to the end (core luma 171.7, area 0.082, core r/b 0.54). Each key
+averages its frame and one either side. Warmth = (core r/b - settled r/b) / (strike r/b 1.06 - settled r/b), clamped
+0-1. Reference time t maps to ignition progress p = (t - 0.17) / 3.28 (first light 0.17 s, settled 3.45 s), so the
+reference's 3.28 s runs in our existing 2.7 s ignition (black hold 0.3 s unchanged).
+
+| t (s) | p | core / settled | area / settled | warmth | core colour |
+|---:|---:|---:|---:|---:|---|
+| 0.17 | 0.000 | 0.29 | 0.06 | 0.14 | 0.16,0.19,0.27 |
+| 0.30 | 0.040 | 0.98 | 0.30 | 0.64 | 0.63,0.66,0.72 |
+| 0.37 | 0.061 | 1.43 | 0.69 | 1.00 | 0.98,0.96,0.92 |
+| 0.40 | 0.070 | 1.46 | 0.83 | 0.97 | 1.00,0.99,0.95 |
+| 0.60 | 0.131 | 1.37 | 1.08 | 1.00 | 0.95,0.93,0.78 |
+| 0.90 | 0.223 | 1.35 | 1.97 | 1.00 | 0.94,0.92,0.67 |
+| 1.10 | 0.284 | 1.29 | 1.98 | 0.95 | 0.87,0.87,0.84 |
+| 1.40 | 0.375 | 1.39 | 2.06 | 1.00 | 0.97,0.94,0.78 |
+| 1.60 | 0.436 | 1.30 | 1.70 | 1.00 | 0.90,0.89,0.68 |
+| 1.80 | 0.497 | 1.14 | 1.26 | 0.26 | 0.60,0.80,0.89 |
+| 2.10 | 0.588 | 1.02 | 0.74 | 0.10 | 0.50,0.72,0.85 |
+| 2.40 | 0.680 | 1.41 | 1.30 | 1.00 | 0.98,0.96,0.77 |
+| 2.60 | 0.741 | 1.33 | 1.57 | 1.00 | 0.97,0.91,0.54 |
+| 2.90 | 0.832 | 1.04 | 1.57 | 0.45 | 0.59,0.73,0.76 |
+| 3.20 | 0.924 | 1.19 | 1.30 | 0.94 | 0.75,0.82,0.73 |
+| 3.45 | 1.000 | 0.96 | 0.99 | 0.00 | 0.42,0.69,0.85 |
+
+What it shows: a dim blue pilot (0.17-0.30 s), warm white within two frames (0.30 -> 0.37 s, core 0.98 -> 1.43,
+area 0.30 -> 0.69), a warm hold to 1.6 s, a cool dip (1.8-2.2 s), a warm, amber second flare (2.4-2.6 s), a small warm
+flicker (3.2 s), then the resting blue (3.45 s).
+
+## As ported (`FLAME_APPEARANCE.ignitionCatch`, `ignitionLight`)
+
+- Keys above, linear between them, sampled per frame on the CPU.
+- `gain` = core below 1 (the pilot dims in proportion), else `1 + 3.5 x (core - 1)`, multiplied onto the resting
+  breathing glow. **3.5 is the one value not measured**: the reference core clips at 254 from the strike on, so its
+  1.46 is a floor; 3.5 puts the strike at x2.6, above #40's x2.2 peak.
+- `body` (the reference's area, capped at 1) replaces the pilot ramp `smoothstep(0, .18)`: the field is at 0.69 of its
+  alpha by the strike. The right-to-left catch sweep and the height rise (accepted 25 Oct) are unchanged.
+- `warmth` mixes each pixel toward the measured core colour, luminance kept, after the hue blend. Replaces #40's
+  blue-white flash (`vec3(.63,.78,.91)` at 30%).
+- The last key is set to rest (core 1, area 1; the reference reads 0.96 / 0.99) so the ignition hands over to the
+  resting glow without a step.
+- Rest (progress 1) is unchanged: gain 1 over the breathing 1.35-2.3, no tint.
+
+On our clock: pilot 0.30-0.41 s, strike 0.41 -> 0.47 s (x1.0 -> x2.5, blue -> warm white), warm hold to ~1.3 s,
+dip ~1.8 s, flare ~2.2 s, settled 3.0 s.
+
+Scroll scrub (after a reverse) keeps its 0.18 progress floor, so a reverse never replays the strike; it does replay
+the dip and the second flare as the footer's exposure moves, as #40's swell did.
+
+## Script
+
+```python
+"""Ignition keys for the footer flame's strike, measured from docs/design/flame-envelope/ignition-sequence.mov.
+Frames scaled to 121x215 RGB; core = mean of the brightest 1% of pixels by Rec.709 luma; lit area = share of pixels
+with luma > 20. Settled = mean over 3.5 s to the end. Each key averages its frame and the two either side.
+Reference time t maps to our ignition progress p = (t - 0.17) / 3.28 (first light at 0.17 s, settled at 3.45 s)."""
+import subprocess, sys
+src = sys.argv[1]
+w, h = 121, 215; n = w*h*3
+raw = subprocess.run(["ffmpeg","-v","error","-i",src,"-vf",f"scale={w}:{h},format=rgb24","-f","rawvideo","-"],capture_output=True,check=True).stdout
+def frame(i):
+    f = raw[i*n:(i+1)*n]; px = [(f[j],f[j+1],f[j+2]) for j in range(0,n,3)]
+    lum = [.2126*r+.7152*g+.0722*b for r,g,b in px]
+    top = sorted(range(len(px)), key=lambda k: lum[k], reverse=True)[:len(px)//100]
+    core = [sum(px[k][c] for k in top)/len(top) for c in range(3)]
+    return sum(lum[k] for k in top)/len(top), core, sum(1 for v in lum if v > 20)/len(px)
+frames = [frame(i) for i in range(len(raw)//n)]
+settled = [f for i, f in enumerate(frames) if i/30 >= 3.5]
+coreBase = sum(f[0] for f in settled)/len(settled); areaBase = sum(f[2] for f in settled)/len(settled)
+rbBase = sum(f[1][0]/f[1][2] for f in settled)/len(settled)
+def at(t):
+    i = round(t*30); win = frames[max(0,i-1):i+2]
+    core = sum(f[0] for f in win)/len(win); rgb = [sum(f[1][c] for f in win)/len(win) for c in range(3)]
+    area = sum(f[2] for f in win)/len(win)
+    return core/coreBase, rgb, area/areaBase
+strike = at(0.37)[1]; rbStrike = strike[0]/strike[2]
+print(f"settled core luma {coreBase:.1f}, area {areaBase:.3f}, core r/b {rbBase:.2f}; strike core r/b {rbStrike:.2f}")
+print("t_ref\tp\tcore\tarea\twarmth\ttint")
+for t in [.17,.30,.37,.40,.60,.90,1.10,1.40,1.60,1.80,2.10,2.40,2.60,2.90,3.20,3.45]:
+    core, rgb, area = at(t); rb = rgb[0]/max(rgb[2],1)
+    warmth = min(1, max(0, (rb - rbBase)/(rbStrike - rbBase)))
+    print(f"{t:.2f}\t{(t-.17)/3.28:.3f}\t{core:.2f}\t{area:.2f}\t{warmth:.2f}\t{rgb[0]/255:.2f},{rgb[1]/255:.2f},{rgb[2]/255:.2f}")
+```

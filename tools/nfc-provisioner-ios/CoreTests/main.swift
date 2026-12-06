@@ -256,5 +256,65 @@ for (input, complete, torn) in tornCases {
     check(split.complete == Data(complete.utf8) && split.torn == Data(torn.utf8), "journal tail split: \(input.debugDescription)")
 }
 
+// Typed journal: valid lines parse; a missing or malformed field refuses instead of being skipped.
+func journalLineText(_ overrides: [String: Any] = [:]) -> Data {
+    var object: [String: Any] = ["time": "2026-12-07T00:00:00Z", "cardRef": String(repeating: "A", count: 21) + "Q",
+                                 "uidHex": "04a1b2c3d4e5f6", "epoch": 1, "rootId": "0123456789abcdef", "step": "identify"]
+    for (key, value) in overrides { object[key] = value }
+    if overrides["drop"] != nil { object.removeValue(forKey: overrides["drop"] as! String) }
+    return (try! JSONSerialization.data(withJSONObject: object.filter { $0.key != "drop" }, options: [.sortedKeys])) + Data("\n".utf8)
+}
+check((try? parseJournal(journalLineText())).map { $0.count } == 1, "journal: a valid line parses")
+check(rejects { _ = try parseJournal(journalLineText(["drop": "rootId"])) }, "journal: a line missing rootId refuses")
+check(rejects { _ = try parseJournal(journalLineText(["drop": "step"])) }, "journal: a line missing step refuses")
+check(rejects { _ = try parseJournal(journalLineText(["uidHex": "NOTHEX"])) }, "journal: a bad uid refuses")
+check(rejects { _ = try parseJournal(journalLineText(["step": "not-a-step"])) }, "journal: an unknown step refuses")
+check(rejects { _ = try parseJournal(journalLineText(["extra": 1])) }, "journal: an extra field refuses")
+let twoRecords = try! parseJournal(journalLineText() + journalLineText(["step": "key-1"]))
+let resumed = try! journalResume(uidHex: "04a1b2c3d4e5f6", in: twoRecords)
+check(resumed?.cardRef == String(repeating: "A", count: 21) + "Q", "journal: resume returns the card's ref")
+check(try! journalResume(uidHex: "00000000000000", in: twoRecords) == nil, "journal: an unknown UID has no resume")
+let otherRef = String(repeating: "B", count: 21) + "Q"
+let conflicting = try! parseJournal(journalLineText() + journalLineText(["cardRef": otherRef]))
+check(rejects { _ = try journalResume(uidHex: "04a1b2c3d4e5f6", in: conflicting) }, "journal: two refs for one UID refuse")
+
+// Setup history: the setup-root id and the backup flag round trip; anything else refuses.
+let historyRoot = "0123456789abcdef"
+let history = try! parseHistory(try! historyJSON(rootId: historyRoot, backupSealed: true))
+check(history.rootId == historyRoot && history.backupSealed, "history: round trip with the backup flag")
+check((try? parseHistory(try! historyJSON(rootId: historyRoot, backupSealed: false)))?.backupSealed == false, "history: flag false round trip")
+check(rejects { _ = try historyJSON(rootId: "XYZ", backupSealed: false) }, "history: a bad root id refuses on encode")
+check(rejects { _ = try parseHistory(Data("{\"setupStarted\":true}".utf8)) }, "history: the old marker shape refuses")
+check(rejects { _ = try parseHistory(Data("{\"format\":\"sph-nfc-history/v1\",\"setupRootId\":\"\(historyRoot)\",\"backupSealed\":true,\"x\":1}".utf8)) }, "history: an extra field refuses")
+check(rejects { _ = try parseHistory(Data("{\"format\":\"sph-nfc-history/v1\",\"setupRootId\":\"\(historyRoot)\",\"backupSealed\":\"yes\"}".utf8)) }, "history: a non-boolean flag refuses")
+
+// Operation gate: one operation, released once after both the card task and the session end.
+var gate = ScanGate()
+check(gate.handle(.begin) == [.startSession], "gate: begin starts a session")
+check(gate.handle(.begin) == [.refuse], "gate: a second begin while claimed is refused")
+check(gate.handle(.detected) == [.connect], "gate: detection connects")
+check(gate.handle(.detected) == [.ignore], "gate: a repeated detection is ignored")
+check(gate.handle(.connected) == [.startRun], "gate: connected starts the card task")
+check(gate.handle(.runEnded) == [.invalidateSession], "gate: the task ending waits for the session")
+check(gate.handle(.sessionEnded) == [.release], "gate: the session ending releases once")
+check(gate.handle(.sessionEnded) == [.ignore] && gate.handle(.runEnded) == [.ignore], "gate: late events after release are ignored")
+check(gate.handle(.connected) == [.ignore], "gate: a late connect after release is ignored")
+check(gate.handle(.begin) == [.startSession], "gate: a new operation starts after release")
+var mid = ScanGate()
+_ = mid.handle(.begin); _ = mid.handle(.detected); _ = mid.handle(.connected)
+check(mid.handle(.sessionEnded) == [], "gate: a cancel mid-run keeps the operation claimed")
+check(mid.handle(.runEnded) == [.invalidateSession, .release], "gate: the task ending after a cancel releases once")
+var early = ScanGate()
+_ = early.handle(.begin)
+check(early.handle(.sessionEnded) == [.release], "gate: a cancel before detection releases")
+var duringConnect = ScanGate()
+_ = duringConnect.handle(.begin); _ = duringConnect.handle(.detected)
+check(duringConnect.handle(.sessionEnded) == [], "gate: a cancel during connect waits for the connect callback")
+check(duringConnect.handle(.connected) == [.release], "gate: a connect callback after a cancel releases without a task")
+var failed = ScanGate()
+_ = failed.handle(.begin); _ = failed.handle(.detected)
+check(failed.handle(.connectFailed) == [.invalidateSession], "gate: a failed connect invalidates the session")
+check(failed.handle(.sessionEnded) == [.release], "gate: the failed session releases once")
+
 print(failures == 0 ? "core vectors: all checks passed" : "core vectors: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

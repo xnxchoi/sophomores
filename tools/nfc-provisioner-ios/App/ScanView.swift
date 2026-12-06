@@ -17,6 +17,8 @@ struct ScanView: View {
     @State private var custody: CustodyState = StationStore.shared.custody()
     /// nil when the batch cannot be read: the write button stays off.
     @State private var batchCount: Int?
+    /// Whether a sealed setup-key backup was made on this phone. nil when the history cannot be read.
+    @State private var backupSealed: Bool?
     @State private var passphrase = ""
     @State private var pendingBatch: PendingBatch?
     @State private var backupLink: URL?
@@ -46,6 +48,7 @@ struct ScanView: View {
                         Button(busy ? "Writing…" : "Write a card") { writeCard() }
                             .disabled(busy || !ScanSession.isAvailable || (batchCount ?? maxCardsPerBatch) >= maxCardsPerBatch)
                         LabeledContent("Cards in batch", value: batchText)
+                        LabeledContent("Setup-key backup", value: backupText)
                     } header: {
                         Text("Write cards")
                     } footer: {
@@ -78,6 +81,14 @@ struct ScanView: View {
 
     private var batchText: String {
         batchCount.map { "\($0) of \(maxCardsPerBatch)" } ?? "Can't be read"
+    }
+
+    private var backupText: String {
+        switch backupSealed {
+        case true?: return "Sealed on this phone"
+        case false?: return "No sealed setup-key backup on this phone yet"
+        case nil: return "Can't be read"
+        }
     }
 
     @ViewBuilder
@@ -154,6 +165,7 @@ struct ScanView: View {
     private func refresh() {
         custody = store.custody()
         batchCount = try? store.batch().count
+        backupSealed = store.backupSealedOnPhone()
     }
 
     private func run(_ operation: ScanOperation) {

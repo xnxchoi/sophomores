@@ -46,7 +46,7 @@ run_case() {
   if [ "$keep" = keep ] && [ "$(cat "$T/alert")" != new ]; then
     fail=$((fail+1)); echo "BAD  $name: the old handler was restored although the rollback is not confirmed"; return
   fi
-  if [ "$want" = incomplete ] && ! grep -qE '1\) systemctl disable --now tmr\.timer; 2\) systemctl stop svc\.service; 3\) wait until no alert.*; 4\) install -m 700' <<<"$out"; then
+  if [ "$want" = incomplete ] && ! grep -qE '1\) systemctl disable --now tmr\.timer; then confirm.*2\) systemctl stop svc\.service; then confirm.*3\) confirm the alert is quiet.*4\) only then: install -m 700' <<<"$out"; then
     fail=$((fail+1)); echo "BAD  $name: the recovery steps are not in the required order"; return
   fi
   if [ "$want" = ok ]; then

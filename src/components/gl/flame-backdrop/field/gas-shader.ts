@@ -5,6 +5,7 @@ import {
   type MaterialLightingWeights
 } from "./body-material";
 import { FLAME_BLEND_WEIGHTS, FLAME_NEW_MOTION_PACE } from "./blend";
+import { FLAME_APPEARANCE } from "../appearance";
 
 /** CPU mirror of the shared UV transform for continuity regression sampling. */
 export function ignitionUvSample(
@@ -61,6 +62,8 @@ export function createGasFlameShader(
       .replace("__COLOR_NG__", w.color.next.toFixed(2))
       .replace("__ANIMATION_NG__", w.animation.next.toFixed(2))
       .replace("__MOTION_PACE__", pace.toFixed(2))
+      .replace("__CORE_LUMINANCE_FROM__", FLAME_APPEARANCE.ignitionCatch.coreLuminance.from.toFixed(2))
+      .replace("__CORE_LUMINANCE_TO__", FLAME_APPEARANCE.ignitionCatch.coreLuminance.to.toFixed(2))
   );
 }
 
@@ -72,6 +75,8 @@ uniform float uMotionTime;
 uniform float uCatchBody;
 uniform float uCatchWarmth;
 uniform vec3 uCatchTint;
+uniform float uCatchBandWarmth;
+uniform vec3 uCatchBandTint;
 
 float ignitionHash(float seed) {
   return fract(sin(seed * 127.1) * 43758.5453);
@@ -137,10 +142,15 @@ void main() {
   }
   applyApprovedBlend(vUv);
   if (progress < 1.0) {
-    // Warm the strike after the hue blend, keeping each pixel's luminance (the gain owns brightness).
+    // Warm the strike after the hue blend, keeping each pixel's luminance (the gain owns brightness): the brightest
+    // pixels take the reference core's colour, the body its 90-99 % band's (FLAME_APPEARANCE.ignitionCatch).
     vec3 luminanceWeights = vec3(.2126, .7152, .0722);
-    vec3 warm = uCatchTint * dot(gl_FragColor.rgb, luminanceWeights) / max(dot(uCatchTint, luminanceWeights), .001);
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, warm, clamp(uCatchWarmth, 0.0, 1.0));
+    float luminance = dot(gl_FragColor.rgb, luminanceWeights);
+    float coreShare = smoothstep(__CORE_LUMINANCE_FROM__, __CORE_LUMINANCE_TO__, luminance);
+    vec3 tint = mix(uCatchBandTint, uCatchTint, coreShare);
+    float warmth = mix(uCatchBandWarmth, uCatchWarmth, coreShare);
+    vec3 warm = tint * luminance / max(dot(tint, luminanceWeights), .001);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, warm, clamp(warmth, 0.0, 1.0));
   }
   vec3 sparkLight = ignitionCrackles(vUv, progress);
   float sparkAlpha = max(max(sparkLight.r, sparkLight.g), sparkLight.b);

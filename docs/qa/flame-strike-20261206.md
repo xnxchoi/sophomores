@@ -44,25 +44,53 @@ What it shows: a dim blue pilot (0.17-0.30 s), warm white within two frames (0.3
 area 0.30 -> 0.69), a warm hold to 1.6 s, a cool dip (1.8-2.2 s), a warm, amber second flare (2.4-2.6 s), a small warm
 flicker (3.2 s), then the resting blue (3.45 s).
 
+## Body band (90-99 % brightness)
+
+The core (top 1 %) clips to white from the strike on, so it overstates warmth on the body. The 90-99 % band keeps
+its hue: same method, settled band r/b 0.46, strike band r/b 1.12.
+
+| t (s) | p | band warmth | band colour (max 1) |
+|---:|---:|---:|---|
+| 0.17 | 0.000 | 0.00 | .22,.30,1 |
+| 0.30 | 0.040 | 0.47 | .77,.77,1 |
+| 0.37 | 0.061 | 1.00 | 1,.93,.89 |
+| 0.40 | 0.070 | 1.00 | 1,.94,.87 |
+| 0.60 | 0.131 | 0.63 | .88,.95,1 |
+| 0.90 | 0.223 | 0.41 | .73,.84,1 |
+| 1.10 | 0.284 | 0.35 | .69,.78,1 |
+| 1.40 | 0.375 | 0.89 | 1,.97,.95 |
+| 1.60 | 0.436 | 0.98 | 1,.96,.90 |
+| 1.80 | 0.497 | 0.61 | .87,.91,1 |
+| 2.10 | 0.588 | 0.07 | .51,.70,1 |
+| 2.40 | 0.680 | 0.88 | 1,.99,.96 |
+| 2.60 | 0.741 | 0.98 | 1,.97,.90 |
+| 2.90 | 0.832 | 0.85 | 1,.96,.98 |
+| 3.20 | 0.924 | 0.44 | .76,.86,1 |
+| 3.45 | 1.000 | 0.19 | .59,.75,1 |
+
+So at the strike the whole flame goes warm white; through the hold the core stays warm while the body turns bluish.
+
 ## As ported (`FLAME_APPEARANCE.ignitionCatch`, `ignitionLight`)
 
 - Keys above, linear between them, sampled per frame on the CPU.
 - `gain` = core below 1 (the pilot dims in proportion), else `1 + 3.5 x (core - 1)`, multiplied onto the resting
-  breathing glow. **3.5 is the one value not measured**: the reference core clips at 254 from the strike on, so its
-  1.46 is a floor; 3.5 puts the strike at x2.6, above #40's x2.2 peak.
-- `body` (the reference's area, capped at 1) replaces the pilot ramp `smoothstep(0, .18)`: the field is at 0.69 of its
-  alpha by the strike. The right-to-left catch sweep and the height rise (accepted 25 Oct) are unchanged.
-- `warmth` mixes each pixel toward the measured core colour, luminance kept, after the hue blend. Replaces #40's
-  blue-white flash (`vec3(.63,.78,.91)` at 30%).
-- The last key is set to rest (core 1, area 1; the reference reads 0.96 / 0.99) so the ignition hands over to the
-  resting glow without a step.
-- Rest (progress 1) is unchanged: gain 1 over the breathing 1.35-2.3, no tint.
+  breathing glow. **Not measured: 3.5.** The reference core clips at 254 from the strike on, so its 1.46 is a floor;
+  3.5 puts the strike at x2.6, above #40's x2.2 peak.
+- `body` is the pilot gate on the field's alpha, replacing the ramp `smoothstep(0, .18)`: the reference's area until
+  it first reaches its settled size (p .131), then held at 1 (later keys are 1 by that rule, not measured: past the
+  pilot the field's own catch sweep and rise own its size). The right-to-left sweep and the height rise (accepted
+  25 Oct) are unchanged.
+- Warmth mixes each pixel toward the measured colour, luminance kept, after the hue blend: pixels above luminance .9
+  take the core's colour and warmth, below .5 the band's, smoothly between (**not measured: .5-.9**). Replaces #40's
+  blue-white flash (`vec3(.63,.78,.91)` at 30 %).
+- The last key is rest (core 1, area 1, no warmth; the reference reads 0.96 / 0.99) so the ignition hands over to the
+  resting glow without a step. Rest itself is unchanged: gain 1 over the breathing 1.35-2.3, no tint.
+- The strike belongs to the one-time entry. Once scroll scrubbing takes over (after a reverse), its light eases to rest
+  at the scrub's own response (`IGNITION_TIMING.scrubResponse`, 14), so a parked or reversing scroll, the 0.18 scrub
+  floor and the retained first-light frame all show the resting glow, not a held strike.
 
 On our clock: pilot 0.30-0.41 s, strike 0.41 -> 0.47 s (x1.0 -> x2.5, blue -> warm white), warm hold to ~1.3 s,
 dip ~1.8 s, flare ~2.2 s, settled 3.0 s.
-
-Scroll scrub (after a reverse) keeps its 0.18 progress floor, so a reverse never replays the strike; it does replay
-the dip and the second flare as the footer's exposure moves, as #40's swell did.
 
 ## Script
 

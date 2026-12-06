@@ -53,19 +53,19 @@ you expect.
    file is clear, and record the known-good pair. Every check must pass.
 
    ```sh
-   # In the caller's shell, not in a subshell: every later block reads B from here.
-   B=/var/lib/sophomores-ops/nfc-key-dir-$(date -u +%Y%m%dT%H%M%SZ)
-   if [ -e "$B" ]; then echo "B already exists: STOP and pick a new folder"; else install -d -m 700 "$B"; fi
+   # In the caller's shell, not in a subshell: every later block reads BACKUP_DIR from here.
+   BACKUP_DIR=/var/lib/sophomores-ops/nfc-key-dir-$(date -u +%Y%m%dT%H%M%SZ)
+   if [ -e "$BACKUP_DIR" ]; then echo "BACKUP_DIR already exists: STOP and pick a new folder"; else install -d -m 700 "$BACKUP_DIR"; fi
    (
      set -eo pipefail
-     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
-     test -d "$B"
-     cp -p /etc/sophomores/production/run.args /etc/sophomores/production/app.env "$B"/
-     cmp /etc/sophomores/production/run.args "$B"/run.args
-     cmp /etc/sophomores/production/app.env "$B"/app.env
-     (cd "$B" && sha256sum run.args app.env > baseline.sha256)
+     case "${BACKUP_DIR:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "BACKUP_DIR is not a backup folder: STOP"; exit 1 ;; esac
+     test -d "$BACKUP_DIR"
+     cp -p /etc/sophomores/production/run.args /etc/sophomores/production/app.env "$BACKUP_DIR"/
+     cmp /etc/sophomores/production/run.args "$BACKUP_DIR"/run.args
+     cmp /etc/sophomores/production/app.env "$BACKUP_DIR"/app.env
+     (cd "$BACKUP_DIR" && sha256sum run.args app.env > baseline.sha256)
      test ! -e /var/lib/sophomores-deploy/production/state.json
-     printf '%s\n%s\n' '<PREV_APP_DIGEST>' '<PREV_MIGRATE_DIGEST>' > "$B"/pair.txt
+     printf '%s\n%s\n' '<PREV_APP_DIGEST>' '<PREV_MIGRATE_DIGEST>' > "$BACKUP_DIR"/pair.txt
      docker pull '<PREV_APP_DIGEST>' >/dev/null
      docker pull '<PREV_MIGRATE_DIGEST>' >/dev/null
      APP_REL="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' '<PREV_APP_DIGEST>')"
@@ -74,8 +74,8 @@ you expect.
      [[ "$APP_REL" =~ ^[0-9a-f]{40}$ ]]
      [ "$APP_REL" = "$MIG_REL" ]
      [ "$APP_REL" = "$LIVE_REL" ]
-     printf '%s\n' "$APP_REL" > "$B"/prev-release.txt
-     echo "BASELINE-OK $B"
+     printf '%s\n' "$APP_REL" > "$BACKUP_DIR"/prev-release.txt
+     echo "BASELINE-OK $BACKUP_DIR"
    )
    ```
 
@@ -96,18 +96,18 @@ you expect.
    ```sh
    (
      set -eo pipefail
-     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
-     test -d "$B"
-     test -f "$B"/pair.txt
-     test -f "$B"/prev-release.txt
-     test -f "$B"/baseline.sha256
-     test -f "$B"/run.args
-     test -f "$B"/app.env
-     mkdir -m 700 "$B/new"; cp -p "$B"/run.args "$B"/new/run.args
-     printf '%s\n' '--mount=type=bind,src=<HOST_KEY_DIR>,dst=/run/nfc-keys,readonly' >> "$B"/new/run.args
-     test "$(diff "$B"/run.args "$B"/new/run.args | grep -c '^>')" = 1
-     test "$(diff "$B"/run.args "$B"/new/run.args | grep -c '^<')" = 0
-     cp -p "$B"/new/run.args /etc/sophomores/production/run.args
+     case "${BACKUP_DIR:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "BACKUP_DIR is not a backup folder: STOP"; exit 1 ;; esac
+     test -d "$BACKUP_DIR"
+     test -f "$BACKUP_DIR"/pair.txt
+     test -f "$BACKUP_DIR"/prev-release.txt
+     test -f "$BACKUP_DIR"/baseline.sha256
+     test -f "$BACKUP_DIR"/run.args
+     test -f "$BACKUP_DIR"/app.env
+     mkdir -m 700 "$BACKUP_DIR/new"; cp -p "$BACKUP_DIR"/run.args "$BACKUP_DIR"/new/run.args
+     printf '%s\n' '--mount=type=bind,src=<HOST_KEY_DIR>,dst=/run/nfc-keys,readonly' >> "$BACKUP_DIR"/new/run.args
+     test "$(diff "$BACKUP_DIR"/run.args "$BACKUP_DIR"/new/run.args | grep -c '^>')" = 1
+     test "$(diff "$BACKUP_DIR"/run.args "$BACKUP_DIR"/new/run.args | grep -c '^<')" = 0
+     cp -p "$BACKUP_DIR"/new/run.args /etc/sophomores/production/run.args
      echo RUN-ARGS-STAGED
    )
    ```
@@ -117,18 +117,18 @@ you expect.
    ```sh
    (
      set -eo pipefail
-     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
-     test -d "$B"
-     test -f "$B"/pair.txt
-     test -f "$B"/prev-release.txt
-     test -f "$B"/baseline.sha256
-     test -f "$B"/run.args
-     test -f "$B"/app.env
-     cp -p "$B"/app.env "$B"/new/app.env
-     printf '%s\n' 'NFC_TAP_KEY_FILE=/run/nfc-keys/keys.json' >> "$B"/new/app.env
-     test "$(diff "$B"/app.env "$B"/new/app.env | grep -c '^>')" = 1
-     test "$(diff "$B"/app.env "$B"/new/app.env | grep -c '^<')" = 0
-     cp -p "$B"/new/app.env /etc/sophomores/production/app.env
+     case "${BACKUP_DIR:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "BACKUP_DIR is not a backup folder: STOP"; exit 1 ;; esac
+     test -d "$BACKUP_DIR"
+     test -f "$BACKUP_DIR"/pair.txt
+     test -f "$BACKUP_DIR"/prev-release.txt
+     test -f "$BACKUP_DIR"/baseline.sha256
+     test -f "$BACKUP_DIR"/run.args
+     test -f "$BACKUP_DIR"/app.env
+     cp -p "$BACKUP_DIR"/app.env "$BACKUP_DIR"/new/app.env
+     printf '%s\n' 'NFC_TAP_KEY_FILE=/run/nfc-keys/keys.json' >> "$BACKUP_DIR"/new/app.env
+     test "$(diff "$BACKUP_DIR"/app.env "$BACKUP_DIR"/new/app.env | grep -c '^>')" = 1
+     test "$(diff "$BACKUP_DIR"/app.env "$BACKUP_DIR"/new/app.env | grep -c '^<')" = 0
+     cp -p "$BACKUP_DIR"/new/app.env /etc/sophomores/production/app.env
      echo APP-ENV-STAGED
    )
    ```
@@ -174,19 +174,19 @@ The swap confirmed the previous container, which was started with the old run ar
    ```sh
    (
      set -eo pipefail
-     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
-     test -d "$B"
-     test -f "$B"/pair.txt
-     test -f "$B"/prev-release.txt
-     test -f "$B"/baseline.sha256
-     test -f "$B"/run.args
-     test -f "$B"/app.env
-     cd "$B"
+     case "${BACKUP_DIR:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "BACKUP_DIR is not a backup folder: STOP"; exit 1 ;; esac
+     test -d "$BACKUP_DIR"
+     test -f "$BACKUP_DIR"/pair.txt
+     test -f "$BACKUP_DIR"/prev-release.txt
+     test -f "$BACKUP_DIR"/baseline.sha256
+     test -f "$BACKUP_DIR"/run.args
+     test -f "$BACKUP_DIR"/app.env
+     cd "$BACKUP_DIR"
      sha256sum -c baseline.sha256
-     cp -p "$B"/run.args /etc/sophomores/production/run.args
-     cp -p "$B"/app.env /etc/sophomores/production/app.env
-     cmp /etc/sophomores/production/run.args "$B"/run.args
-     cmp /etc/sophomores/production/app.env "$B"/app.env
+     cp -p "$BACKUP_DIR"/run.args /etc/sophomores/production/run.args
+     cp -p "$BACKUP_DIR"/app.env /etc/sophomores/production/app.env
+     cmp /etc/sophomores/production/run.args "$BACKUP_DIR"/run.args
+     cmp /etc/sophomores/production/app.env "$BACKUP_DIR"/app.env
      echo COPY-OK
    )
    ```
@@ -196,17 +196,17 @@ The swap confirmed the previous container, which was started with the old run ar
    ```sh
    (
      set -eo pipefail
-     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
-     test -d "$B"
-     test -f "$B"/pair.txt
-     test -f "$B"/prev-release.txt
-     test -f "$B"/baseline.sha256
-     test -f "$B"/run.args
-     test -f "$B"/app.env
+     case "${BACKUP_DIR:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "BACKUP_DIR is not a backup folder: STOP"; exit 1 ;; esac
+     test -d "$BACKUP_DIR"
+     test -f "$BACKUP_DIR"/pair.txt
+     test -f "$BACKUP_DIR"/prev-release.txt
+     test -f "$BACKUP_DIR"/baseline.sha256
+     test -f "$BACKUP_DIR"/run.args
+     test -f "$BACKUP_DIR"/app.env
      m="$(docker inspect -f '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' sophomores-production-app)"
      if printf '%s\n' "$m" | grep -qx '/run/nfc-keys'; then echo "MOUNT-PRESENT: stop"; exit 1; fi
      r="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' sophomores-production-app)"
-     [ "$r" = "$(cat "$B"/prev-release.txt)" ] || { echo "RELEASE-MISMATCH: stop"; exit 1; }
+     [ "$r" = "$(cat "$BACKUP_DIR"/prev-release.txt)" ] || { echo "RELEASE-MISMATCH: stop"; exit 1; }
      test ! -e /var/lib/sophomores-deploy/production/state.json || { echo "STATE-NOT-CLEAR: stop"; exit 1; }
      curl -fsS https://sophomores.co/api/health >/dev/null || { echo "HEALTH-FAIL: stop"; exit 1; }
      echo POST-CHECK-OK
@@ -222,17 +222,17 @@ The swap could not confirm the restore. Recover and verify first, then copy the 
 ```sh
 (
   set -eo pipefail
-  case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
-  test -d "$B"
-  test -f "$B"/pair.txt
-  test -f "$B"/prev-release.txt
-  test -f "$B"/baseline.sha256
-  test -f "$B"/run.args
-  test -f "$B"/app.env
+  case "${BACKUP_DIR:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "BACKUP_DIR is not a backup folder: STOP"; exit 1 ;; esac
+  test -d "$BACKUP_DIR"
+  test -f "$BACKUP_DIR"/pair.txt
+  test -f "$BACKUP_DIR"/prev-release.txt
+  test -f "$BACKUP_DIR"/baseline.sha256
+  test -f "$BACKUP_DIR"/run.args
+  test -f "$BACKUP_DIR"/app.env
   sudo /usr/local/sbin/sophomores-deploy-recover production
   test ! -e /var/lib/sophomores-deploy/production/state.json
   r="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' sophomores-production-app)"
-  [ "$r" = "$(cat "$B"/prev-release.txt)" ]
+  [ "$r" = "$(cat "$BACKUP_DIR"/prev-release.txt)" ]
   curl -fsS https://sophomores.co/api/health >/dev/null
   echo RECOVER-OK
 )
@@ -247,20 +247,20 @@ The change is live, and the mount is present in the running container. The order
 
 1. **Copy the baseline back** (the copy-back block from "Confirmed rollback", step 1). It prints `COPY-OK`. It does not check the running container, because the mount is still present at this point, and that is expected.
 
-2. **Release back to the previous pair.** First validate `B` and read the pair. The release runs its own provenance check and refuses a pair that fails it. Read the output: it must print PASS.
+2. **Release back to the previous pair.** First validate `BACKUP_DIR` and read the pair. The release runs its own provenance check and refuses a pair that fails it. Read the output: it must print PASS.
 
    ```sh
    (
      set -eo pipefail
-     case "${B:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "B is not a baseline folder: STOP"; exit 1 ;; esac
-     test -d "$B"
-     test -f "$B"/pair.txt
-     test -f "$B"/prev-release.txt
-     test -f "$B"/baseline.sha256
-     test -f "$B"/run.args
-     test -f "$B"/app.env
-     test "$(wc -l < "$B"/pair.txt)" = 2
-   ) && PREV_APP="$(sed -n 1p "$B"/pair.txt)" && PREV_MIG="$(sed -n 2p "$B"/pair.txt)" \
+     case "${BACKUP_DIR:-}" in /var/lib/sophomores-ops/nfc-key-dir-*) ;; *) echo "BACKUP_DIR is not a backup folder: STOP"; exit 1 ;; esac
+     test -d "$BACKUP_DIR"
+     test -f "$BACKUP_DIR"/pair.txt
+     test -f "$BACKUP_DIR"/prev-release.txt
+     test -f "$BACKUP_DIR"/baseline.sha256
+     test -f "$BACKUP_DIR"/run.args
+     test -f "$BACKUP_DIR"/app.env
+     test "$(wc -l < "$BACKUP_DIR"/pair.txt)" = 2
+   ) && PREV_APP="$(sed -n 1p "$BACKUP_DIR"/pair.txt)" && PREV_MIG="$(sed -n 2p "$BACKUP_DIR"/pair.txt)" \
      && sudo /usr/local/sbin/sophomores-deploy-release production "$PREV_APP" "$PREV_MIG" refs/heads/main
    ```
 

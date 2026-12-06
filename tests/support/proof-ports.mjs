@@ -37,6 +37,7 @@ export const proofTargets = Object.freeze({
   productionEditionSeed: Object.freeze({ container: "sphmrs-production-edition-seed-20261129", port: 45527, database: "production_edition_seed_proof" }),
   contentLocales: Object.freeze({ container: "sphmrs-content-locales-20261129", port: 45528, database: "content_locales_proof" }),
   inventoryAndReturns: Object.freeze({ container: "sphmrs-inventory-returns-proof", port: 45529, database: "returns_proof" }),
+  nfcRegistry: Object.freeze({ container: "sphmrs-nfc-registry-20261206", port: 45530, database: "nfc_registry_proof" }),
 });
 
 const ephemeralStart = 49152;

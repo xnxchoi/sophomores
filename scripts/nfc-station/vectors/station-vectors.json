@@ -1,0 +1,1044 @@
+{
+  "schema": "sph-nfc-station-vectors/v1",
+  "cmac": [
+    {
+      "source": "RFC 4493 section 4",
+      "key": "2b7e151628aed2a6abf7158809cf4f3c",
+      "message": "",
+      "tag": "bb1d6929e95937287fa37d129b756746"
+    },
+    {
+      "source": "RFC 4493 section 4",
+      "key": "2b7e151628aed2a6abf7158809cf4f3c",
+      "message": "6bc1bee22e409f96e93d7e117393172a",
+      "tag": "070a16b46b4d4144f79bdd9dd04a287c"
+    },
+    {
+      "source": "RFC 4493 section 4",
+      "key": "2b7e151628aed2a6abf7158809cf4f3c",
+      "message": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411",
+      "tag": "dfa66747de9ae63030ca32611497c827"
+    },
+    {
+      "source": "RFC 4493 section 4",
+      "key": "2b7e151628aed2a6abf7158809cf4f3c",
+      "message": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
+      "tag": "51f0bebf7e3b9d92fc49741779363cfe"
+    }
+  ],
+  "an10922": [
+    {
+      "source": "AN10922 Table 2 (published)",
+      "root": "00112233445566778899aabbccddeeff",
+      "input": "04782e21801d803042f54e585020416275",
+      "key": "a8dd63a3b89d54b37ca802473fda9175"
+    },
+    {
+      "source": "internal OpenSSL cross-check (tests/nfc/sun-verifier.test.ts 03)",
+      "root": "00112233445566778899aabbccddeeff",
+      "input": "02",
+      "key": "1071ae0aecc2714d6472fd34e8d51f6f"
+    },
+    {
+      "source": "internal OpenSSL cross-check (tests/nfc/sun-verifier.test.ts 03)",
+      "root": "00112233445566778899aabbccddeeff",
+      "input": "000102030405060708090a0b0c0d0e",
+      "key": "5a3c7f6f0687f24f82dee7eda0970d08"
+    },
+    {
+      "source": "internal OpenSSL cross-check (tests/nfc/sun-verifier.test.ts 03)",
+      "root": "00112233445566778899aabbccddeeff",
+      "input": "000102030405060708090a0b0c0d0e0f",
+      "key": "feed9fbd36cdb16819a72d30bcf9240b"
+    },
+    {
+      "source": "internal OpenSSL cross-check (tests/nfc/sun-verifier.test.ts 03)",
+      "root": "00112233445566778899aabbccddeeff",
+      "input": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+      "key": "21c28cd89bb3147f66c7dbd4851cab20"
+    }
+  ],
+  "file02h": [
+    {
+      "ref": "AAAAAAAAAAAAAAAAAAAAAQ",
+      "hex": "0069d101655504736f70686f6d6f7265732e636f2f6e66632f414141414141414141414141414141414141414141513f706963633d303030303030303030303030303030303030303030303030303030303030303026636d61633d30303030303030303030303030303030"
+    },
+    {
+      "ref": "TPtfQCm-rtLEdcIXzaW7tQ",
+      "hex": "0069d101655504736f70686f6d6f7265732e636f2f6e66632f5450746651436d2d72744c45646349587a61573774513f706963633d303030303030303030303030303030303030303030303030303030303030303026636d61633d30303030303030303030303030303030"
+    }
+  ],
+  "stationKeyInputs": [
+    {
+      "uidHex": "04a1b2c3d4e5f6",
+      "slot": 1,
+      "epoch": 1,
+      "hex": "5350482d4e46432f7631010104a1b2c3d4e5f6"
+    },
+    {
+      "uidHex": "04a1b2c3d4e5f6",
+      "slot": 2,
+      "epoch": 2,
+      "hex": "5350482d4e46432f7631020204a1b2c3d4e5f6"
+    }
+  ],
+  "stationKeys": [
+    {
+      "source": "sphmrs internal (fixture root, labelled dry run only)",
+      "rootHex": "605d4fb7398cc2a4e45327b4fe3d6840",
+      "uidHex": "04a1b2c3d4e5f6",
+      "slot": 0,
+      "epoch": 1,
+      "keyHex": "5312366c62b6b8748a4755c3c2c4ac97"
+    },
+    {
+      "source": "sphmrs internal (fixture root, labelled dry run only)",
+      "rootHex": "605d4fb7398cc2a4e45327b4fe3d6840",
+      "uidHex": "04a1b2c3d4e5f6",
+      "slot": 1,
+      "epoch": 1,
+      "keyHex": "93b3582755505757f6e059a4fc1088e7"
+    },
+    {
+      "source": "sphmrs internal (fixture root, labelled dry run only)",
+      "rootHex": "605d4fb7398cc2a4e45327b4fe3d6840",
+      "uidHex": "04a1b2c3d4e5f6",
+      "slot": 2,
+      "epoch": 1,
+      "keyHex": "cc88735b9681d65d29f546645d27d6e5"
+    }
+  ],
+  "ntag424": {
+    "ev2First": [
+      {
+        "source": "[A] §5.6 Table 14 p27-28 (AuthenticateEV2First, key 00)",
+        "key": "00000000000000000000000000000000",
+        "cardRndB": "B9E2FC789B64BF237CCCAA20EC7E6E48",
+        "cardTi": "9D00C4DF",
+        "rndA": "13C5DB8A5930439FC3DEF9A4C675360F",
+        "part1": "9071000002000000",
+        "part1Answer": "A04C124213C186F22399D33AC2A30215",
+        "part2": "90AF00002035C3E05A752E0144BAC0DE51C1F22C56B34408A23D8AEA266CAB947EA8E0118D00",
+        "part2Answer": "3FA64DB5446D1F34CD6EA311167F5E4985B89690C04A05F17FA7AB2F08120663",
+        "encKey": "1309C877509E5A215007FF0ED19CA564",
+        "macKey": "4C6626F5E72EA694202139295C7A7FC7"
+      }
+    ],
+    "secureCommands": [
+      {
+        "source": "[A] §5.9 Table 18 p31-32 (ChangeFileSettings, file 02, SDM); session from [A] Table 14 p27-28",
+        "command": "changeFileSettings",
+        "session": {
+          "ti": "9D00C4DF",
+          "encKey": "1309C877509E5A215007FF0ED19CA564",
+          "macKey": "4C6626F5E72EA694202139295C7A7FC7",
+          "keyNo": 0
+        },
+        "cmdCtr": 1,
+        "header": "02",
+        "data": "4000E0C1F121200000430000430000",
+        "apdu": "905F0000190261B6D97903566E84C3AE5274467E89EAD799B7C1A0EF7A0400",
+        "answer": "57BFF87B1241E93D"
+      },
+      {
+        "source": "[A] §5.16.1 Table 25 p37-38 (ChangeKey 02 from the factory key, CRC32 over NewKey); session from [A] §5.14 Table 23 p36",
+        "command": "changeFactoryKey",
+        "session": {
+          "ti": "7614281A",
+          "encKey": "4CF3CB41A22583A61E89B158D252FC53",
+          "macKey": "5529860B2FC5FB6154B7F28361D30BF9",
+          "keyNo": 0
+        },
+        "cmdCtr": 2,
+        "header": "02",
+        "data": "F3847D627727ED3BC9C4CC050489B966",
+        "keyVer": 1,
+        "apdu": "90C4000029022CF362B7BF4311FF3BE1DAA295E8C68DE09050560D19B9E16C2393AE9CD1FAC75D0CE20BCD1D06E600",
+        "answer": "203BB55D1089D587"
+      },
+      {
+        "source": "[A] §5.16.2 Table 26 p38-39 (ChangeKey 00 while authenticated with 00; bare 9100, session ends); session from [A] §5.14 Table 23 p36",
+        "command": "changeAuthKey",
+        "session": {
+          "ti": "7614281A",
+          "encKey": "4CF3CB41A22583A61E89B158D252FC53",
+          "macKey": "5529860B2FC5FB6154B7F28361D30BF9",
+          "keyNo": 0
+        },
+        "cmdCtr": 3,
+        "header": "00",
+        "data": "5004BF991F408672B1EF00F08F9E8647",
+        "keyVer": 1,
+        "apdu": "90C400002900C0EB4DEEFEDDF0B513A03A95A75491818580503190D4D05053FF75668A01D6FDA6610234BDED643200",
+        "answer": ""
+      }
+    ],
+    "macCommands": [
+      {
+        "source": "[A] §4.3 Table 7 p20 (GetFileSettings, file 02, CommMode.MAC)",
+        "session": {
+          "ti": "7A21085E",
+          "encKey": "00000000000000000000000000000000",
+          "macKey": "8248134A386E86EB7FAF54A52E536CB6",
+          "keyNo": 0
+        },
+        "cmdCtr": 0,
+        "header": "02",
+        "apdu": "90F5000009026597A457C8CD442C00",
+        "answer": "0040EEEE000100D1FE001F00004400004400002000006A00002A474282E7A47986"
+      }
+    ],
+    "factoryFile02Settings": {
+      "source": "[D] Table 5 p10, Table 8 p12 (file 02h factory: plain, rights E/E/E/0, 256 bytes), in GetFileSettings order. Not a published exchange: a fresh card that answers otherwise is quarantined (fails safe).",
+      "answer": "0000E0EE000100"
+    },
+    "stationFileSettings": {
+      "source": "sphmrs profile, not an NXP vector. Field order and presence per [D] §10.7.1 Table 69 p65-67; same shape as [A] Table 18. Read free, write/read-write/change key 0, meta-read key 1, file-read key 2, counter retrieval key 0, PICC and MAC input at 53, MAC at 91.",
+      "data": "4000E0C1F0123500003500005B0000"
+    },
+    "pendingChipTest": [
+      {
+        "item": "ISOUpdateBinary trailing Le",
+        "note": "[D] Fig 29 p81 has no Le; [A] Table 16 p29 sends 00. The station sends none."
+      },
+      {
+        "item": "ISOSelectFile E104 and ISOReadBinary",
+        "note": "Rule only ([D] §10.9.1-10.9.2 p77-80); [A] Table 20 p33 publishes the select form for E105."
+      },
+      {
+        "item": "SDM counter on re-sent settings",
+        "note": "[D] §9.3.1 p35 resets the counter when SDM is enabled; re-sending with SDM on is unspecified. The station never re-sends."
+      },
+      {
+        "item": "ChangeKey of a non-factory key 1-4 (recovery)",
+        "note": "No published vector with a non-zero OldKey; not in the station sequence."
+      },
+      {
+        "item": "Factory file 02h settings and content",
+        "note": "Assumed 0000E0EE000100 and an all-zero file ([D] Tables 5, 8). A fresh card that differs is quarantined, not written."
+      }
+    ]
+  },
+  "stationRuns": {
+    "source": "sphmrs internal: Node provisionCard against scripts/nfc-station/simulator.ts, fixture root, seeded randomness",
+    "rootHex": "605d4fb7398cc2a4e45327b4fe3d6840",
+    "cardRef": "TPtfQCm-rtLEdcIXzaW7tQ",
+    "epoch": 1,
+    "uidHex": "04a1b2c3d4e5f6",
+    "runs": [
+      {
+        "name": "fresh",
+        "rndA": [
+          "36892bce99744eaea4731eb30efd96d6",
+          "711829355be4f1114b1dcecf0f19c370",
+          "4d8a3c50d9699a843aab1f78c8679cca",
+          "ff58442659fa19ef8ab3a8420fc1c0aa",
+          "c80ca72931b964ca35f33895ce2c6dc2",
+          "f06179e4bc26a969bea593183abfa817",
+          "842fe5d7c1a856cca6074b1dc055492c",
+          "a90a49e66a1056ec309d79a1d34be8e5"
+        ],
+        "exchanges": [
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9060000000",
+            "response": "04040830001105",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000000",
+            "response": "04040201011105",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000000",
+            "response": "04a1b2c3d4e5f6cd65935d402118",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "b1246a3cc211d67c8ce8e004c2074237",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020fa575d908f8d923e7deae31927d694212675591bdd0a6b8b7302a27ac1e5bda800",
+            "response": "e738d3acaa54410cd62061b61ceaa1fa9b1b0b86b4bdf2e0f7d58a612d9a9d95",
+            "sw": "9100"
+          },
+          {
+            "command": "90f50000090250dea0d395bbd7af00",
+            "response": "0000e0ee00010016c524c2a27c624d",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4000c02e10400",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00b000006b",
+            "response": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002010000",
+            "response": "df34d2687c683b5d8ab60544417d56c4",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020dfb2c6c85818d561829a5daf69ddfa78f5e0b536533570b971d83b0352b8712600",
+            "response": "5f64c540b862a767b72a6038a3d7a38e9c190eea5146f49970ef1bddbf125597",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002020000",
+            "response": "ff73dc967b39891fe5e126acac3ab558",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020e4ce218bc6942a9be2f6131fada8ce19f1013902f2070abf38e6b1af78f27f6d00",
+            "response": "71582769bffbe0c99bf2e58005d91f920f15fee949dedeb901ebb75aa69207e6",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002030000",
+            "response": "ff59957431f67e7d7673d263dc63ab5b",
+            "sw": "91af"
+          },
+          {
+            "command": "90af00002087c3727ff3f503f262c4ac48e68eb3dffb9897ba88b06865d8f630c0f53a47ff00",
+            "response": "a6e087d4e9986df6bf9e794b72a3572f619404f813121bcc55dc2493fa03c2b1",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002040000",
+            "response": "a829496f354102f811bd6f6b81553b50",
+            "sw": "91af"
+          },
+          {
+            "command": "90af0000208bdf7ef7369ae054e6242bd91ffb1fade2a68977c0f72c43e31cf1720ba9806f00",
+            "response": "a15b1ee131632109540978303ed7bb50807f174bd4fa00b412a9854512b6d2a7",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4000c02e10400",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00d600006b0069d101655504736f70686f6d6f7265732e636f2f6e66632f5450746651436d2d72744c45646349587a61573774513f706963633d303030303030303030303030303030303030303030303030303030303030303026636d61633d30303030303030303030303030303030",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "2bec2363626d4d6ed2e2b488248afcaa",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020e1fdb51b8ec1eb175feff03eb6a9ad48ddc06be85f1ef0d37d76624124c8d7ff00",
+            "response": "1e258b4f3973cfa3953e19ae08ba86548beba3fe7886502f1a98987e2a4be9ee",
+            "sw": "9100"
+          },
+          {
+            "command": "905f00001902d42adb5440a17d9735ecec742ea76a5a4b5714f85214f00a00",
+            "response": "64e5aac5e0258be7",
+            "sw": "9100"
+          },
+          {
+            "command": "90c400002901434943707a593e0ac0ab77e90e06db1803e4c34feada9351888bcce8acfa9a1a790b5b3eb27b042400",
+            "response": "5619905e01a7f3ab",
+            "sw": "9100"
+          },
+          {
+            "command": "90c40000290237cbaf28f9fda4c07084c83e59398d241f3f71f59412a9b2bf54a814dbff8acb1e06e4aa3df0fc9000",
+            "response": "d64298e5f617af86",
+            "sw": "9100"
+          },
+          {
+            "command": "90c40000290349e372ac225cd03508eaf28bf77d7cf2f6fbf6bd9e5e9dedbc46c4c34f3b352c0e4fbf796a30982300",
+            "response": "5615d1c28593776b",
+            "sw": "9100"
+          },
+          {
+            "command": "90c4000029044f3d7300e86ab2f02e4cb14b6c0e1a63f308b975e16e4d54bb4c9d2084d9d82392fbd574633cc00300",
+            "response": "e1a3a7e5656212b4",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4000c02e10400",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00b000006b",
+            "response": "0069d101655504736f70686f6d6f7265732e636f2f6e66632f5450746651436d2d72744c45646349587a61573774513f706963633d464431363745313236443337464135413132323446304434383644393734333126636d61633d45394341373342334230373143463038",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "17e3ce8fba7babebb74f4db0ecd3ace1",
+            "sw": "91af"
+          },
+          {
+            "command": "90af00002036a198afddb1e8883af4156a7c8d83e8ce240f31b30d40785f67bd2b0cd44dda00",
+            "response": "b4e1956083f3736e1a69f1ef9ae4a11d384a31018e05fc32186d71ab475a0123",
+            "sw": "9100"
+          },
+          {
+            "command": "90c4000029006fe7957f7ae9c36b27c797db6345a92fe0d74f5dc10fd7236c547ce4a97e6f707bf27088bd5b706300",
+            "response": "",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "0471339488591b26989f4f95eee76230",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020d5ef9dd04067d1a275583c0a2d2be36bc9c80ee66d3fc233331468be2f0266de00",
+            "response": "b03853749a80da0cba137a6bd2205181b09153f6a9cd3bdda380bdf78d25e0e2",
+            "sw": "9100"
+          }
+        ],
+        "outcome": {
+          "result": "done",
+          "steps": [
+            "identify",
+            "state",
+            "journal",
+            "write-ndef",
+            "file-settings",
+            "key-1",
+            "key-2",
+            "key-3",
+            "key-4",
+            "sun-readback",
+            "key-0",
+            "key-0-check"
+          ],
+          "readbackCounter": 1
+        }
+      },
+      {
+        "name": "interrupted (reply to ChangeKey 2 lost)",
+        "rndA": [
+          "34c20b361123ed5a4520027ebd2f7e59",
+          "cf5e2da28775050a42b58355c70b232b",
+          "05d54431dab64a0bd00c5ba12b459abd",
+          "8f31b455ff4a1523861fd548ebded15b",
+          "0e113a67a97598aee52a3a010b99fdd8",
+          "5330f6594f62d463b36d272666865b83"
+        ],
+        "exchanges": [
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9060000000",
+            "response": "04040830001105",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000000",
+            "response": "04040201011105",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000000",
+            "response": "04a1b2c3d4e5f6cd65935d402118",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "742afb79410e874813965e2f1999aeeb",
+            "sw": "91af"
+          },
+          {
+            "command": "90af0000201aee54eb16cc8ac2de9564142461af6ff71851f11fccb40250682fb5b2c8f87d00",
+            "response": "828de7926a2d17ba39175e3f1ccdf1d975c31b30a9304076ab59945881d303b0",
+            "sw": "9100"
+          },
+          {
+            "command": "90f500000902e9a880e66b30779d00",
+            "response": "0000e0ee000100e89758c1c1c01d74",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4000c02e10400",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00b000006b",
+            "response": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002010000",
+            "response": "b33f1336080495ccd2692bcb3fc02548",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020418b16230b305b76366196f90f4ede3346cf30e83997692975f3dc98c3dc57e400",
+            "response": "af21c3f22b92b1ea51bf4ac8ee52af222838c22315a4a2a9b1b723a4659ba5d9",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002020000",
+            "response": "02fa99a8f63d4df3ae33a1d5d84454c9",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020e854963a8d8f55e5f53b6df9a286863ddc85a4d58922ed31ea49a1ef8236cb9900",
+            "response": "56e69d71ec05b684005657faf16950a83f528f28f51cf70eec38ad179f7fbef2",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002030000",
+            "response": "b8617300c19605ddfaad8693f4d824d5",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020022362bfcabe4563251e26d709b4711ff7e3b386874b43846dfbd25b49a2240100",
+            "response": "032fc4e85d3be600b0362f7e5c6001c9c3ac2aee1471d68e51d29955eb62fb79",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002040000",
+            "response": "2543448a1615eaa7b10f2d4da87895b2",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020d3d0a1021a2860bb6ee5ba8cec22d9b710d641d303a47a0cd32df867599a8af000",
+            "response": "f6d768a11547c0b40ee4af0c999300c98f4f1d03d8df2e7e9a24ca00c84334c6",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4000c02e10400",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00d600006b0069d101655504736f70686f6d6f7265732e636f2f6e66632f5450746651436d2d72744c45646349587a61573774513f706963633d303030303030303030303030303030303030303030303030303030303030303026636d61633d30303030303030303030303030303030",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "4c4b7c2db6e621637430835dd412c8fb",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020de9190f30eb9e659f2c966a5acc9c0f43b4ac078ba8111c63ecd2ad1955bf14700",
+            "response": "607f604a806f7cbbc6dbf82766966f9de94720c771b7ae0f2c29c71e3ed1be21",
+            "sw": "9100"
+          },
+          {
+            "command": "905f00001902618fbcb4673daa2d0cef841da22f18d94b17352e3e6de3a100",
+            "response": "7f6274560b306cde",
+            "sw": "9100"
+          },
+          {
+            "command": "90c40000290131984e6eb65a1d08f9f57a354aa9d1d6cf125ef65d79994880bf8c1f92237f34390657d869e2a74c00",
+            "response": "adf00b969e13d549",
+            "sw": "9100"
+          },
+          {
+            "command": "90c400002902ad340a9d79741614273e7c6923d6dadb3a9b2b88923e73e4137602b951de9ae0c7147841e382c27e00",
+            "response": "d22cff6d74c4f692",
+            "sw": "9100",
+            "lost": true
+          }
+        ],
+        "outcome": {
+          "result": "stopped",
+          "step": "key-2"
+        }
+      },
+      {
+        "name": "resumed after the lost reply",
+        "rndA": [
+          "b23e741902f68019c03fafaf05e27d11",
+          "d1d40b8fb2cfe837a188667b311ad09a",
+          "d98dc55d0c561639d19e8aef31381b6c",
+          "a014905c8007da228100f75aa4e0c04b",
+          "3e2887ec957cd8d4e702cbb85b1e4f48",
+          "33d5178190b49f24411a2200a6623b61",
+          "bc7bb39193ce46165db19c7dfb30fdbc",
+          "48567fd3b24b99c9f42c865509635dab",
+          "c418d870cb359aa4aa05150c6db86fe5",
+          "c789ff1cf488917c0e74b6e5d9051556"
+        ],
+        "exchanges": [
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9060000000",
+            "response": "04040830001105",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000000",
+            "response": "04040201011105",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000000",
+            "response": "04a1b2c3d4e5f6cd65935d402118",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "72652e32ac9292c798b8b560602c131e",
+            "sw": "91af"
+          },
+          {
+            "command": "90af0000207c02a2a50176c537dd9df7da330e6f8dd59e532f7a29df1e9db45c013f61017900",
+            "response": "57fdd317c3d4d55ab79b211ae3329d540f99e1c5d5413b80928a6ec1d8687bae",
+            "sw": "9100"
+          },
+          {
+            "command": "90f500000902235f6fb8b31f51ed00",
+            "response": "004000e0000100c1f0123500003500005b0000a2ed4b22e36b5128",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4000c02e10400",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00b000006b",
+            "response": "0069d101655504736f70686f6d6f7265732e636f2f6e66632f5450746651436d2d72744c45646349587a61573774513f706963633d303041393431324433353245393246453232373641363643414333393446393926636d61633d32374234433845383345414231443430",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002010000",
+            "response": "3435e3d6ee707585c5a12dc7ba042540",
+            "sw": "91af"
+          },
+          {
+            "command": "90af0000209c6a045b6519ff2f758a695d8f257854a8136a4e158a23bf6cc13f6d718fc7b100",
+            "response": "",
+            "sw": "91ae"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002010000",
+            "response": "ad96fad789446a71335ddc81d8ceca76",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020fbc544c73e343bc2280488ede92f5e289bff63eb980a0c6dc54e0a023574d81800",
+            "response": "0a41381032f350dea8cd32599674f72f000ca5e93ccd587b808e238f969463ba",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002020000",
+            "response": "feebcfe7b66e42c6f8182263b466b3f9",
+            "sw": "91af"
+          },
+          {
+            "command": "90af0000201b3a4037374123ef52795c8b56cde6f577801fca20db6a2676c973827b4f44b800",
+            "response": "",
+            "sw": "91ae"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002020000",
+            "response": "cd63f707aea0759ad9c42158656c28f4",
+            "sw": "91af"
+          },
+          {
+            "command": "90af0000201fa5acc19a4da3445c136c199cf6a9c6c376388a752e4d10b94f8f0425e530f300",
+            "response": "0b587f95ba78882b4c28e0416433c6409ed46460ea1d7cf8b337b56eef3182c0",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002030000",
+            "response": "5d0ee379857c52a367d258ccf8903374",
+            "sw": "91af"
+          },
+          {
+            "command": "90af00002050a5455cec944d13beb429ce5c2e6dc35623122641e05adbe6bfda83a0fdfc7d00",
+            "response": "785778ac3ba67df6acc09af5a57e0bde9920fdefab547863857f26f5479b0ec9",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002040000",
+            "response": "ad8b8573335be4c72c7d17a8e75fe416",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020188a4e623777ae48463da9287ce0716fe2a5e587cd9f6e599fe6a5654b95b9a100",
+            "response": "1cda8e1d989928b4b142992eabebe0779197ee99fb9a9e86c80f39489521d81f",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "6401b1a12c221d609e0fb33e3712d132",
+            "sw": "91af"
+          },
+          {
+            "command": "90af0000207434311cb588fe6978e3cf40eab8e9113d042d1bbf48df7447097162548928dd00",
+            "response": "6ef01782b9758e6d8f423b1d32bbae688bdc6a41c2277488c10ec4e069f2e6f6",
+            "sw": "9100"
+          },
+          {
+            "command": "90c40000290310c415d8c8c33d256d307c9085ac44b587651c52a455c141a5d102c4cd1ee84c9230df94c1b13d3400",
+            "response": "aa9543161155ffc0",
+            "sw": "9100"
+          },
+          {
+            "command": "90c4000029045f60f65c3aad33529d0a3bf2cd2e46028d5542e16c2d10f708e58195cc1d00fc4f21103bcee2deb200",
+            "response": "7ade6e168015ecf3",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4000c02e10400",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00b000006b",
+            "response": "0069d101655504736f70686f6d6f7265732e636f2f6e66632f5450746651436d2d72744c45646349587a61573774513f706963633d304536394531414443373442333145424444353546314134393746394237443726636d61633d41353032464131363730463933434243",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "6717ac182bf44b5342cba41ddd0e6d21",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020c9c8b1193d550c9e115133976ab9d84a3df0dd0c839ac816fe272459cffedfe600",
+            "response": "5a582bf429467ffc51a71a8d9e177affa61f85fa985311c9ddc7e2b0c5afc181",
+            "sw": "9100"
+          },
+          {
+            "command": "90c4000029008c6c731abd5ce1b720d7f4e99cfa8cbec5f3ec44ec7d0b81d52db59b068ff9111eca028a4840bf6700",
+            "response": "",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "f27839b4f499dc19747511fbdbb2c3b2",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020840b7f44d2f07f1ce59a3453c56da751707c135cf3b5c5d9b72336950e8c776100",
+            "response": "591ff5f63d730355fcb0c92794beba7f92d1577a61ffd6a2b5107bcffbe7ca56",
+            "sw": "9100"
+          }
+        ],
+        "outcome": {
+          "result": "done",
+          "steps": [
+            "identify",
+            "state",
+            "journal",
+            "key-3",
+            "key-4",
+            "sun-readback",
+            "key-0",
+            "key-0-check"
+          ],
+          "readbackCounter": 2
+        }
+      },
+      {
+        "name": "quarantine (key 3 unknown)",
+        "rndA": [
+          "aa3910a1f7b247ed68e08e2cee2e86e8",
+          "465c2c33a982aadc40f71bdb37cbd947",
+          "324dd2b4054a64ca189434356bd8325d",
+          "c8176094bd3d41c2670c0632dca1d746",
+          "0a94e51362971600fda7dacb43a22a33"
+        ],
+        "exchanges": [
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9060000000",
+            "response": "04040830001105",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000000",
+            "response": "04040201011105",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000000",
+            "response": "04a1b2c3d4e5f6cd65935d402118",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002000000",
+            "response": "68718b4e32ccf9aea66842b91a102aee",
+            "sw": "91af"
+          },
+          {
+            "command": "90af0000208b732e4805c4eb2a808290ec1d720f56527cacfe2ff65fbd9d60cb9b1146adb100",
+            "response": "82c5cae76335ed960fadf3115e1426112aa15be9ff993f08efc4871ac526a460",
+            "sw": "9100"
+          },
+          {
+            "command": "90f5000009022c8efc5962f1711d00",
+            "response": "0000e0ee00010068f8006aa6eb8094",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4000c02e10400",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "00b000006b",
+            "response": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "sw": "9000"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002010000",
+            "response": "2c7d65714e3c97c9a117a98b87115b1f",
+            "sw": "91af"
+          },
+          {
+            "command": "90af0000202fa8fcdcde651bdbd22db184b1a44682106df642f44f6c1cecf06b018efb33b100",
+            "response": "56417a070326d1a653255599cd61c258a3f2cdbfbe703464f48e7ca42114e313",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002020000",
+            "response": "e77076808ca8c77c8bae5820ce8a1be9",
+            "sw": "91af"
+          },
+          {
+            "command": "90af00002086b68221461b9bd11105642adbab8b81c0b804bd2144bb1f4baf36f1208db68f00",
+            "response": "1c59f7b1d77c54430f57a835cd9a6d5a1785a1db9c9f5f1186340c4aae1a3a38",
+            "sw": "9100"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002030000",
+            "response": "7786fe92ae86e07a62324c99adc0e64b",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020389ef36e06f963843a0328cb33e2aaa119ad339ac009f312bd5d01966878e1b200",
+            "response": "",
+            "sw": "91ae"
+          },
+          {
+            "command": "00a4040c07d276000085010100",
+            "response": "",
+            "sw": "9000"
+          },
+          {
+            "command": "9071000002030000",
+            "response": "0d23d24f5c86f6cd06ece6c68a8b4267",
+            "sw": "91af"
+          },
+          {
+            "command": "90af000020b6e9823f8774131620f53039103297afb911dc156304608d22f4adabd87b80c300",
+            "response": "",
+            "sw": "91ae"
+          }
+        ],
+        "outcome": {
+          "result": "quarantine",
+          "step": "state"
+        }
+      }
+    ]
+  }
+}

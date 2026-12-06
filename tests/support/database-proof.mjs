@@ -63,6 +63,12 @@ const proofs = [
     ...proofTargets.contentLocales,
   },
   {
+    // NFC registry: simulated station cards stocked from a bundle, bound, replay-checked and revoked with a replacement.
+    file: "tests/nfc/registry.db.test.ts",
+    flag: "NFC_REGISTRY_DATABASE_TESTS",
+    ...proofTargets.nfcRegistry,
+  },
+  {
     file: "tests/commerce/keys/wallet-catch-up-runner.db.test.ts",
     flag: "W2_RUNNER_DATABASE_TESTS", explicit: true,
     ...proofTargets.walletRunner, container: `${proofTargets.walletRunner.container}${randomUUID()}`,

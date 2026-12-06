@@ -123,7 +123,7 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
       } else if (refundCommand && !(command.action === "order-request-decision" && z.strictObject({ outcome: z.literal("decision-recorded") }).safeParse(receipt).success)) {
         const result = z.object({ outcome: z.enum(["requested", "already-cancelled", "refunded", "unknown", "refused", "closed"]),
           providerType: z.string().max(100).optional(), reason: z.enum(["personalised-edition", "not-refundable-product", "other-payment-channel"]).optional(), cutoffAt: z.iso.datetime().nullable().optional(),
-          definitive: z.literal(true).optional() }).parse(receipt);
+          definitive: z.literal(true).optional(), fenceRelease: z.literal("unconfirmed").optional() }).parse(receipt);
         const cutoff = result.cutoffAt ? new Intl.DateTimeFormat(undefined, { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" }).format(new Date(result.cutoffAt)) : null;
         refundFeedback = result.outcome === "requested" ? t("refundRequested") : result.outcome === "already-cancelled" ? t("refundAlreadyCancelled")
           : result.outcome === "refunded" ? t("refundAlreadyRefunded") : result.outcome === "unknown" ? t("refundUnknown")
@@ -131,6 +131,9 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
           : result.reason === "personalised-edition" ? t("refundRefusedPersonalised") : result.reason === "other-payment-channel" ? t("refundRefusedOtherChannel") : result.reason ? t("refundRefusedProduct")
           : t("refundRefused", { type: result.providerType ?? "" });
         definitiveRefundRefusal = result.outcome === "refused" && result.definitive === true;
+        if (definitiveRefundRefusal && result.fenceRelease === "unconfirmed") {
+          refundFeedback += ` ${t("refundFenceReleaseUnconfirmed")}`;
+        }
         if (definitiveRefundRefusal && live.current) {
           setRetry(null);
           setRefusedDispatch({ requestID: typeof command.requestID === "string" ? command.requestID : null });

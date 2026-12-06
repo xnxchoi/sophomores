@@ -10,6 +10,7 @@ import { findRefundRequest, requestOrderRefund, type RefundDependencies } from "
 const collection = "commerce-order-requests" as const;
 const requestKind = z.enum(["cancel", "return", "exchange"]);
 const requestReason = z.enum(["changed-mind", "damaged", "wrong-item", "late", "other"]);
+const defectDisposition = z.enum(["confirmed", "not-confirmed"]);
 export const orderRequestInput = z.strictObject({
   orderID: z.uuid(), kind: requestKind, reason: requestReason,
   note: z.string().trim().max(500).optional(), idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
@@ -17,10 +18,11 @@ export const orderRequestInput = z.strictObject({
 export const orderRequestDecision = z.strictObject({
   action: z.literal("order-request-decision"), orderID: z.uuid(), requestID: z.uuid(),
   decision: z.enum(["approve", "decline", "receive-return", "inspect-return", "refund-return", "complete-exchange"]), reason: z.string().trim().min(1).max(200),
-});
+  defectDisposition: defectDisposition.optional(),
+}).refine((input) => input.defectDisposition === undefined || input.decision === "inspect-return");
 const evidence = z.strictObject({ at: z.iso.datetime(), by: z.string().min(1), reason: z.string().min(1).max(200) });
 const progressSchema = z.strictObject({
-  received: evidence.optional(), inspected: evidence.optional(), refundDispatches: z.int().positive().optional(),
+  received: evidence.optional(), inspected: evidence.extend({ defectDisposition: defectDisposition.optional() }).optional(), refundDispatches: z.int().positive().optional(),
   declined: evidence.optional(),
 }).refine((value) => !value.inspected || !!value.received);
 const progressOf = (record: RequestRecord) => progressSchema.parse(record.progress ?? {});
@@ -66,8 +68,10 @@ export async function readLatestStaffOrderRequest(req: PayloadRequest, orderID: 
   const linked = Array.isArray(order?.transactions) && order.transactions.length === 1;
   const refund = linked && order ? await refundLedgerFor(req, order) : undefined;
   const refundRecorded = kind === "return" && hasRecordedRefund(order);
+  const defectInspectionRequired = kind === "return" && isPersonalised(order?.commerceSnapshot) && !progress.inspected?.defectDisposition;
   return { id, kind, state, reason, note, createdAt, decidedAt,
-    received: !!progress.received, inspected: !!progress.inspected,
+    received: !!progress.received, inspected: !!progress.inspected && !defectInspectionRequired,
+    defectInspectionRequired,
     refundRecorded,
     canDecline: state === "requested" || state === "approved" && !refundRecorded && linked && await mayDecline(req, request, refund),
   };
@@ -79,7 +83,7 @@ export async function completeRefundedOrderRequest(req: PayloadRequest, orderID:
   if (!record) return;
   const cancel = record.kind === "cancel" && (record.state === "requested" || record.state === "approved");
   const inspectedReturn = record.kind === "return" && record.state === "approved" &&
-    !!progressOf(record).inspected && permitsReturnCompletion(record, snapshot);
+    permitsReturnCompletion(record, snapshot, progressOf(record));
   if (cancel || inspectedReturn) {
     await updateCommerce(req, collection, record.id, { state: "completed" });
   }
@@ -94,10 +98,14 @@ type Unavailable = "shipped" | "closed" | "personalised-edition" | "not-refundab
 type Eligibility = { action: "cancel" | "return"; unavailable?: never; defectOnly?: true } | { action: null; unavailable: Unavailable; defectOnly?: never };
 const isDefectReturn = ({ kind, reason }: Pick<RequestRecord, "kind" | "reason">) =>
   kind === "return" && (reason === "damaged" || reason === "wrong-item");
-const permitsReturnCompletion = (record: RequestRecord, snapshot: unknown) => {
+const isPersonalised = (snapshot: unknown) => {
   const policy = refundPolicy(snapshot);
-  return policy.refundable || policy.reason !== "personalised-edition" || isDefectReturn(record);
+  return !policy.refundable && policy.reason === "personalised-edition";
 };
+const confirmedDefect = (record: RequestRecord, progress: ReturnType<typeof progressOf>) =>
+  isDefectReturn(record) && progress.inspected?.defectDisposition === "confirmed";
+const permitsReturnCompletion = (record: RequestRecord, snapshot: unknown, progress: ReturnType<typeof progressOf>) =>
+  !!progress.inspected && (!isPersonalised(snapshot) || confirmedDefect(record, progress));
 
 export function orderRequestEligibility(order: Order, eventStartsAt?: unknown, now?: number): Eligibility {
   if (!refundableOrderStatuses.includes(order.status ?? "")) return { action: null, unavailable: "closed" };
@@ -201,7 +209,7 @@ export async function assertOrderRequestAllowsRefund(req: PayloadRequest, orderI
   if (!requestID && record?.state !== "requested" && record?.state !== "approved") return false;
   if (!requestID || record?.id !== requestID || record.state !== "approved" ||
       record.kind === "exchange" || (record.kind === "return" && !progressOf(record).inspected)) throw unavailable();
-  return isDefectReturn(record);
+  return confirmedDefect(record, progressOf(record));
 }
 
 /** Fence staff resolution before the provider can be called; a failed commit cannot authorize dispatch. */
@@ -244,11 +252,12 @@ export async function decideOrderRequest(req: PayloadRequest, input: z.infer<typ
     if (!record || record.id !== input.requestID) throw unavailable();
     const audit = { at: new Date().toISOString(), by: String(staff.id), reason: input.reason };
     const progress = progressOf(record);
+    const personalised = isPersonalised(order.commerceSnapshot);
     switch (input.decision) {
       case "approve":
         if (record.state === "completed") return null;
         if (record.state === "requested" && (hasRecordedRefund(order)
-          ? record.kind === "return" && permitsReturnCompletion(record, order.commerceSnapshot)
+          ? record.kind === "return" && (!personalised || isDefectReturn(record))
           : admits(await eligibility(req, order), record))) {
           await updateCommerce(req, collection, record.id, { state: "approved", decidedAt: audit.at,
             decidedBy: staff.id, decisionReason: audit.reason });
@@ -265,21 +274,39 @@ export async function decideOrderRequest(req: PayloadRequest, input: z.infer<typ
       case "receive-return":
       case "inspect-return": {
         const step = input.decision === "receive-return" ? "received" : "inspected";
-        if (record.kind === "return" && record.state === "completed" && progress[step]) return null;
+        const disposition = input.defectDisposition;
+        if (record.state === "declined" && step === "inspected" && disposition === "not-confirmed" &&
+            progress.inspected?.defectDisposition === disposition) return null;
+        if (record.kind === "return" && record.state === "completed" && progress[step]) {
+          if (step === "inspected" && progress.inspected?.defectDisposition !== disposition) throw unavailable();
+          return null;
+        }
         if (record.kind === "cancel" || record.state !== "approved" ||
             (input.decision === "inspect-return" && !progress.received)) throw unavailable();
-        const close = step === "inspected" && record.kind === "return" && hasRecordedRefund(order) &&
-          permitsReturnCompletion(record, order.commerceSnapshot);
-        if (!progress[step] || close) await updateCommerce(req, collection, record.id, {
-          progress: { ...progress, [step]: progress[step] ?? audit },
-          ...(close ? { state: "completed" } : {}),
-        });
+        if (step === "received") {
+          if (!progress.received) await updateCommerce(req, collection, record.id, { progress: { ...progress, received: audit } });
+          return null;
+        }
+        const defectInspection = personalised && record.kind === "return";
+        if (defectInspection !== (disposition !== undefined) ||
+            (disposition === "confirmed" && !isDefectReturn(record)) ||
+            (progress.inspected?.defectDisposition && progress.inspected.defectDisposition !== disposition)) throw unavailable();
+        if (disposition === "not-confirmed" && progress.refundDispatches && !hasRecordedRefund(order)) throw unavailable();
+        const next = { ...progress, inspected: disposition && !progress.inspected?.defectDisposition
+          ? { ...audit, defectDisposition: disposition } : progress.inspected ?? audit };
+        if (disposition === "not-confirmed") {
+          await updateCommerce(req, collection, record.id, { state: "declined", progress: { ...next, declined: audit } });
+        } else if (record.kind === "return" && hasRecordedRefund(order) && permitsReturnCompletion(record, order.commerceSnapshot, next)) {
+          await updateCommerce(req, collection, record.id, { state: "completed", progress: next });
+        } else if (next.inspected !== progress.inspected) {
+          await updateCommerce(req, collection, record.id, { progress: next });
+        }
         return null;
       }
       case "refund-return":
         if (record.kind !== "return") throw unavailable();
         if (record.state === "completed") return null;
-        if (record.state !== "approved" || !progress.inspected) throw unavailable();
+        if (record.state !== "approved" || !permitsReturnCompletion(record, order.commerceSnapshot, progress)) throw unavailable();
         return "return";
       case "complete-exchange":
         if (record.kind !== "exchange") throw unavailable();

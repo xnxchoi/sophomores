@@ -14,6 +14,7 @@ const staffRequest = z.object({
   state: z.enum(["requested", "approved", "declined", "completed"]),
   reason: z.enum(["changed-mind", "damaged", "wrong-item", "late", "other"]), note: z.string().nullish(),
   received: z.boolean(), inspected: z.boolean(), refundRecorded: z.boolean(), canDecline: z.boolean(),
+  defectInspectionRequired: z.boolean(),
 });
 
 export function OrderControls({ id, data, disabled, correctingReturn = false, refusedDispatch, execute }: { id: string; data: Record<string, unknown>; disabled: boolean; correctingReturn?: boolean; refusedDispatch?: { requestID: string | null } | null; execute: (command: Command) => Promise<void> }) {
@@ -111,15 +112,18 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, re
           next === "inspect-return" ? "recordReturnInspected" : next === "complete-exchange" ? "completeExchange" : "refundInspectedReturn";
         const refundAction = next === "refund-return" || (next === "approve" && latest.kind === "cancel");
         const showNext = !refundAction || refusedDispatch?.requestID !== latest.id;
+        const defectInspection = next === "inspect-return" && latest.defectInspectionRequired;
         if (!showNext && !latest.canDecline) return null;
         return <>
           <TextInput label={t("requestDecisionReason")} path={`${prefix}-request-decision`} value={decisionReason} readOnly={disabled}
             onChange={(event: ChangeEvent<HTMLInputElement>) => setDecisionReason(event.target.value.slice(0, 200))} />
           <div className="staff:flex staff:flex-wrap staff:gap-3">
-            {latest.canDecline && <Button type="button" disabled={disabled || !decisionReason.trim()}
+            {defectInspection ? <Button type="button" disabled={disabled || !decisionReason.trim()}
+              onClick={() => void execute({ action: "order-request-decision", orderID: id, requestID: latest.id, decision: next, defectDisposition: "not-confirmed", reason: decisionReason.trim() })}>{t("inspectedDefectDecision", { result: "not-confirmed" })}</Button> : latest.canDecline && <Button type="button" disabled={disabled || !decisionReason.trim()}
               onClick={() => void execute({ action: "order-request-decision", orderID: id, requestID: latest.id, decision: "decline", reason: decisionReason.trim() })}>{t("declineRequest")}</Button>}
             {showNext && <Button type="button" disabled={disabled || !decisionReason.trim()}
-              onClick={() => void execute({ action: "order-request-decision", orderID: id, requestID: latest.id, decision: next, reason: decisionReason.trim() })}>{t(latest.state === "requested" && latest.kind === "exchange" ? "approveExchange" : label)}</Button>}
+              onClick={() => void execute({ action: "order-request-decision", orderID: id, requestID: latest.id, decision: next, reason: decisionReason.trim(),
+                ...(defectInspection ? { defectDisposition: "confirmed" } : {}) })}>{defectInspection ? t("inspectedDefectDecision", { result: "confirmed" }) : t(latest.state === "requested" && latest.kind === "exchange" ? "approveExchange" : label)}</Button>}
           </div>
         </>;
       })()}

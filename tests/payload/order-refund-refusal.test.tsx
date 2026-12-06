@@ -22,7 +22,7 @@ test("an acknowledged definitive refund refusal survives a failed document refre
     useDocumentInfo: () => ({ id: "fixture-order", data: {
       commerceVersion: "commerce-v1", commerceSnapshot: { eventID: null, quantity: 1 },
       latestOrderRequest: { id: "33e4d56b-e915-4b58-8718-80ed5e5859df", kind: "cancel", state: "approved",
-        reason: "changed-mind", received: false, inspected: false, refundRecorded: false, canDecline: false },
+        reason: "changed-mind", received: false, inspected: false, refundRecorded: false, canDecline: false, defectInspectionRequired: false },
     }, setData: () => assert.fail("Failed refresh must not overwrite the saved snapshot") }),
     useFormModified: () => false,
     useConfig: () => ({ config: { routes: { api: "/api" } } }),
@@ -46,7 +46,7 @@ test("an acknowledged definitive refund refusal survives a failed document refre
   t.mock.method(globalThis, "fetch", async (_: unknown, init: RequestInit) => {
     calls.push(init.method ?? "GET");
     return init.method === "POST"
-      ? Response.json({ outcome: "refused", providerType: "NOT_CANCELABLE_PAYMENT", definitive: true })
+      ? Response.json({ outcome: "refused", providerType: "NOT_CANCELABLE_PAYMENT", definitive: true, fenceRelease: "unconfirmed" })
       : new Response(null, { status: 503 });
   });
   const { act, fireEvent, render } = await import("@testing-library/react/pure");
@@ -59,6 +59,8 @@ test("an acknowledged definitive refund refusal survives a failed document refre
     await act(async () => { fireEvent.click(view.getByRole("button", { name: messages.Staff.orderControls.retryApprovedRefund })); });
     assert.deepEqual(calls, ["POST", "GET"]);
     assert.match(view.getByRole("status").textContent ?? "", /Toss refused the refund \(NOT_CANCELABLE_PAYMENT\)/);
+    assert.ok(view.getByRole("status").textContent?.includes(messages.Staff.operationPanel.refundFenceReleaseUnconfirmed));
+    assert.ok(!view.getByRole("status").textContent?.includes("Toss didn't answer"));
     assert.equal(view.queryByRole("button", { name: messages.Staff.operationPanel.retryExactOperation }), null);
     assert.equal(view.queryByRole("button", { name: messages.Staff.orderControls.retryApprovedRefund }), null);
   } finally { view.unmount(); }

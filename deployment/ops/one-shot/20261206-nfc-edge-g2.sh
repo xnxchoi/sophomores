@@ -10,7 +10,10 @@
 #   - sophomores-preview.conf (c53ce595, the combined install) with G2's: both preview servers refuse every NFC class
 #     with an empty no-store 400 before any location or redirect, like the production hosts (the port-80 redirect
 #     reflected the raw target).
-# Plus a logrotate drop-in for access.log (daily, 30 kept, the production drop-in's options); no rule covered it.
+# Plus a logrotate drop-in for access.log (daily, 30 kept, the production drop-in's options); no rule covered it. Both it
+# and the production drop-in (installer C's, never rotated: logrotate skips a group-writable folder without "su") carry
+# "su root root": the log folder is deploy:deploy 0775 and the logs root:root 0644, so rotating as deploy cannot truncate
+# them (proved with real rotations, 6 Dec), and deploy already has unrestricted sudo, so root adds no privilege.
 # The effective access logging of the whole configuration is checked by nfc-log-check.py: before the change against the
 # candidates, after it against the live nginx -T.
 # Accepted residuals (coordinator, 6 Dec): the Hideaway servers' error_log (the global one) records a request line if
@@ -36,6 +39,8 @@ LOGDIR=/home/deploy/thehideaway/nginx/logs
 NFCLOG="$LOGDIR/sophomores-production-nfc.access.log"
 OPS=/var/lib/sophomores-ops/nfc-edge-g2-20261206
 LOGROTATE=/etc/logrotate.d/sophomores-nginx-default
+PRODLR=/etc/logrotate.d/sophomores-production-nginx
+PRODLR_BASE=5eff6ebaf953f90ab6ac210af835610da71950553d9d4e124fef8e84a8449d08   # installer C's drop-in (no su)
 ACCESS="$LOGDIR/access.log"   # /var/log/nginx/access.log in the container
 RUN="$OPS/run-$(date -u +%Y%m%dT%H%M%SZ)"
 RECEIPT="$RUN/receipt.txt"
@@ -43,6 +48,7 @@ MODE=check
 case "${1:-}" in ""|--check) ;; --apply) MODE=apply ;; *) echo "nfc-edge-g2: FAIL: only --check or --apply"; exit 1 ;; esac
 CHANGED=0
 LR_MADE=0
+PRODLR_MADE=0
 START_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; START_LOCAL="$(date '+%Y-%m-%d %H:%M:%S')"
 
 say() { if [ -d "$RUN" ]; then echo "nfc-edge-g2: $*" | tee -a "$RECEIPT"; else echo "nfc-edge-g2: $*"; fi; }
@@ -74,6 +80,13 @@ smoke_prod() {
   [ "$(code --max-redirs 0 http://127.0.0.1/x?y=1 -H 'Host: sophomores.co')" = 308 ]
 }
 nginx_ok() { timeout 20 docker exec nginx nginx -t >/dev/null 2>&1; }
+# lr_check <file> <label>: logrotate -d must exit 0 AND print no "error" or "skipping" line (it exits 0 while skipping).
+lr_check() {
+  local out="$RUN/logrotate-debug-$2.txt"
+  logrotate -d "$1" >"$out" 2>&1 || die "logrotate -d rejects the $2 drop-in ($out)"
+  ! grep -qiE '(^|[^a-z])(error|skipping)' "$out" || die "logrotate -d reports an error or a skipped log for the $2 drop-in ($out)"
+  grep -q '^considering log ' "$out" || die "logrotate -d considered no log for the $2 drop-in ($out)"
+}
 put_inode() {
   python3 - "$1" "$2" <<'PY'
 import os, sys
@@ -98,6 +111,7 @@ restore() {
     { put_inode "$CONF" "$RUN/conf.orig" && [ "$(sha "$CONF")" = "$BASE_SHA" ]; } || ok=0
     { put_inode "$PCONF" "$RUN/preview.conf.orig" && [ "$(sha "$PCONF")" = "$PBASE_SHA" ]; } || ok=0
     if [ "$LR_MADE" = 1 ]; then rm -f -- "$LOGROTATE" || ok=0; fi
+    if [ "$PRODLR_MADE" = 1 ]; then { install -m 644 -o root -g root "$RUN/prod-logrotate.orig" "$PRODLR" && [ "$(sha "$PRODLR")" = "$PRODLR_BASE" ]; } || ok=0; fi
     if [ "$ok" = 1 ] && nginx_ok && timeout 30 docker exec nginx nginx -s reload >/dev/null 2>&1; then :; else ok=0; fi
     sleep 2
     if [ "$ok" = 1 ] && smoke_prod && smoke_other; then say "RESTORED: both baselines in their inodes, drop-in removed, nginx reloaded; production, preview and hideaway answer as before"
@@ -182,13 +196,14 @@ python3 "$SRC/one-shot/nfc-log-check.py" "$RUN/nginx-T.before" \
   "/etc/nginx/sites-enabled/sophomores-public.conf=$TARGET" "/etc/nginx/sites-enabled/sophomores-preview.conf=$PTARGET" |
   tee -a "$RECEIPT" || die "the configuration after the change could still log an NFC target (above)"
 [ -d "$LOGDIR" ] || die "$LOGDIR is missing"
-grep -q 'sophomores-production-\*\.access\.log' /etc/logrotate.d/sophomores-production-nginx 2>/dev/null || die "the production logrotate drop-in does not cover sophomores-production-*.access.log"
+{ [ -f "$PRODLR" ] && [ ! -L "$PRODLR" ] && [ "$(sha "$PRODLR")" = "$PRODLR_BASE" ]; } || die "the production logrotate drop-in is not installer C's reviewed file"
 # logrotate: no rule may already name access.log (a duplicate entry stops logrotate for every rule).
 { [ -f "$ACCESS" ] && [ ! -L "$ACCESS" ]; } || die "$ACCESS is not a regular file"
 [ ! -e "$LOGROTATE" ] || die "$LOGROTATE already exists"
 if grep -rqsE '(^|[[:space:]/])access\.log([[:space:]{]|$)|nginx/logs/\*' /etc/logrotate.conf /etc/logrotate.d/; then die "a logrotate rule already names access.log"; fi
 cat > "$RUN/logrotate.candidate" <<LR
 $ACCESS {
+    su root root
     daily
     rotate 30
     compress
@@ -198,22 +213,29 @@ $ACCESS {
     copytruncate
 }
 LR
-logrotate -d "$RUN/logrotate.candidate" >"$RUN/logrotate-debug.txt" 2>&1 || die "logrotate -d rejects the drop-in"
+lr_check "$RUN/logrotate.candidate" new
+# The production drop-in, repaired: installer C's bytes with "su root root" as the stanza's first line.
+sed '1a\    su root root' "$PRODLR" >"$RUN/prod-logrotate.candidate"
+[ "$(sed -n '2p' "$RUN/prod-logrotate.candidate")" = "    su root root" ] && [ "$(grep -c . "$RUN/prod-logrotate.candidate")" = "$(( $(grep -c . "$PRODLR") + 1 ))" ] ||
+  die "the repaired production drop-in was not built as expected"
+lr_check "$RUN/prod-logrotate.candidate" production
 # copytruncate copies the file before truncating it: room for a copy plus 1 GiB.
 need=$(( $(stat -c %s "$ACCESS") / 1024 + 1048576 )); avail="$(df -Pk "$LOGDIR" | awk 'NR == 2 {print $4}')"
 [ "$avail" -ge "$need" ] || die "not enough room under $LOGDIR for the first rotation (${avail} KiB free, need ${need})"
-if [ "$MODE" = check ]; then say "CHECK PASS: baselines are G's vhost file and the combined preview file; repo files are the reviewed G2 files; nginx -t ok; production/preview/hideaway answer; doc pattern and NFC log format checked; the effective access logging after the change records no NFC target; the logrotate drop-in is valid and nothing else names access.log. Nothing changed."; exit 0; fi
+if [ "$MODE" = check ]; then say "CHECK PASS: baselines are G's vhost file and the combined preview file; repo files are the reviewed G2 files; nginx -t ok; production/preview/hideaway answer; doc pattern and NFC log format checked; the effective access logging after the change records no NFC target; both logrotate drop-ins (new, and the production one repaired) pass logrotate -d with no error or skip; nothing else names access.log. Nothing changed."; exit 0; fi
 
 # --- the replaced files are copied and fsynced BEFORE the change ----------------------------------------------------
 INO_BEFORE="$(stat -c %i "$CONF")"; PINO_BEFORE="$(stat -c %i "$PCONF")"
-cp -p "$CONF" "$RUN/conf.orig"; cp -p "$PCONF" "$RUN/preview.conf.orig"; sync -- "$RUN/conf.orig" "$RUN/preview.conf.orig"; sync -- "$RUN"
+cp -p "$CONF" "$RUN/conf.orig"; cp -p "$PCONF" "$RUN/preview.conf.orig"; cp -p "$PRODLR" "$RUN/prod-logrotate.orig"
+sync -- "$RUN/conf.orig" "$RUN/preview.conf.orig" "$RUN/prod-logrotate.orig"; sync -- "$RUN"
+[ "$(sha "$RUN/prod-logrotate.orig")" = "$PRODLR_BASE" ] || die "the production drop-in copy does not match"
 [ "$(sha "$RUN/conf.orig")" = "$BASE_SHA" ] && [ "$(sha "$RUN/preview.conf.orig")" = "$PBASE_SHA" ] || die "a baseline copy does not match"
 {
   echo "MANUAL RECOVERY (if this run dies; root; all files are in $RUN):"
   echo "  1. cat $RUN/conf.orig > $CONF            # same inode: do NOT use cp -f/mv"
   echo "  2. cat $RUN/preview.conf.orig > $PCONF   # same inode"
   echo "  3. docker exec nginx nginx -t && docker exec nginx nginx -s reload"
-  echo "  4. rm -f $LOGROTATE"
+  echo "  4. rm -f $LOGROTATE; install -m 644 $RUN/prod-logrotate.orig $PRODLR"
   echo "  verify: curl -s -o /dev/null -w '%{http_code}' --resolve sophomores.co:443:127.0.0.1 https://sophomores.co/api/health   (200)"
 } | tee -a "$RECEIPT" >/dev/null
 sync -- "$RECEIPT"; sed -n '1,6p' "$RECEIPT"
@@ -225,6 +247,7 @@ nginx_ok || die "nginx -t fails with the G2 files"
 timeout 30 docker exec nginx nginx -s reload || die "nginx reload failed"
 sleep 2
 LR_MADE=1; install -m 644 -o root -g root "$RUN/logrotate.candidate" "$LOGROTATE"
+PRODLR_MADE=1; install -m 644 -o root -g root "$RUN/prod-logrotate.candidate" "$PRODLR"
 
 # --- verify (synthetic values only, fresh for this run; never a real card) -------------------------------------------
 [ "$(sha "$CONF")" = "$NEW_SHA" ] && [ "$(sha "$PCONF")" = "$PNEW_SHA" ] || die "an installed file is not the reviewed file"
@@ -277,7 +300,8 @@ rm -f "$RUN/u.body" "$RUN/u.head" "$RUN/raw.body" "$RUN/raw.head"
 # .glb caching (the ride-along): a 200 .glb under /assets/ is swr-cached.
 gh="$(curl -s -o /dev/null -D - --max-time 15 --resolve sophomores.co:443:127.0.0.1 https://sophomores.co/assets/three/book/book-rest.glb | tr -d '\r')"
 grep -qi '^cache-control: public, max-age=86400, stale-while-revalidate=604800$' <<<"$gh" || die "the .glb is not swr-cached"
-logrotate -d "$LOGROTATE" >/dev/null 2>&1 || die "logrotate -d rejects the installed drop-in"
+lr_check "$LOGROTATE" installed-new
+lr_check "$PRODLR" installed-production
 trap - ERR EXIT
-say "PASS: G2 live (same inodes, nginx reloaded); refusals are empty no-store 400s on the production and preview hosts; the canonical tap is forwarded; an unknown-host NFC target is refused ($ust) and logged class-only; the default server's ordinary requests still reach access.log; no synthetic value in any nginx file, container log or the journal; the effective access logging records no NFC target; .glb swr-cached; $LOGROTATE installed"
+say "PASS: G2 live (same inodes, nginx reloaded); refusals are empty no-store 400s on the production and preview hosts; the canonical tap is forwarded; an unknown-host NFC target is refused ($ust) and logged class-only; the default server's ordinary requests still reach access.log; no synthetic value in any nginx file, container log or the journal; the effective access logging records no NFC target; .glb swr-cached; $LOGROTATE installed and the production drop-in repaired (su root root; both pass logrotate -d with no error or skip)"
 say "next: sudo bash $SRC/one-shot/nfc-sentinel-check.sh (NFC_TAP_ENABLED stays 0). Baselines kept: $RUN/conf.orig, $RUN/preview.conf.orig"

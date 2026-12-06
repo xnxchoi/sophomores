@@ -38,7 +38,7 @@ ALERT_BIN=/usr/local/sbin/sophomores-preview-db-backup-alert; ALERT_BASE=dad7e00
 # The reviewed repo files, pinned whole.
 declare -A PIN=(
   [preview-db-backup.sh]=56da98d872feb3ed0b3b9216df9240d5d8474905c4706b9eed32763fee835985
-  [preview-db-backup-alert.sh]=d990d90312d4325942213b8e9d65e0d54e41653c07584653eec3bb650526080f
+  [preview-db-backup-alert.sh]=399bb3681cf686e5bb77d62f6224edbbbce41c5fb760c8d1c483a47de64775be
   [nfc-handoff-cleanup.sql]=af886b7d8ef972ab36269d7b450966a5aae2670df83b4514171b0d82ce685056
   [nfc-handoff-stale-check.sql]=a58d287a25a1cc4e0cb2907395bc6f3c4984ba76389b965647cc3a166149e118
   [production-nfc-handoff-cleanup.service]=418c53073a9235e5f1606ddf509feb3c919e2fcda39edcaf0a316e7a21c3444c

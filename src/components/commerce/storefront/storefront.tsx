@@ -12,9 +12,9 @@ type Listed = Extract<CommerceEditionShop, { status: "displayable" }>["products"
 /**
  * The storefront at /shop, after Osklen's shop home (reference record docs/reference/commerce-experience/04c-site-records/
  * osklen.md; walked live 3 Dec at 1440 and 390): a rounded image floating over a blurred, darkened enlargement of itself,
- * then a rail of products with name and price on one line, edge to edge in twos on a phone, the second photo on hover
- * where a product has one. An edition without a photograph of its own is a plain line under the rail instead: its name,
- * price and a link, no plate. Sophomores' own type, tokens and content; nothing borrowed but the composition.
+ * then a rail of every published edition with name and price on one line, edge to edge in twos on a phone, the second
+ * photo on hover where a product has one. An edition without a photograph of its own shows its plain plate. Sophomores'
+ * own type, tokens and content; nothing borrowed but the composition.
  *
  * The catalogue is the approved, published editions only, so that is what it lists, with their own photography (never a
  * cover texture or a fixture), or the Unsplash feed's photo where its placeholder is on (owner, 4 Dec), credited. The hero
@@ -33,13 +33,9 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
     .sort((a, b) => (a.content.shelfOrder ?? Number.MAX_SAFE_INTEGER) - (b.content.shelfOrder ?? Number.MAX_SAFE_INTEGER) || a.index - b.index);
   const staged = listed.map(({ entry, content }) => ({ entry, art: stageArtOf(content.stageArt) })).filter(({ art }) => art);
   const hero = staged.find(({ art }) => !art?.credit) ?? staged[0];
-  // Only editions with a photograph of their own are on the rail (coordinator, 3 Dec: "If they really have no image,
-  // they shouldn't be listed"); every edition stays on the shelf, which the heading links to.
-  const withPhotos = listed.map((item) => ({ ...item, photos: productPhotos(item.entry.product.images, item.content) }));
-  const shown = withPhotos.filter(({ photos }) => photos.length > 0);
-  // The rest are plain lines under it, name, price and the way to the page (coordinator, 3 Dec: "Plain lines … no box or
-  // plate"), so the storefront always shows the whole catalogue; each moves up into the rail once it has a photograph.
-  const unphotographed = withPhotos.filter(({ photos }) => photos.length === 0);
+  // Every edition is on the rail, as Osklen's home lists its products (owner, 6 Dec: "nothing of the old list left"). An
+  // edition without a photograph of its own shows the plain plate its card already draws, never a line under the rail.
+  const cards = listed.map((item) => ({ ...item, photos: productPhotos(item.entry.product.images, item.content) }));
   return <main className="pb-24 text-foreground">
     <h1 className="sr-only">{t("title")}</h1>
     {hero?.art && <Hero art={hero.art} title={contents[hero.entry.product.productID]?.shelfTitle ?? hero.entry.product.title}
@@ -51,28 +47,12 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
           <FocusShape>{t("viewShelf")} →</FocusShape>
         </Link>
       </div>
-      {/* Three or more: Osklen's rail. Fewer would leave most of a rail empty, so two stand as a pair across the width (their
-          two-up category cards) and one as a feature, its photo beside its name, price and way in. */}
-      {shown.length >= 3 && <EditionsRail count={shown.length}>
-        {shown.map(({ entry, content, photos }) => <li key={entry.product.productID} className="w-[408px] shrink-0 snap-start max-md:w-1/2">
+      <EditionsRail count={cards.length}>
+        {cards.map(({ entry, content, photos }) => <li key={entry.product.productID} className="w-[408px] shrink-0 snap-start max-md:w-1/2">
           <EditionCard href={productHref(entry)} title={content.shelfTitle ?? entry.product.title} photos={photos}
             price={money.format(entry.offer.priceKRW)} soldOut={entry.offer.availableQuantity === 0 ? sold("editionSoldOut") : null} />
         </li>)}
-      </EditionsRail>}
-      {shown.length === 2 && <ul role="list" className="mt-5 grid grid-cols-2 gap-[21px] px-[30px] max-md:mt-4 max-md:gap-0 max-md:px-0">
-        {shown.map(({ entry, content, photos }) => <li key={entry.product.productID}>
-          <EditionCard href={productHref(entry)} title={content.shelfTitle ?? entry.product.title} photos={photos} tall={false}
-            price={money.format(entry.offer.priceKRW)} soldOut={entry.offer.availableQuantity === 0 ? sold("editionSoldOut") : null} />
-        </li>)}
-      </ul>}
-      {shown.length === 1 && shown.map(({ entry, content, photos }) => <Feature key={entry.product.productID} href={productHref(entry)}
-        title={content.shelfTitle ?? entry.product.title} photos={photos} price={money.format(entry.offer.priceKRW)} label={t("seeDetails")}
-        soldOut={entry.offer.availableQuantity === 0 ? sold("editionSoldOut") : null} />)}
-      {unphotographed.length > 0 && <ul role="list" className={cn("px-[30px] max-md:px-4", shown.length > 0 ? "mt-10" : "mt-5 max-md:mt-4")}>
-        {unphotographed.map(({ entry, content }) => <EditionLine key={entry.product.productID} href={productHref(entry)}
-          title={content.shelfTitle ?? entry.product.title} price={money.format(entry.offer.priceKRW)}
-          soldOut={entry.offer.availableQuantity === 0 ? sold("editionSoldOut") : null} />)}
-      </ul>}
+      </EditionsRail>
     </section>
   </main>;
 }
@@ -116,22 +96,6 @@ export function EditionCard({ href, title, photos, price, soldOut, tall = true }
 
 /** The only photographed edition: its photo at half the width, its name, price and way in beside it; on a phone, the
  * card across the width. */
-function Feature({ href, title, photos, price, soldOut, label }: { href: string; title: string; photos: ProductMedia[]; price: string;
-  soldOut: string | null; label: string }) {
-  return <div className="mt-5 grid grid-cols-2 items-end gap-[21px] px-[30px] max-md:mt-4 max-md:grid-cols-1 max-md:gap-3 max-md:px-0">
-    <Link href={href} className="group/card group/focus block outline-none" tabIndex={-1} aria-hidden="true">
-      <span className="relative block aspect-[4/5] w-full overflow-hidden rounded-[14px] bg-muted md:max-h-[calc(100dvh-16rem)]"><EditionPhotos photos={photos} /></span>
-    </Link>
-    <div className="flex flex-col items-start gap-1 pb-1 max-md:px-4">
-      <p className="text-[22px] leading-[1.15] font-medium tracking-[-0.02em] [overflow-wrap:anywhere] max-md:text-[17px]">{title}</p>
-      <p className="text-sm tabular-nums text-foreground/85">{price}{soldOut && <span className="ml-2 text-xs text-muted-foreground">{soldOut}</span>}</p>
-      {photos[0]?.credit && <UnsplashCredit credit={photos[0].credit} />}
-      <Link href={href} className="group/focus mt-2 inline-flex min-h-11 items-center text-[13px] transition-opacity hover:opacity-70">
-        <FocusShape>{label} →<span className="sr-only">: {title}</span></FocusShape>
-      </Link>
-    </div>
-  </div>;
-}
 
 function EditionPhotos({ photos }: { photos: ProductMedia[] }) {
   return <>

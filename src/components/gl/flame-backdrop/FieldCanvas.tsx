@@ -28,6 +28,7 @@ import {
   IGNITION_TIMING,
   ignitionLight,
   RESTING_LIGHT,
+  riseHeight,
   INITIAL_IGNITION,
   latchReverseIntent,
   latestViewportIntersection,
@@ -156,6 +157,8 @@ function FieldPlane({
   const ignitionState = useRef(INITIAL_IGNITION);
   // 1 while the one-time entry clock plays the strike; eases to 0 (rest light) once scroll scrubbing takes over.
   const strikeShare = useRef(1);
+  // The field's height share (uIgnitionHeight): eased, so a scrub handover never shrinks and regrows.
+  const ignitionHeight = useRef(1);
   const viewport = useRef({ exposure: 0, reversing: false });
   const firstFrame = useRef(true);
   const failed = useRef(false);
@@ -187,9 +190,7 @@ function FieldPlane({
       uCssPixel: { value: 0 },
       uIgnitionProgress: { value: 1 },
       uViewportExposure: { value: 1 },
-      uCatchBody: { value: 1 },
-      uStrikeHeight: { value: 1 },
-      uStrikeShare: { value: 0 },
+      uIgnitionHeight: { value: 1 },
       uCatchWarmth: { value: 0 },
       uCatchTint: { value: new Vector3(1, 1, 1) },
       uCatchBandWarmth: { value: 0 },
@@ -235,7 +236,10 @@ function FieldPlane({
         viewport.current.reversing
       );
       // The retained first-light frame is off screen: it rests now, so re-entry never opens on the strike's light.
-      if (ignitionState.current.scrubbing && bounds.top >= window.innerHeight) strikeShare.current = 0;
+      if (ignitionState.current.scrubbing && bounds.top >= window.innerHeight) {
+        strikeShare.current = 0;
+        ignitionHeight.current = riseHeight(ignitionState.current.progress);
+      }
       invalidate();
     };
     const scroll = (next: number) => {
@@ -394,10 +398,17 @@ function FieldPlane({
         : 0;
     const share = strikeShare.current;
     values.uEmissionGain.value = emissionGainAt(seconds) * MathUtils.lerp(RESTING_LIGHT.gain, strike.gain, share);
-    values.uCatchBody.value = MathUtils.lerp(RESTING_LIGHT.body, strike.body, share);
-    // The field's height follows the reference's measured size on entry (never below the rise's .14 floor).
-    values.uStrikeHeight.value = Math.max(FLAME_APPEARANCE.ignitionCatch.heightFloor, strike.body);
-    values.uStrikeShare.value = ignition ? share : 0;
+    // Height: the measured strike size on entry; once scrubbing, eased toward the 25 Oct rise at the scrub's destination
+    // (the pilot floor plus the footer's exposure), not its moving progress, so the handover moves one way only.
+    const scrubTarget = IGNITION_TIMING.pilotProgress + MathUtils.clamp(viewport.current.exposure, 0, 1) * (1 - IGNITION_TIMING.pilotProgress);
+    ignitionHeight.current = !ignition
+      ? 1
+      : !ignitionState.current.scrubbing
+        ? Math.max(FLAME_APPEARANCE.ignitionCatch.heightFloor, strike.body)
+        : advancing
+          ? MathUtils.damp(ignitionHeight.current, riseHeight(scrubTarget), IGNITION_TIMING.scrubResponse, Math.min(frameDelta, .1))
+          : riseHeight(ignitionState.current.progress);
+    values.uIgnitionHeight.value = ignitionHeight.current;
     values.uCatchWarmth.value = strike.warmth * share;
     values.uCatchTint.value.set(...strike.tint);
     values.uCatchBandWarmth.value = strike.bandWarmth * share;
@@ -412,6 +423,7 @@ function FieldPlane({
     renderer.current.domElement.dataset.breathingElapsed = seconds.toFixed(6);
     renderer.current.domElement.dataset.ignitionProgress =
       values.uIgnitionProgress.value.toFixed(6);
+    renderer.current.domElement.dataset.ignitionHeight = ignitionHeight.current.toFixed(6);
     renderer.current.domElement.dataset.footerExposure =
       values.uViewportExposure.value.toFixed(6);
     renderer.current.domElement.dataset.ignitionPhase = !ignition

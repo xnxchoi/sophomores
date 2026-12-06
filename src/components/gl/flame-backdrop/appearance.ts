@@ -88,8 +88,9 @@ export const FLAME_APPEARANCE = Object.freeze({
    * Each key, measured at that time: `core`, the brightest 1 % of pixels' brightness over the settled core; `warmth`
    * and `tint`, how far that core's colour has moved from the settled blue toward the strike's (0–1) and its colour;
    * `bandWarmth` and `bandTint`, the same for the 90–99 % brightness band (the body, which the core's clipping does
-   * not wash out); `body`, the pilot gate: the reference's lit area over its settled area until it first reaches 1
-   * (p .131), then held at 1, because past the pilot the field's own catch sweep and rise own its size.
+   * not wash out); `body`, the field's height share on the entry clock: the reference's lit area over its settled area
+   * until it first reaches 1 (p .131), then held at 1. **Assumption, not measured:** the reference's area maps to height
+   * (the catch sweep owns width); its later overshoot (up to 2x) and its dip are not ported.
    * The last key is rest (core 1, body 1, no warmth; the reference reads .96 / .99 and band warmth .19 there).
    */
   ignitionCatch: Object.freeze({
@@ -104,11 +105,13 @@ export const FLAME_APPEARANCE = Object.freeze({
      */
     catchSweep: .076,
     /**
-     * The plume rise's floor (the field's smallest height share, unchanged from 25 Oct). On the entry clock the height
-     * follows the keys' `body` (the reference's measured size, ~.69 at the strike, settled by p .131) above this floor;
-     * the reference's later overshoot (up to 2x its settled size) is not ported, like `body` itself.
+     * The plume rise's floor (the field's smallest height share, 25 Oct). On the entry clock the height follows `body`
+     * above this floor, replacing the 25 Oct rise (full height from p .131 instead of rising to p .95; Courtney,
+     * 6 Dec: port the measured size at the strike into the rise). Scroll scrubbing keeps the 25 Oct rise.
      */
     heightFloor: .14,
+    /** Not measured: the pilot's alpha fade-in, in ignition progress, up to the reference's first key after first light. */
+    pilotFade: .040,
     /**
      * Not measured: the pixel luminance range, before the strike's gain, over which a pixel takes the core's warmth
      * instead of the band's.

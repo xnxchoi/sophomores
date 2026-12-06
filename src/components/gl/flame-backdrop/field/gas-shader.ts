@@ -8,8 +8,8 @@ import { FLAME_BLEND_WEIGHTS, FLAME_NEW_MOTION_PACE } from "./blend";
 import { FLAME_APPEARANCE } from "../appearance";
 
 /**
- * CPU mirror of the shared UV transform for continuity regression sampling: the rise as scroll scrubbing draws it
- * (uStrikeShare 0). On the entry clock the shader blends the height toward the measured strike size instead.
+ * CPU mirror of the shared UV transform for continuity regression sampling, at the 25 Oct rise (riseHeight) that
+ * scroll scrubbing draws. On the entry clock the shader takes the measured strike height instead (uIgnitionHeight).
  */
 export function ignitionUvSample(
   v: number,
@@ -65,7 +65,7 @@ export function createGasFlameShader(
       .replace("__COLOR_NG__", w.color.next.toFixed(2))
       .replace("__ANIMATION_NG__", w.animation.next.toFixed(2))
       .replace("__MOTION_PACE__", pace.toFixed(2))
-      .replace("__HEIGHT_FLOOR__", FLAME_APPEARANCE.ignitionCatch.heightFloor.toFixed(3))
+      .replace("__PILOT_FADE__", FLAME_APPEARANCE.ignitionCatch.pilotFade.toFixed(3))
       .replace("__CATCH_SWEEP__", FLAME_APPEARANCE.ignitionCatch.catchSweep.toFixed(3))
       .replace("__CORE_LUMINANCE_FROM__", FLAME_APPEARANCE.ignitionCatch.coreLuminance.from.toFixed(2))
       .replace("__CORE_LUMINANCE_TO__", FLAME_APPEARANCE.ignitionCatch.coreLuminance.to.toFixed(2))
@@ -77,11 +77,8 @@ uniform float uIgnitionProgress;
 uniform float uViewportExposure;
 uniform float uMotionTime;
 // The strike's light (FLAME_APPEARANCE.ignitionCatch, sampled per frame by ignitionLight).
-uniform float uCatchBody;
-// The entry clock's measured height (ignitionLight body, floored at the rise's .14) and its share (1 on entry, easing
-// to 0 once scroll scrubbing takes over, which keeps the rise below).
-uniform float uStrikeHeight;
-uniform float uStrikeShare;
+// The field's height share, set per frame on the CPU (measured strike size on entry, the 25 Oct rise when scrubbing).
+uniform float uIgnitionHeight;
 uniform float uCatchWarmth;
 uniform vec3 uCatchTint;
 uniform float uCatchBandWarmth;
@@ -135,7 +132,7 @@ void main() {
   }
   // Original noise, reaction and color body receive only a continuous temporal pace.
   float motionTime = uMotionTime * __MOTION_PACE__;
-  float heightScale = mix(mix(__HEIGHT_FLOOR__, 1.0, smoothstep(.18, .95, progress)), uStrikeHeight, uStrikeShare);
+  float heightScale = max(.001, uIgnitionHeight);
   float hearth = .06 + (.25 - .06) * heightScale;
   float exposureOffset = max(0.0, hearth - .42 * clamp(uViewportExposure, 0.0, 1.0));
   vec2 ignitionUv = vec2(vUv.x, .06 + (vUv.y + exposureOffset - .06) / heightScale);
@@ -147,7 +144,8 @@ void main() {
   if (progress < 1.0) {
     float catchArrival = (1.0 - vUv.x) * __CATCH_SWEEP__;
     float catchGain = smoothstep(catchArrival, catchArrival + .055, progress);
-    gl_FragColor.a *= catchGain * uCatchBody;
+    // The sweep owns width and uIgnitionHeight height; the pilot only fades in, so it doesn't pop.
+    gl_FragColor.a *= catchGain * smoothstep(0.0, __PILOT_FADE__, progress);
   }
   applyApprovedBlend(vUv);
   if (progress < 1.0) {

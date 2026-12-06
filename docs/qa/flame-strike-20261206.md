@@ -76,17 +76,16 @@ So at the strike the whole flame goes warm white; through the hold the core stay
 - `gain` = core below 1 (the pilot dims in proportion), else `1 + 3.5 x (core - 1)`, multiplied onto the resting
   breathing glow. **Not measured: 3.5.** The reference core clips at 254 from the strike on, so its 1.46 is a floor;
   3.5 puts the strike at x2.6, above #40's x2.2 peak.
-- `body` is the pilot gate on the field's alpha, replacing the ramp `smoothstep(0, .18)`: the reference's area until
-  it first reaches its settled size (p .131), then held at 1 (later keys are 1 by that rule, not measured: past the
-  pilot the field's own catch sweep and rise own its size). The right-to-left sweep and the height rise (accepted
-  25 Oct) are unchanged.
+- `body` is the reference's area until it first reaches its settled size (p .131), then held at 1 (later keys are 1
+  by that rule, not measured). It drives the field's height on the entry clock (see "Height port"); the pilot's alpha
+  only fades in over p 0-.040 (`pilotFade`, not measured), replacing the ramp `smoothstep(0, .18)`.
 - Warmth mixes each pixel toward the measured colour, luminance kept, after the hue blend. Pixels whose luminance
   *before the strike's gain* is above .9 take the core's colour and warmth, below .5 the band's, smoothly between
   (**not measured: .5-.9**; ranked before the gain so the gain does not push the body into the core's tier). Replaces
   #40's blue-white flash (`vec3(.63,.78,.91)` at 30 %).
 - The catch sweep (right to left) reaches across by p .131, where the reference reaches its settled area: its reach
   is .076 plus the existing .055 feather (`catchSweep`; was .30, agent-set 25 Oct, no owner decision on its timing
-  found in the owner rules, the QA docs or the code). The height floor (.14) and the plume rise are unchanged.
+  found in the owner rules, the QA docs or the code).
 - The last key is rest (core 1, area 1, no warmth; the reference reads 0.96 / 0.99 and band warmth 0.19) so the ignition hands over to the
   resting glow without a step. Rest itself is unchanged: gain 1 over the breathing 1.35-2.3, no tint.
 - The strike belongs to the one-time entry. Once scroll scrubbing takes over (after a reverse), its light eases to rest
@@ -112,17 +111,22 @@ touch), 390x844 (DPR 2) and 1440x900 (DPR 2), recording video; frames are in `.t
 - First pass: the strike read as a strip low along the base, because the field's height sat at its .14 floor until
   the rise. Courtney (msg_4850e3d0edd7): port the measured ~70 % size at the strike into the rise.
 
+- The warmth reads white-hot, not amber: faithful to the reference, whose strike core is 254/251/240.
+
 ## Height port (follow-up)
 
-On the entry clock the field's height follows the keys' `body` (the reference's measured size: .30 at p .040, .69 at
-the strike, .83 at p .070, settled at p .131) above the rise's .14 floor (`heightFloor`), instead of the 25 Oct rise
-`mix(.14, 1, smoothstep(.18, .95, p))`. The reference's later overshoot (up to 2x its settled size) is not ported.
-Once scroll scrubbing takes over, the height eases back to the 25 Oct rise with the strike's light (`uStrikeShare`),
-so scrolling still grows the flame with the footer's exposure.
+Decision (Courtney, msg_4850e3d0edd7: "the measured ~70% size at the strike, ported into the rise"): on the entry
+clock the field's height follows the keys' `body` (the reference's measured area: .30 at p .040, .69 at the strike,
+.83 at p .070, settled at p .131) above the rise's .14 floor (`heightFloor`). This replaces the 25 Oct rise
+`mix(.14, 1, smoothstep(.18, .95, p))` on entry: full height from p .131 instead of rising until p .95.
+**Assumption, not measured:** the reference's area maps to height, because the catch sweep already owns width (so the
+area is counted once, not in width, alpha and height). The reference's overshoot (up to 2x) and dip are not ported.
+Once scroll scrubbing takes over, the height eases toward the 25 Oct rise at the scrub's destination (pilot floor plus
+the footer's exposure) at the scrub's response, so it moves one way only (no shrink and regrow); scrolling still
+grows the flame with exposure. The retained exit frame takes the 25 Oct rise at once, off screen.
 
 Walk (same harness, 390 DPR 3 touch, 390 DPR 2, 1440): the flame now comes up tall and white-grey within about two
 frames at the strike, holds, cools blue, flares white again, settles blue. Frames: `.tmp/flame-height/`.
-- The warmth reads white-hot, not amber: faithful to the reference, whose strike core is 254/251/240.
 
 ## Script
 

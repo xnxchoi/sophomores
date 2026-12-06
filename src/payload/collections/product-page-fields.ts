@@ -81,7 +81,9 @@ export const ProductPageFields: Field[] = [{
           ] },
           { name: "title", type: "text", localized: true, maxLength: 80, label: label.productSectionTitle },
           { name: "body", type: "textarea", localized: true, maxLength: 400, label: label.productSectionBody },
-          { name: "image", type: "upload", relationTo: "media", label: label.productSectionImage },
+          // Only the compositions that draw a photograph offer the field (cover, yearbook, blend); the others would ignore it.
+          { name: "image", type: "upload", relationTo: "media", label: label.productSectionImage,
+            admin: { condition: (_data: unknown, siblingData: { kind?: string } | undefined) => ["cover", "yearbook", "blend"].includes(siblingData?.kind ?? "") } },
         ] }] },
     ] },
     { type: "collapsible", label: label.productSectionAbout, fields: [

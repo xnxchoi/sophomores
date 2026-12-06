@@ -58,6 +58,26 @@ test("sections: the CMS rows win, the tier default fills in, a bad row drops out
   assert.ok(cms.text.includes("Admits two."), "the CMS text replaces the catalogue's");
   assert.ok(cms.images.includes("https://images.example.test/p1.jpg"), "a row without a photograph takes the product's");
 
+  // A section's own photograph shows on exactly the kinds whose admin field offers it; the others would ignore an upload.
+  const { ProductPageFields } = await import("@/payload/collections/product-page-fields");
+  const find = (fields: unknown[]): Record<string, unknown> | undefined => {
+    for (const field of fields as Record<string, unknown>[]) {
+      if (field.slug === "edition-section") return (field.fields as Record<string, unknown>[]).find((inner) => inner.name === "image");
+      for (const key of ["fields", "blocks", "tabs"]) {
+        const found = Array.isArray(field[key]) ? find(field[key] as unknown[]) : undefined;
+        if (found) return found;
+      }
+    }
+  };
+  const imageField = find(ProductPageFields as unknown[]) as { admin: { condition: (data: unknown, sibling: { kind: string }) => boolean } } | undefined;
+  assert.ok(imageField, "the section's photograph field is found");
+  const own = { url: "https://images.example.test/own.jpg", alt: "" };
+  const kinds = ["cover", "yearbook", "membership", "ticket", "blend", "plate", "custom"] as const;
+  for (const kind of kinds) {
+    const shown = (await labels({ kind: "personal", photos: [], ticketName: null, sections: [{ kind, image: own }] })).images.includes(own.url);
+    assert.equal(imageField.admin.condition({}, { kind }), shown, `${kind}: the photograph field is offered exactly when the section draws it`);
+  }
+
   // The ticket default names the event from the CMS.
   const ticket = await labels({ kind: "personal", photos, ticketName: "Sophomores Edition I", sections: readProductPageContent({ page: { sections: [{ kind: "ticket" }] } }).sections });
   assert.ok(ticket.text.includes("Sophomores Edition I"), "the default ticket line names the event");

@@ -62,9 +62,16 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   CREATE INDEX "_products_v_blocks_edition_section_locales_parent_id_idx" ON "_products_v_blocks_edition_section_locales" USING btree ("_parent_id");`)
 }
 
+// Down drops the editors' saved sections (draft and published). Like the adjacent migrations it refuses once any exist,
+// rather than deleting editorial content; remove those rows deliberately first if the rollback is really wanted.
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
-   ALTER TABLE "products_blocks_edition_section" DISABLE ROW LEVEL SECURITY;
+   DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM "products_blocks_edition_section") OR EXISTS (SELECT 1 FROM "_products_v_blocks_edition_section") THEN
+      RAISE EXCEPTION 'Edition sections rollback refused: saved sections exist';
+    END IF;
+   END $$;
+  ALTER TABLE "products_blocks_edition_section" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "products_blocks_edition_section_locales" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "_products_v_blocks_edition_section" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "_products_v_blocks_edition_section_locales" DISABLE ROW LEVEL SECURITY;

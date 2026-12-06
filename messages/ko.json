@@ -1246,7 +1246,16 @@
       "bookOnlyLink": "책만 사기 · {price}",
       "pastEvent": "지난 행사",
       "lostInSeoul": "LOSTINSEOUL",
-      "notForSale": "판매하지 않아요."
+      "notForSale": "판매하지 않아요.",
+      "boxTitle": "",
+      "boxBook": "",
+      "boxPersonalCover": "",
+      "boxYearbook": "",
+      "boxYearbookSlot": "",
+      "boxMembership": "",
+      "boxPlate": "",
+      "boxBlend": "",
+      "boxCustomCard": ""
     },
     "components_commerce_storefront": {
       "title": "숍",

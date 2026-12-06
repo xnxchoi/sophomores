@@ -1246,7 +1246,16 @@
       "bookOnlyLink": "Just the book, {price}",
       "pastEvent": "Past event",
       "lostInSeoul": "LOSTINSEOUL",
-      "notForSale": "Not for sale."
+      "notForSale": "Not for sale.",
+      "boxTitle": "In the box",
+      "boxBook": "The book",
+      "boxPersonalCover": "The cover, personalised for you by printing",
+      "boxYearbook": "A place in the yearbook: your name, a quote and an image, subject to editorial approval",
+      "boxYearbookSlot": "A permanent slot in the yearbook",
+      "boxMembership": "Membership and a launch ticket",
+      "boxPlate": "A metal membership plate, with one free replacement",
+      "boxBlend": "[Placeholder] A LOSTINSEOUL private blend made only for this edition",
+      "boxCustomCard": "[Placeholder] A customised card, arranged with our staff after purchase"
     },
     "components_commerce_storefront": {
       "title": "Shop",

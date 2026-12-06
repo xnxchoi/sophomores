@@ -17,6 +17,7 @@ const ENDPOINT = "/api/commerce/order-requests";
 const REASONS = ["changed-mind", "damaged", "wrong-item", "late", "other"] as const;
 const afterSaleSchema = z.object({
   action: z.enum(["cancel", "return"]).nullable(),
+  defectOnly: z.literal(true).optional(),
   unavailable: z.enum(["shipped", "closed", "personalised-edition", "not-refundable-product"]).nullish(),
   returnUntil: z.string().nullish(),
   request: z.object({
@@ -111,7 +112,9 @@ export function OrderAfterSale({ orderID, principal }: { orderID: string; princi
   const money = (amount: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "KRW" }).format(amount);
   const { request } = afterSale;
   const offered = afterSale.action;
+  const defectOnly = offered === "return" && afterSale.defectOnly === true;
   const blocked = !offered && afterSale.unavailable ? afterSale.unavailable : null;
+  const availabilityNote = defectOnly ? t("defectOnlyNote") : blocked ? t(`unavailable.${blocked}`) : null;
   if (!request && !offered && !blocked) return null;
   // A cancellation unless a return is offered or the item can't come back. "closed" is a passed cancellation cutoff
   // (guest tickets cancel only; Toss lane msg_0b8de686f0a7), so it stays on the cancellation side.
@@ -160,10 +163,11 @@ export function OrderAfterSale({ orderID, principal }: { orderID: string; princi
     </div>}
     {(!request || request.state === "declined" || request.state === "withdrawn") && (open && offered
       ? <form ref={form} onSubmit={send} className="mt-6 grid max-w-xl gap-6">
-        {offered === "return" && <SegmentedControl label={t("kindLabel")} value={kind} onValueChange={(value) => setKind(value as Kind)}
+        {offered === "return" && !defectOnly && <SegmentedControl label={t("kindLabel")} value={kind} onValueChange={(value) => setKind(value as Kind)}
           options={[{ value: "return", label: t("kind.return") }, { value: "exchange", label: t("kind.exchange") }]} />}
         <RadioCards aria-label={t("reasonLabel")} layout="list" value={reason} onValueChange={(value) => setReason(value as Reason)} required
-          options={REASONS.filter((item) => offered === "return" || (item !== "damaged" && item !== "wrong-item"))
+          options={REASONS.filter((item) => defectOnly ? item === "damaged" || item === "wrong-item" :
+            offered === "return" || (item !== "damaged" && item !== "wrong-item"))
             .map((item) => ({ value: item, label: t(`reason.${item}`) }))} />
         <Textarea label={t("noteLabel")} maxLength={500} rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
         <p className="text-sm leading-relaxed text-muted-foreground">{t("supportDecides")}</p>
@@ -174,10 +178,10 @@ export function OrderAfterSale({ orderID, principal }: { orderID: string; princi
         </div>
       </form>
       : <div className="mt-5 grid justify-items-start gap-2">
-        <ArcButton ref={trigger} type="button" variant="secondary" disabled={!offered} aria-describedby={blocked ? "after-sale-unavailable" : undefined} onClick={start}>
-          {returnSide ? t("requestReturn") : t("requestCancel")}
+        <ArcButton ref={trigger} type="button" variant="secondary" disabled={!offered} aria-describedby={availabilityNote ? "after-sale-unavailable" : undefined} onClick={start}>
+          {defectOnly ? t("reportItemProblem") : returnSide ? t("requestReturn") : t("requestCancel")}
         </ArcButton>
-        {blocked && <p id="after-sale-unavailable" className="text-sm leading-relaxed text-muted-foreground">{t(`unavailable.${blocked}`)}</p>}
+        {availabilityNote && <p id="after-sale-unavailable" className="text-sm leading-relaxed text-muted-foreground">{availabilityNote}</p>}
         {offered === "return" && afterSale.returnUntil && <p className="text-sm text-muted-foreground">{t("returnUntil", { date: date(afterSale.returnUntil) })}</p>}
       </div>)}
   </section>;

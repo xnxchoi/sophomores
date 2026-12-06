@@ -418,6 +418,9 @@ export function useCloseMenuOnNavigate() {
   };
 }
 
+// Tap targets (responsive sweep, 7 Dec): the header clips its overflow and is 48 px tall at md, with the 24 px pill
+// low in it, so an even 11 px ::after lost its bottom to the clip (39 px). From md to lg the extension leans up
+// (18 px over, 4 px under): 46 px inside the header. Nothing visible changes. Same on the cart link below.
 function HeaderLink({ href, label, icon, className, onClick, target }: { href: string; label: string; icon?: ReactNode; className?: string; onClick?: (event: MouseEvent<HTMLElement>) => void; target?: "_self" }) {
   const open = useRPStore((state) => state.navIsOpen);
   const closeMenu = useCloseMenuOnNavigate();
@@ -426,7 +429,7 @@ function HeaderLink({ href, label, icon, className, onClick, target }: { href: s
       href={href}
       {...(target ? { target } : {})}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); closeMenu(event); }}
-      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 gap-1.5 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color,scale] duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px]", icon && "max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current", className)}
+      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 gap-1.5 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color,scale] duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] md:max-lg:after:-top-[18px] md:max-lg:after:-bottom-[4px]", icon && "max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current", className)}
     >
       {/* Below md the icon stands for the label; from md the pills read as text, like Menu and Shop, so the group stays
           narrow enough to clear the logo in the scrubbed 645px header. */}
@@ -457,7 +460,7 @@ function CartLink({ count, label }: { count: number | null | "loading"; label: s
       href="/shop/cart"
       aria-label={count === "loading" ? t("cartLoading") : known ? t("cartCount", { count }) : label}
       onClick={(event) => { openBagFromLink(event); closeMenu(event); }}
-      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] whitespace-nowrap no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[opacity,scale] duration-200 active:scale-95 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current")}
+      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] whitespace-nowrap no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[opacity,scale] duration-200 active:scale-95 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] md:max-lg:after:-top-[18px] md:max-lg:after:-bottom-[4px] max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current")}
     >
       {/* Below md, use the bag icon to keep the control clear of the logo. A positive count sits on its corner. */}
       <span aria-hidden="true" className="relative flex md:hidden">

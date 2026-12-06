@@ -28,10 +28,10 @@ under 44 px, empty margins).
 |---|---|---|---|---|---|
 | 1 | Any 404 (seen on /the-team locally) | 768, 1024, 1440 | Page scrolls sideways by 10 px: the not-found screen's `w-screen` wrapper sits inside the frame's 10 px inset. | `src/components/layouts/Missing/not-found-screen.tsx` (shell) | Fixed: `w-full`; scrollWidth = window at 390–1440; screenshots pixel-identical before and after. |
 | 2 | Edition pages (/shop/products/…1003, …1005) | 768, 1024, 1440 | The edition description is cut at two lines with an ellipsis mid-sentence: "…and a ticket to the launch on 18…" hides the launch date. `line-clamp-2 max-w-[293px]`. | `src/components/commerce/osklen-product/osklen-product-page.tsx:69` (shop UI, Hamlet) | Routed to the coordinator; not edited here. |
-| 3 | Every page with the header | 768 | Shop, Cart and Account pills hit 39 px tall (their 44 px `::after` extension is covered by the page content below the header from about y = 52). The logo hits 41 px. | `src/components/shell/header-actions.tsx`, `site-header.tsx` (shell) | Open. |
-| 4 | Every page with the bottom control bar | 390, 768 | The theme toggle in the bottom bar is 42 × 42. | controlbar (shell) | Open. |
-| 5 | /pre-launch, Korean | 768 | The chapter links 대화, 순환 and 홈 are narrower than 44 px (the shorter Korean labels; English is wide enough). | teaser chapter nav (shell) | Open. |
-| 6 | Cart, 390 | 390 | Header Cart pill hits 42 px wide. | `header-actions.tsx` | Open (with 3). |
+| 3 | Every page with the header | 768 | Shop, Cart and Account pills hit 39 px tall: the header (`#rp-header`, `overflow: hidden`, 48 px from md to lg) clips the bottom of their 11 px `::after`. The logo hits 41 px. | `src/components/shell/header-actions.tsx` (shell) | Pills fixed in #103 (extension leans up between md and lg: 44 px at 768; header pixel-identical at all widths). Logo open. |
+| 4 | Every page with the bottom control bar | 390, 768 | The bottom bar's targets are 42 × 42. | controlbar (shell) | Not a defect: the owner's own exception (22 Nov, `--bar-target` in globals.css: "just shrink it just a little to 42"). |
+| 5 | /pre-launch, Korean | 768 | The chapter links 순환 (38 px), 홈 (27 px) and 대화 (38 px) are narrower than 44 px; English labels are 55–100 px. The links sit edge to edge, so an invisible extension would only take area from the neighbours. | `src/components/teaser/chapter-nav.tsx` (shell) | Owner's call: the fix (`min-w-11`) widens the visible highlight on short Korean labels. |
+| 6 | Cart, 390 | 390 | Header Cart pill hits 42 px wide in the emulator. | `header-actions.tsx` | Likely an emulation artefact: on a coarse pointer the pill is `w-10` and its 2 px side extension makes 44; the headless browser did not report a coarse pointer. Check on a real phone. |
 
 ## Checked and ruled out
 

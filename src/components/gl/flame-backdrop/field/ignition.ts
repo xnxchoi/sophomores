@@ -30,7 +30,7 @@ function finite(value: number, nonnegative = false): void {
 export interface IgnitionLight {
   /** Emission multiplier over the resting glow. */
   readonly gain: number;
-  /** The pilot gate on the field's alpha (the reference's lit area until it first reaches settled size). */
+  /** The field's height share on the entry clock (the reference's lit area until it first reaches settled size). */
   readonly body: number;
   /** Share of the core's warm tint on the brightest pixels, luminance kept (0 = resting colour). */
   readonly warmth: number;
@@ -63,6 +63,12 @@ export function ignitionLight(progress: number): IgnitionLight {
     bandWarmth: MathUtils.lerp(from.bandWarmth, to.bandWarmth, t),
     bandTint: mixTint(from.bandTint, to.bandTint),
   };
+}
+
+/** The 25 Oct plume rise, the height share scroll scrubbing draws from progress (the gas shader's ignition UV). */
+export function riseHeight(progress: number): number {
+  const floor = FLAME_APPEARANCE.ignitionCatch.heightFloor;
+  return floor + (1 - floor) * MathUtils.smoothstep(progress, .18, .95);
 }
 
 /** Linear reference time; the shader owns the catch, rapid base spread and plume rise. */

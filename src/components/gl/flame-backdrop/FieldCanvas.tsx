@@ -28,6 +28,7 @@ import {
   IGNITION_TIMING,
   ignitionLight,
   RESTING_LIGHT,
+  riseHeight,
   INITIAL_IGNITION,
   latchReverseIntent,
   latestViewportIntersection,
@@ -156,6 +157,8 @@ function FieldPlane({
   const ignitionState = useRef(INITIAL_IGNITION);
   // 1 while the one-time entry clock plays the strike; eases to 0 (rest light) once scroll scrubbing takes over.
   const strikeShare = useRef(1);
+  // The field's height share (uIgnitionHeight): eased, so a scrub handover never shrinks and regrows.
+  const ignitionHeight = useRef(1);
   const viewport = useRef({ exposure: 0, reversing: false });
   const firstFrame = useRef(true);
   const failed = useRef(false);
@@ -187,7 +190,7 @@ function FieldPlane({
       uCssPixel: { value: 0 },
       uIgnitionProgress: { value: 1 },
       uViewportExposure: { value: 1 },
-      uCatchBody: { value: 1 },
+      uIgnitionHeight: { value: 1 },
       uCatchWarmth: { value: 0 },
       uCatchTint: { value: new Vector3(1, 1, 1) },
       uCatchBandWarmth: { value: 0 },
@@ -233,7 +236,10 @@ function FieldPlane({
         viewport.current.reversing
       );
       // The retained first-light frame is off screen: it rests now, so re-entry never opens on the strike's light.
-      if (ignitionState.current.scrubbing && bounds.top >= window.innerHeight) strikeShare.current = 0;
+      if (ignitionState.current.scrubbing && bounds.top >= window.innerHeight) {
+        strikeShare.current = 0;
+        ignitionHeight.current = riseHeight(ignitionState.current.progress);
+      }
       invalidate();
     };
     const scroll = (next: number) => {
@@ -384,15 +390,25 @@ function FieldPlane({
     // It belongs to the one-time entry: once scroll scrubbing takes over it eases to rest at the scrub's own response,
     // so a parked or reversing scroll never holds the strike's light.
     const strike = ignitionLight(ignition ? ignitionState.current.progress : 1);
-    // Off screen (not advancing) a scrub has nothing to ease in view: the retained first-light frame rests at once.
+    // A paused frame holds its value; the off-screen retained first-light frame is set to rest in measure().
     strikeShare.current = !ignitionState.current.scrubbing
       ? 1
       : advancing
         ? MathUtils.damp(strikeShare.current, 0, IGNITION_TIMING.scrubResponse, Math.min(frameDelta, .1))
-        : 0;
+        : strikeShare.current;
     const share = strikeShare.current;
     values.uEmissionGain.value = emissionGainAt(seconds) * MathUtils.lerp(RESTING_LIGHT.gain, strike.gain, share);
-    values.uCatchBody.value = MathUtils.lerp(RESTING_LIGHT.body, strike.body, share);
+    // Height: the measured strike size on entry; once scrubbing, eased toward the 25 Oct rise at the scrub's destination
+    // (the pilot floor plus the footer's exposure), not its moving progress, so the handover moves one way only.
+    const scrubTarget = IGNITION_TIMING.pilotProgress + MathUtils.clamp(viewport.current.exposure, 0, 1) * (1 - IGNITION_TIMING.pilotProgress);
+    ignitionHeight.current = !ignition
+      ? 1
+      : !ignitionState.current.scrubbing
+        ? Math.max(FLAME_APPEARANCE.ignitionCatch.heightFloor, strike.body)
+        : advancing
+          ? MathUtils.damp(ignitionHeight.current, riseHeight(scrubTarget), IGNITION_TIMING.scrubResponse, Math.min(frameDelta, .1))
+          : ignitionHeight.current;
+    values.uIgnitionHeight.value = ignitionHeight.current;
     values.uCatchWarmth.value = strike.warmth * share;
     values.uCatchTint.value.set(...strike.tint);
     values.uCatchBandWarmth.value = strike.bandWarmth * share;
@@ -407,6 +423,7 @@ function FieldPlane({
     renderer.current.domElement.dataset.breathingElapsed = seconds.toFixed(6);
     renderer.current.domElement.dataset.ignitionProgress =
       values.uIgnitionProgress.value.toFixed(6);
+    renderer.current.domElement.dataset.ignitionHeight = ignitionHeight.current.toFixed(6);
     renderer.current.domElement.dataset.footerExposure =
       values.uViewportExposure.value.toFixed(6);
     renderer.current.domElement.dataset.ignitionPhase = !ignition

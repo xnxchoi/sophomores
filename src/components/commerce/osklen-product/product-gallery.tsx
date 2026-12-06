@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState, type RefObject } from "react";
 import { useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowDownIcon, ArrowsOutSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/core/Button";
@@ -17,7 +18,11 @@ import type { ProductMedia } from "../product-page/_shared/content";
  * at a time, with a column of thumbnails on the left. Ours puts close at top left (our interaction rule; theirs is
  * top right). On desktop a click on a photo opens it too, unless the click ended a drag.
  */
-export function ProductGallery({ photos, label }: { photos: ProductMedia[]; label: string }) {
+/** The top's own shape per edition (owner, 6 Dec: a different top for each): `short` is Osklen's 80svh default, `standard` the
+ * window tall, `tall` Osklen's xl class (the window plus 10 rem), `framed` an inset row of rounded photos. */
+export type GalleryTop = "short" | "standard" | "tall" | "framed";
+
+export function ProductGallery({ photos, label, top = "standard" }: { photos: ProductMedia[]; label: string; top?: GalleryTop }) {
   const t = useTranslations("Customer.components_commerce_storefront");
   const row = useRef<HTMLUListElement>(null);
   const drag = useRef<{ x: number; left: number; moved: number } | null>(null);
@@ -31,11 +36,14 @@ export function ProductGallery({ photos, label }: { photos: ProductMedia[]; labe
       onPointerDown={(event) => { dragged.current = false; if (event.pointerType === "mouse" && row.current) drag.current = { x: event.clientX, left: row.current.scrollLeft, moved: 0 }; }}
       onPointerMove={(event) => { if (!drag.current || !row.current) return; const moved = event.clientX - drag.current.x; row.current.scrollLeft = drag.current.left - moved; if (Math.abs(moved) > 6) dragged.current = true; }}
       onPointerUp={() => { drag.current = null; }} onPointerLeave={() => { drag.current = null; }}
-      className="flex h-[min(80svh,calc(100vw*4/3))] cursor-grab overflow-x-auto overscroll-x-contain select-none [scrollbar-width:none] active:cursor-grabbing max-md:snap-x max-md:snap-mandatory md:h-[calc(100dvh-4.5rem)] [&::-webkit-scrollbar]:hidden">
+      data-top={top}
+      className={cn("flex h-[min(80svh,calc(100vw*4/3))] cursor-grab overflow-x-auto overscroll-x-contain select-none [scrollbar-width:none] active:cursor-grabbing max-md:snap-x max-md:snap-mandatory [&::-webkit-scrollbar]:hidden",
+        top === "short" ? "md:h-[80svh]" : top === "tall" ? "md:h-[calc(100dvh+10rem)]" : "md:h-[calc(100dvh-4.5rem)]",
+        top === "framed" && "gap-3 px-[30px] max-md:gap-0 max-md:px-0")}>
       {photos.map((photo, index) => <li key={photo.url + index} className="relative h-full shrink-0 max-md:w-full max-md:snap-start md:aspect-[3/4]">
         <img src={photo.url} alt={photo.alt ?? ""} draggable={false} loading={index < 2 ? "eager" : "lazy"}
           onClick={() => { if (!dragged.current) setViewing(index); }}
-          className="size-full rounded-md bg-muted object-cover md:cursor-zoom-in" />
+          className={cn("size-full bg-muted object-cover md:cursor-zoom-in", top === "framed" ? "rounded-[20px] max-md:rounded-md" : "rounded-md")} />
         {photo.credit && <UnsplashCredit credit={photo.credit} className="absolute bottom-3 left-3 rounded-full bg-background/75 px-2 text-foreground/80" />}
       </li>)}
     </ul>

@@ -58,7 +58,10 @@ export function OsklenProductPage({ product, offer, content, related, ticketName
     return { entry, photos: ownPhotos.length > 0 ? ownPhotos : staged ? [staged] : [] };
   });
   return <main className="pb-24 text-foreground">
-    <div data-tier={offer.editionKind} className={cn("relative", offer.editionKind === "premium" && "bg-foreground")}>
+    <div data-tier={offer.editionKind} className="relative isolate">
+      {/* Premium's dark ground starts below the fixed header band, so the wordmark and pills stay on the light page ground
+          (seen live 7 Dec: dark on dark at 768 and up). */}
+      {offer.editionKind === "premium" && <div aria-hidden="true" className="absolute inset-x-0 top-[72px] bottom-0 -z-10 bg-foreground" />}
       {photos.length > 0 ? <ProductGallery photos={photos} label={book("gallery")} top={top} /> : <div className="h-[calc(4.5rem+1rem)] md:h-[50dvh]" />}
       <div className={cn("relative z-10 flex flex-col gap-2 px-2 py-2.5 md:absolute md:gap-2.5 md:py-0 md:right-[15px] md:bottom-7 md:max-h-[calc(100dvh-102px)] md:w-[394px] md:overflow-y-auto md:px-0 xl:right-8", offer.editionKind === "premium" ? "max-md:bg-foreground" : "max-md:bg-muted")}>
         <Card>

@@ -582,6 +582,20 @@ export interface Product {
           id?: string | null;
         }[]
       | null;
+    /**
+     * Shown under the details, in this order. Leave empty to use this edition's default sections.
+     */
+    sections?:
+      | {
+          kind: 'cover' | 'yearbook' | 'membership' | 'ticket' | 'blend' | 'plate' | 'custom';
+          title?: string | null;
+          body?: string | null;
+          image?: (string | null) | Media;
+          id?: string | null;
+          blockName?: string | null;
+          blockType: 'edition-section';
+        }[]
+      | null;
     about?: {
       heading?: string | null;
       body?: {
@@ -3389,6 +3403,20 @@ export interface ProductsSelect<T extends boolean = true> {
               label?: T;
               note?: T;
               id?: T;
+            };
+        sections?:
+          | T
+          | {
+              'edition-section'?:
+                | T
+                | {
+                    kind?: T;
+                    title?: T;
+                    body?: T;
+                    image?: T;
+                    id?: T;
+                    blockName?: T;
+                  };
             };
         about?:
           | T

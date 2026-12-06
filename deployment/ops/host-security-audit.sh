@@ -79,16 +79,21 @@ if command -v ufw >/dev/null 2>&1 && ufw status verbose 2>/dev/null | grep -q '^
   else emit WARN firewall "ufw active, incoming default is not deny"; fi
 elif command -v nft >/dev/null 2>&1 && ruleset="$(nft list ruleset 2>/dev/null)"; then
   # The same chain must both hook input and carry policy drop. Families seen are reported, so the claim stays in scope.
+  # Keyed by family:table:chain, so same-named chains in different tables never overwrite each other. Only the base-chain
+  # declaration (the "type filter hook input" line) counts, and only the text before any rule comment.
   verdict="$(awk '
-    /^[[:space:]]*table /  { fam = $2 }
-    /^[[:space:]]*chain /  { chain = $2; hooked[chain] = 0; drop[chain] = 0; fams[chain] = fam; order[++n] = chain }
-    /type filter hook input/ { hooked[chain] = 1 }
-    /policy drop/          { drop[chain] = 1 }
+    /^[[:space:]]*table / { fam = $2; tbl = $3 }
+    /^[[:space:]]*chain /  { cur = fam ":" tbl ":" $2; if (!(cur in known)) { known[cur] = 1; order[++n] = cur } }
+    /^[[:space:]]*type filter hook input/ {
+      decl = $0; sub(/ comment.*/, "", decl)
+      hooked[cur] = 1
+      if (decl ~ /policy drop;/) drop[cur] = 1
+    }
     END {
       ok = ""; seen = ""
       for (i = 1; i <= n; i++) { c = order[i]
-        if (hooked[c]) seen = seen " " fams[c]
-        if (hooked[c] && drop[c]) ok = ok " " fams[c] }
+        if (hooked[c]) seen = seen " " c
+        if (hooked[c] && drop[c]) ok = ok " " c }
       if (ok != "") print "OK" ok; else print "NO" seen
     }' <<<"$ruleset")"
   case "$verdict" in
@@ -124,7 +129,7 @@ fi
 if [ ! -r "$SUDOERS" ]; then emit UNKNOWN sudoers-nopasswd "cannot read the main sudoers file; nothing inspected"
 else
   files=("$SUDOERS"); unread=0
-  incs="$(grep -E '^[#@]includedir ' "$SUDOERS" 2>/dev/null | awk '{ print $2 }')"
+  incs="$(grep -E '^[[:space:]]*[#@]includedir[[:space:]]' "$SUDOERS" 2>/dev/null | awk '{ print $2 }')"
   for d in $SUDOERS_DIR $incs; do
     if [ ! -r "$d" ]; then unread=1; continue; fi
     for f in "$d"/*; do
@@ -132,40 +137,48 @@ else
       if [ -r "$f" ]; then files+=("$f"); else unread=1; fi
     done
   done
+  # Include coverage is computed first, so NOPASSWD cannot be called absent while an include is uninspected. One include
+  # grammar everywhere (indented or not); an includedir with an uninspected target is labelled, never silently skipped.
+  okdirs=" $SUDOERS_DIR $incs "
+  uninsp="$(awk -v ok="$okdirs" '/^[[:space:]]*[#@](include|includedir)[[:space:]]/ { if (index(ok, " " $2 " ") == 0) n++ } END { print n + 0 }' "${files[@]}" 2>/dev/null)"; rc1=$?
+  total="$(awk '/^[[:space:]]*[#@](include|includedir)[[:space:]]/ { n++ } END { print n + 0 }' "${files[@]}" 2>/dev/null)"; rc2=$?
   # Each file is read on its own, so a read error is never swallowed by a pipeline. Comment lines are not rules.
   n=0
   for f in "${files[@]}"; do
     c="$(awk '!/^[[:space:]]*#/ && /NOPASSWD/ { k++ } END { print k + 0 }' "$f" 2>/dev/null)"; rc=$?
     if [ "$rc" != 0 ]; then unread=1; else n=$((n + c)); fi
   done
+  if [ "$rc1" != 0 ] || [ "$rc2" != 0 ]; then coverage_ok=0; coverage_msg="include directives could not be read"
+  elif [ "$uninsp" -gt 0 ]; then coverage_ok=0; coverage_msg="$uninsp include directive(s) name files that were not inspected"
+  elif [ "$unread" = 1 ]; then coverage_ok=0; coverage_msg="every include names an inspected directory, but some files were unreadable"
+  else coverage_ok=1; coverage_msg="$total include directive(s), all naming inspected directories"; fi
   if [ "$n" -gt 0 ]; then emit WARN sudoers-nopasswd "$n NOPASSWD rule line(s) across ${#files[@]} readable file(s); review with the owner"
-  elif [ "$unread" = 1 ]; then emit UNKNOWN sudoers-nopasswd "no NOPASSWD in the readable files, but some policy files were unreadable"
+  elif [ "$coverage_ok" = 0 ]; then emit UNKNOWN sudoers-nopasswd "NOPASSWD not confirmed absent: policy coverage is incomplete"
   else emit PASS sudoers-nopasswd "no NOPASSWD rules in ${#files[@]} readable file(s)"; fi
-  # Include directives, indented or not, in the files read. A directive is covered only when it names a directory read above.
-  okdirs=" $SUDOERS_DIR $incs "
-  uninsp="$(awk -v ok="$okdirs" '/^[[:space:]]*[#@](include|includedir)[[:space:]]/ { if (index(ok, " " $2 " ") == 0) n++ } END { print n + 0 }' "${files[@]}" 2>/dev/null)"; rc1=$?
-  total="$(awk '/^[[:space:]]*[#@](include|includedir)[[:space:]]/ { n++ } END { print n + 0 }' "${files[@]}" 2>/dev/null)"; rc2=$?
-  if [ "$rc1" != 0 ] || [ "$rc2" != 0 ]; then emit UNKNOWN sudoers-coverage "include directives could not be read"
-  elif [ "$uninsp" -gt 0 ]; then emit UNKNOWN sudoers-coverage "$uninsp include directive(s) name files that were not inspected"
-  elif [ "$unread" = 1 ]; then emit UNKNOWN sudoers-coverage "every include directive names an inspected directory, but some files were unreadable"
-  else emit PASS sudoers-coverage "$total include directive(s), all naming inspected directories"; fi
+  if [ "$coverage_ok" = 1 ]; then emit PASS sudoers-coverage "$coverage_msg"; else emit UNKNOWN sudoers-coverage "$coverage_msg"; fi
 fi
 
 # 6. Unattended security updates, from the effective apt configuration: the periodic upgrade is on, the package is fully
 #    installed (not config-files only), and the daily timer is enabled.
 if ! command -v apt-config >/dev/null 2>&1; then emit UNKNOWN auto-updates "apt-config is not installed"
 else
-  cfg="$(apt-config dump 2>/dev/null)"
+  cfg="$(apt-config dump 2>/dev/null)"; cfg_rc=$?
+  if [ "$cfg_rc" != 0 ]; then emit UNKNOWN auto-updates "apt-config could not dump its effective configuration"; fi
   periodic="$(sed -nE 's/^APT::Periodic::Unattended-Upgrade "([^"]*)";.*/\1/p' <<<"$cfg" | tail -1)"
   enable_v="$(sed -nE 's/^APT::Periodic::Enable "([^"]*)";.*/\1/p' <<<"$cfg" | tail -1)"
-  pkg="$(dpkg-query -W -f='${Status}' unattended-upgrades 2>/dev/null)"
-  timer_on="$(systemctl is-enabled apt-daily-upgrade.timer 2>/dev/null)"; timer_act="$(systemctl is-active apt-daily-upgrade.timer 2>/dev/null)"
+  pkg="$(dpkg-query -W -f='${Status}' unattended-upgrades 2>/dev/null)"; pkg_rc=$?
+  timer_on="$(systemctl is-enabled apt-daily-upgrade.timer 2>/dev/null)"; en_rc=$?
+  timer_act="$(systemctl is-active apt-daily-upgrade.timer 2>/dev/null)"; act_rc=$?
+  # A query that fails to run is not a state: it is labelled, so the verdict below cannot read it as "off" or "absent".
+  if [ -z "$timer_on" ] || [ -z "$timer_act" ]; then q_failed=1; else q_failed=0; fi
+  if [ "$pkg_rc" != 0 ] && [ -z "$pkg" ]; then pkg="query-failed"; fi
   # Labels only: the raw configuration values are not printed.
   up_lbl=off; [ "$periodic" = 1 ] && up_lbl=on; [ -z "$periodic" ] && up_lbl=unset
   en_lbl=on; [ "$enable_v" = 0 ] && en_lbl=off; [ -z "$enable_v" ] && en_lbl=unset
   pk_lbl="not fully installed"; [ "$pkg" = "install ok installed" ] && pk_lbl=installed
   tm_lbl="not active"; [ "$timer_on" = enabled ] && [ "$timer_act" = active ] && tm_lbl="enabled and active"
-  if [ "$up_lbl" = on ] && [ "$en_lbl" = on ] && [ "$pk_lbl" = installed ] && [ "$tm_lbl" = "enabled and active" ]; then
+  if [ "$q_failed" = 1 ]; then emit UNKNOWN auto-updates "the systemd timer query did not return a state; daily timer not confirmed"
+  elif [ "$up_lbl" = on ] && [ "$en_lbl" = on ] && [ "$pk_lbl" = installed ] && [ "$tm_lbl" = "enabled and active" ]; then
     emit PASS auto-updates "periodic upgrade on, package installed, timer enabled and active"
   else emit WARN auto-updates "periodic upgrade $up_lbl, periodic enable $en_lbl, package $pk_lbl, daily timer $tm_lbl"; fi
 fi

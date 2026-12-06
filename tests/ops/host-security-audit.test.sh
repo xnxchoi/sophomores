@@ -89,6 +89,12 @@ CASE="daily apt timer not active"; fixture "$R"; stub systemctl 'case "$*" in *i
 CASE="apt periodic enable overridden to 0"; fixture "$R"; stub apt-config 'printf "%s\n" "APT::Periodic::Unattended-Upgrade \"1\";" "APT::Periodic::Enable \"0\";"'; run "$R"; exitis 0; expect auto-updates WARN
 CASE="nftables input chain without drop"; fixture "$R"; stub ufw 'echo "Status: inactive"'; stub nft 'printf "%s\n" "table inet filter {" "  chain input {" "    type filter hook input priority 0; policy accept;" "  }" "}"'; run "$R"; exitis 0; expect firewall WARN
 CASE="nftables input chain with drop"; fixture "$R"; stub ufw 'echo "Status: inactive"'; stub nft 'printf "%s\n" "table inet filter {" "  chain input {" "    type filter hook input priority 0; policy drop;" "  }" "}"'; run "$R"; exitis 0; expect firewall PASS
+CASE="policy drop only inside a rule comment"; fixture "$R"; stub ufw 'echo "Status: inactive"'; stub nft 'printf "%s\n" "table inet filter {" "  chain input {" "    type filter hook input priority 0; policy accept;" "    tcp dport 22 accept comment \"policy drop;\"" "  }" "}"'; run "$R"; exitis 0; expect firewall WARN
+CASE="same-named chains in two tables"; fixture "$R"; stub ufw 'echo "Status: inactive"'; stub nft 'printf "%s\n" "table inet filter {" "  chain input {" "    type filter hook input priority 0; policy drop;" "  }" "}" "table ip other {" "  chain input {" "    type filter hook input priority 0; policy accept;" "  }" "}"'; run "$R"; exitis 0; expect firewall PASS
+CASE="NOPASSWD not confirmed absent under an uninspected include"; fixture "$R"; echo "#includedir /etc/sudoers.other" > "$R/sudoers.d/deploy"; run "$R"; exitis 0; expect sudoers-nopasswd UNKNOWN
+CASE="indented includedir is traversed, its NOPASSWD found"; fixture "$R"; mkdir -p "$R/extra"; echo "deploy ALL=(ALL) NOPASSWD: /usr/bin/x" > "$R/extra/deploy"; printf '%s\n' "  #includedir $R/extra" >> "$R/sudoers"; run "$R"; exitis 0; expect sudoers-nopasswd WARN
+CASE="systemd timer query returns no state"; fixture "$R"; stub systemctl 'exit 1'; run "$R"; exitis 0; expect auto-updates UNKNOWN
+CASE="apt-config fails to run"; fixture "$R"; stub apt-config 'exit 1'; run "$R"; exitis 0; expect auto-updates UNKNOWN
 
 echo "pass $pass"; echo "fail $fail"
 [ "$fail" = 0 ]

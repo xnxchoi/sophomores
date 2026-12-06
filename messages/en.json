@@ -2152,6 +2152,7 @@
       "requestCancel": "Request cancellation",
       "requestReturn": "Request a return",
       "reportItemProblem": "Report a problem with your item",
+      "defectOnlyNote": "This edition is made for you, so we can't take it back for a change of mind. If it arrived damaged or wrong, report it here.",
       "kindLabel": "Return or exchange",
       "kind": {
         "return": "Return",
@@ -2174,7 +2175,7 @@
       "unavailable": {
         "shipped": "Your order has shipped, so it can’t be cancelled. You can request a return once it arrives.",
         "closed": "You can’t request a cancellation or return for this order.",
-        "personalised-edition": "This edition is made for you, so we can't take it back for a change of mind. If it arrived damaged or wrong, report it here.",
+        "personalised-edition": "This edition is made for you, so we can't take it back for a change of mind.",
         "not-refundable-product": "This item can’t be returned."
       },
       "returnUntil": "You can request a return until {date}."

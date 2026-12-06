@@ -112,8 +112,9 @@ export function OrderAfterSale({ orderID, principal }: { orderID: string; princi
   const money = (amount: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "KRW" }).format(amount);
   const { request } = afterSale;
   const offered = afterSale.action;
-  const defectOnly = afterSale.defectOnly === true;
+  const defectOnly = offered === "return" && afterSale.defectOnly === true;
   const blocked = !offered && afterSale.unavailable ? afterSale.unavailable : null;
+  const availabilityNote = defectOnly ? t("defectOnlyNote") : blocked ? t(`unavailable.${blocked}`) : null;
   if (!request && !offered && !blocked) return null;
   // A cancellation unless a return is offered or the item can't come back. "closed" is a passed cancellation cutoff
   // (guest tickets cancel only; Toss lane msg_0b8de686f0a7), so it stays on the cancellation side.
@@ -177,10 +178,10 @@ export function OrderAfterSale({ orderID, principal }: { orderID: string; princi
         </div>
       </form>
       : <div className="mt-5 grid justify-items-start gap-2">
-        <ArcButton ref={trigger} type="button" variant="secondary" disabled={!offered} aria-describedby={blocked || defectOnly ? "after-sale-unavailable" : undefined} onClick={start}>
+        <ArcButton ref={trigger} type="button" variant="secondary" disabled={!offered} aria-describedby={availabilityNote ? "after-sale-unavailable" : undefined} onClick={start}>
           {defectOnly ? t("reportItemProblem") : returnSide ? t("requestReturn") : t("requestCancel")}
         </ArcButton>
-        {(blocked || defectOnly) && <p id="after-sale-unavailable" className="text-sm leading-relaxed text-muted-foreground">{t(`unavailable.${blocked ?? "personalised-edition"}`)}</p>}
+        {availabilityNote && <p id="after-sale-unavailable" className="text-sm leading-relaxed text-muted-foreground">{availabilityNote}</p>}
         {offered === "return" && afterSale.returnUntil && <p className="text-sm text-muted-foreground">{t("returnUntil", { date: date(afterSale.returnUntil) })}</p>}
       </div>)}
   </section>;

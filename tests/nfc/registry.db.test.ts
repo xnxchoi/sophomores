@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -54,7 +55,22 @@ test("NFC registry: stock from a station bundle, bind, refuse the readback repla
   await drizzle.execute(sql`INSERT INTO users (id) VALUES (${member})`);
   await drizzle.execute(sql`INSERT INTO admins VALUES (${actor})`);
   await drizzle.transaction(async (db) => migration.up({ db, payload, req: await createLocalReq({}, payload) }));
-  const req = () => createLocalReq({}, payload);
+  // The registry's own writer: a non-superuser role with the grants in deployment/ops/nfc-registry-role.sql,
+  // CONNECTION LIMIT 1, on its own pool. Setup above stays on the owner; every NFC write goes through this.
+  const writerRole = "sophomores_nfc_registry";
+  await control.query(`CREATE ROLE ${writerRole} LOGIN CONNECTION LIMIT 1`);
+  const grants = readFileSync(new URL("../../deployment/ops/nfc-registry-role.sql", import.meta.url), "utf8")
+    .split("\n").filter((line) => line.startsWith("GRANT ")).join("\n").replaceAll(':"db"', `"${database}"`);
+  await control.query(grants);
+  const writerOptions = { connectionString: `postgres://${writerRole}@127.0.0.1:${port}/${database}`, max: 1,
+    options: "-c statement_timeout=10000 -c lock_timeout=8000" };
+  const writer = await getPayload({ key: randomUUID(), config: buildConfig({
+    secret: randomUUID(), telemetry: false, admin: { disable: true, user: "admins" }, typescript: { autoGenerate: false },
+    db: postgresAdapter({ pool: writerOptions, idType: "uuid", push: false }),
+    collections: [{ slug: "users", fields: [] }, { slug: "admins", auth: true, fields: [] }, ...nfcCollections],
+  }) });
+  t.after(async () => { await capturePayloadTestLifecycle(writer)(); });
+  const req = () => createLocalReq({}, writer);
   const counts = async () => (await control.query(`SELECT
       (SELECT count(*)::int FROM nfc_cards) AS cards, (SELECT count(*)::int FROM nfc_card_epochs) AS epochs,
       (SELECT count(*)::int FROM nfc_card_events) AS events`)).rows[0];

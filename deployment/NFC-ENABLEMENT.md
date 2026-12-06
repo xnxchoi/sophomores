@@ -73,9 +73,18 @@ docker run --rm -it --pull=never --init --read-only --tmpfs /tmp:size=64m --netw
   as `--app-uid`, so a layout the app can't read fails here, before any row. It refuses
   to write any row unless every key in the bundle is present and matches. Each card's
   counter starts at the station's verified readback, so a captured readback URL never
-  passes as a tap. The env file carries the database and auth names of the key job's
-  `queue-read.env` (`kj-guard.sh` `check_env_file`) plus `NFC_TAP_FINGERPRINT_SECRET` and
-  `NFC_TAP_KEY_FILE`; confirm the set in a dry run against a non-production database.
+  passes as a tap.
+  - **Writer identity.** Registration writes card, epoch and audit rows, so it cannot use the read-only
+    `sophomores_key_grant_read` role. It uses `sophomores_nfc_registry`: LOGIN, CONNECTION LIMIT 1, with only the
+    grants in `deployment/ops/nfc-registry-role.sql` (read users/admins and the NFC tables; write the NFC tables;
+    column-level UPDATE on `users.id` for the row locks; no DELETE, TRUNCATE or DDL). The verifier is set on the
+    host, never in SQL. Hardy runs the SQL once, as the owner, after the migrations.
+  - **Env file.** `registry.env` holds `DATABASE_URI` for that role, `NFC_TAP_FINGERPRINT_SECRET` and
+    `NFC_TAP_KEY_FILE`. Owner `1000:1000` (the app uid), mode `0400`, mounted read-only, loaded in-process with
+    `node --env-file`. Never `docker --env-file`, and never shared with the key job.
+  - **Proof.** `tests/nfc/registry.db.test.ts` runs stock, bind and revoke as this role on a disposable Postgres
+    (owner for setup only) and passes. It does not yet prove the documented `docker run` command with a
+    production-equivalent `registry.env`; that run is a separate step on a non-production database.
 
 ```sh
 docker run --rm -it --pull=never --init --read-only --tmpfs /tmp:size=64m --network "$DBNET" \

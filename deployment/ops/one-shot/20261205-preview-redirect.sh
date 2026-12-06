@@ -3,6 +3,8 @@
 # -> https://shop.sophomores.co, same path and query, 302 first. The whole gated preview vhost is replaced; the preview app,
 # its DB, the AR trial and the phone receiver keep running (stopping them is a separate decision). Written into the SAME
 # INODE of the single-file bind mount; nginx -t, reload; any failure restores the original bytes and checks them.
+# Rebased 6 Dec on installer G2's preview file (c8a5e591): run D only after G2 is live. Every server keeps G2's NFC refusal
+# (an empty no-store 400 before the redirect), so a redirect never reflects an NFC target.
 #   sudo bash 20261205-preview-redirect.sh [--check]       apply (302)
 #   sudo bash 20261205-preview-redirect.sh --permanent     302 -> 301, a day or more later (a 301 is cached by browsers)
 set -Eeuo pipefail
@@ -10,8 +12,8 @@ umask 077
 export TZ=Asia/Seoul
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONF=/var/lib/sophomores-ops/preview-vps-20261015/sophomores-preview.conf
-BASE_SHA=c53ce595826fb80683df4303e22718e9d8034532d858ca0cc777f80452c500cb     # c53ce595: cache headers, cookie strip, CSP report-only (the combined install)
-NEW_SHA=b8b05075ad4cfc80d1c820d843f1ea8086676eb1bbc0bc86e52fa9d657013e13
+BASE_SHA=c8a5e591255a4752a8dcd77984d27f33afa55829cb7afc09b3403211f9f029c7     # c8a5e591: the combined install plus G2's NFC refusal (installer G2, 6 Dec)
+NEW_SHA=82034c562283b8875db77d8de83d9e921c05d2ffe1fd357bc4cc5afcc8e5327e
 OPS=/var/lib/sophomores-ops/preview-redirect-20261205
 RUN="$OPS/run-$(date -u +%Y%m%dT%H%M%SZ)"; RECEIPT="$RUN/receipt.txt"
 MODE=apply; case "${1:-}" in "") ;; --check) MODE=check ;; --permanent) MODE=permanent ;; *) echo "preview-redirect: FAIL: unknown argument"; exit 1 ;; esac
@@ -128,6 +130,15 @@ sleep 2
 [ "$(code --resolve shop.preview.sophomores.co:443:127.0.0.1 "https://shop.preview.sophomores.co/p?q=2")" = "$WANT" ] || die "shop.preview does not answer $WANT"
 [ "$(loc --resolve shop.preview.sophomores.co:443:127.0.0.1 "https://shop.preview.sophomores.co/p?q=2")" = "https://shop.sophomores.co/p?q=2" ] || die "shop.preview redirects to the wrong place"
 [ "$(code http://127.0.0.1/.well-known/acme-challenge/none -H 'Host: preview.sophomores.co')" = 404 ] || die "the ACME challenge path on port 80 is not served (renewal would break)"
+# NFC targets stay refused (empty no-store 400, no Location) on every preview server, before the redirect (G2's rule).
+T="/nfc/Zr0000000000000000000A?picc=00000000000000000000000000000000&cmac=0000000000000000"
+for u in https://preview.sophomores.co https://shop.preview.sophomores.co http://preview.sophomores.co; do
+  h="${u#*://}"; p=443; [ "${u%%:*}" = http ] && p=80
+  r="$(curl -s --max-time 10 --path-as-is --resolve "$h:$p:127.0.0.1" -o "$RUN/nfc.body" -D "$RUN/nfc.head" -w '%{http_code}' --request-target "$T" "$u/")" || r=000
+  [ "$r" = 400 ] && [ ! -s "$RUN/nfc.body" ] && grep -qi '^cache-control:.*no-store' "$RUN/nfc.head" && ! grep -qi '^location:' "$RUN/nfc.head" ||
+    die "an NFC target on $u is not an empty no-store 400 (status $r)"
+done
+rm -f "$RUN/nfc.body" "$RUN/nfc.head"
 cert_ok preview.sophomores.co preview.sophomores.co && cert_ok shop.preview.sophomores.co preview.sophomores.co || die "the served preview certificate changed"
 others_ok || die "production is not ready on both hosts after the change, or hideaway changed"
 [ "$(stat -c %i "$CONF")" = "$INO" ] || die "the vhost file changed inode"

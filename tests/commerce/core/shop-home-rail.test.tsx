@@ -28,6 +28,7 @@ test("the shop home rail holds all five editions and no plain-line list", async 
   const { createRoot } = await import("react-dom/client");
   const { EnglishMessages } = await import("../../fixtures/english-messages");
   const { Storefront } = await import("@/components/commerce/storefront/storefront");
+  const { readProductPageContent } = await import("@/components/commerce/product-page/_shared/content");
 
   const names = ["Book only", "édition personnelle", "Premium", "édition privée", "édition sur mesure"];
   const prices = [35000, 82000, 329000, 189000, 399000];
@@ -39,7 +40,11 @@ test("the shop home rail holds all five editions and no plain-line list", async 
   const container = w.document.getElementById("root")!;
   const root = createRoot(container);
   await act(async () => {
-    root.render(createElement(EnglishMessages, null, createElement(Storefront, { shop, contents: {} })));
+    // Each edition has a stage photograph and no product images: the card must still show a photograph (as the PDP does).
+    const contents = Object.fromEntries(names.map((_, index) => [
+      "edition-" + index, { ...readProductPageContent(null), stageArt: { url: "https://images.example.test/edition-" + index + ".jpg", alt: "" } },
+    ]));
+    root.render(createElement(EnglishMessages, null, createElement(Storefront, { shop, contents })));
   });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
 
@@ -49,6 +54,8 @@ test("the shop home rail holds all five editions and no plain-line list", async 
   assert.equal(lists.length, 1, "the editions sit on one rail; no plain-line list follows it");
   // Rail items are the snap-start cards; the plain lines that used to follow carry no snap-start.
   assert.equal(lists[0].querySelectorAll(":scope > li.snap-start").length, names.length, "every edition is a rail card");
+  const cardsWithPhoto = lists[0].querySelectorAll(":scope > li.snap-start img").length;
+  assert.equal(cardsWithPhoto, names.length, "every rail card shows its photograph, not an empty plate");
 
   await act(async () => { root.unmount(); });
 });

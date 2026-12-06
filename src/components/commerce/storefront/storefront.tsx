@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { EditionsRail, HeroCaption } from "./storefront-motion";
 import { UnsplashCredit } from "@/components/core/UnsplashCredit/UnsplashCredit";
 import { labelledSeedArt, productPhotos, readProductPageContent, type ProductMedia, type ProductPageContent } from "@/components/commerce/product-page/_shared/content";
+import { stagePhoto } from "@/components/commerce/product-page/product-page";
 
 type Listed = Extract<CommerceEditionShop, { status: "displayable" }>["products"][number];
 
@@ -35,12 +36,17 @@ export function Storefront({ shop, contents }: { shop: Extract<CommerceEditionSh
   const hero = staged.find(({ art }) => !art?.credit) ?? staged[0];
   // Every edition is on the rail, as Osklen's home lists its products (owner, 6 Dec: "nothing of the old list left"). An
   // edition without a photograph of its own shows the plain plate its card already draws, never a line under the rail.
-  const cards = listed.map((item) => ({ ...item, photos: productPhotos(item.entry.product.images, item.content) }));
-  return <main className="pb-24 text-foreground">
+  // The card shows the same photograph as the product page: its own images, else the stage art or first image (stagePhoto).
+  const cards = listed.map((item) => {
+    const own = productPhotos(item.entry.product.images, item.content);
+    const stage = stagePhoto(item.entry.product, item.content.stageArt);
+    return { ...item, photos: own.length > 0 ? own : stage ? [stage] : [] };
+  });
+  return <main className="pb-10 text-foreground">
     <h1 className="sr-only">{t("title")}</h1>
     {hero?.art && <Hero art={hero.art} title={contents[hero.entry.product.productID]?.shelfTitle ?? hero.entry.product.title}
       href={productHref(hero.entry)} label={t("seeDetails")} />}
-    <section aria-labelledby="storefront-editions" className={cn(hero?.art ? "pt-14 max-md:pt-10" : "pt-[6.5rem] max-md:pt-24")}>
+    <section aria-labelledby="storefront-editions" className={cn(hero?.art ? "pt-20 max-md:pt-16" : "pt-[7.5rem] max-md:pt-28")}>
       <div className="flex items-baseline justify-between gap-6 px-[30px] max-md:px-4">
         <h2 id="storefront-editions" className="text-[22px] leading-[1.1] font-medium tracking-[-0.02em] max-md:text-[17px]">{t("heading")}</h2>
         <Link href="/shop/editions" className="group/focus inline-flex min-h-11 items-center text-[13px] transition-opacity hover:opacity-70">

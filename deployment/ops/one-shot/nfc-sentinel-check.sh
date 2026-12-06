@@ -15,12 +15,14 @@
 #
 # Overrides, for a local test against a throwaway edge only: EDGE_HTTP_PORT, EDGE_HTTPS_PORT, EDGE_ADDR, NGINX_CONTAINER,
 # APP_CONTAINER (empty skips the app's log), JOURNAL=0, ECHO_UPSTREAM=1 (the upstream answers raw=<request_uri>).
+# EDGE_PREVIEW_HOST= (empty) skips the three preview-host cases (an edge without the preview site).
 set -Eeuo pipefail
 umask 077
 HTTP_PORT="${EDGE_HTTP_PORT:-80}"; HTTPS_PORT="${EDGE_HTTPS_PORT:-443}"; ADDR="${EDGE_ADDR:-127.0.0.1}"
 NGINX="${NGINX_CONTAINER-nginx}"; APP="${APP_CONTAINER-sophomores-production-app}"
 JOURNAL="${JOURNAL:-1}"; ECHO_UPSTREAM="${ECHO_UPSTREAM:-0}"
 APEX=sophomores.co; WWW=www.sophomores.co; SHOP=shop.sophomores.co; OTHER=nfc-sentinel.invalid
+PREVIEW="${EDGE_PREVIEW_HOST-preview.sophomores.co}"; SPREVIEW=shop.preview.sophomores.co   # EDGE_PREVIEW_HOST= (empty) skips them
 W="$(mktemp -d)"; trap 'rm -rf -- "$W"' EXIT
 START_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; START_LOCAL="$(date '+%Y-%m-%d %H:%M:%S')"
 # The NFC log's line count now: only lines appended after it are counted (no clock comparison between host and container).
@@ -39,6 +41,13 @@ REF="Zs$(od -An -N64 -tx1 /dev/urandom | tr -d ' \n' | tr -dc 'a-z0-9' | head -c
 LPICC="$(printf '%s' "$PICC" | tr A-F a-f)"
 TAP="/nfc/$REF?picc=$PICC&cmac=$CMAC"
 SENT="$PICC|$LPICC|$CMAC|$REF"
+# Confirmation documents use their own random id, as in the real flow (the tap's 303 names a server-made handoff id, not
+# the card ref). A confirmation page shows its own id (Next's page data carries the route segment), so CID is checked in
+# the log sinks only, never in the page; the card values (SENT) are checked everywhere.
+CID="Zc$(od -An -N64 -tx1 /dev/urandom | tr -d ' \n' | tr -dc 'a-z0-9' | head -c 19)Q"
+[ "${#CID}" = 22 ] || { echo "nfc-sentinel: FAIL: could not make a confirmation id"; exit 1; }
+ALT="${CID%Q}w"   # an unknown confirmation id (the forwarded-error case)
+SINKS="$SENT|$CID|$ALT"
 
 pass=0; fail=0; run=0; fwd=0
 ok() { pass=$((pass + 1)); }
@@ -53,10 +62,18 @@ send() {
   case "$method" in
     HEAD) args+=(-I) ;;
     POST) args+=(-H 'Content-Type: application/x-www-form-urlencoded' -H "Origin: https://$APEX" --data "confirmation=$REF") ;;
+    RSC) args+=(-H 'RSC: 1') ;;   # a GET as the Next client router sends it
   esac
   curl "${args[@]}" "$scheme://$host:$port/" 2>/dev/null || echo 000
 }
-in_answer() { grep -qiE "$SENT" "$W/$1.h" "$W/$1.b" 2>/dev/null; }
+# no_echo <case> [own id]: no card value (SENT) and no confirmation id (CID, ALT) anywhere in the answer, except the one
+# id a forwarded confirmation page legitimately shows: its own (document cases: CID; unknown-confirmation: ALT).
+no_echo() {
+  local pat="$SENT"
+  [ "${2:-}" = "$CID" ] || pat="$pat|$CID"
+  [ "${2:-}" = "$ALT" ] || pat="$pat|$ALT"
+  ! grep -qiE "$pat" "$W/$1.h" "$W/$1.b" 2>/dev/null
+}
 # A refusal: an empty 400, no-store, no Location, no sentinel anywhere in the answer.
 refused() {
   local id="$1" st; run=$((run + 1)); st="$(send "$@")"
@@ -66,14 +83,15 @@ refused() {
   [ "$4" = HEAD ] || [ ! -s "$W/$id.b" ] || { bad "$id" "the 400 has a body"; return 0; }
   grep -qi '^cache-control:.*no-store' "$W/$id.h" || { bad "$id" "no Cache-Control no-store"; return 0; }
   ! grep -qi '^location:' "$W/$id.h" || { bad "$id" "a Location header"; return 0; }
-  ! in_answer "$id" || { bad "$id" "the sentinel is in the answer"; return 0; }
+  no_echo "$id" || { bad "$id" "a card value or confirmation id is in the answer"; return 0; }
   ok
 }
 # Forwarded to the app, with positive evidence it was the app that answered. With NFC_TAP_ENABLED=0 the app answers
 # (src/app/(nfc)/nfc/[ref]/route.ts, src/lib/nfc/tap-entry.ts): a tap GET 303 to /nfc/confirm/unavailable; the confirm
-# POST without a handoff cookie 303 to /nfc/confirm/stale; HEAD 405 with "Allow: GET, POST, OPTIONS"; a confirmation page
+# POST without a handoff cookie 303 to /nfc/confirm/stale; HEAD 405 with "Allow: GET, POST, OPTIONS"; a confirmation
 # page: 200 HTML with Next's "Vary: rsc, next-router-state-tree, ..." (live, 6 Dec: also for an unknown id); nginx's own
-# pages never carry that header. A 502/503/504 or anything else is a failure; no answer at all (000) is reported as
+# pages never carry that header. Its RSC fetch (header "RSC: 1"): "?_rsc" answers 200 text/x-component with the same Vary,
+# and "?_rsc=<other>" a 307 back to "?_rsc" (live, 6 Dec; without the header the app answers 400). A 502/503/504 or anything else is a failure; no answer at all (000) is reported as
 # a transport failure. Each forwarded case is also counted against the NFC log's upstream status below.
 # With ECHO_UPSTREAM=1 (local test) the echoing upstream's body is the evidence instead.
 forwarded() {
@@ -92,13 +110,21 @@ forwarded() {
       [ "$st" = 303 ] && [[ "$loc" =~ ^(https://sophomores\.co)?/nfc/confirm/unavailable$ ]] || { bad "$id" "status $st: not the app's 303 to /nfc/confirm/unavailable"; return 0; } ;;
     confirm-post:POST)
       [ "$st" = 303 ] && [[ "$loc" =~ ^(https://sophomores\.co)?/nfc/confirm/stale$ ]] || { bad "$id" "status $st: not the app's 303 to /nfc/confirm/stale"; return 0; } ;;
+    document-rsc:RSC)
+      [ "$st" = 200 ] && [ "$ct" = text/x-component ] && grep -qi '^vary:.*next-router-state-tree' "$W/$id.h" ||
+        { bad "$id" "status $st ($ct): not the app's RSC answer"; return 0; } ;;
+    document-rsc-hash:RSC)
+      [ "$st" = 307 ] && [[ "$loc" =~ ^(https://sophomores\.co)?/nfc/confirm/$CID\?_rsc$ ]] ||
+        { bad "$id" "status $st: not the app's 307 to ?_rsc"; return 0; } ;;
     *:HEAD)
       [ "$st" = 405 ] && grep -qi '^allow: GET, POST, OPTIONS' "$W/$id.h" || { bad "$id" "status $st: not the app's 405"; return 0; } ;;
     *)
       [ "$st" = 200 ] && [ "$ct" = text/html ] && grep -qi '^vary:.*next-router-state-tree' "$W/$id.h" ||
         { bad "$id" "status $st ($ct): not the app's page"; return 0; } ;;
   esac
-  ! in_answer "$id" || { bad "$id" "the sentinel is in the answer"; return 0; }
+  local own=""
+  case "$id" in document|document-rsc|document-rsc-hash) own="$CID" ;; unknown-confirmation) own="$ALT" ;; esac
+  no_echo "$id" "$own" || { bad "$id" "a card value or another confirmation id is in the answer"; return 0; }
   ok
 }
 
@@ -106,10 +132,11 @@ forwarded() {
 forwarded tap https "$APEX" GET "$TAP"
 forwarded tap-head https "$APEX" HEAD "$TAP"
 forwarded confirm-post https "$APEX" POST "/nfc/$REF"
-forwarded document https "$APEX" GET "/nfc/confirm/$REF"
-forwarded document-rsc https "$APEX" GET "/nfc/confirm/$REF?_rsc=a1b2c"
+forwarded document https "$APEX" GET "/nfc/confirm/$CID"
+forwarded document-rsc https "$APEX" RSC "/nfc/confirm/$CID?_rsc"
+forwarded document-rsc-hash https "$APEX" RSC "/nfc/confirm/$CID?_rsc=a1b2c"
 forwarded document-state https "$APEX" GET "/nfc/confirm/unavailable"
-forwarded unknown-confirmation https "$APEX" GET "/nfc/confirm/${REF%A}w"   # the forwarded-error case
+forwarded unknown-confirmation https "$APEX" GET "/nfc/confirm/$ALT"   # the forwarded-error case
 
 # --- noncanonical spellings, refused at the apex ------------------------------------------------------------------------
 n=0
@@ -136,13 +163,19 @@ refused http-head http "$APEX" HEAD "$TAP"
 refused www https "$WWW" GET "$TAP"
 refused www-head https "$WWW" HEAD "$TAP"
 refused shop https "$SHOP" GET "$TAP"
-refused shop-document https "$SHOP" GET "/nfc/confirm/$REF"
+refused shop-document https "$SHOP" GET "/nfc/confirm/$CID"
+# The preview hosts (same edge, G2): every NFC class refused before their redirect or gate.
+if [ -n "$PREVIEW" ]; then
+  refused preview-https https "$PREVIEW" GET "$TAP"
+  refused preview-http http "$PREVIEW" GET "$TAP"
+  refused shop-preview-document https "$SPREVIEW" GET "/nfc/confirm/$CID"
+fi
 # An unknown host is answered by the default server, outside the production file: it must refuse (no success, no redirect)
 # and must not echo the sentinel. Its logs are among the sinks below.
 run=$((run + 1)); st="$(send other-host https "$OTHER" GET "$TAP")"
 case "$st" in
   000) bad other-host "transport failure: no answer" ;;
-  400|401|403|404|421|444|503) if in_answer other-host; then bad other-host "the sentinel is in the answer"; else ok; fi ;;
+  400|401|403|404|421|444|503) if no_echo other-host; then ok; else bad other-host "a card value or confirmation id is in the answer"; fi ;;
   *) bad other-host "status $st from the default server: not a refusal" ;;
 esac
 
@@ -173,7 +206,7 @@ sink() {
   local label="$1" c; shift
   run=$((run + 1))
   if ! "$@" >"$W/sink-$label.out" 2>&1; then bad "sink-$label" "the sink could not be read (it proves nothing)"; return 0; fi
-  local rc=0; c="$(grep -ciE "$SENT" "$W/sink-$label.out")" || rc=$?
+  local rc=0; c="$(grep -ciE "$SINKS" "$W/sink-$label.out")" || rc=$?
   # grep: 0 = hits, 1 = read and none; anything else, or a count that is not a number, proves nothing.
   { { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } && [[ "$c" =~ ^[0-9]+$ ]]; } || { bad "sink-$label" "the scan failed (grep $rc)"; return 0; }
   echo "nfc-sentinel: sink $label: $c"

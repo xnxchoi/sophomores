@@ -512,7 +512,9 @@ function AccountEntry({ member }: { member: Promise<HeaderMemberState> }) {
   const icon = <UserIcon aria-hidden="true" className="size-3.5 shrink-0" />;
   if (state.state === "signed-out" && signIn.onSignInPage) return null;
   return state.state === "signed-out"
-    ? <HeaderLink href={signIn.href} onClick={signIn.onClick} label={t("logIn")} icon={icon} />
+    // A page asking for sign-in in place (the cart's and checkout's account step, data-sign-in-step) already offers
+    // it; the pill would say "Sign in" a third time (owner, 6 Dec).
+    ? <HeaderLink href={signIn.href} onClick={signIn.onClick} label={t("logIn")} icon={icon} className="[body:has([data-sign-in-step])_&]:hidden" />
     : <HeaderLink href="/me" label={nav("account")} icon={icon} />;
 }
 

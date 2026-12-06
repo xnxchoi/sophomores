@@ -31,6 +31,9 @@ import {
 export type MemberAccountViewProps = {
   /** "page": the sign-in page lays the flow out itself (no panel padding, no sheet indents; its h1 names the step). */
   presentation?: "ticket-checkout" | "page";
+  /** The host page's own title already names the sign-in step (the cart's "Sign in"): the step's heading stays as its
+   * focus target for screen readers, not a second visible "Sign in" (owner, 6 Dec: "saying sign in so many times"). */
+  stepTitled?: boolean;
   purchaseGate?: boolean;
   noAccountMessage?: string;
   /** The server read a session for this request: with no status yet (pending or failed), show the account, not sign-in. */
@@ -449,7 +452,7 @@ function TicketEmailEntry(props: MemberAccountViewProps & { locked: boolean; vis
 
   return (
     <div data-account-email-entry="" className="flex flex-col">
-      <Heading id={props.headingId ?? "member-account-heading"} tabIndex={-1} className="m-0 mb-6 text-[length:var(--step-heading)] leading-tight font-normal tracking-normal sm:text-[length:var(--step-heading)]">
+      <Heading id={props.headingId ?? "member-account-heading"} tabIndex={-1} className={cn("m-0 mb-6 text-[length:var(--step-heading)] leading-tight font-normal tracking-normal sm:text-[length:var(--step-heading)]", props.stepTitled && "sr-only")}>
         {/* 'Sign in' in every state but one: an account found swaps in a greeting, in the same motion as the row. The
             slot is one line high, so nothing below moves. */}
         <span className="grid h-[1.25em] overflow-hidden">
@@ -732,7 +735,7 @@ function IdentityStep(props: MemberAccountViewProps & { locked: boolean; reserve
             ? <div id={props.headingId ?? "member-account-heading"} tabIndex={-1} data-phase-focus="" className="sr-only">{title}</div>
             : props.reauthenticating ? <div className="sr-only">{heading}</div> : props.presentation === "ticket-checkout"
             // The code step keeps the step's one heading.
-            ? <Heading id={props.headingId ?? "member-account-heading"} tabIndex={-1} className="m-0 text-[length:var(--step-heading)] leading-tight font-normal tracking-normal sm:text-[length:var(--step-heading)]">{t("signIn")}</Heading>
+            ? <Heading id={props.headingId ?? "member-account-heading"} tabIndex={-1} className={cn("m-0 text-[length:var(--step-heading)] leading-tight font-normal tracking-normal sm:text-[length:var(--step-heading)]", props.stepTitled && "sr-only")}>{t("signIn")}</Heading>
             : <VerificationTrayTitle>{heading}</VerificationTrayTitle>
         )}
         email={props.email}

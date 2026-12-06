@@ -410,6 +410,7 @@ export function MemberAccountFlow({
   completionAction,
   authenticatedAction,
   presentation,
+  stepTitled,
   noAccountMessage,
   purchaseGate = false,
   privateStatusPage = false,
@@ -430,6 +431,8 @@ export function MemberAccountFlow({
   completionAction?: ReactNode;
   authenticatedAction?: ReactNode;
   presentation?: "ticket-checkout" | "page";
+  /** The host page's title already names the sign-in step: see MemberAccountViewProps.stepTitled. */
+  stepTitled?: boolean;
   purchaseGate?: boolean;
   privateStatusPage?: boolean;
   noAccountMessage?: string;
@@ -699,6 +702,7 @@ export function MemberAccountFlow({
     <MemberAccountView
       purchaseGate={purchaseGate}
       presentation={presentation}
+      stepTitled={stepTitled}
       onTitle={onTitle}
       noAccountMessage={noAccountMessage}
       signedIn={signedIn}

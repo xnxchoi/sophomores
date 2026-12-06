@@ -275,7 +275,7 @@ export function RightZone({
         aria-label={t("logIn")}
         className="group/focus inline-flex size-(--bar-target) items-center justify-center relative rounded-full text-foreground/75 [&>*]:translate-y-[calc((var(--bar-target)_-_var(--frame-bottom))/2)] touch-manipulation transition-[color,opacity] active:opacity-60"
       >
-        <FocusShape className="flex group-focus-visible/focus:outline-current"><FingerprintScan /></FocusShape>
+        <FocusShape className="flex group-focus-visible/focus:outline-current"><FingerprintScan className="size-4" /></FocusShape>
       </Link>
     );
   }

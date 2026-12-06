@@ -90,6 +90,7 @@ export const segmentNamespaces = {
     "Customer.components_commerce_cart",
     "Customer.components_commerce_orders",
     "Customer.components_commerce_after_sale",
+    "Customer.components_commerce_order_admissions",
     "Customer.components_settings_SettingsRail",
     "Customer.settingsControls",
     "Customer.settingsSections"

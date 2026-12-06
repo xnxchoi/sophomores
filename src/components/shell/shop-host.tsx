@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, use, useCallback } from "react";
+import { Link, type RPLinkProps } from "@/components/core/Link/Link";
 
 /**
  * The host's side of the shop split (src/lib/site-host/shop-host.ts), read once per request by the site layout:
@@ -37,4 +38,12 @@ export function useMainHref(): (path: string) => string {
   const { commerce, shopOrigin, mainOrigin } = use(ShopHostContext);
   return useCallback((path: string) => commerce && shopOrigin && mainOrigin ? mainOrigin + path : path,
     [commerce, shopOrigin, mainOrigin]);
+}
+
+/** The opposite host is a real document navigation, not a route in the current Next app. */
+export function SiteHostLink({ site, href, ...props }: RPLinkProps & { site: "main" | "shop" }) {
+  const mainHref = useMainHref();
+  const shopHref = useShopHref();
+  const destination = (site === "main" ? mainHref : shopHref)(href);
+  return <Link {...props} href={destination} target="_self" prefetch={destination === href ? props.prefetch : false} />;
 }

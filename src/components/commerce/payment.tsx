@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { SiteHostLink } from "@/components/shell/shop-host";
 import { Link } from "@/components/core/Link/Link";
 import { useCart, useEcommerce, usePayments } from "@payloadcms/plugin-ecommerce/client/react";
 import Script from "next/script";
@@ -471,6 +472,6 @@ function PaymentPanel({ onRefundTermsChanged, shippingAddress, disabled = false,
         {t('orderReference')}<span className="wrap-anywhere tabular-nums">{orderID}</span>
       </p>
       <CopyButton value={orderID} label={t('copyOrderReference')} className="min-h-12!" />
-    </div><div className="flex flex-wrap items-center gap-x-6 gap-y-2"><Link href={"/shop/orders/" + orderID + "/receipt"} prefetch={false} className="inline-flex h-[42px] items-center justify-center rounded-md bg-foreground px-5 text-base font-medium text-background outline-offset-4 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-foreground">{t('viewOrder')}</Link><Link href={"/shop/orders/" + orderID} className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4 group-focus-visible/focus:outline-foreground">{t('manageGuestAdmissions')}</FocusShape></Link></div></div>}
+    </div><div className="flex flex-wrap items-center gap-x-6 gap-y-2"><Link href={"/shop/orders/" + orderID + "/receipt"} prefetch={false} className="inline-flex h-[42px] items-center justify-center rounded-md bg-foreground px-5 text-base font-medium text-background outline-offset-4 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-foreground">{t('viewOrder')}</Link><SiteHostLink site="main" href={"/me/orders/" + orderID + "/admissions"} className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4 group-focus-visible/focus:outline-foreground">{t('manageGuestAdmissions')}</FocusShape></SiteHostLink></div></div>}
   </section>;
 }

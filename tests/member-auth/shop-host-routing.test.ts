@@ -33,7 +33,7 @@ test("documents use the configured purchase or account host in production and ad
     { owner: "shop", paths: ["/shop", "/shop/cart", "/shop/editions/cart", "/shop/checkout", "/shop/payment",
       "/tickets", "/account/continue", "/shop/orders/" + id, "/shop/orders/" + id + "/receipt"] },
     { owner: "main", paths: ["/", "/account", "/me", "/me/orders", "/me/orders/" + id,
-      "/me/settings/account", "/welcome", "/events/edition-i", "/shopper", "/tickets-and-more"] },
+      "/me/orders/" + id + "/admissions", "/me/settings/account", "/welcome", "/events/edition-i", "/shopper", "/tickets-and-more"] },
     { owner: "either", paths: ["/sign-in", "/terms", "/privacy", "/refund", "/help", "/help/shipping"] }
   ];
   for (const apex of ["sophomores.co", "preview.sophomores.co"]) {

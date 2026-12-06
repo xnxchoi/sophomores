@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { z } from "zod";
 import { Link } from "@/components/core/Link/Link";
+import { SiteHostLink } from "@/components/shell/shop-host";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { LoadFailure } from "@/components/core/LoadFailure/LoadFailure";
 
@@ -106,7 +107,7 @@ export function CommerceOrders({ customerID }: { customerID: string }) {
     <nav aria-label={t("actions")} className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border pt-6">
       <Button variant="bare" type="button" disabled={loading} onClick={() => setRetry((value) => value + 1)} className="min-h-12 rounded-full border border-border px-5 text-sm outline-offset-4 transition-colors hover:bg-muted focus-visible:outline-2 disabled:opacity-40">{t("refresh")}</Button>
       <Link href="/me" className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t("backToAccount")}</FocusShape></Link>
-      <Link href="/shop" className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t("shop")}</FocusShape></Link>
+      <SiteHostLink site="shop" href="/shop" className="group/focus inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t("shop")}</FocusShape></SiteHostLink>
     </nav>
   </section>;
 }

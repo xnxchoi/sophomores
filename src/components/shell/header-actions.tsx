@@ -28,7 +28,7 @@ import { openBagFromLink } from "@/components/commerce/osklen-bag/_shared/bag-st
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { siteLayer } from "@/constants/site-layers";
 import { Button } from "@/components/core/Button";
-import { useShopHref, useShowsCommerce } from "./shop-host";
+import { useMainHref, useShopHref, useShowsCommerce } from "./shop-host";
 
 const ARC_PATHS = [
   "M6.23454 19.3052C6.42429 18.8483 6.59884 18.3835 6.75758 17.9114",
@@ -62,6 +62,7 @@ export function ReadingAccountButton({ bar = false, signedIn = false, setup = fa
   const closeMenu = useCloseMenuOnNavigate();
   // Signed out, Log in opens the in-place sign-in sheet (owner, 24 Nov); signed in, the link goes to the account.
   const signIn = useAccountSheetTrigger();
+  const mainHref = useMainHref();
   const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
@@ -134,7 +135,8 @@ export function ReadingAccountButton({ bar = false, signedIn = false, setup = fa
       id="checker"
       onClick={(event: MouseEvent<HTMLAnchorElement>) => { if (!signedIn) signIn.onClick(event); closeMenu(event); }}
       aria-label={label}
-      href={!signedIn ? signIn.href : setup ? "/account" : "/me"}
+      href={!signedIn ? signIn.href : mainHref(setup ? "/account" : "/me")}
+      target="_self"
       className={cn("rp_btn relative flex h-6 m-0 px-4 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color,scale]! duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] gap-2", open && "border-current", bar && "h-auto! border-0! bg-transparent! px-1! text-foreground/75! backdrop-blur-none! transition-[opacity]! active:scale-100 group-active:opacity-60")}
     >
       <svg ref={svgRef} width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
@@ -416,12 +418,13 @@ export function useCloseMenuOnNavigate() {
   };
 }
 
-function HeaderLink({ href, label, icon, className, onClick }: { href: string; label: string; icon?: ReactNode; className?: string; onClick?: (event: MouseEvent<HTMLElement>) => void }) {
+function HeaderLink({ href, label, icon, className, onClick, target }: { href: string; label: string; icon?: ReactNode; className?: string; onClick?: (event: MouseEvent<HTMLElement>) => void; target?: "_self" }) {
   const open = useRPStore((state) => state.navIsOpen);
   const closeMenu = useCloseMenuOnNavigate();
   return (
     <Link
       href={href}
+      {...(target ? { target } : {})}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); closeMenu(event); }}
       className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 gap-1.5 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color,scale] duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px]", icon && "max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current", className)}
     >
@@ -509,13 +512,14 @@ function AccountEntry({ member }: { member: Promise<HeaderMemberState> }) {
   const state = use(member);
   // Log in opens the in-place sign-in sheet; the href is the no-JS and modifier-click path (owner, 24 Nov).
   const signIn = useAccountSheetTrigger();
+  const mainHref = useMainHref();
   const icon = <UserIcon aria-hidden="true" className="size-3.5 shrink-0" />;
   if (state.state === "signed-out" && signIn.onSignInPage) return null;
   return state.state === "signed-out"
     // A page asking for sign-in in place (the cart's and checkout's account step, data-sign-in-step) already offers
     // it; the pill would say "Sign in" a third time (owner, 6 Dec).
     ? <HeaderLink href={signIn.href} onClick={signIn.onClick} label={t("logIn")} icon={icon} className="[body:has([data-sign-in-step])_&]:hidden" />
-    : <HeaderLink href="/me" label={nav("account")} icon={icon} />;
+    : <HeaderLink href={mainHref("/me")} target="_self" label={nav("account")} icon={icon} />;
 }
 
 /**
@@ -534,6 +538,7 @@ export function SiteHeaderActions({ member, cart }: { member?: Promise<HeaderMem
   // we should not be showing the cart button"), and Shop leaves for the shop's host.
   const commerce = useShowsCommerce();
   const shopHref = useShopHref();
+  const accountHref = useMainHref()("/me");
   return (
     // One tight group at the right edge, after The Hideaway's #r-side (estate.scss:130, gap 6px): the row's space-between
     // keeps it pinned to the edge, so it never grows in toward the logo. Owner, 28 Nov: "a little too far from each
@@ -544,11 +549,11 @@ export function SiteHeaderActions({ member, cart }: { member?: Promise<HeaderMem
       {inShop ? null : <HeaderLink href={shopHref("/shop")} label={nav("shop")} className="max-md:hidden" />}
       {commerce ? <CartEntry cart={cart} /> : null}
       {controlbarOwnsAccount ? null : member ? (
-        <Suspense fallback={<HeaderLink href="/me" label={nav("account")} icon={<UserIcon aria-hidden="true" className="size-3.5 shrink-0" />} />}>
+        <Suspense fallback={<HeaderLink href={accountHref} target="_self" label={nav("account")} icon={<UserIcon aria-hidden="true" className="size-3.5 shrink-0" />} />}>
           <AccountEntry member={member} />
         </Suspense>
       ) : (
-        <HeaderLink href="/me" label={nav("account")} icon={<UserIcon aria-hidden="true" className="size-3.5 shrink-0" />} />
+        <HeaderLink href={accountHref} target="_self" label={nav("account")} icon={<UserIcon aria-hidden="true" className="size-3.5 shrink-0" />} />
       )}
       {/* The site notices' bell, last in the group (owner, 29 Nov: "In the header, right group"); none without notices. */}
       <SiteNoticesBell />

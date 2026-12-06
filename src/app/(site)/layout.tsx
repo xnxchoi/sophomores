@@ -7,6 +7,7 @@ import { Suspense, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ClientLayout } from "./client-layout";
 import { shopOrigin, showsCommerce } from "@/lib/site-host/shop-host";
+import { staffAuthOrigin } from "@/lib/auth/review-editor-policy";
 import { loadPublicMemberCapabilities } from "@/lib/member-auth/public-capabilities.server";
 import { AccountSheetProvider } from "@/components/auth/account-sheet";
 import { HeaderCartRefresh } from "@/components/auth/header-cart-refresh";
@@ -143,6 +144,7 @@ export default async function RootLayout({
               contactEmail={contactEmail}
               commerce={commerce}
               shopOrigin={shopOrigin()}
+              mainOrigin={staffAuthOrigin()}
             >
               <PageCover>{children}</PageCover>
               <FooterGate>

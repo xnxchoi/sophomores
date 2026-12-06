@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
+import { headers } from "next/headers";
 import { Link } from "@/components/core/Link/Link";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { connection } from "next/server";
@@ -10,6 +11,8 @@ import { loadBusinessInformation, type BusinessFacts } from "@/payload/globals/b
 import { loadHelpCopy, parseHelpCopy, type HelpCopy } from "@/payload/globals/help-content";
 import { EditorialPage } from "../_long-form/editorial-page";
 import { HelpContact, selectHelpContact } from "../_commerce/seller-contact";
+import { staffAuthOrigin } from "@/lib/auth/review-editor-policy";
+import { shopOrigin, showsCommerce } from "@/lib/site-host/shop-host";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("PageMetadata");
@@ -23,6 +26,8 @@ export default async function HelpPage() {
   await connection();
   const t = await getTranslations("Customer.app_site_help_page");
   const locale = (await getLocale()) === "ko" ? "ko" : "en";
+  const shop = shopOrigin();
+  const onShop = shop !== null && showsCommerce(await headers());
   let disclosure: Awaited<ReturnType<typeof loadPublishedCommerceDisclosure>> = null;
   let facts: BusinessFacts | null = null;
   let copy: HelpCopy = parseHelpCopy(null);
@@ -49,10 +54,10 @@ export default async function HelpPage() {
       <ol className="divide-y divide-border">
         {([
           ["shipping", "/help/shipping"],
-          ["account", "/me/settings/account"],
-          ["shop", "/shop"],
+          ["account", (onShop ? staffAuthOrigin() : "") + "/me/settings/account"],
+          ["shop", (!onShop && shop ? shop : "") + "/shop"],
         ] as const).map(([topic, href], index) => <li key={topic}>
-          <Link href={href} className="group grid min-h-28 grid-cols-[2.5rem_minmax(0,1fr)_auto] items-start gap-4 py-7 outline-offset-4 transition-colors hover:text-muted-foreground focus-visible:outline-2 sm:grid-cols-[3rem_minmax(0,1fr)_auto]">
+          <Link href={href} target="_self" className="group grid min-h-28 grid-cols-[2.5rem_minmax(0,1fr)_auto] items-start gap-4 py-7 outline-offset-4 transition-colors hover:text-muted-foreground focus-visible:outline-2 sm:grid-cols-[3rem_minmax(0,1fr)_auto]">
             <span aria-hidden="true" className="pt-2 font-sans tabular-nums text-xs text-muted-foreground">{String(index + 1).padStart(2, "0")}</span>
             <div className="min-w-0">
               <h2 className="font-heading text-2xl leading-tight tracking-tight sm:text-3xl">{t(`${topic}.title`)}</h2>

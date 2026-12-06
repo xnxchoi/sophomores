@@ -12,12 +12,15 @@ import {
   type ComponentProps,
   MouseEventHandler,
   ReactNode,
+  use,
   useCallback,
   useEffect,
   useMemo,
   useRef
 } from "react";
 import { useTransitionSetter } from "@/components/UX/Transition/useTransitionSetter";
+import { ShopHostContext } from "@/components/shell/shop-host-context";
+import { isCommercePath, isSharedShopPath, isSitePagePath } from "@/lib/site-host/shop-host";
 
 type NativePropsA = Omit<ComponentProps<"a">, keyof NextLinkProps | "href">;
 export type RPLinkProps = NativePropsA &
@@ -70,7 +73,7 @@ const isExternalWebHref = (href: string) => !isInternalLink(href) && /^(https?:)
  */
 export function Link(props: RPLinkPropsWithRef) {
   const {
-    href,
+    href: requestedHref,
     onClick,
     onMouseLeave: doML,
     onMouseEnter: doME,
@@ -79,6 +82,18 @@ export function Link(props: RPLinkPropsWithRef) {
     ...rest
   } = props;
 
+  // Classify the same page paths as the document proxy before Next can issue a same-origin Flight request.
+  const { commerce, mainOrigin, shopOrigin } = use(ShopHostContext);
+  let href = requestedHref;
+  if (shopOrigin && mainOrigin && typeof requestedHref === "string" && requestedHref.startsWith("/") && !requestedHref.startsWith("//")) {
+    const own = commerce ? shopOrigin : mainOrigin;
+    const url = URL.parse(requestedHref, own);
+    if (url?.origin === own && isSitePagePath(url.pathname) && !isSharedShopPath(url.pathname)) {
+      const destination = isCommercePath(url.pathname) ? shopOrigin : mainOrigin;
+      if (destination !== own) href = destination + url.pathname + url.search + url.hash;
+    }
+  }
+  const crossHost = href !== requestedHref;
   const currentPath = usePathname();
   const { isActivePath } = useLinkPaths({ href });
   const isAnchor = Boolean(href) && isAnchorHref(href, currentPath);
@@ -109,7 +124,8 @@ export function Link(props: RPLinkPropsWithRef) {
       const link = e.currentTarget;
       const browserHandles =
         e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 ||
-        (link.target !== "" && link.target !== "_self") || link.hasAttribute("download") || !isInternalLink(href);
+        (link.target !== "" && link.target !== "_self") || link.hasAttribute("download") ||
+        link.origin !== window.location.origin || !isInternalLink(href);
       if (browserHandles) return;
       if (isLostInternalNavigation) {
         e.preventDefault();
@@ -146,6 +162,7 @@ export function Link(props: RPLinkPropsWithRef) {
       className={className}
       {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
       {...rest}
+      {...(crossHost ? { target: rest.target ?? "_self", prefetch: false } : {})}
       href={href}
       aria-disabled={disabled || rest["aria-disabled"] || undefined}
       tabIndex={disabled ? -1 : rest.tabIndex}

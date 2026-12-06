@@ -30,7 +30,18 @@ export function showsCommerce(headers: Headers): boolean {
   return host === null || requestHost(headers) === host;
 }
 
-/** The shop's pages: they live on the shop host once it is set. NFC, sign-in, the API and the CMS stay on both. */
+/** The purchase journey includes post-purchase orders and saved shipping addresses. */
 export function isCommercePath(pathname: string): boolean {
-  return /^\/(shop|tickets)(\/|$)/.test(pathname) || /^\/me\/orders(\/|$)/.test(pathname) || /^\/account\/continue(\/|$)/.test(pathname);
+  return /^\/(?:shop|tickets|me\/orders)(?:\/|$)/.test(pathname)
+    || /^\/(?:account\/continue|me\/settings\/addresses)\/?$/.test(pathname);
+}
+
+/** Existing policy links are useful on both the brand website and the shop. */
+export function isSharedShopPath(pathname: string): boolean {
+  return /^\/(?:terms|privacy|refund|help(?:\/shipping)?)\/?$/.test(pathname);
+}
+
+/** An HTML page path, not an API endpoint, a framework internal route or a file. */
+export function isSitePagePath(pathname: string): boolean {
+  return !/^\/(?:_next|api)(?:\/|$)/.test(pathname) && !/\.[^/]+$/.test(pathname);
 }

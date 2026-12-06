@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Link } from "@/components/core/Link/Link";
+import { SiteHostLink } from "@/components/shell/shop-host";
 import { connection } from "next/server";
 import { getPayload } from "payload";
 import config from "@payload-config";
@@ -88,7 +89,7 @@ export default async function ShippingHelpPage() {
         </dl>
         <p className="mt-4 text-sm leading-relaxed text-muted-foreground">{t("shippingDescription")}</p>
       </div>
-      <Link href="/shop" className="group/focus mt-4 inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t("shop")}</FocusShape></Link>
+      <SiteHostLink site="shop" href="/shop" className="group/focus mt-4 inline-flex min-h-12 items-center text-sm underline decoration-current/40 underline-offset-4 hover:decoration-current"><FocusShape className="outline-offset-4">{t("shop")}</FocusShape></SiteHostLink>
     </section>}
     {hasReturns && <section aria-labelledby="returns-details" className={cn(shipping && "mt-14 border-t border-border pt-10")}>
       <h2 id="returns-details" className="scroll-mt-header font-heading text-2xl tracking-tight sm:text-3xl">{t("returnsTitle")}</h2>

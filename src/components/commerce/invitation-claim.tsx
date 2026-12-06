@@ -1,5 +1,6 @@
 "use client";
 import { useTranslations } from "next-intl";
+import { SiteHostLink } from "@/components/shell/shop-host";
 import { Link } from "@/components/core/Link/Link";
 
 
@@ -32,7 +33,7 @@ export function InvitationClaim({ initialCapabilities, signInOffInReview }: { in
   if (signInOffInReview) return <CommerceAccountGate initialCapabilities={initialCapabilities} signInOffInReview />;
   if (claimed) return <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth }} className="space-y-5 rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6"><h2 className="text-xl font-medium tracking-tight">{t('yourGuestPackageIsClaimed')}</h2>
     <p className="max-w-prose text-sm leading-6 text-muted-foreground" role="status">{t('yourAccountHasFourPartIDrinksAndPart')}</p>
-    <Link href="/" prefetch={false} className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-foreground px-5 py-3 text-center text-sm font-medium text-background transition-colors duration-200 hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground sm:w-auto">{t('exploreSophomores')}</Link></motion.section>;
+    <SiteHostLink site="main" href="/" prefetch={false} className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-foreground px-5 py-3 text-center text-sm font-medium text-background transition-colors duration-200 hover:bg-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground sm:w-auto">{t('exploreSophomores')}</SiteHostLink></motion.section>;
   if (token === undefined) return <p role="status" className="flex min-h-12 items-center gap-3 text-sm text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-4 shrink-0 animate-spin" />{t('openingYourInvitation')}</p>;
   if (!token) return <p role="status" className="rounded-2xl border border-border bg-card p-5 text-sm leading-6 text-muted-foreground sm:p-6">{t('thisInvitationLinkIsMissingOrInvalidAskThe')}</p>;
   return <div className="min-w-0 space-y-6 text-foreground"><p className="max-w-prose text-sm leading-6 text-muted-foreground">{t('registrationIsOptionalForAdmissionToClaimYourOwn')}</p>

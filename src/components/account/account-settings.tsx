@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { SiteHostLink } from "@/components/shell/shop-host";
 import { CreditCard, IdCard, Package, ShieldCheck, UserRound } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { announceMemberSessionChange } from "@/lib/member-auth/session-change";
@@ -121,7 +121,7 @@ export function AccountSettings({ labels, data }: { labels: AccountSettingsLabel
       icon: Package,
       content: (
         <div className="border-t border-border-subtle pt-4 text-sm">
-          <Link href="/me/orders" className="inline-flex min-h-11 items-center underline underline-offset-4">{labels.viewOrders}</Link>
+          <SiteHostLink site="shop" href="/me/orders" className="inline-flex min-h-11 items-center underline underline-offset-4">{labels.viewOrders}</SiteHostLink>
         </div>
       ),
     },

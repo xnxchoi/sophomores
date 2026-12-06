@@ -7,7 +7,6 @@ import { useFrameState, useRPStore } from "@/providers/RP_Pro";
 import { useIsMobile } from "@/providers/MiddleMan";
 import { useThemeLocked } from "@/providers/Theme";
 import { BrandMark } from "@/components/core/BrandMark";
-import { Link } from "@/components/core/Link/Link";
 import { animate, cancelFrame, clamp, frame, frameData, mix, type AnimationPlaybackControls } from "motion";
 import { useLenis } from "lenis/react";
 import { useMotionTemplate, useMotionValue, useMotionValueEvent, useSpring, useTransform, type MotionValue } from "motion/react";
@@ -18,6 +17,7 @@ import { headerTiming } from "@/lib/motion-tokens";
 import { useTransitionState } from "next-transition-router";
 import { useWindowResize } from "@/utilities/use_window_resize";
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { SiteHostLink } from "@/components/shell/shop-host";
 import { HeaderActions, HitArea, SiteHeaderActions, useCloseMenuOnNavigate } from "./header-actions";
 import { Controlbar } from "./controlbar";
 import { HiddenHeaderHint } from "./hidden-header-hint";
@@ -686,13 +686,13 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
             scrub moves it -25% to -50% of its own height. The 44px target is the link's ::before; the keyboard ring
             hugs the mark (FocusShape). */}
         <m.div id="c-side" className="absolute top-1/2 left-1/2 z-20" style={{ opacity: internalOpacity, transform: sectionCY, ["--header-logo-scale" as string]: logoScale }}>
-          <Link href="/" aria-label="Sophomores" onClick={closeMenu} className="site-header-logo group/focus relative flex items-center rounded-full before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-['']">
+          <SiteHostLink site="main" href="/" aria-label="Sophomores" onClick={closeMenu} className="site-header-logo group/focus relative flex items-center rounded-full before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-['']">
             {/* On phones a fixed 22px (owner, 2026-11-19). The logo stands at the old wordmark's cap height (0.72em), so it
                 keeps that size: at 1em it ran 203px wide at 390px and met the menu button. */}
             <FocusShape className="flex group-focus-visible/focus:outline-current md:scale-(--header-logo-scale,1)">
               <BrandMark className="site-header-mark h-[0.72em] text-[28px] max-md:text-[22px]" />
             </FocusShape>
-          </Link>
+          </SiteHostLink>
         </m.div>
         <m.div id="r-side" className="z-20" style={{ opacity: internalOpacity, y: sectionY, x: sectionRX }}>
           {posts

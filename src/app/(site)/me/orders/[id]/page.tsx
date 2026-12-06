@@ -16,7 +16,7 @@ import { PageFrame } from "@/components/commerce/page-frame";
 import { InvoiceCertificate, OrderRecordView, TransferInstructions } from "@/components/commerce/receipt";
 import { FocusShape } from "@/components/core/FocusShape/FocusShape";
 import { OrderAfterSale } from "@/components/commerce/order-after-sale";
-import { memberSignInHref } from "@/lib/member-auth/paths";
+import { memberMainSignInHref } from "@/lib/member-auth/sign-in-origin.server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("PageMetadata");
@@ -38,7 +38,7 @@ export default async function OrderDetailPage({
   const payload = await getPayload();
   const requestHeaders = await headers();
   const user = await authenticateCommerceMember(payload, requestHeaders);
-  if (!user) redirect(memberSignInHref("/me/orders"));
+  if (!user) redirect(memberMainSignInHref("/me/orders"));
   const transfer = await expireOwnedTransfer(await createLocalReq({ req: { headers: requestHeaders }, user }, payload), result.data);
   const detail = await readOrderDetail({ payload, user }, result.data, async () => {
     const runtime = getPayloadMemberRuntime();

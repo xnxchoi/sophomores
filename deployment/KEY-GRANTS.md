@@ -341,3 +341,18 @@ done by the owner from the wallet that manages the Signet lock. Nothing on our h
   Fix the cause. The run changed nothing it could not resume.
 - A grant with `fee_above_ceiling`: its worst case (gas limit × max fee) is over the budget, so it was **not sent**. It is retried after a backoff and only ever sent within budget: it resumes by itself once fees fall (ADR-0026, "until it passes"), or after the owner approves a new budget (step 2). It is not parked, so it does not log a park.
 - A re-send stopped with `replacement_rebroadcast_refused`: the recorded bytes failed a check (chain, signer, lock, operation or budget). Nothing was sent. A person decides.
+
+## Open item: Locksmith reachability from the key job (parked, 5 Dec)
+
+- **Status:** parked by the coordinator. No second probe. The owner may send ticket emails from our own mail service
+  instead, in which case the key job never needs Locksmith.
+- **Candidate destination (repo-pinned):** `locksmith.unlock-protocol.com` TCP/443, HTTPS only. Application paths:
+  `PUT /v2/api/metadata/users` and `POST /v2/api/ticket/{network}/{lock}/{tokenId}/email`. A network rule cannot enforce
+  the paths without an application allowlist or a proxy.
+- **What was checked, read-only:** from the VPS host, DNS resolves, TLS verifies (return code 0), and a HEAD of `/`
+  returns 200. One transient probe from a temporary namespace on the key-job bridge failed at DNS: the namespace
+  inherits a `127.0.0.x` stub resolver it cannot reach. The namespace was removed afterwards.
+- **Not checked:** the path a real key-job container uses, which is dockerd's embedded DNS on the
+  `sophomores-key-grant-egress` network. Checking it needs a container start through `kj-guard` admission.
+- **Resume only when** the owner chooses Locksmith for ticket email. Then decide the DNS check path, the allowlist or
+  proxy for the two paths, and the provider principal, each with the coordinator's go.

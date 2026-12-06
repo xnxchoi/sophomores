@@ -155,5 +155,40 @@ if let ntag = root["ntag424"] as? [String: Any],
     check(false, "ntag424 section missing from the vector file")
 }
 
+// Provisioning sequence: replay the Node station's recorded simulator runs (vector file `stationRuns`).
+// Swift must send exactly the recorded commands, given the recorded card answers, and end the same way.
+if let station = root["stationRuns"] as? [String: Any], let runs = station["runs"] as? [[String: Any]] {
+    let stationRoot = hexBytes(station["rootHex"] as! String)
+    let ref = station["cardRef"] as! String
+    for run in runs {
+        let name = run["name"] as! String
+        var exchanges = run["exchanges"] as! [[String: Any]]
+        var randoms = (run["rndA"] as! [String]).map(hexBytes)
+        var journal: [JournalEntry] = []
+        var mismatch = false
+        struct Lost: Error {}
+        let outcome: [String: Any]
+        do {
+            let result = try await provisionCard(root: stationRoot, cardRef: ref, epoch: 1, send: { apdu in
+                guard !exchanges.isEmpty else { mismatch = true; throw Lost() }
+                let next = exchanges.removeFirst()
+                if hexString(apdu) != next["command"] as! String { mismatch = true; throw Lost() }
+                if next["lost"] as? Bool == true { throw Lost() }
+                return (hexBytes(next["response"] as! String), UInt16(next["sw"] as! String, radix: 16)!)
+            }, journal: { journal.append($0) }, randomA: { randoms.removeFirst() })
+            outcome = ["result": "done", "steps": result.steps.map(\.rawValue), "readbackCounter": result.readbackCounter]
+        } catch let aborted as ProvisionAborted {
+            outcome = ["result": aborted.outcome.rawValue, "step": aborted.step.rawValue]
+        }
+        check(!mismatch && exchanges.isEmpty && randoms.isEmpty, "station run \(name): same commands as Node")
+        let expected = run["outcome"] as! [String: Any]
+        check(NSDictionary(dictionary: outcome).isEqual(to: expected), "station run \(name): same ending as Node")
+        let firstWrite = (run["exchanges"] as! [[String: Any]]).firstIndex { ["00d6", "905f", "90c4"].contains(String(($0["command"] as! String).prefix(4))) }
+        if firstWrite != nil { check(journal.contains { $0.step == .journal }, "station run \(name): journal before the first write") }
+    }
+} else {
+    check(false, "stationRuns section missing from the vector file")
+}
+
 print(failures == 0 ? "core vectors: all checks passed" : "core vectors: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

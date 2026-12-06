@@ -6,7 +6,9 @@ import { writeFileSync } from "node:fs";
 import { aes128Cmac } from "../../../src/lib/nfc/aes-cmac";
 import { buildFile02h, deriveCardKey, fixtureRoot, stationKeyInput, KEY_SLOTS } from "../layout";
 import { diversifyStationAes128Key } from "../../../src/lib/nfc/station-diversification";
-import { STATION_SDM_PROFILE } from "../provision";
+import { createHash as sha } from "node:crypto";
+import { provisionCard, ProvisionAborted, STATION_SDM_PROFILE } from "../provision";
+import { SimulatedNtag424 } from "../simulator";
 import {
   changeAuthKey, changeFactoryKey, changeFileSettings, ev2FirstFinish, ev2FirstPart2, sdmFileSettings, Session,
 } from "../protocol";
@@ -127,6 +129,70 @@ const ntag424 = {
   ],
 };
 
-const out = { schema: "sph-nfc-station-vectors/v1", cmac, an10922, file02h, stationKeyInputs, stationKeys, ntag424 };
-writeFileSync(new URL("./station-vectors.json", import.meta.url), JSON.stringify(out, null, 2) + "\n");
-process.stdout.write("wrote station-vectors.json\n");
+// Recorded station runs against the card simulator, with seeded randomness, so the Swift sequence can be
+// replayed against the same card answers: it must send exactly these commands and end the same way.
+// Internal cross-language checks (sphmrs), not NXP vectors. Fixture root only.
+const seeded = (label: string) => {
+  let i = 0;
+  return (n: number) => sha("sha256").update(`${label}/${i++}`).digest().subarray(0, n);
+};
+type Exchange = { command: string; response: string; sw: string; lost?: true };
+async function record(card: SimulatedNtag424, rndA: (n: number) => Buffer, loseAt?: number) {
+  const exchanges: Exchange[] = [];
+  let outcome: Record<string, unknown>;
+  try {
+    const result = await provisionCard({
+      root: fixtureRoot(), cardRef: refs[1], epoch: 1, journal: async () => {}, randomA: () => rndA(16),
+      transmit: async (apdu) => {
+        const response = await card.transmit(apdu);
+        const exchange: Exchange = { command: apdu.toString("hex"), response: response.data.toString("hex"), sw: response.sw.toString(16) };
+        exchanges.push(exchange);
+        if (exchanges.length - 1 === loseAt) {
+          exchange.lost = true;
+          throw new Error("reply lost");
+        }
+        return response;
+      },
+    });
+    outcome = { result: "done", steps: result.steps, readbackCounter: result.readbackCounter };
+  } catch (error) {
+    if (!(error instanceof ProvisionAborted)) throw error;
+    outcome = { result: error.outcome, step: error.step };
+  }
+  return { exchanges, outcome };
+}
+async function main(): Promise<void> {
+  const runUid = h("04a1b2c3d4e5f6");
+  const freshCard = new SimulatedNtag424({ uid: runUid, random: seeded("card-fresh") });
+  const fresh = await record(freshCard, seeded("rnda-fresh"));
+  const resumedCard = new SimulatedNtag424({ uid: runUid, random: seeded("card-resume") });
+  const loseAt = fresh.exchanges.findIndex((x) => x.command.startsWith("90c4000029") && x.command.slice(10, 12) === "02");
+  const interrupted = await record(resumedCard, seeded("rnda-interrupted"), loseAt);
+  const resumed = await record(resumedCard, seeded("rnda-resumed"));
+  const oddCard = new SimulatedNtag424({ uid: runUid, random: seeded("card-quarantine") });
+  oddCard.keys[3] = Buffer.alloc(16, 0x33);
+  const quarantined = await record(oddCard, seeded("rnda-quarantine"));
+  const rndA = (label: string, count: number) => Array.from({ length: count }, ((g) => () => g(16).toString("hex"))(seeded(label)));
+  const countAuth = (run: { exchanges: Exchange[] }) => run.exchanges.filter((x) => x.command.startsWith("90710000")).length;
+  const stationRuns = {
+    source: "sphmrs internal: Node provisionCard against scripts/nfc-station/simulator.ts, fixture root, seeded randomness",
+    rootHex: fixtureRoot().toString("hex"), cardRef: refs[1], epoch: 1, uidHex: runUid.toString("hex"),
+    runs: [
+      { name: "fresh", rndA: rndA("rnda-fresh", countAuth(fresh)), ...fresh },
+      { name: "interrupted (reply to ChangeKey 2 lost)", rndA: rndA("rnda-interrupted", countAuth(interrupted)), ...interrupted },
+      { name: "resumed after the lost reply", rndA: rndA("rnda-resumed", countAuth(resumed)), ...resumed },
+      { name: "quarantine (key 3 unknown)", rndA: rndA("rnda-quarantine", countAuth(quarantined)), ...quarantined },
+    ],
+  };
+  if ((fresh.outcome as { result: string }).result !== "done" || (resumed.outcome as { result: string }).result !== "done"
+    || (quarantined.outcome as { result: string }).result !== "quarantine") throw new Error("station runs drift");
+
+  const out = { schema: "sph-nfc-station-vectors/v1", cmac, an10922, file02h, stationKeyInputs, stationKeys, ntag424, stationRuns };
+  writeFileSync(new URL("./station-vectors.json", import.meta.url), JSON.stringify(out, null, 2) + "\n");
+  process.stdout.write("wrote station-vectors.json\n");
+}
+
+main().catch((error: unknown) => {
+  process.stderr.write(`emit failed: ${error instanceof Error ? error.message : "unknown"}\n`);
+  process.exit(1);
+});

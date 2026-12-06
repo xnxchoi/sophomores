@@ -36,7 +36,7 @@ die() { say "FAIL: $*"; exit 1; }
 sha() { sha256sum < "$1" | cut -d' ' -f1; }
 RB_FAIL=""
 rb_fail() { RB_FAIL="$RB_FAIL $*;"; }
-RECOVERY="1) systemctl disable --now $TMR; 2) systemctl stop $SVC; 3) wait until no alert for $SVC is queued or running (systemctl show -p ActiveState --value $ALERT_INST prints inactive); 4) install -m 700 -o root -g root $RUN/alert.orig $ALERT_BIN, then check its sha256 equals the backup's; 5) remove /etc/systemd/system/$SVC, /etc/systemd/system/$TMR and $CHECK_DST; 6) systemctl daemon-reload"
+RECOVERY="1) systemctl disable --now $TMR; then confirm: systemctl is-enabled $TMR prints disabled, and systemctl is-active $TMR prints inactive; 2) systemctl stop $SVC; then confirm: systemctl is-active $SVC prints inactive; 3) confirm the alert is quiet: systemctl list-jobs --no-legend must succeed and print no line naming $ALERT_INST, and systemctl show -p ActiveState --value $ALERT_INST must print inactive or failed; check this twice, 2 seconds apart, and both must be clear; a failed query, an unclear answer or a queued alert means STOP and keep the new handler; 4) only then: install -m 700 -o root -g root $RUN/alert.orig $ALERT_BIN, and check its sha256 equals the sha256 of $RUN/alert.orig; 5) remove /etc/systemd/system/$SVC, /etc/systemd/system/$TMR and $CHECK_DST; 6) systemctl daemon-reload"
 # Query helpers answer yes, no or unknown. An unknown answer (a failed or empty query) is never read as "off" or "idle".
 unit_running() { # 0 running, 1 not running, 2 unknown
   local st

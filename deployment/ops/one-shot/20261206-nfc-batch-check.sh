@@ -145,4 +145,4 @@ systemctl enable --now "$TMR" >/dev/null
 [ "$(systemctl is-active "$TMR")" = active ] || die "the batch-check timer is not active"
 [ "$(systemctl show -p OnFailure --value "$SVC")" = "preview-db-backup-alert@$SVC.service" ] || die "the batch check's failure alert is not wired"
 say "APPLIED: alert handler, check, service and timer installed; timer active; failure alert wired"
-say "recovery if needed: systemctl disable --now $TMR; install -m 700 -o root -g root $RUN/alert.orig $ALERT_BIN; remove the two units and $CHECK_DST; systemctl daemon-reload"
+say "recovery if needed, in this order: $RECOVERY"

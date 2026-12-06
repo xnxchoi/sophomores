@@ -67,7 +67,7 @@ public func journalLine(_ entry: JournalEntry, at date: Date) -> Data {
 }
 
 /// The ref the journal holds for a UID, so a stopped card is resumed with its own ref, never a new one.
-public func journalRef(forUidHex uidHex: String, in journal: Data) -> String? {
+public func journalCardRef(uidHex: String, in journal: Data) -> String? {
     var ref: String?
     for line in journal.split(separator: UInt8(ascii: "\n")) {
         guard let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],

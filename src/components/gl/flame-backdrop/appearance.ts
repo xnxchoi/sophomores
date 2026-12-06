@@ -78,16 +78,54 @@ export const FLAME_APPEARANCE = Object.freeze({
     next: .25,
   }),
   /**
-   * The catch on Take a light (owner, 5 Dec: no "lighting" moment). As the gas catches, the field's light swells
-   * above its resting glow and settles back, and the catch's white flash shows (was a 6 % tint, unreadable).
-   * `swellGain`: extra emission at the peak (x(1 + gain)); `swellPeak`/`swellEnd`: ignition progress where it peaks
-   * and has settled; `flashMix`: the white flash's share at its peak.
+   * The strike on Take a light. Owner, 5 Dec: "too dim", no "lighting" moment; the owner then delegated the call ("do
+   * the rest", relayed in msg_6d0e71cc02f3), and Courtney's brief (6 Dec) asks for a harder, warmer strike ported from source, not by feel. The
+   * light follows the flame's own ignition reference, docs/design/flame-envelope/ignition-sequence.mov, measured frame
+   * by frame (method, tables and script: docs/qa/flame-strike-20261206.md): a dim blue pilot, warm white within two
+   * frames, a warm hold, a cool dip, a warm second flare, then the resting blue glow. Reference time t maps to ignition
+   * progress (t - .17 s) / 3.28 s.
+   *
+   * Each key, measured at that time: `core`, the brightest 1 % of pixels' brightness over the settled core; `warmth`
+   * and `tint`, how far that core's colour has moved from the settled blue toward the strike's (0–1) and its colour;
+   * `bandWarmth` and `bandTint`, the same for the 90–99 % brightness band (the body, which the core's clipping does
+   * not wash out); `body`, the pilot gate: the reference's lit area over its settled area until it first reaches 1
+   * (p .131), then held at 1, because past the pilot the field's own catch sweep and rise own its size.
+   * The last key is rest (core 1, body 1, no warmth; the reference reads .96 / .99 and band warmth .19 there).
    */
   ignitionCatch: Object.freeze({
-    swellGain: 1.2,
-    swellPeak: .4,
-    swellEnd: .85,
-    flashMix: .3,
+    /**
+     * Not measured: emission gain per unit of core brightness above settled. The reference's core clips at 254 from the
+     * strike on, so its 1.46 is a floor; 3.5 puts the strike (x2.6) above #40's x2.2 peak.
+     */
+    coreGainScale: 3.5,
+    /**
+     * The catch sweep's reach, right to left, in ignition progress (was .30, agent-set 25 Oct): the reference reaches
+     * its settled area at p .131, so the sweep plus its .055 feather completes there.
+     */
+    catchSweep: .076,
+    /**
+     * Not measured: the pixel luminance range, before the strike's gain, over which a pixel takes the core's warmth
+     * instead of the band's.
+     */
+    coreLuminance: Object.freeze({ from: .5, to: .9 }),
+    keys: Object.freeze([
+      { progress: 0, core: .29, body: .06, warmth: .14, tint: [.16, .19, .27], bandWarmth: 0, bandTint: [.22, .3, 1] },
+      { progress: .040, core: .98, body: .3, warmth: .64, tint: [.63, .66, .72], bandWarmth: .47, bandTint: [.77, .77, 1] },
+      { progress: .061, core: 1.43, body: .69, warmth: 1, tint: [.98, .96, .92], bandWarmth: 1, bandTint: [1, .93, .89] },
+      { progress: .070, core: 1.46, body: .83, warmth: .97, tint: [1, .99, .95], bandWarmth: 1, bandTint: [1, .94, .87] },
+      { progress: .131, core: 1.37, body: 1, warmth: 1, tint: [.95, .93, .78], bandWarmth: .63, bandTint: [.88, .95, 1] },
+      { progress: .223, core: 1.35, body: 1, warmth: 1, tint: [.94, .92, .67], bandWarmth: .41, bandTint: [.73, .84, 1] },
+      { progress: .284, core: 1.29, body: 1, warmth: .95, tint: [.87, .87, .84], bandWarmth: .35, bandTint: [.69, .78, 1] },
+      { progress: .375, core: 1.39, body: 1, warmth: 1, tint: [.97, .94, .78], bandWarmth: .89, bandTint: [1, .97, .95] },
+      { progress: .436, core: 1.3, body: 1, warmth: 1, tint: [.9, .89, .68], bandWarmth: .98, bandTint: [1, .96, .9] },
+      { progress: .497, core: 1.14, body: 1, warmth: .26, tint: [.6, .8, .89], bandWarmth: .61, bandTint: [.87, .91, 1] },
+      { progress: .588, core: 1.02, body: 1, warmth: .1, tint: [.5, .72, .85], bandWarmth: .07, bandTint: [.51, .7, 1] },
+      { progress: .680, core: 1.41, body: 1, warmth: 1, tint: [.98, .96, .77], bandWarmth: .88, bandTint: [1, .99, .96] },
+      { progress: .741, core: 1.33, body: 1, warmth: 1, tint: [.97, .91, .54], bandWarmth: .98, bandTint: [1, .97, .9] },
+      { progress: .832, core: 1.04, body: 1, warmth: .45, tint: [.59, .73, .76], bandWarmth: .85, bandTint: [1, .96, .98] },
+      { progress: .924, core: 1.19, body: 1, warmth: .94, tint: [.75, .82, .73], bandWarmth: .44, bandTint: [.76, .86, 1] },
+      { progress: 1, core: 1, body: 1, warmth: 0, tint: [.42, .69, .85], bandWarmth: 0, bandTint: [.59, .75, 1] },
+    ] as const),
   }),
   exposure: Object.freeze({
     /**

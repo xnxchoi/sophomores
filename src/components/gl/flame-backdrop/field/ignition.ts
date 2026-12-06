@@ -27,13 +27,42 @@ function finite(value: number, nonnegative = false): void {
   if (!Number.isFinite(value) || (nonnegative && value < 0)) throw new RangeError('Ignition values must be finite and clocks nonnegative.');
 }
 
-/** The catch's light swell: 1 at rest, rising to 1 + swellGain at swellPeak, back to 1 by swellEnd. */
-export function ignitionSwell(progress: number): number {
-  const { swellGain, swellPeak, swellEnd } = FLAME_APPEARANCE.ignitionCatch;
-  if (progress <= 0 || progress >= swellEnd) return 1;
-  const rise = MathUtils.smoothstep(progress, 0, swellPeak);
-  const fall = 1 - MathUtils.smoothstep(progress, swellPeak, swellEnd);
-  return 1 + swellGain * rise * fall;
+export interface IgnitionLight {
+  /** Emission multiplier over the resting glow. */
+  readonly gain: number;
+  /** The pilot gate on the field's alpha (the reference's lit area until it first reaches settled size). */
+  readonly body: number;
+  /** Share of the core's warm tint on the brightest pixels, luminance kept (0 = resting colour). */
+  readonly warmth: number;
+  readonly tint: readonly [number, number, number];
+  /** The same for the body (the reference's 90–99 % brightness band). */
+  readonly bandWarmth: number;
+  readonly bandTint: readonly [number, number, number];
+}
+
+export const RESTING_LIGHT: IgnitionLight = { gain: 1, body: 1, warmth: 0, tint: [1, 1, 1], bandWarmth: 0, bandTint: [1, 1, 1] };
+
+/** The strike's light at an ignition progress, linear between the measured keys (FLAME_APPEARANCE.ignitionCatch). */
+export function ignitionLight(progress: number): IgnitionLight {
+  const { coreGainScale, keys } = FLAME_APPEARANCE.ignitionCatch;
+  if (!(progress < 1)) return RESTING_LIGHT;
+  const p = Math.max(0, progress);
+  const next = keys.findIndex(key => key.progress > p);
+  const to = keys[next];
+  const from = keys[next - 1];
+  const t = (p - from.progress) / (to.progress - from.progress);
+  const core = MathUtils.lerp(from.core, to.core, t);
+  const mixTint = (a: readonly number[], b: readonly number[]) =>
+    [MathUtils.lerp(a[0], b[0], t), MathUtils.lerp(a[1], b[1], t), MathUtils.lerp(a[2], b[2], t)] as const;
+  return {
+    // Below the settled core (the pilot) the light dims in proportion; above it the strike's gain scales up.
+    gain: core < 1 ? core : 1 + coreGainScale * (core - 1),
+    body: MathUtils.lerp(from.body, to.body, t),
+    warmth: MathUtils.lerp(from.warmth, to.warmth, t),
+    tint: mixTint(from.tint, to.tint),
+    bandWarmth: MathUtils.lerp(from.bandWarmth, to.bandWarmth, t),
+    bandTint: mixTint(from.bandTint, to.bandTint),
+  };
 }
 
 /** Linear reference time; the shader owns the catch, rapid base spread and plume rise. */

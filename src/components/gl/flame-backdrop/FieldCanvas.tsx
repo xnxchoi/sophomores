@@ -13,7 +13,7 @@ import {
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useLenis } from "lenis/react";
 import type Lenis from "lenis";
-import { Mesh, ShaderMaterial, Vector2, Vector3, type Texture } from "three";
+import { MathUtils, Mesh, ShaderMaterial, Vector2, Vector3, type Texture } from "three";
 import { FLAME_APPEARANCE } from "./appearance";
 import { artworkLayout } from "./layout";
 import { emissionGainAt, referenceConfig } from "./field/material";
@@ -25,7 +25,9 @@ import { canPlayField } from "./field/playback";
 import { advanceFieldTime } from "./field/runtime";
 import {
   advanceIgnition,
-  ignitionSwell,
+  IGNITION_TIMING,
+  ignitionLight,
+  RESTING_LIGHT,
   INITIAL_IGNITION,
   latchReverseIntent,
   latestViewportIntersection,
@@ -152,6 +154,8 @@ function FieldPlane({
   const mesh = useRef<Mesh>(null);
   const elapsed = useRef(0);
   const ignitionState = useRef(INITIAL_IGNITION);
+  // 1 while the one-time entry clock plays the strike; eases to 0 (rest light) once scroll scrubbing takes over.
+  const strikeShare = useRef(1);
   const viewport = useRef({ exposure: 0, reversing: false });
   const firstFrame = useRef(true);
   const failed = useRef(false);
@@ -183,6 +187,11 @@ function FieldPlane({
       uCssPixel: { value: 0 },
       uIgnitionProgress: { value: 1 },
       uViewportExposure: { value: 1 },
+      uCatchBody: { value: 1 },
+      uCatchWarmth: { value: 0 },
+      uCatchTint: { value: new Vector3(1, 1, 1) },
+      uCatchBandWarmth: { value: 0 },
+      uCatchBandTint: { value: new Vector3(1, 1, 1) },
       uEmissionGain: { value: emissionGainAt(0) },
       uPointer: { value: new Vector2() },
       uPointerStrength: { value: 0 },
@@ -223,6 +232,8 @@ function FieldPlane({
         window.innerHeight,
         viewport.current.reversing
       );
+      // The retained first-light frame is off screen: it rests now, so re-entry never opens on the strike's light.
+      if (ignitionState.current.scrubbing && bounds.top >= window.innerHeight) strikeShare.current = 0;
       invalidate();
     };
     const scroll = (next: number) => {
@@ -369,9 +380,23 @@ function FieldPlane({
     values.uTime.value = seconds % config.motion.loopSeconds;
     values.uMotionTime.value = seconds;
     values.uColorTime.value = seconds;
-    // The catch swells above the resting glow and settles (FLAME_APPEARANCE.ignitionCatch).
-    values.uEmissionGain.value =
-      emissionGainAt(seconds) * (ignition ? ignitionSwell(ignitionState.current.progress) : 1);
+    // The strike's light: the measured reference keys on top of the resting glow (FLAME_APPEARANCE.ignitionCatch).
+    // It belongs to the one-time entry: once scroll scrubbing takes over it eases to rest at the scrub's own response,
+    // so a parked or reversing scroll never holds the strike's light.
+    const strike = ignitionLight(ignition ? ignitionState.current.progress : 1);
+    // Off screen (not advancing) a scrub has nothing to ease in view: the retained first-light frame rests at once.
+    strikeShare.current = !ignitionState.current.scrubbing
+      ? 1
+      : advancing
+        ? MathUtils.damp(strikeShare.current, 0, IGNITION_TIMING.scrubResponse, Math.min(frameDelta, .1))
+        : 0;
+    const share = strikeShare.current;
+    values.uEmissionGain.value = emissionGainAt(seconds) * MathUtils.lerp(RESTING_LIGHT.gain, strike.gain, share);
+    values.uCatchBody.value = MathUtils.lerp(RESTING_LIGHT.body, strike.body, share);
+    values.uCatchWarmth.value = strike.warmth * share;
+    values.uCatchTint.value.set(...strike.tint);
+    values.uCatchBandWarmth.value = strike.bandWarmth * share;
+    values.uCatchBandTint.value.set(...strike.bandTint);
     values.uIgnitionProgress.value = ignition
       ? ignitionState.current.progress
       : 1;

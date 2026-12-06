@@ -62,7 +62,9 @@ export function createGasFlameShader(
       .replace("__COLOR_NG__", w.color.next.toFixed(2))
       .replace("__ANIMATION_NG__", w.animation.next.toFixed(2))
       .replace("__MOTION_PACE__", pace.toFixed(2))
-      .replace("__CATCH_FLASH__", FLAME_APPEARANCE.ignitionCatch.flashMix.toFixed(2))
+      .replace("__CATCH_SWEEP__", FLAME_APPEARANCE.ignitionCatch.catchSweep.toFixed(3))
+      .replace("__CORE_LUMINANCE_FROM__", FLAME_APPEARANCE.ignitionCatch.coreLuminance.from.toFixed(2))
+      .replace("__CORE_LUMINANCE_TO__", FLAME_APPEARANCE.ignitionCatch.coreLuminance.to.toFixed(2))
   );
 }
 
@@ -70,6 +72,12 @@ const IGNITION_WRAPPER = `
 uniform float uIgnitionProgress;
 uniform float uViewportExposure;
 uniform float uMotionTime;
+// The strike's light (FLAME_APPEARANCE.ignitionCatch, sampled per frame by ignitionLight).
+uniform float uCatchBody;
+uniform float uCatchWarmth;
+uniform vec3 uCatchTint;
+uniform float uCatchBandWarmth;
+uniform vec3 uCatchBandTint;
 
 float ignitionHash(float seed) {
   return fract(sin(seed * 127.1) * 43758.5453);
@@ -129,14 +137,23 @@ void main() {
     renderOriginalField(ignitionUv, motionTime);
   }
   if (progress < 1.0) {
-    float catchArrival = (1.0 - vUv.x) * .30;
+    float catchArrival = (1.0 - vUv.x) * __CATCH_SWEEP__;
     float catchGain = smoothstep(catchArrival, catchArrival + .055, progress);
-    float pilot = smoothstep(0.0, .18, progress);
-    gl_FragColor.a *= catchGain * pilot;
-    float flash = smoothstep(.22, .38, progress) * (1.0 - smoothstep(.48, .70, progress));
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.63, .78, .91), flash * __CATCH_FLASH__);
+    gl_FragColor.a *= catchGain * uCatchBody;
   }
   applyApprovedBlend(vUv);
+  if (progress < 1.0) {
+    // Warm the strike after the hue blend, keeping each pixel's luminance (the gain owns brightness): the brightest
+    // pixels take the reference core's colour, the body its 90-99 % band's (FLAME_APPEARANCE.ignitionCatch).
+    vec3 luminanceWeights = vec3(.2126, .7152, .0722);
+    float luminance = dot(gl_FragColor.rgb, luminanceWeights);
+    // Rank by brightness before the strike's gain, so the gain does not push the body into the core's tier.
+    float coreShare = smoothstep(__CORE_LUMINANCE_FROM__, __CORE_LUMINANCE_TO__, luminance / max(uEmissionGain, .001));
+    vec3 tint = mix(uCatchBandTint, uCatchTint, coreShare);
+    float warmth = mix(uCatchBandWarmth, uCatchWarmth, coreShare);
+    vec3 warm = tint * luminance / max(dot(tint, luminanceWeights), .001);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, warm, clamp(warmth, 0.0, 1.0));
+  }
   vec3 sparkLight = ignitionCrackles(vUv, progress);
   float sparkAlpha = max(max(sparkLight.r, sparkLight.g), sparkLight.b);
   if (sparkAlpha > .00001) {

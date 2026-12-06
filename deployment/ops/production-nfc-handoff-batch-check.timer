@@ -1,0 +1,12 @@
+# /etc/systemd/system/production-nfc-handoff-batch-check.timer: the NFC handoff batch-limit check every five minutes.
+# Installed by deployment/ops/one-shot/20261206-nfc-batch-check.sh.
+[Unit]
+Description=NFC handoff cleanup batch-limit check every five minutes (sophomores_production)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

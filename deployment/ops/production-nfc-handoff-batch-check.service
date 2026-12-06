@@ -1,0 +1,12 @@
+# /etc/systemd/system/production-nfc-handoff-batch-check.service: fails when the last three NFC cleanup batches each hit the
+# 500-row limit (deployment/ops/nfc-handoff-batch-check.sh, read only). OnFailure mails the owner through the alert handler,
+# at most once an hour. Installed by deployment/ops/one-shot/20261206-nfc-batch-check.sh.
+[Unit]
+Description=NFC handoff cleanup batch-limit check (sophomores_production)
+After=production-nfc-handoff-cleanup.service
+OnFailure=preview-db-backup-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/share/sophomores/nfc-handoff-batch-check.sh
+TimeoutStartSec=30

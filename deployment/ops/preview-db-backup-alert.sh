@@ -13,7 +13,7 @@ umask 077
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 UNIT="${1:-}"
-[[ "$UNIT" =~ ^((preview-db-(review-)?|production-db-)(backup|restore-check)|production-nfc-handoff-cleanup)\.service$ ]] || { echo "usage: sophomores-preview-db-backup-alert preview-db-backup.service|preview-db-restore-check.service|preview-db-review-backup.service|preview-db-review-restore-check.service|production-db-backup.service|production-db-restore-check.service|production-nfc-handoff-cleanup.service" >&2; exit 2; }
+[[ "$UNIT" =~ ^((preview-db-(review-)?|production-db-)(backup|restore-check)|production-nfc-handoff-(cleanup|batch-check))\.service$ ]] || { echo "usage: sophomores-preview-db-backup-alert preview-db-backup.service|preview-db-restore-check.service|preview-db-review-backup.service|preview-db-review-restore-check.service|production-db-backup.service|production-db-restore-check.service|production-nfc-handoff-cleanup.service|production-nfc-handoff-batch-check.service" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "root required" >&2; exit 2; }
 
 MAIL_ENV=/var/lib/sophomores-key-grant/mail/alert-mail.env
@@ -48,6 +48,7 @@ printf 'machine %s login %s password %s\n' "$HOST" "$USER_" "$PASS" >"$WORK/netr
   printf '%s failed at %s (KST %s).\n\n' "$UNIT" "$(date -u +%FT%TZ)" "$(TZ=Asia/Seoul date '+%F %H:%M')"
   case "$UNIT" in
     production-nfc-handoff-cleanup.service) printf 'What to do: deployment/NFC-HANDOFF.md, "Expiry and backups" (expired NFC handoffs are not being removed). Rerun with\n  sudo systemctl start %s\n\n' "$UNIT" ;;
+    production-nfc-handoff-batch-check.service) printf 'What to do: the batch-limit check did not pass. The journal lines below end with its result: FAIL (the last three cleanup batches hit the 500-row limit; deployment/NFC-HANDOFF.md, "Expiry and backups") or UNKNOWN (the cleanup journal could not be read). Rerun with\n  sudo systemctl start %s\n\n' "$UNIT" ;;
     *) printf 'What to do: deployment/VPS-OPS.md, "Preview database backup". Rerun with\n  sudo systemctl start %s\n\n' "$UNIT" ;;
   esac
   printf 'Last journal lines:\n'

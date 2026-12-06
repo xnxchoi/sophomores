@@ -9,15 +9,17 @@ eval "$(sed -n '/^sinks() {$/,/^}$/p' "$1")"
 type sinks >/dev/null 2>&1 || { echo "TEST ERROR: sinks() not found"; exit 2; }
 W="$(mktemp -d)"; RUN="$W/run"; mkdir -p "$RUN"
 LOGDIR="$W/logs"; ACCESS="$LOGDIR/access.log"; NFCLOG="$LOGDIR/sophomores-production-nfc.access.log"
-START_UTC=x; START_LOCAL=x; PAT='ZgSENTINEL'
+START_UTC=x; START_LOCAL=x; PAT='ZgSENTINEL'; RECEIPT="$W/receipt.txt"
 setup() {
   rm -rf "$LOGDIR"; mkdir -p "$LOGDIR"; echo "GET /a" >"$ACCESS"; echo "nfc tap GET 400" >"$NFCLOG"; echo "x" >"$LOGDIR/error.log"
   PS_RC=0; PS_OUT=$'nginx\nsophomores-production-app\nholder'; LOGS_RC=0; LOGS_OUT="line"; J_RC=0; J_OUT="sudo: session opened"
+  NOLOG=""; INSPECT_RC=0; GONE=""; PSA_OUT=""; PSA_RC=0; : >"$RECEIPT"
 }
 d() {
   case "$1" in
-    ps) printf '%s\n' "$PS_OUT"; return "$PS_RC" ;;
-    logs) printf '%s\n' "$LOGS_OUT"; return "$LOGS_RC" ;;
+    ps) if [ "${2:-}" = -a ]; then printf '%s' "$PSA_OUT"; return "$PSA_RC"; fi; printf '%s\n' "$PS_OUT"; return "$PS_RC" ;;
+    inspect) [ "${!#}" != "$GONE" ] || { echo "No such object"; return 1; }; [ "$INSPECT_RC" = 0 ] || return "$INSPECT_RC"; if [ "${!#}" = "$NOLOG" ]; then echo none; else echo json-file; fi ;;
+    logs) [ "${!#}" != "$NOLOG" ] || { echo "configured logging driver does not support reading"; return 1; }; printf '%s\n' "$LOGS_OUT"; return "$LOGS_RC" ;;
   esac
 }
 journalctl() { [ -n "$J_OUT" ] && printf '%s\n' "$J_OUT"; return "$J_RC"; }
@@ -45,6 +47,16 @@ setup; LOGS_RC=1; expect "docker logs fails" fail "unreadable:docker:"
 setup; J_RC=1; expect "journal read fails" fail "unreadable:journal"
 setup; J_OUT=""; expect "empty journal" fail "empty:journal"
 setup; J_OUT="-- No entries --"; expect "journal says no entries" fail "empty:journal"
+setup; NOLOG=holder; expect "a container with log driver none is skipped (not a sink)" ok 0
+setup; NOLOG=holder; LOGS_OUT="ZgSENTINEL"; expect "hits still counted in the other containers when one has no log" ok 2
+setup; NOLOG=holder; sinks "$PAT" >/dev/null 2>&1; if grep -q 'sink nolog:holder' "$RECEIPT"; then pass=$((pass + 1)); echo "ok   the skip is noted in the receipt"; else fail=$((fail + 1)); echo "BAD  no nolog note in the receipt"; fi
+setup; NOLOG=nginx; expect "nginx with log driver none" fail "nolog-required:nginx"
+setup; NOLOG=sophomores-production-app; expect "the production app with log driver none" fail "nolog-required:sophomores-production-app"
+setup; INSPECT_RC=1; expect "a container's log driver cannot be read" fail "unreadable:driver:"
+setup; GONE=holder; expect "a short-lived container ended between the listing and the read" ok 0
+setup; GONE=holder; PSA_OUT="abc123"; expect "inspect fails but the container still exists" fail "unreadable:driver:holder"
+setup; GONE=holder; PSA_RC=1; expect "inspect fails and the existence check fails too" fail "unreadable:driver:holder"
+setup; GONE=nginx; expect "nginx cannot be inspected (required: never skipped)" fail "unreadable:driver:nginx"
 rm -rf "$W"
 echo "sinks-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

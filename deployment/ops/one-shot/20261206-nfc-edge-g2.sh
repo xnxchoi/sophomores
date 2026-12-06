@@ -124,9 +124,10 @@ restore() {
 # the start (nginx, the apps, the Hideaway holder that answers unknown hosts), and the journal since the start.
 # Each inventory is listed into a file first and its exit status checked; an inventory missing a required member (the
 # access and NFC logs; the nginx and production app containers) or an empty journal fails, so a failed or partial
-# listing can never read as "no hits".
+# listing can never read as "no hits". A container with log driver "none" stores nothing and is skipped with a note
+# (nolog:<name>); nginx and the production app must have readable logs.
 sinks() {
-  local pat="$1" total=0 c rc name f n
+  local pat="$1" total=0 c rc name f n drv gone
   find "$LOGDIR" -type f -print0 >"$RUN/sink-files.lst" || { echo "unlisted:$LOGDIR"; return 1; }
   for f in "$ACCESS" "$NFCLOG"; do grep -qzxF -- "$f" "$RUN/sink-files.lst" || { echo "missing:$f"; return 1; }; done
   n=0
@@ -139,7 +140,29 @@ sinks() {
   d ps --format '{{.Names}}' >"$RUN/sink-containers.lst" || { echo "unlisted:containers"; return 1; }
   for name in nginx sophomores-production-app; do grep -qxF -- "$name" "$RUN/sink-containers.lst" || { echo "missing:container:$name"; return 1; }; done
   while IFS= read -r name; do
-    d logs --since "$START_UTC" "$name" >"$RUN/sink.log" 2>&1 || { echo "unreadable:docker:$name"; return 1; }
+    # A container whose log driver is "none" stores no log at all (docker logs cannot read it): not a sink. The driver
+    # must itself be read; the required containers must have a readable log.
+    if ! drv="$(d inspect -f '{{.HostConfig.LogConfig.Type}}' "$name")"; then
+      # A short-lived container (the key-grant tick each minute, run with --rm) can end between the listing and here.
+      # Only a container that provably no longer exists is skipped; a required one never is.
+      case "$name" in nginx|sophomores-production-app) echo "unreadable:driver:$name"; return 1 ;; esac
+      gone="$(d ps -a -q --filter "name=^${name}\$")" || { echo "unreadable:driver:$name"; return 1; }
+      [ -z "$gone" ] || { echo "unreadable:driver:$name"; return 1; }
+      echo "nfc-edge-g2: sink gone:$name (ended during the scan)" | tee -a "$RECEIPT" >&2
+      continue
+    fi
+    if [ "$drv" = none ]; then
+      case "$name" in nginx|sophomores-production-app) echo "nolog-required:$name"; return 1 ;; esac
+      echo "nfc-edge-g2: sink nolog:$name (log driver none: stores nothing)" | tee -a "$RECEIPT" >&2
+      continue
+    fi
+    if ! d logs --since "$START_UTC" "$name" >"$RUN/sink.log" 2>&1; then
+      case "$name" in nginx|sophomores-production-app) echo "unreadable:docker:$name"; return 1 ;; esac
+      gone="$(d ps -a -q --filter "name=^${name}\$")" || { echo "unreadable:docker:$name"; return 1; }
+      [ -z "$gone" ] || { echo "unreadable:docker:$name"; return 1; }
+      echo "nfc-edge-g2: sink gone:$name (ended during the scan)" | tee -a "$RECEIPT" >&2
+      continue
+    fi
     rc=0; c="$(grep -cE -- "$pat" "$RUN/sink.log")" || rc=$?
     { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } || { echo "unreadable:docker:$name"; return 1; }
     total=$((total + c))

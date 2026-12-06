@@ -11,7 +11,7 @@ import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
 import { Link } from "@/components/core/Link/Link";
 import { useNotificationInbox } from "@/components/notifications/notification-inbox";
 import { menuLinks } from "@/lib/content/menu";
-import { useShopHref } from "@/components/shell/shop-host";
+import { useMainHref, useShopHref } from "@/components/shell/shop-host";
 import type { Notification } from "@/lib/content/slots";
 import { cn } from "@/lib/utils";
 import { useRPStore } from "@/providers/RP_Pro";
@@ -56,6 +56,7 @@ export function DefaultLinks() {
   const t = useTranslations("Customer.navigation");
   const close = useCloseDrawer();
   const shopHref = useShopHref();
+  const mainHref = useMainHref();
   return (
     <m.div
       variants={defaultLinksContainer}
@@ -68,7 +69,7 @@ export function DefaultLinks() {
     >
       {menuLinks.map((link) => (
         <m.div key={link.href} variants={defaultLinksItem}>
-          <Link href={link.href === "/shop" ? shopHref(link.href) : link.href} onClick={close} className="group/focus flex min-h-12 items-center">
+          <Link href={link.href === "/shop" ? shopHref(link.href) : link.href === "/help" ? link.href : mainHref(link.href)} target="_self" onClick={close} className="group/focus flex min-h-12 items-center">
             <FocusShape className="group-focus-visible/focus:outline-current">{t(link.label)}</FocusShape>
           </Link>
         </m.div>
@@ -221,9 +222,11 @@ function ContinueRegistrationRow({ member, onSelect }: { member: Promise<HeaderM
 }
 
 function AccountRow({ href, icon, label, onSelect }: { href: string; icon: ReactNode; label: string; onSelect: () => void }) {
+  const mainHref = useMainHref();
   return (
     <Link
-      href={href}
+      href={mainHref(href)}
+      target="_self"
       onClick={onSelect}
       className="flex items-center gap-3 rounded-xl px-4 py-3.5 text-sm font-normal text-foreground/85 touch-manipulation transition-colors focus-visible:bg-foreground/[0.05] active:bg-foreground/[0.05]"
     >

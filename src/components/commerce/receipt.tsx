@@ -29,8 +29,8 @@ export async function TransferInstructions({ transfer }: { transfer: NonNullable
   </section>;
 }
 
-export async function InvoiceCertificate({ receipt, principal, deliveryShape }: {
-  receipt: Omit<OrderReceipt, "address" | "fulfillment">; principal: string; deliveryShape: DeliveryShape;
+export async function InvoiceCertificate({ receipt, principal, deliveryShape, orderHref }: {
+  receipt: Omit<OrderReceipt, "address" | "fulfillment">; principal: string; deliveryShape: DeliveryShape; orderHref: string;
 }) {
   const t = await getTranslations("Customer.components_commerce_orders");
   const download = "/api/invoice/pdf?order=" + encodeURIComponent(receipt.id);
@@ -45,7 +45,7 @@ export async function InvoiceCertificate({ receipt, principal, deliveryShape }: 
       <div className="mt-3 flex flex-wrap items-center gap-x-5">
         <a href={download} className="group/focus inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-4">{t("receipt.download")}</FocusShape></a>
         <a href={download + "&view=inline"} className="group/focus inline-flex min-h-12 items-center text-sm underline underline-offset-4"><FocusShape className="outline-offset-4">{t("receipt.open")}</FocusShape></a>
-        <ReceiptShare orderID={receipt.id} label={t("receipt.copyLink")} />
+        <ReceiptShare href={orderHref} label={t("receipt.copyLink")} />
       </div>
     </header>
     <InvoicePanel receipt={receipt} />

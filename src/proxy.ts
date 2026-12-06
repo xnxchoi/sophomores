@@ -3,7 +3,8 @@ import { authMode, getPreviewConfig, isPreviewHost } from "@/lib/preview-auth/ru
 import { cookieToken, renewedSessionCookie, verifySession } from "@/lib/preview-auth/session";
 import { GATE_PATH, safeNextPath } from "@/lib/preview-auth/gate-path";
 import { nfcProxy } from "@/lib/nfc/page-request";
-import { isCommercePath, requestHost, shopHost, shopOrigin } from "@/lib/site-host/shop-host";
+import { isCommercePath, isSharedShopPath, requestHost, shopOrigin } from "@/lib/site-host/shop-host";
+import { staffAuthOrigin } from "@/lib/auth/review-editor-policy";
 import { bookRedirect } from "@/lib/site-host/book-gate";
 import { APPLE_CALLBACK_PATH } from "@/lib/auth/social-providers";
 import { isNoStorePagePath, privatePageCacheControl } from "@/lib/member-auth/private-pages";
@@ -138,20 +139,27 @@ function privatePageResponse(request: NextRequest, response: Response): Response
 }
 
 /**
- * The shop split (owner, 30 Nov): once SHOP_HOST is set, a page visit to a shop page on the main host is sent to the same
- * address on the shop host (owner, 1 Dec: "I think we should redirect to shop.sophomores.co", replacing the 30 Nov
- * not-found answer), and the shop host's front door is the shop. Page visits only; the API, sign-in, the CMS and NFC
- * answer on both hosts. Both redirects always go to the configured origin, never the request's Host.
+ * The host split is for document navigation. Purchases go to the shop; account, membership and other pages go to
+ * the main site. Sign-in and purchase policies work on both. NFC and preview authorization take precedence.
  */
-function shopHostRedirect(request: NextRequest): NextResponse | null {
-  const host = shopHost();
-  const origin = shopOrigin();
-  if (!host || !origin || !isDocument(request)) return null;
+function shopHostRedirect(request: NextRequest, mainOrigin: string): NextResponse | null {
+  const shop = shopOrigin();
+  if (!shop || !isDocument(request)) return null;
   const pathname = request.nextUrl.pathname;
-  if (requestHost(request.headers) === host) return pathname === "/" ? NextResponse.redirect(new URL("/shop", origin), 307) : null;
-  // The main host has no shop (owner, 30 Nov); its shop addresses go to the same path and query on the shop host (owner,
-  // 1 Dec). Temporary (307) until the split is final. The target is the configured origin, never the request's Host.
-  return isCommercePath(pathname) ? NextResponse.redirect(new URL(pathname + request.nextUrl.search, origin), 307) : null;
+  if (isSharedShopPath(pathname)) return null;
+  const apex = new URL(mainOrigin);
+  const purchase = new URL(shop);
+  const host = requestHost(request.headers);
+  if (host !== apex.hostname && host !== purchase.hostname) return null;
+  const destination = isCommercePath(pathname) ? purchase : apex;
+  if (host === destination.hostname) return null;
+  // Setting the path separately cannot turn a path starting with // into an authority.
+  destination.pathname = pathname;
+  destination.search = request.nextUrl.search;
+  const response = NextResponse.redirect(destination, 307);
+  response.headers.set("Cache-Control", privatePageCacheControl);
+  response.headers.set("Referrer-Policy", "no-referrer");
+  return response;
 }
 
 /**
@@ -168,7 +176,7 @@ async function bookPageRedirect(request: NextRequest, fallbackOrigin: string): P
 export async function proxy(request: NextRequest): Promise<Response> {
   try {
     if (authMode() === "public" && !isPreviewHost(request))
-      return privatePageResponse(request, nfcProxy(request) ?? shopHostRedirect(request) ?? (await bookPageRedirect(request, request.nextUrl.origin)) ?? NextResponse.next());
+      return privatePageResponse(request, nfcProxy(request) ?? shopHostRedirect(request, staffAuthOrigin()) ?? (await bookPageRedirect(request, request.nextUrl.origin)) ?? NextResponse.next());
     const config = getPreviewConfig();
     if (isAuthEndpoint(request)) {
       return privateResponse(
@@ -197,8 +205,8 @@ export async function proxy(request: NextRequest): Promise<Response> {
       return response;
     }
     if (admitted) {
-      // The shop split holds behind the preview gate too: the main host never serves the shop's pages.
-      const response = nfcProxy(request) ?? privateResponse(shopHostRedirect(request) ?? (await bookPageRedirect(request, config.origin)) ?? NextResponse.next());
+      // Apply the same document split only after admission to the preview.
+      const response = nfcProxy(request) ?? privateResponse(shopHostRedirect(request, config.origin) ?? (await bookPageRedirect(request, config.origin)) ?? NextResponse.next());
       const renewed = isDocument(request) ? renewedSessionCookie(config, token, now) : null;
       // A response with immutable headers (Response.redirect) keeps the current cookie; the next navigation renews it.
       if (renewed) try { response.headers.append("Set-Cookie", renewed); } catch {}

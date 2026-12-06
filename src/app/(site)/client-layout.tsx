@@ -20,7 +20,7 @@ import { NotificationProvider } from "@/components/notifications/notification-in
 import type { HeaderMemberState } from "@/lib/member-auth/header-state.server";
 import type { HeaderCartSnapshot } from "@/lib/commerce/header-cart-count.server";
 import { menuLinks } from "@/lib/content/menu";
-import { ShopHostContext, useShopHref } from "@/components/shell/shop-host";
+import { ShopHostContext, useMainHref, useShopHref } from "@/components/shell/shop-host";
 import { useRPStore } from "@/providers/RP_Pro";
 import { useIsMobile } from "@/providers/MiddleMan";
 
@@ -43,6 +43,7 @@ function SiteMenuLinks() {
   const t = useTranslations("Customer.navigation");
   // The menu's Shop link leaves for the shop's host from the main one (owner, 30 Nov).
   const shopHref = useShopHref();
+  const mainHref = useMainHref();
   const setNavigationPageItemData = useRPStore(
     (state) => state.setNavigationPageItemData
   );
@@ -51,7 +52,7 @@ function SiteMenuLinks() {
     // Cauterization: Hideaway filled these from the header global.
     setNavigationPageItemData(
       menuLinks.map((link) => ({
-        link: { type: "custom", url: link.href === "/shop" ? shopHref(link.href) : link.href, label: t(link.label) }
+        link: { type: "custom", url: link.href === "/shop" ? shopHref(link.href) : link.href === "/help" ? link.href : mainHref(link.href), label: t(link.label) }
       }))
     );
     // The menu preview's keys, one per link, as The Hideaway's InitiateHeader builds them: no media, so the
@@ -64,7 +65,7 @@ function SiteMenuLinks() {
         ])
       )
     );
-  }, [setNavigationPageItemData, setNavigationPreviewMediaByKey, shopHref, t]);
+  }, [setNavigationPageItemData, setNavigationPreviewMediaByKey, shopHref, mainHref, t]);
   return null;
 }
 
@@ -81,7 +82,7 @@ function SitePage({ children }: { children: ReactNode }) {
   );
 }
 
-export function ClientLayout({ children, headerMember, headerCart, contactEmail, commerce = true, shopOrigin = null }: { children: ReactNode; headerMember?: Promise<HeaderMemberState>; headerCart?: Promise<HeaderCartSnapshot>; contactEmail?: Promise<string | null>; commerce?: boolean; shopOrigin?: string | null }) {
+export function ClientLayout({ children, headerMember, headerCart, contactEmail, commerce = true, shopOrigin = null, mainOrigin = null }: { children: ReactNode; headerMember?: Promise<HeaderMemberState>; headerCart?: Promise<HeaderCartSnapshot>; contactEmail?: Promise<string | null>; commerce?: boolean; shopOrigin?: string | null; mainOrigin?: string | null }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname() || "/";
   // The page's transition sets the header's visibility when it finishes entering (RPage headerVisibility,
@@ -109,7 +110,7 @@ export function ClientLayout({ children, headerMember, headerCart, contactEmail,
   );
 
   return (
-    <ShopHostContext value={{ commerce, shopOrigin }}>
+    <ShopHostContext value={{ commerce, shopOrigin, mainOrigin }}>
     <HeaderMemberContext value={headerMember}>
       {/* The shared inbox, above the header, the Controlbar and the page (The Hideaway: providers/index.tsx:50). */}
       <NotificationProvider userId="" notifications={[]}>

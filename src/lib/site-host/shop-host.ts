@@ -30,7 +30,12 @@ export function showsCommerce(headers: Headers): boolean {
   return host === null || requestHost(headers) === host;
 }
 
-/** The shop's pages: they live on the shop host once it is set. NFC, sign-in, the API and the CMS stay on both. */
+/** Direct purchase pages, not the member's order history or settings. */
 export function isCommercePath(pathname: string): boolean {
-  return /^\/(shop|tickets)(\/|$)/.test(pathname) || /^\/me\/orders(\/|$)/.test(pathname) || /^\/account\/continue(\/|$)/.test(pathname);
+  return /^\/(shop|tickets)(\/|$)/.test(pathname) || /^\/account\/continue\/?$/.test(pathname);
+}
+
+/** The sign-in entry point and the existing purchase-policy links are usable on either host. */
+export function isSharedShopPath(pathname: string): boolean {
+  return /^\/(sign-in|terms|privacy|refund|help(?:\/shipping)?)\/?$/.test(pathname);
 }

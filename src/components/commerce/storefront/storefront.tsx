@@ -86,9 +86,6 @@ export function EditionCard({ href, title, photos, price, soldOut, tall = true }
   {photos[0]?.credit && <UnsplashCredit credit={photos[0].credit} className="mt-1 px-3 max-md:px-4" />}</>;
 }
 
-/** The only photographed edition: its photo at half the width, its name, price and way in beside it; on a phone, the
- * card across the width. */
-
 function EditionPhotos({ photos }: { photos: ProductMedia[] }) {
   return <>
     {photos[0] && <img src={photos[0].url} alt={photos[0].alt ?? ""} loading="lazy" draggable={false} className="absolute inset-0 size-full object-cover" />}

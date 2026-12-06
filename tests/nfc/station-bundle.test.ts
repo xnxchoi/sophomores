@@ -15,6 +15,7 @@ function card(index: number): BundleCard {
     fileKeyRef: `KEY_C${n}_FILE`,
     metaKeyHex: hex16(index + 1),
     fileKeyHex: hex16(index + 101),
+    readbackCounter: 1,
   };
 }
 

@@ -27,6 +27,8 @@ export type BundleCard = Readonly<{
   fileKeyRef: string;
   metaKeyHex: string;
   fileKeyHex: string;
+  /** SDM counter after the station's verified readback; stored as the epoch's starting high-water. */
+  readbackCounter: number;
 }>;
 
 export type Bundle = Readonly<{
@@ -56,6 +58,9 @@ export function validateBundle(bundle: Bundle): void {
       keyRefs.add(ref);
     }
     if (!HEX16.test(card.metaKeyHex) || !HEX16.test(card.fileKeyHex)) throw new Error("key format");
+    if (!Number.isInteger(card.readbackCounter) || card.readbackCounter < 1 || card.readbackCounter > 0xff_ffff) {
+      throw new Error("readback counter");
+    }
     refs.add(card.ref);
   }
 }

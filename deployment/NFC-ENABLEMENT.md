@@ -20,7 +20,8 @@ environment: a `NFC_TAP_KEY_*` entry is ignored, and the key file is the only so
 ## The key file (`NFC_TAP_KEY_FILE`)
 
 - Regular file, not a symlink. Mode `0600`. Owned by the same user the app runs as
-  (the code checks owner equals the app's user id; see the open decision below).
+  (the code checks owner equals the app's user id). It sits in a root-owned directory
+  that is mounted read-only into the app (Courtney, 6 Dec).
 - Read on every tap, so a replaced file takes effect without an app restart. Replace
   it atomically (write a new file, then rename) so a tap never reads half a file.
 - Contents, with no other top-level keys:
@@ -44,9 +45,13 @@ environment: a `NFC_TAP_KEY_*` entry is ignored, and the key file is the only so
 ## Batches
 
 - One sealed bundle holds at most 20 cards. The owner's 50 chips are three bundles.
-- Registration (`scripts/nfc-registry.ts inventory`) reads the same key file and
+- On the host, `scripts/nfc-registry.ts keys --bundle <file> --key-file <path> --owner-uid <app uid>`
+  adds the bundle's keys to the key file. It never changes a key that is already
+  there, and it replaces the file atomically (0600 temp file, owner set, rename).
+- Registration (`scripts/nfc-registry.ts inventory`) then reads the same key file and
   refuses to write any row unless every key in the bundle is present and matches. A
-  card row can never point at a key the app cannot read.
+  card row can never point at a key the app cannot read. Each card's counter starts at
+  the station's verified readback, so a captured readback URL never passes as a tap.
 
 ## Custody summary (target design)
 
@@ -65,16 +70,16 @@ yet, and none of it has run on a real card.
 
 1. Add `NFC_TAP_ENABLED`, `NFC_TAP_FINGERPRINT_SECRET` and `NFC_TAP_KEY_FILE` to the
    production `app.env` allowlist. Do not add `NFC_TAP_KEY_*` names.
-2. Create the key file's directory with mode `0700`, owned by the app user. The file
-   itself is written by the registration step, never by hand.
+2. Create the key file's directory, owned by root, and mount it read-only into the
+   app. The file inside is owned by the app user, mode `0600`, and is written only by
+   the `keys` command above, never by hand.
 3. Apply the `/nfc` raw-target rules and the log-redaction rules from
    [NFC-HANDOFF.md](NFC-HANDOFF.md) on the real edge. Run the synthetic sentinel corpus
    there. Do not use a real card for this.
 4. Enable only after the owner's go. Nothing in this document enables it.
 
-## Open decisions (owner or Courtney)
+## Decided (Courtney, 6 Dec)
 
-- The owner's brief said "root-owned". The code requires the file's owner to be the
-  app's own user, because a root-owned `0600` file cannot be read by a non-root app.
-  Confirm which one it should be.
-- Batch size is 20 per bundle. Confirm that the owner's 50 chips are three bundles.
+- The key file is owned by the app user, mode `0600`, in a root-owned directory mounted
+  read-only into the app.
+- 20 cards per bundle; the owner's 50 chips are three bundles.

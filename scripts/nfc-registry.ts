@@ -1,7 +1,7 @@
-// NFC card registry (ops host, never the station). Payload-native only: every
-// write is a Local API call on one owned req inside inNfcTransaction, so the
-// NFC collections' write guard, append-only audit and unique indexes apply.
+// NFC card registry CLI (ops host, never the station). The operations themselves are in
+// scripts/nfc-registry-operations.ts: Payload-native Local API writes inside inNfcTransaction.
 //
+//   node --import tsx scripts/nfc-registry.ts keys --bundle <sealed file> --key-file <NFC_TAP_KEY_FILE path> --owner-uid <app user id>
 //   node --import tsx scripts/nfc-registry.ts inventory --bundle <sealed file> --key-file <NFC_TAP_KEY_FILE path> --actor <admin id>
 //   node --import tsx scripts/nfc-registry.ts bind --ref <ref> --member <user id> --actor <admin id>
 //   node --import tsx scripts/nfc-registry.ts revoke --ref <ref> --reason lost|damaged --actor <admin id> [--replace-with <ref>]
@@ -13,11 +13,10 @@
 import { readFileSync } from "node:fs";
 import readline from "node:readline";
 import { createLocalReq } from "payload";
-import { openBundle, type BundleCard } from "./nfc-station/bundle";
+import { openBundle } from "./nfc-station/bundle";
 import { loadNfcKeyFile } from "../src/lib/nfc/key-file";
-import { nfcFingerprint, type NfcSecrets } from "../src/lib/nfc/storage-keys";
-import { getActiveEpoch, getNfcCard, nfcRecords, relationId } from "../src/lib/nfc/storage-records";
-import { inNfcTransaction, lockNfcCards, lockNfcMember } from "../src/lib/nfc/storage-transaction";
+import type { NfcSecrets } from "../src/lib/nfc/storage-keys";
+import { bindCard, mergeKeyFile, revokeCard, stockBundle } from "./nfc-registry-operations";
 
 type Args = Readonly<Record<string, string | undefined>>;
 
@@ -69,20 +68,15 @@ async function readPassphrase(): Promise<string> {
   });
 }
 
-/**
- * Refuses before any write unless the production key file (NFC_TAP_KEY_FILE, the same file the
- * app reads) already holds the same keys the bundle names. Fixed reason only; no key bytes.
- */
-function requireKeyFile(keys: ReadonlyMap<string, Buffer>, card: BundleCard): void {
-  for (const [ref, hex] of [[card.metaKeyRef, card.metaKeyHex], [card.fileKeyRef, card.fileKeyHex]] as const) {
-    if (keys.get(ref)?.toString("hex") !== hex) {
-      throw new Error(`key ${ref} is missing or differs from the bundle; load the production key file first`);
-    }
-  }
-}
-
 async function main(): Promise<void> {
   const { command, args } = parseArgs(process.argv.slice(2));
+  if (command === "keys") {
+    // Host side, before inventory: no database and no fingerprint secret needed.
+    const bundle = openBundle(readFileSync(required(args, "bundle")), await readPassphrase());
+    const added = mergeKeyFile(required(args, "key-file"), bundle, Number(required(args, "owner-uid")));
+    process.stdout.write(JSON.stringify({ command, batch: bundle.batch, added }) + "\n");
+    return;
+  }
   const secrets: NfcSecrets = { fingerprintSecret: fingerprintSecret(), readVerifierKey: noStoredRoots };
   const { getNfcPayload } = await import("../src/payload");
   const { payload } = await getNfcPayload(false);
@@ -90,95 +84,31 @@ async function main(): Promise<void> {
   const actorId = required(args, "actor");
   const actor = await payload.findByID({ collection: "admins", id: actorId, overrideAccess: true, depth: 0, req });
   if (!actor) throw new Error("actor must be an existing admin");
-  const records = nfcRecords(req);
 
   if (command === "inventory") {
     const sealed = readFileSync(required(args, "bundle"));
     const bundle = openBundle(sealed, await readPassphrase());
     const keyFile = loadNfcKeyFile(required(args, "key-file"));
-    for (const card of bundle.cards) requireKeyFile(keyFile, card);
-    const refs = await inNfcTransaction(req, async () => {
-      const created: string[] = [];
-      for (const card of bundle.cards) {
-        const uid = Buffer.from(card.uidHex, "hex");
-        const meta = Buffer.from(card.metaKeyHex, "hex");
-        const file = Buffer.from(card.fileKeyHex, "hex");
-        const cardDoc = await records.create("nfc-cards", {
-          ref: card.ref,
-          uidFingerprint: nfcFingerprint(secrets, "uid", uid),
-          status: "stock",
-        });
-        const epoch = await records.create("nfc-card-epochs", {
-          card: cardDoc.id,
-          status: "active",
-          profile: "aes-sun-v1",
-          metaKeyRef: card.metaKeyRef,
-          macKeyRef: card.fileKeyRef,
-          metaFingerprint: nfcFingerprint(secrets, "aes-key", meta),
-          macFingerprint: nfcFingerprint(secrets, "aes-key", file),
-          lastReadCounter: null,
-        });
-        await records.create("nfc-card-events", { action: "stock", actor: actorId, card: cardDoc.id, epoch: epoch.id, reason: "provisioning" });
-        created.push(card.ref);
-      }
-      return created;
-    });
+    const refs = await stockBundle(req, secrets, bundle, keyFile, actorId);
     process.stdout.write(JSON.stringify({ command, batch: bundle.batch, stocked: refs.length, refs }) + "\n");
     return;
   }
 
   if (command === "bind") {
-    const ref = required(args, "ref");
-    const memberId = required(args, "member");
-    const result = await inNfcTransaction(req, async (tx) => {
-      await lockNfcCards(tx, [ref]);
-      if (!await lockNfcMember(tx, memberId)) throw new Error("member not found");
-      const card = await getNfcCard(req, ref);
-      if (!card || card.status !== "stock" || relationId(card.member)) throw new Error("card is not stock and unbound");
-      const existing = await records.find("nfc-cards", { and: [{ member: { equals: memberId } }, { status: { equals: "active" } }] });
-      if (existing) throw new Error("member already has an active card");
-      const epoch = await getActiveEpoch(req, card.id);
-      if (!epoch) throw new Error("card has no active epoch");
-      await records.update("nfc-cards", card.id, { status: "active", member: memberId });
-      await records.create("nfc-card-events", { action: "issue", actor: actorId, card: card.id, epoch: epoch.id, member: memberId, reason: "fulfillment" });
-      return { ref, status: "active" };
-    });
+    const result = await bindCard(req, required(args, "ref"), required(args, "member"), actorId);
     process.stdout.write(JSON.stringify({ command, ...result }) + "\n");
     return;
   }
 
   if (command === "revoke") {
-    const ref = required(args, "ref");
     const reason = required(args, "reason");
     if (reason !== "lost" && reason !== "damaged") throw new Error("--reason is lost or damaged");
-    const replaceWith = args["replace-with"];
-    const result = await inNfcTransaction(req, async (tx) => {
-      await lockNfcCards(tx, replaceWith ? [ref, replaceWith] : [ref]);
-      const card = await getNfcCard(req, ref);
-      if (!card || card.status !== "active" || !relationId(card.member)) throw new Error("card is not active");
-      const memberId = relationId(card.member) as string;
-      await lockNfcMember(tx, memberId);
-      const epoch = await getActiveEpoch(req, card.id);
-      if (!epoch) throw new Error("card has no active epoch");
-      await records.update("nfc-card-epochs", epoch.id, { status: "retired" });
-      await records.update("nfc-cards", card.id, { status: "retired" });
-      await records.create("nfc-card-events", { action: "revoke", actor: actorId, card: card.id, epoch: epoch.id, member: memberId, reason });
-      if (!replaceWith) return { ref, status: "retired" };
-      const replacement = await getNfcCard(req, replaceWith);
-      if (!replacement || replacement.status !== "stock" || relationId(replacement.member)) throw new Error("replacement is not stock and unbound");
-      const replacementEpoch = await getActiveEpoch(req, replacement.id);
-      if (!replacementEpoch) throw new Error("replacement has no active epoch");
-      await records.update("nfc-cards", replacement.id, { status: "active", member: memberId });
-      await records.create("nfc-card-events", {
-        action: "replace", actor: actorId, card: card.id, replacement: replacement.id, epoch: epoch.id, member: memberId, reason,
-      });
-      return { ref, status: "retired", replacement: replaceWith, replacementStatus: "active" };
-    });
+    const result = await revokeCard(req, required(args, "ref"), reason, actorId, args["replace-with"]);
     process.stdout.write(JSON.stringify({ command, ...result }) + "\n");
     return;
   }
 
-  throw new Error("command is inventory, bind or revoke");
+  throw new Error("command is keys, inventory, bind or revoke");
 }
 
 main().catch((error: unknown) => {

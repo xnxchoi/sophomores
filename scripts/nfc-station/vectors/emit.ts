@@ -6,6 +6,10 @@ import { writeFileSync } from "node:fs";
 import { aes128Cmac } from "../../../src/lib/nfc/aes-cmac";
 import { buildFile02h, deriveCardKey, fixtureRoot, stationKeyInput, KEY_SLOTS } from "../layout";
 import { diversifyStationAes128Key } from "../../../src/lib/nfc/station-diversification";
+import { STATION_SDM_PROFILE } from "../provision";
+import {
+  changeAuthKey, changeFactoryKey, changeFileSettings, ev2FirstFinish, ev2FirstPart2, sdmFileSettings, Session,
+} from "../protocol";
 
 const h = (value: string) => Buffer.from(value, "hex");
 const uid = h("04a1b2c3d4e5f6");
@@ -49,6 +53,80 @@ const stationKeys = [KEY_SLOTS.admin, KEY_SLOTS.metaRead, KEY_SLOTS.fileRead].ma
   keyHex: deriveCardKey(fixtureRoot(), uid, slot, 1).toString("hex"),
 }));
 
-const out = { schema: "sph-nfc-station-vectors/v1", cmac, an10922, file02h, stationKeyInputs, stationKeys };
+// NTAG 424 DNA exchanges published by NXP. [A] = AN12196 rev 2.0 (2025-03-04), [D] = NT4H2421Gx rev 3.0.
+// Each entry is rebuilt by the Node host builders here; tests also replay the command into the
+// simulator and expect the published answer. Hex is wire order, uppercase as printed.
+const zeroKey = "00000000000000000000000000000000";
+const table14 = {
+  source: "[A] §5.6 Table 14 p27-28 (AuthenticateEV2First, key 00)",
+  key: zeroKey,
+  cardRndB: "B9E2FC789B64BF237CCCAA20EC7E6E48",
+  cardTi: "9D00C4DF",
+  rndA: "13C5DB8A5930439FC3DEF9A4C675360F",
+  part1: "9071000002000000",
+  part1Answer: "A04C124213C186F22399D33AC2A30215",
+  part2: "90AF00002035C3E05A752E0144BAC0DE51C1F22C56B34408A23D8AEA266CAB947EA8E0118D00",
+  part2Answer: "3FA64DB5446D1F34CD6EA311167F5E4985B89690C04A05F17FA7AB2F08120663",
+  encKey: "1309C877509E5A215007FF0ED19CA564",
+  macKey: "4C6626F5E72EA694202139295C7A7FC7",
+};
+{
+  const pending = ev2FirstPart2(h(zeroKey), h(table14.part1Answer), h(table14.rndA));
+  const session = ev2FirstFinish(h(zeroKey), pending, h(table14.part2Answer));
+  if (pending.apdu.toString("hex").toUpperCase() !== table14.part2 || !session) throw new Error("Table 14 part 2");
+  if (session.ti.toString("hex").toUpperCase() !== table14.cardTi) throw new Error("Table 14 TI");
+  if (session.encKey.toString("hex").toUpperCase() !== table14.encKey || session.macKey.toString("hex").toUpperCase() !== table14.macKey) {
+    throw new Error("Table 14 session keys");
+  }
+}
+const session14 = { ti: "9D00C4DF", encKey: table14.encKey, macKey: table14.macKey, keyNo: 0 };
+const session23 = { ti: "7614281A", encKey: "4CF3CB41A22583A61E89B158D252FC53", macKey: "5529860B2FC5FB6154B7F28361D30BF9", keyNo: 0 };
+const secureCommands = [
+  {
+    source: "[A] §5.9 Table 18 p31-32 (ChangeFileSettings, file 02, SDM)",
+    command: "changeFileSettings", session: session14, cmdCtr: 1, header: "02", data: "4000E0C1F121200000430000430000",
+    apdu: "905F0000190261B6D97903566E84C3AE5274467E89EAD799B7C1A0EF7A0400", answer: "57BFF87B1241E93D",
+  },
+  {
+    source: "[A] §5.16.1 Table 25 p37-38 (ChangeKey 02 from the factory key, CRC32 over NewKey)",
+    command: "changeFactoryKey", session: session23, cmdCtr: 2, header: "02", data: "F3847D627727ED3BC9C4CC050489B966", keyVer: 1,
+    apdu: "90C4000029022CF362B7BF4311FF3BE1DAA295E8C68DE09050560D19B9E16C2393AE9CD1FAC75D0CE20BCD1D06E600", answer: "203BB55D1089D587",
+  },
+  {
+    source: "[A] §5.16.2 Table 26 p38-39 (ChangeKey 00 while authenticated with 00; bare 9100, session ends)",
+    command: "changeAuthKey", session: session23, cmdCtr: 3, header: "00", data: "5004BF991F408672B1EF00F08F9E8647", keyVer: 1,
+    apdu: "90C400002900C0EB4DEEFEDDF0B513A03A95A75491818580503190D4D05053FF75668A01D6FDA6610234BDED643200", answer: "",
+  },
+].map((v) => {
+  const session = new Session(h(v.session.ti), h(v.session.encKey), h(v.session.macKey), v.cmdCtr);
+  const apdu = v.command === "changeFileSettings"
+    ? changeFileSettings(session, h(v.header)[0], h(v.data))
+    : v.command === "changeFactoryKey"
+      ? changeFactoryKey(session, h(v.header)[0], h(v.data), v.keyVer as number)
+      : changeAuthKey(session, h(v.header)[0], h(v.data), v.keyVer as number);
+  if (apdu.toString("hex").toUpperCase() !== v.apdu) throw new Error(`${v.source} command`);
+  session.acceptResponse({ data: h(v.answer), sw: 0x9100 }, v.command === "changeAuthKey");
+  return v;
+});
+const stationSettings = sdmFileSettings(STATION_SDM_PROFILE).toString("hex").toUpperCase();
+if (stationSettings !== "4000E0C1F0123500003500005B0000") throw new Error("station SDM settings drift");
+const ntag424 = {
+  ev2First: [table14],
+  secureCommands,
+  stationFileSettings: {
+    source: "sphmrs profile, not an NXP vector. Field order and presence per [D] §10.7.1 Table 69 p65-67; same shape as [A] Table 18. " +
+      "Read free, write/read-write/change key 0, meta-read key 1, file-read key 2, counter retrieval key 0, PICC and MAC input at 53, MAC at 91.",
+    data: stationSettings,
+  },
+  // Off the gated EV2 / ChangeFileSettings / ChangeKey path. Each needs a sacrificial-card check before live use.
+  pendingChipTest: [
+    { item: "ISOUpdateBinary trailing Le", note: "[D] Fig 29 p81 has no Le; [A] Table 16 p29 sends 00. The station sends none." },
+    { item: "ISOSelectFile E104 and ISOReadBinary", note: "Rule only ([D] §10.9.1-10.9.2 p77-80); [A] Table 20 p33 publishes the select form for E105." },
+    { item: "SDM counter on re-sent settings", note: "[D] §9.3.1 p35 resets the counter when SDM is enabled; re-sending with SDM on is unspecified. The station never re-sends." },
+    { item: "ChangeKey of a non-factory key 1-4 (recovery)", note: "No published vector with a non-zero OldKey; not in the station sequence." },
+  ],
+};
+
+const out = { schema: "sph-nfc-station-vectors/v1", cmac, an10922, file02h, stationKeyInputs, stationKeys, ntag424 };
 writeFileSync(new URL("./station-vectors.json", import.meta.url), JSON.stringify(out, null, 2) + "\n");
 process.stdout.write("wrote station-vectors.json\n");

@@ -16,6 +16,7 @@ import { RefreshOnSave } from "@/components/core/LivePreview/refresh-on-save";
 import { LongFormProse } from "../../_long-form/long-form";
 import { EventStatus, EventTickets, EventWhen } from "../event-parts";
 import { EventImage } from "./event-image";
+import { VenueMap } from "./venue-map";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -93,6 +94,7 @@ export default async function EventPage({ params }: PageProps) {
                         </a>
                       ) : <span>{venue.name}</span>}
                       {venue.address ? <p className="text-foreground/60">{venue.address}</p> : null}
+                      {venue.position ? <VenueMap label={t("mapLabel", { name: venue.name })} latitude={venue.position.latitude} longitude={venue.position.longitude} copy={{ zoomHintWindows: t("mapZoomHintWindows"), zoomHintMac: t("mapZoomHintMac"), moveHintTouch: t("mapMoveHintTouch"), credits: t("mapCredits") }} /> : null}
                     </li>
                   ))}
                 </ul>

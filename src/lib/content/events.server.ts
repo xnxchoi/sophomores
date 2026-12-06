@@ -30,7 +30,8 @@ export type EventView = {
   concept: string;
   theme: string;
   brief: string;
-  venues: { name: string; address: string; mapUrl: string }[];
+  /** `position`: both coordinates set and in range, or null (no map). */
+  venues: { name: string; address: string; mapUrl: string; position: { latitude: number; longitude: number } | null }[];
   schedule: { time: string; item: string; note: string }[];
   /** The hero image; when the event has none, a photo from the Unsplash feed, with the credit it must show. */
   image: { url: string; alt: string; width?: number; height?: number; credit?: UnsplashCredit } | null;
@@ -63,7 +64,7 @@ type EventDoc = {
     concept?: string | null;
     theme?: string | null;
     brief?: string | null;
-    venues?: { name?: string | null; address?: string | null; mapUrl?: string | null }[] | null;
+    venues?: { name?: string | null; address?: string | null; mapUrl?: string | null; latitude?: number | null; longitude?: number | null }[] | null;
     schedule?: { time?: string | null; item?: string | null; note?: string | null }[] | null;
     body?: SerializedEditorState | null;
   } | null;
@@ -76,6 +77,13 @@ const text = (value: unknown) => (typeof value === "string" ? value.trim() : "")
 const id = (value: EventDoc["ticketEvent"]) =>
   value == null ? null : typeof value === "object" ? (value.id == null ? null : String(value.id)) : String(value);
 /** Map links open off-site, so only an absolute https address is kept. */
+/** A venue's map position: both coordinates finite and in range, or null. */
+function position(latitude?: number | null, longitude?: number | null) {
+  if (typeof latitude !== "number" || typeof longitude !== "number") return null;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude };
+}
+
 const safeLink = (value: unknown) => {
   const candidate = text(value);
   if (!URL.canParse(candidate)) return "";
@@ -111,7 +119,7 @@ function toEventView(doc: EventDoc, { tickets, opensAt }: TicketSale, locale: "e
     theme: text(doc.details?.theme),
     brief: text(doc.details?.brief),
     venues: (doc.details?.venues ?? [])
-      .map((venue) => ({ name: text(venue.name), address: text(venue.address), mapUrl: safeLink(venue.mapUrl) }))
+      .map((venue) => ({ name: text(venue.name), address: text(venue.address), mapUrl: safeLink(venue.mapUrl), position: position(venue.latitude, venue.longitude) }))
       .filter((venue) => venue.name),
     schedule: (doc.details?.schedule ?? [])
       .map((row) => ({ time: text(row.time), item: text(row.item), note: text(row.note) }))

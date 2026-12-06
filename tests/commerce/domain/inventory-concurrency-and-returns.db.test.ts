@@ -713,7 +713,6 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
         posts++;
         return { ok: true };
       } });
-    await decide("approve");
     await delay(2200);
     const response = await reconcileProviderPayment(await request(admin), f.paymentID, {
       config: providerConfig,
@@ -727,8 +726,10 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     const order = await canonical("orders", orderID);
     assert.equal(order.status, "refunded");
     assert.equal((order.commerceRefund as { source: string }).source, "provider");
-    assert.equal((await latest())?.state, "approved");
+    assert.equal((await latest())?.state, "requested");
     assert.equal((await latest())?.refundRecorded, true);
+    await decide("approve");
+    assert.equal((await latest())?.state, "approved");
     assert.equal((await latest())?.canDecline, false);
     await assert.rejects(decide("decline"), /Order request unavailable/);
     await assert.rejects(decide("inspect-return"), /Order request unavailable/);
@@ -743,6 +744,49 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
     assert.equal((await decide("refund-return")).outcome, "decision-recorded");
     assert.equal(posts, 0);
     assert.deepEqual((await canonical("orders", orderID)).commerceRefund, order.commerceRefund);
+  });
+
+  await t.test("verified console refunds complete requested cancellations but not inspected non-defect personalised returns", async () => {
+    const { readOrderAfterSale, submitOrderRequest, readLatestStaffOrderRequest, decideOrderRequest } = await import("../../../src/lib/commerce/order-requests");
+    const { reconcileProviderPayment } = await import("../../../src/lib/commerce/payments/endpoints");
+    const { admin } = await fixture(1);
+    for (const personalised of [false, true]) {
+      const event = personalised ? await seedEvent(payload, "Console refund fixture") : null;
+      const f = await prepare(payload, await seedNativeCart(payload, await seedMember(payload), editions[personalised ? 1 : 0], event));
+      const orderID = await receipt(await settle(payload, f));
+      if (personalised) await payload.db.updateOne({ collection: "orders", id: orderID,
+        data: { fulfillment: { status: "delivered", deliveredAt: new Date().toISOString() } } });
+      await submitOrderRequest(await request(f.user), f.customerID, { orderID, kind: personalised ? "return" : "cancel",
+        reason: personalised ? "damaged" : "changed-mind", idempotencyKey: randomUUID() });
+      const latest = await readLatestStaffOrderRequest(await request(admin), orderID);
+      assert.ok(latest);
+      if (personalised) {
+        for (const decision of ["approve", "receive-return", "inspect-return"] as const) {
+          await decideOrderRequest(await request(admin), { action: "order-request-decision", orderID, requestID: latest.id,
+            decision, reason: "Audited fixture decision" });
+        }
+        // Prove that the refund writer rechecks the stored reason even when inspection already exists.
+        await payload.db.updateOne({ collection: "commerce-order-requests", id: latest.id, data: { reason: "changed-mind" } });
+      }
+      await delay(2200);
+      const response = await reconcileProviderPayment(await request(admin), f.paymentID, {
+        config: providerConfig, getPayment: async () => ({
+          id: f.paymentID, status: "CANCELLED", method: "CARD", lastTransactionKey: "fixture-console-refund",
+          customer: { id: f.customerID }, currency: "KRW",
+          amount: { total: f.total, paid: f.total, cancelled: f.total }, disputes: [],
+        }),
+      });
+      assert.equal(response.ok, true);
+      assert.equal((await canonical("orders", orderID)).status, "refunded");
+      const result = await readOrderAfterSale(await request(f.user), f.customerID, orderID);
+      assert.equal(result.request?.state, personalised ? "approved" : "completed");
+      assert.equal(result.request?.refundAmount, personalised ? undefined : f.total);
+      if (personalised) {
+        await decideOrderRequest(await request(admin), { action: "order-request-decision", orderID, requestID: latest.id,
+          decision: "inspect-return", reason: "Repeat inspection" });
+        assert.equal((await canonical("commerce-order-requests", latest.id)).state, "approved");
+      }
+    }
   });
 
   await t.test("a terminal Toss POST refusal releases only its dispatch reservation", async (t) => {
@@ -779,7 +823,7 @@ test("real Payload commerce inventory, CMS concurrency and held return acceptanc
           return Response.json({ code: "NOT_CANCELABLE_PAYMENT" }, { status: 403 });
         });
         if (olderUnknown) assert.deepEqual(await decide("approve"), { outcome: "unknown" });
-        assert.deepEqual(await decide("approve"), { outcome: "refused", providerType: "NOT_CANCELABLE_PAYMENT" });
+        assert.deepEqual(await decide("approve"), { outcome: "refused", providerType: "NOT_CANCELABLE_PAYMENT", definitive: true });
         assert.equal(posts, olderUnknown ? 2 : 1);
         assert.equal((await latest())?.canDecline, !olderUnknown);
         const progress = (await canonical("commerce-order-requests", record.id)).progress as { refundDispatches?: number };

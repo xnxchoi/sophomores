@@ -62,7 +62,7 @@ export async function readLatestStaffOrderRequest(req: PayloadRequest, orderID: 
   if (!request) return null;
   const { id, kind, state, reason, note, createdAt, decidedAt } = request;
   const progress = progressOf(request);
-  const order = state === "approved" ? await findOrder(req, orderID) : undefined;
+  const order = state === "approved" || (state === "requested" && kind === "return") ? await findOrder(req, orderID) : undefined;
   const linked = Array.isArray(order?.transactions) && order.transactions.length === 1;
   const refund = linked && order ? await refundLedgerFor(req, order) : undefined;
   const refundRecorded = kind === "return" && hasRecordedRefund(order);
@@ -74,10 +74,13 @@ export async function readLatestStaffOrderRequest(req: PayloadRequest, orderID: 
 }
 
 // Only called by the verified refund writer within the order-benefits transaction.
-export async function completeRefundedOrderRequest(req: PayloadRequest, orderID: string) {
+export async function completeRefundedOrderRequest(req: PayloadRequest, orderID: string, snapshot: unknown) {
   const [record] = await readRequests(req, orderID);
-  if (record?.state === "approved" &&
-      (record.kind === "cancel" || record.kind === "return" && !!progressOf(record).inspected)) {
+  if (!record) return;
+  const cancel = record.kind === "cancel" && (record.state === "requested" || record.state === "approved");
+  const inspectedReturn = record.kind === "return" && record.state === "approved" &&
+    !!progressOf(record).inspected && permitsReturnCompletion(record, snapshot);
+  if (cancel || inspectedReturn) {
     await updateCommerce(req, collection, record.id, { state: "completed" });
   }
 }
@@ -91,6 +94,10 @@ type Unavailable = "shipped" | "closed" | "personalised-edition" | "not-refundab
 type Eligibility = { action: "cancel" | "return"; unavailable?: never; defectOnly?: true } | { action: null; unavailable: Unavailable; defectOnly?: never };
 const isDefectReturn = ({ kind, reason }: Pick<RequestRecord, "kind" | "reason">) =>
   kind === "return" && (reason === "damaged" || reason === "wrong-item");
+const permitsReturnCompletion = (record: RequestRecord, snapshot: unknown) => {
+  const policy = refundPolicy(snapshot);
+  return policy.refundable || policy.reason !== "personalised-edition" || isDefectReturn(record);
+};
 
 export function orderRequestEligibility(order: Order, eventStartsAt?: unknown, now?: number): Eligibility {
   if (!refundableOrderStatuses.includes(order.status ?? "")) return { action: null, unavailable: "closed" };
@@ -240,7 +247,9 @@ export async function decideOrderRequest(req: PayloadRequest, input: z.infer<typ
     switch (input.decision) {
       case "approve":
         if (record.state === "completed") return null;
-        if (record.state === "requested" && admits(await eligibility(req, order), record)) {
+        if (record.state === "requested" && (hasRecordedRefund(order)
+          ? record.kind === "return" && permitsReturnCompletion(record, order.commerceSnapshot)
+          : admits(await eligibility(req, order), record))) {
           await updateCommerce(req, collection, record.id, { state: "approved", decidedAt: audit.at,
             decidedBy: staff.id, decisionReason: audit.reason });
         } else if (record.state !== "approved") throw unavailable();
@@ -259,7 +268,8 @@ export async function decideOrderRequest(req: PayloadRequest, input: z.infer<typ
         if (record.kind === "return" && record.state === "completed" && progress[step]) return null;
         if (record.kind === "cancel" || record.state !== "approved" ||
             (input.decision === "inspect-return" && !progress.received)) throw unavailable();
-        const close = step === "inspected" && record.kind === "return" && hasRecordedRefund(order);
+        const close = step === "inspected" && record.kind === "return" && hasRecordedRefund(order) &&
+          permitsReturnCompletion(record, order.commerceSnapshot);
         if (!progress[step] || close) await updateCommerce(req, collection, record.id, {
           progress: { ...progress, [step]: progress[step] ?? audit },
           ...(close ? { state: "completed" } : {}),

@@ -13,7 +13,8 @@
 set -Eeuo pipefail
 umask 077
 
-# The NFC_KEY_DIR_TEST_* names are seams for tests/nfc/edge/nfc-key-dir.test.sh; the defaults are the VPS paths.
+# The NFC_KEY_DIR_TEST_* names are seams for tests/nfc/edge/nfc-key-dir.test.sh. They are honoured only in a non-root
+# fixture run (NFC_KEY_DIR_FIXTURE=1); the defaults are the VPS paths. main() refuses any other run that sets one.
 LIVE_DIR="${NFC_KEY_DIR_TEST_LIVE_DIR:-/etc/sophomores/production}"
 LIVE_RUN="$LIVE_DIR/run.args"
 LIVE_ENV="$LIVE_DIR/app.env"
@@ -27,6 +28,15 @@ HEALTH_URL=https://sophomores.co/api/health
 warn() { echo "NFC-KEY-DIR FAIL: $*" >&2; }
 fail() { warn "$@"; exit 1; }
 say() { echo "nfc-key-dir: $*"; }
+
+# A release label is a 40-character commit SHA. read_release prints the label recorded in a file, validated.
+valid_release() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
+read_release() {
+  local rel
+  rel="$(cat "$1")" || return 1
+  valid_release "$rel" || return 1
+  printf '%s\n' "$rel"
+}
 
 # The release label (a 40-character commit SHA) of an image digest. Prints it, or fails.
 image_release() {
@@ -115,12 +125,16 @@ prev_serving() {
 
 # The key mount is gone from the running container, and the previous release serves.
 prev_checks() {
-  local mounts
+  local mounts rc=0
   mounts="$(docker inspect -f '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' "$APP_CONTAINER")" \
     || fail "could not read the container's mounts"
-  if grep -qx '/run/nfc-keys' <<<"$mounts"; then
-    fail "the key mount is still in the running container"
-  fi
+  # grep exits 0 when the mount is found, 1 when it is not, and anything else when the check itself failed.
+  grep -qxF -- '/run/nfc-keys' <<<"$mounts" || rc=$?
+  case "$rc" in
+    0) fail "the key mount is still in the running container" ;;
+    1) ;;
+    *) fail "could not check the container's mounts" ;;
+  esac
   prev_serving "$1"
 }
 
@@ -142,6 +156,20 @@ baseline() {
   printf '%s\n' "$prev_rel" > "$dir/prev-release.txt" || fail "could not record the previous release"
   say "baseline saved in $dir; running release $prev_rel"
   echo BASELINE-OK
+}
+
+# Before the first live write: the saved copies are the ones baseline made, the live files still match them, and the
+# previous release is still the one running. Anything else means the live files are not what baseline recorded: stop.
+baseline_intact() {
+  local prev live
+  (cd "$1" && sha256sum -c baseline.sha256 >/dev/null) \
+    || fail "the saved copies in $1 fail their checksums; stage stops before any live write"
+  cmp -s "$1/run.args" "$LIVE_RUN" || fail "the live run arguments changed since the baseline; stage stops before any live write"
+  cmp -s "$1/app.env" "$LIVE_ENV" || fail "the live app environment changed since the baseline; stage stops before any live write"
+  prev="$(read_release "$1/prev-release.txt")" || fail "could not read the previous release in $1"
+  live="$(serving_release)" || fail "could not read the running release"
+  valid_release "$live" || fail "the running release has no valid release label"
+  [ "$live" = "$prev" ] || fail "the running release ($live) is not the previous release ($prev); stage stops before any live write"
 }
 
 # stage: builds and checks both new files, then writes them to the live files. The container keeps running until the release.
@@ -172,6 +200,7 @@ stage() {
   st="$(stat -c '%u:%g %a' "$host")" || fail "could not read $host"
   [ "$st" = "0:$gid 750" ] || fail "$host is $st, expected 0:$gid 750"
 
+  baseline_intact "$dir"
   state_clear
   cp -p "$dir/new/run.args" "$LIVE_RUN" || restore_then_fail "$dir" "could not write the new run arguments"
   cp -p "$dir/new/app.env" "$LIVE_ENV" || restore_then_fail "$dir" "could not write the new app environment"
@@ -193,7 +222,7 @@ verify() {
       gid="$(cat "$dir/new/app-gid.txt")" || fail "stage has not recorded the app group for $dir"
       rw="$(docker inspect -f '{{range .Mounts}}{{.Destination}} rw={{.RW}} src={{.Source}}{{"\n"}}{{end}}' "$APP_CONTAINER")" \
         || fail "could not read the container's mounts"
-      grep -qx -- "/run/nfc-keys rw=false src=$host" <<<"$rw" || fail "the key mount is missing, writable or from another folder"
+      grep -qxF -- "/run/nfc-keys rw=false src=$host" <<<"$rw" || fail "the key mount is missing, writable or from another folder"
       out="$(docker exec "$APP_CONTAINER" sh -c 'test -d /run/nfc-keys && test -x /run/nfc-keys && test ! -e /run/nfc-keys/keys.json && echo CHECK-OK')" \
         || fail "the container cannot see an empty key folder"
       grep -qx CHECK-OK <<<"$out" || fail "the container's key folder check did not pass"
@@ -211,20 +240,35 @@ verify() {
   esac
 }
 
-# undo: puts the saved files back, releases the previous pair only if the new release still serves, checks, and removes the
-# key folder when it is empty. A failed swap that already rolled back serves the previous release, so no release is run.
+# undo: before any config is touched, the deploy state must be clear and every label read must be a valid release. Then one of
+# two things holds: the previous release already runs (a confirmed rollback: restore the files, release nothing), or the
+# staged new release runs (restore the files, then release the previous pair). Any other running release stops the undo with
+# the config untouched. The key folder is removed only when it is empty.
 undo() {
-  local dir="$1" prev_app prev_mig live host contents
+  local dir="$1" prev_app prev_mig prev new="" live action host contents
   check_backup "$dir"
+  state_clear
   prev_app="$(sed -n 1p "$dir/pair.txt")" || fail "could not read the previous app digest"
   prev_mig="$(sed -n 2p "$dir/pair.txt")" || fail "could not read the previous migrate digest"
-  copy_back "$dir" || fail "the baseline could not be put back; nothing was released"
+  prev="$(read_release "$dir/prev-release.txt")" || fail "the previous release in $dir is not a valid release label"
+  if [ -f "$dir/new/release.txt" ]; then
+    new="$(read_release "$dir/new/release.txt")" || fail "the staged release in $dir is not a valid release label"
+  fi
   live="$(serving_release)" || fail "could not read the running release"
-  if [ "$live" = "$(cat "$dir/prev-release.txt")" ]; then
-    say "the container already runs the previous release: no release needed"
+  valid_release "$live" || fail "the running release has no valid release label"
+  if [ "$live" = "$prev" ]; then
+    action=none
+  elif [ -n "$new" ] && [ "$live" = "$new" ]; then
+    action=release
   else
+    fail "the running release ($live) is neither the previous release ($prev) nor the staged release ($new); the config is untouched; call Courtney"
+  fi
+  copy_back "$dir" || fail "the baseline could not be put back; nothing was released"
+  if [ "$action" = release ]; then
     "$RELEASE_BIN" production "$prev_app" "$prev_mig" refs/heads/main \
       || fail "the release back to the previous pair did not pass: read its step output and call Courtney; do not run it again"
+  else
+    say "the container already runs the previous release: no release needed"
   fi
   prev_checks "$dir"
   if [ -f "$dir/new/host-key-dir.txt" ]; then
@@ -250,9 +294,18 @@ recover() {
   echo RECOVER-OK
 }
 
+# Test seams (any NFC_KEY_DIR_TEST_* name, even one set empty) are honoured only in an explicit non-root fixture run
+# (NFC_KEY_DIR_FIXTURE=1). Any other run that sets one refuses here, before any operation.
+seams_set() { [ -n "$(compgen -v NFC_KEY_DIR_TEST_ || true)" ]; }
+
 main() {
   local sub="${1:-}"
-  [ "$(id -u)" = 0 ] || fail "run as root: sudo bash nfc-key-dir.sh <subcommand> ..."
+  if seams_set; then
+    [ "${NFC_KEY_DIR_FIXTURE:-}" = 1 ] || fail "refused: NFC_KEY_DIR_TEST_* test seams are set outside a fixture run (NFC_KEY_DIR_FIXTURE=1)"
+    [ "$(id -u)" != 0 ] || fail "refused: test seams are for a non-root fixture run, and this is root"
+  else
+    [ "$(id -u)" = 0 ] || fail "run as root: sudo bash nfc-key-dir.sh <subcommand> ..."
+  fi
   [ $# -eq 0 ] || shift
   case "$sub" in
     baseline) [ $# -eq 3 ] || fail "usage: baseline <BACKUP_DIR> <PREV_APP_DIGEST> <PREV_MIGRATE_DIGEST>"; baseline "$@" ;;

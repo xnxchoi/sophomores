@@ -1,11 +1,13 @@
 #!/bin/bash
-# deployment/ops/one-shot/nfc-key-dir.sh: every subcommand's failure paths, run against stubs (no root, no VPS, no Docker).
-# A failing path must exit non-zero, name its reason on stderr, and print no success marker. A passing path must end on its
-# marker. The stubs live in a temporary folder; the script's paths are redirected by its NFC_KEY_DIR_TEST_* seams.
-# Bash only. Run it as:  bash tests/nfc/edge/nfc-key-dir.test.sh
+# deployment/ops/one-shot/nfc-key-dir.sh: every subcommand's failure paths, run through the executable entry point against
+# stubs (no root, no VPS, no Docker). A failing path must exit non-zero, name its reason on stderr, and print no success
+# marker. A passing path must end on its marker. The NFC_KEY_DIR_TEST_* seams are honoured only in this fixture run
+# (NFC_KEY_DIR_FIXTURE=1, non-root), and the refusal cases check that every other run with a seam set is refused.
+# Bash only, non-root. Run it as:  bash tests/nfc/edge/nfc-key-dir.test.sh
 set -u
+[ "$(/usr/bin/id -u)" != 0 ] || { echo "BAD  run this test as a non-root user"; exit 1; }
 SCRIPT="$(cd "$(dirname "$0")/../../.." && pwd)/deployment/ops/one-shot/nfc-key-dir.sh"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T="$(mktemp -d)"; trap 'chmod -R u+w "$T" 2>/dev/null; rm -rf "$T"' EXIT
 pass=0; fail=0
 [ -s "$SCRIPT" ] || { echo "BAD  could not find $SCRIPT"; exit 1; }
 
@@ -55,30 +57,39 @@ cat > "$T/bin/recover" <<'EOF'
 echo "${STUB_RECOVER_TO:-$STUB_REL}" > "$LIVE_REL_FILE"
 rm -f "$NFC_KEY_DIR_TEST_STATE_FILE"
 EOF
+cat > "$T/bin/install" <<'EOF'
+#!/bin/bash
+# Stub install: only the key-folder form the script uses (install -d ... <dir>). Creates the folder; ownership is not changed.
+mkdir -p "${@: -1}"
+EOF
+cat > "$T/bin/stat" <<'EOF'
+#!/bin/bash
+# Stub stat: only the owner, group and mode form the script uses on the key folder.
+echo "${STUB_STAT:-0:1000 750}"
+EOF
+cat > "$T/bin/id" <<'EOF'
+#!/bin/bash
+# Stub id: "id -u" reports STUB_UID when set, to simulate root. Anything else goes to the real id.
+if [ "${1:-}" = -u ]; then echo "${STUB_UID:-$(/usr/bin/id -u)}"; else /usr/bin/id "$@"; fi
+EOF
 chmod +x "$T/bin/"*
 
-export PATH="$T/bin:$PATH" LIVE_REL_FILE="$T/live-rel" RELEASE_LOG="$T/release.log"
+export PATH="$T/bin:$PATH" LIVE_REL_FILE="$T/live-rel" RELEASE_LOG="$T/release.log" NFC_KEY_DIR_FIXTURE=1
 export NFC_KEY_DIR_TEST_LIVE_DIR="$T/live" NFC_KEY_DIR_TEST_STATE_FILE="$T/state.json"
 export NFC_KEY_DIR_TEST_BACKUP_ROOT="$T/ops" NFC_KEY_DIR_TEST_RELEASE_BIN="$T/bin/release" NFC_KEY_DIR_TEST_RECOVER_BIN="$T/bin/recover"
 
 # The stub defaults. reset_stubs puts them back after every case.
 reset_stubs() {
-  unset STUB_PULL_FAIL STUB_APP_REL STUB_MIG_REL STUB_MOUNTS STUB_CURL_FAIL STUB_EXEC_FAIL STUB_RELEASE_RC STUB_RECOVER_RC STUB_STAT
+  unset STUB_PULL_FAIL STUB_APP_REL STUB_MIG_REL STUB_MOUNTS STUB_CURL_FAIL STUB_EXEC_FAIL STUB_RELEASE_RC STUB_RECOVER_RC STUB_STAT STUB_UID
   export STUB_REL=$REL_OLD STUB_RELEASE_TO=$REL_OLD STUB_RECOVER_TO=$REL_OLD
 }
 reset_stubs
 
-# check <name> <ok:MARKER | fail:REASON> <subcommand and arguments...>. The script runs in a subshell, with install and stat
-# stubbed (no root, no Linux ownership). The result is judged on the output, not on the script's own text.
+# check <name> <ok:MARKER | fail:REASON> <subcommand and arguments...>: runs the entry point as a child process.
 check() {
   local name="$1" want="$2" out rc=0 reason marker
   shift 2
-  out="$( (
-    source "$SCRIPT"
-    install() { mkdir -p "${@: -1}"; }
-    stat() { echo "${STUB_STAT:-0:1000 750}"; }
-    "$@"
-  ) 2>&1 )" || rc=$?
+  out="$(bash "$SCRIPT" "$@" 2>&1)" || rc=$?
   case "$want" in
     ok:*)
       marker="${want#ok:}"
@@ -98,6 +109,21 @@ check() {
   reset_stubs
 }
 
+# refuse <name> <reason> <env assignments...> -- <subcommand and arguments...>: the entry point refuses before any operation.
+refuse() {
+  local name="$1" reason="$2" out rc=0 envargs=()
+  shift 2
+  while [ "$1" != -- ]; do envargs+=("$1"); shift; done
+  shift
+  out="$(env "${envargs[@]}" bash "$SCRIPT" "$@" 2>&1)" || rc=$?
+  if [ "$rc" != 0 ] && [[ "$out" == *"NFC-KEY-DIR FAIL"*"$reason"* ]] && ! grep -qE "$MARKERS" <<<"$out"; then
+    pass=$((pass+1)); echo "ok   $name"
+  else
+    fail=$((fail+1)); echo "BAD  $name: rc $rc: $out"
+  fi
+  reset_stubs
+}
+
 ok_if() { # ok_if <name> <command...>: a plain condition the scenario must meet
   local name="$1"; shift
   if "$@"; then pass=$((pass+1)); echo "ok   $name"; else fail=$((fail+1)); echo "BAD  $name"; fi
@@ -105,6 +131,7 @@ ok_if() { # ok_if <name> <command...>: a plain condition the scenario must meet
 
 # The live files as they were before the change, with no unresolved state and the old release running.
 new_live() {
+  chmod -R u+w "$T" 2>/dev/null
   rm -rf "$T/live" "$T/keys" "$T/state.json" "$T/elsewhere"
   rm -rf "$T/ops"; mkdir -p "$T/live" "$T/ops"
   printf '%s\n' '--name sophomores-production-app' '--env-file /etc/sophomores/production/app.env' > "$T/live/run.args"
@@ -127,6 +154,19 @@ stage_ok() { # $1 name of the backup folder: a baseline, then the stage for the 
 same_as_baseline() { # $1 backup folder: the live files are the saved copies
   cmp -s "$T/live/run.args" "$1/run.args" && cmp -s "$T/live/app.env" "$1/app.env"
 }
+
+# --- the entry point refuses every test seam outside a non-root fixture run, before any operation ---
+new_live
+refuse "seams set without the fixture flag are refused" "test seams are set outside a fixture run" \
+  -u NFC_KEY_DIR_FIXTURE -- baseline "$T/ops/nfc-key-dir-refused" "$PREV_APP" "$PREV_MIG"
+ok_if "a refused run created no backup folder" test ! -e "$T/ops/nfc-key-dir-refused"
+refuse "the fixture flag set to 0 is refused" "test seams are set outside a fixture run" \
+  NFC_KEY_DIR_FIXTURE=0 -- baseline "$T/ops/nfc-key-dir-refused" "$PREV_APP" "$PREV_MIG"
+refuse "an empty seam, set but blank, is refused" "test seams are set outside a fixture run" \
+  -u NFC_KEY_DIR_FIXTURE NFC_KEY_DIR_TEST_PROBE= -- baseline "$T/ops/nfc-key-dir-refused" "$PREV_APP" "$PREV_MIG"
+refuse "a root run with the fixture flag is refused" "test seams are for a non-root fixture run" \
+  STUB_UID=0 -- baseline "$T/ops/nfc-key-dir-refused" "$PREV_APP" "$PREV_MIG"
+ok_if "no refused run created a backup folder" test ! -e "$T/ops/nfc-key-dir-refused"
 
 # --- baseline ---
 new_live; mkdir -p "$T/ops/nfc-key-dir-taken"
@@ -159,8 +199,17 @@ check "stage refuses run arguments that would change beyond the mount line" "fai
 baseline_ok s-state; touch "$T/state.json"; export STUB_REL=$REL_NEW
 check "stage refuses while the deploy state file is present" "fail:state file is present" stage "$T/ops/nfc-key-dir-s-state" "$T/keys" 1000 "$NEW_APP" "$NEW_MIG" "$REL_NEW"
 ok_if "a stage that stopped before the live write leaves the live files unchanged" same_as_baseline "$T/ops/nfc-key-dir-s-state"
-baseline_ok s-dir; rm -f "$T/live/app.env"; mkdir "$T/live/app.env"; export STUB_REL=$REL_NEW
+baseline_ok s-drift; echo "drift" >> "$T/live/run.args"; export STUB_REL=$REL_NEW
+check "stage refuses when the live run arguments changed after the baseline" "fail:changed since the baseline" stage "$T/ops/nfc-key-dir-s-drift" "$T/keys" 1000 "$NEW_APP" "$NEW_MIG" "$REL_NEW"
+ok_if "the drifted live file was left as it was" grep -qx drift "$T/live/run.args"
+baseline_ok s-running; echo "$REL_NEW" > "$LIVE_REL_FILE"; export STUB_REL=$REL_NEW
+check "stage refuses when the running release is not the baseline's" "fail:is not the previous release" stage "$T/ops/nfc-key-dir-s-running" "$T/keys" 1000 "$NEW_APP" "$NEW_MIG" "$REL_NEW"
+ok_if "no key mount was written to the live run arguments" test "$(grep -c 'dst=/run/nfc-keys' "$T/live/run.args" || true)" = 0
+baseline_ok s-sums; echo "tampered" >> "$T/ops/nfc-key-dir-s-sums/run.args"; export STUB_REL=$REL_NEW
+check "stage refuses a backup whose checksums no longer match" "fail:fail their checksums" stage "$T/ops/nfc-key-dir-s-sums" "$T/keys" 1000 "$NEW_APP" "$NEW_MIG" "$REL_NEW"
+baseline_ok s-dir; chmod 400 "$T/live/run.args"; export STUB_REL=$REL_NEW
 check "stage puts the baseline back when a live write fails" "fail:putting the baseline back also failed" stage "$T/ops/nfc-key-dir-s-dir" "$T/keys" 1000 "$NEW_APP" "$NEW_MIG" "$REL_NEW"
+chmod u+w "$T/live/run.args"
 stage_ok s1
 ok_if "stage added the read-only key mount to the live run arguments" grep -q "^--mount=type=bind,src=$T/keys,dst=/run/nfc-keys,readonly\$" "$T/live/run.args"
 ok_if "stage added the key file line to the live app environment" grep -qx 'NFC_TAP_KEY_FILE=/run/nfc-keys/keys.json' "$T/live/app.env"
@@ -173,6 +222,8 @@ export STUB_MOUNTS="/run/nfc-keys rw=true src=$T/keys"
 check "verify new refuses a writable key mount" "fail:missing, writable or from another folder" verify "$T/ops/nfc-key-dir-s1" new
 export STUB_MOUNTS="/run/nfc-keys rw=false src=/somewhere/else"
 check "verify new refuses a key mount from another folder" "fail:missing, writable or from another folder" verify "$T/ops/nfc-key-dir-s1" new
+export STUB_MOUNTS="/run/nfc-keys rw=false src=${T//./X}/keys"
+check "verify new compares the mount source literally, not as a pattern" "fail:missing, writable or from another folder" verify "$T/ops/nfc-key-dir-s1" new
 export STUB_MOUNTS="/run/nfc-keys rw=false src=$T/keys"; export STUB_EXEC_FAIL=1
 check "verify new refuses when the container cannot see the key folder" "fail:cannot see an empty key folder" verify "$T/ops/nfc-key-dir-s1" new
 export STUB_MOUNTS="/run/nfc-keys rw=false src=$T/keys"; export STUB_CURL_FAIL=1
@@ -201,6 +252,16 @@ ok_if "undo removed the empty key folder" test ! -e "$T/keys"
 stage_ok u-already; echo "$REL_OLD" > "$LIVE_REL_FILE"
 check "undo after a confirmed rollback releases nothing" "ok:UNDO-OK" undo "$T/ops/nfc-key-dir-u-already"
 ok_if "undo after a confirmed rollback ran no release" test ! -s "$RELEASE_LOG"
+stage_ok u-state; touch "$T/state.json"; echo "$REL_NEW" > "$LIVE_REL_FILE"
+check "undo refuses while the deploy state file is present, before touching config" "fail:state file is present" undo "$T/ops/nfc-key-dir-u-state"
+ok_if "the staged config was left in place" grep -q 'dst=/run/nfc-keys' "$T/live/run.args"
+rm -f "$T/state.json"
+stage_ok u-other; echo "$REL_BAD" > "$LIVE_REL_FILE"
+check "undo refuses an unrelated running release, with config untouched" "fail:neither the previous release" undo "$T/ops/nfc-key-dir-u-other"
+ok_if "the staged config was left in place" grep -q 'dst=/run/nfc-keys' "$T/live/run.args"
+ok_if "no release was run" test ! -s "$RELEASE_LOG"
+stage_ok u-badlabel; echo "not-a-label" > "$T/ops/nfc-key-dir-u-badlabel/prev-release.txt"; echo "$REL_OLD" > "$LIVE_REL_FILE"
+check "undo refuses a recorded previous release that is not a valid label" "fail:not a valid release label" undo "$T/ops/nfc-key-dir-u-badlabel"
 stage_ok u-release; echo "$REL_NEW" > "$LIVE_REL_FILE"; export STUB_RELEASE_RC=1
 check "undo stops when the release back does not pass" "fail:did not pass" undo "$T/ops/nfc-key-dir-u-release"
 stage_ok u-keys; echo "$REL_OLD" > "$LIVE_REL_FILE"; touch "$T/keys/keys.json"

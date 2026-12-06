@@ -31,6 +31,7 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [retry, setRetry] = useState<Command | null>(null);
+  const [refusedDispatch, setRefusedDispatch] = useState<{ requestID: string | null } | null>(null);
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [lastDrinkOrdinal, setLastDrinkOrdinal] = useState<number | null>(null);
   const [blocked, setBlocked] = useState(false);
@@ -60,6 +61,7 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
     let replayReady = command.action !== "redeem";
     let receiptAccepted = false;
     let refundFeedback: string | null = null;
+    let definitiveRefundRefusal = false;
     try {
       if (command.action === "redeem") {
         storageKey = `commerce-operation:${operatorID}:${id}:${command.kind}`;
@@ -120,13 +122,23 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
         refundFeedback = transfer(status === "processing" ? "received" : status === "refund-required" ? "receivedRefundRequired" : "receivedNeedsReview");
       } else if (refundCommand && !(command.action === "order-request-decision" && z.strictObject({ outcome: z.literal("decision-recorded") }).safeParse(receipt).success)) {
         const result = z.object({ outcome: z.enum(["requested", "already-cancelled", "refunded", "unknown", "refused", "closed"]),
-          providerType: z.string().max(100).optional(), reason: z.enum(["personalised-edition", "not-refundable-product", "other-payment-channel"]).optional(), cutoffAt: z.iso.datetime().nullable().optional() }).parse(receipt);
+          providerType: z.string().max(100).optional(), reason: z.enum(["personalised-edition", "not-refundable-product", "other-payment-channel"]).optional(), cutoffAt: z.iso.datetime().nullable().optional(),
+          definitive: z.literal(true).optional(), fenceRelease: z.literal("unconfirmed").optional() }).parse(receipt);
         const cutoff = result.cutoffAt ? new Intl.DateTimeFormat(undefined, { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" }).format(new Date(result.cutoffAt)) : null;
         refundFeedback = result.outcome === "requested" ? t("refundRequested") : result.outcome === "already-cancelled" ? t("refundAlreadyCancelled")
           : result.outcome === "refunded" ? t("refundAlreadyRefunded") : result.outcome === "unknown" ? t("refundUnknown")
           : result.outcome === "closed" ? (cutoff ? t("refundClosed", { cutoff }) : t("refundClosedNoDate"))
           : result.reason === "personalised-edition" ? t("refundRefusedPersonalised") : result.reason === "other-payment-channel" ? t("refundRefusedOtherChannel") : result.reason ? t("refundRefusedProduct")
           : t("refundRefused", { type: result.providerType ?? "" });
+        definitiveRefundRefusal = result.outcome === "refused" && result.definitive === true;
+        if (definitiveRefundRefusal && result.fenceRelease === "unconfirmed") {
+          refundFeedback += ` ${t("refundFenceReleaseUnconfirmed")}`;
+        }
+        if (definitiveRefundRefusal && live.current) {
+          setRetry(null);
+          setRefusedDispatch({ requestID: typeof command.requestID === "string" ? command.requestID : null });
+          setFeedback(refundFeedback);
+        }
       } else if (command.action !== "order-request-decision") z.strictObject({ success: z.literal(true) }).parse(receipt);
       receiptAccepted = true;
       const canonical = await fetch(formatAdminURL({ apiRoute: config.routes.api, path: `/${collection}/${encodeURIComponent(id)}?depth=0` }), { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15_000) });
@@ -149,7 +161,8 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
         setFeedback(t("replayStorageIsUnavailableNoOperationWasSent"));
       } else if (receiptAccepted) {
         setBlocked(true);
-        setFeedback(t("operationAcknowledgedButSavedDataCouldNotBe"));
+        const reload = t("operationAcknowledgedButSavedDataCouldNotBe");
+        setFeedback(definitiveRefundRefusal ? `${refundFeedback} ${reload}` : reload);
       } else setFeedback(t("outcomeNotConfirmedRetryTheExactOperationDo"));
     } finally {
       pending.current = false;
@@ -176,7 +189,7 @@ function SavedOperations({ kind, operatorID, id }: { kind: "order" | "admission"
     <h3 className="staff:m-0">{kind === "order" ? t("physicalFulfillmentReturns") : t("admissionOperations")}</h3>
     <p className="staff:m-0">{t("explicitOperationsOnThisSavedDocumentOnlyReturns")}</p>
     {modified && <p role="status">{t("saveOrDiscardDocumentEditsBeforeContinuing")}</p>}
-    {kind === "order" ? <OrderControls id={id} data={data ?? {}} disabled={disabled} correctingReturn={correctingReturn && !busy && !modified && !blocked} execute={execute} /> : <AdmissionControls id={id} data={data ?? {}} disabled={disabled || !!acknowledged} drinkLimitReached={lastDrinkOrdinal === 4} execute={execute} />}
+    {kind === "order" ? <OrderControls id={id} data={data ?? {}} disabled={disabled} correctingReturn={correctingReturn && !busy && !modified && !blocked} refusedDispatch={refusedDispatch} execute={execute} /> : <AdmissionControls id={id} data={data ?? {}} disabled={disabled || !!acknowledged} drinkLimitReached={lastDrinkOrdinal === 4} execute={execute} />}
     {retry && !blocked && <Button className="staff:m-0 staff:min-h-[44px]" type="button" disabled={busy || modified} onClick={() => void execute(retry)}>{t("retryExactOperation")}</Button>}
     {returnCorrectionAvailable && !correctingReturn && !blocked && <Button className="staff:m-0 staff:min-h-[44px]" type="button" disabled={busy || modified} onClick={() => { setCorrectingReturn(true); setFeedback(t("correctEvidenceAndManualReviewOnlyTheOriginal")); }}>{t("correctReturnReviewDetails")}</Button>}
     {acknowledged === "part-i-drink" && lastDrinkOrdinal !== 4 && <Button className="staff:m-0 staff:min-h-[44px]" type="button" disabled={busy || modified || blocked} onClick={nextDrink}>{t("prepareNextDrink")}</Button>}

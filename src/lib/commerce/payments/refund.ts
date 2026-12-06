@@ -32,7 +32,7 @@ export type RefundOutcome =
   | { outcome: 'requested' | 'already-cancelled' | 'refunded' | 'unknown' }
   | { outcome: 'record-unconfirmed' }
   | { outcome: 'closed'; cutoffAt: string | null }
-  | { outcome: 'refused'; providerType: string }
+  | { outcome: 'refused'; providerType: string; definitive?: true; fenceRelease?: 'unconfirmed' }
   | { outcome: 'refused'; reason: RefusalReason }
 
 type RefusalReason = 'personalised-edition' | 'not-refundable-product' | 'other-payment-channel'
@@ -188,9 +188,6 @@ export async function requestOrderRefund({ req, orderID, reason, orderRequestID,
     if (deps.cancelPayment) await beforeDispatch()
     result = await cancel({ paymentId: request.paymentID, reason: request.reason, amount: request.amount,
       idempotencyKey: `refund:${request.transactionID}` })
-    // Toss documents this exact POST response as a non-cancelable payment. It proves only this
-    // invocation had no effect; a previous lost response retains its own reservation.
-    if (!result.ok && result.status === 403 && result.type === 'NOT_CANCELABLE_PAYMENT') await releaseOwnDispatch()
   } catch (error) {
     if (error instanceof RefundDispatchStopped) return error.outcome === 'closed'
       ? { outcome: 'closed', cutoffAt: cutoffAt(cutoff) } : { outcome: 'record-unconfirmed' }
@@ -199,7 +196,16 @@ export async function requestOrderRefund({ req, orderID, reason, orderRequestID,
   }
   if (!result.ok && result.type !== 'ALREADY_CANCELED_PAYMENT') {
     req.payload.logger.warn({ msg: 'Toss refused the refund', orderID, providerType: result.type })
-    return { outcome: 'refused', providerType: result.type }
+    const refusal = { outcome: 'refused', providerType: result.type } as const
+    if (result.status !== 403 || result.type !== 'NOT_CANCELABLE_PAYMENT') return refusal
+    // Only this dispatch is proven to have had no effect. Do not retry a release whose commit is unknown.
+    try {
+      await releaseOwnDispatch()
+      return { ...refusal, definitive: true }
+    } catch {
+      req.payload.logger.warn({ msg: 'Toss refund refusal confirmed; local fence release unconfirmed', orderID })
+      return { ...refusal, definitive: true, fenceRelease: 'unconfirmed' }
+    }
   }
   // Read the cancellation back now rather than wait for the webhook: it marks the order refunded and cancels its key
   // once. A failure here changes nothing; the webhook or a later refund press reads it again.

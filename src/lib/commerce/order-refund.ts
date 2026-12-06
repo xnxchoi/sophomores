@@ -30,7 +30,7 @@ export async function recordOrderRefund({ req, orderID, transactionID, providerE
       status: "refunded",
       commerceRefund: { refundedAt: new Date().toISOString(), source, providerEventID, transactionID },
     }));
-    await completeRefundedOrderRequest(req, orderID);
+    await completeRefundedOrderRequest(req, orderID, order.commerceSnapshot);
   } finally {
     verifiedRefunds.delete(req);
   }

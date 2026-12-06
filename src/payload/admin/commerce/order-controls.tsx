@@ -14,9 +14,10 @@ const staffRequest = z.object({
   state: z.enum(["requested", "approved", "declined", "completed"]),
   reason: z.enum(["changed-mind", "damaged", "wrong-item", "late", "other"]), note: z.string().nullish(),
   received: z.boolean(), inspected: z.boolean(), refundRecorded: z.boolean(), canDecline: z.boolean(),
+  defectInspectionRequired: z.boolean(),
 });
 
-export function OrderControls({ id, data, disabled, correctingReturn = false, execute }: { id: string; data: Record<string, unknown>; disabled: boolean; correctingReturn?: boolean; execute: (command: Command) => Promise<void> }) {
+export function OrderControls({ id, data, disabled, correctingReturn = false, refusedDispatch, execute }: { id: string; data: Record<string, unknown>; disabled: boolean; correctingReturn?: boolean; refusedDispatch?: { requestID: string | null } | null; execute: (command: Command) => Promise<void> }) {
   const t = useTranslations("Staff.orderControls");
   const transfer = useTranslations("Staff.bankTransfer");
   const prefix = useId();
@@ -109,21 +110,27 @@ export function OrderControls({ id, data, disabled, correctingReturn = false, ex
         const label = latest.state === "requested" ? latest.kind === "cancel" ? "approveAndRefund" : "approveReturn" :
           next === "approve" ? "retryApprovedRefund" : next === "receive-return" ? "recordReturnReceived" :
           next === "inspect-return" ? "recordReturnInspected" : next === "complete-exchange" ? "completeExchange" : "refundInspectedReturn";
+        const refundAction = next === "refund-return" || (next === "approve" && latest.kind === "cancel");
+        const showNext = !refundAction || refusedDispatch?.requestID !== latest.id;
+        const defectInspection = next === "inspect-return" && latest.defectInspectionRequired;
+        if (!showNext && !latest.canDecline) return null;
         return <>
           <TextInput label={t("requestDecisionReason")} path={`${prefix}-request-decision`} value={decisionReason} readOnly={disabled}
             onChange={(event: ChangeEvent<HTMLInputElement>) => setDecisionReason(event.target.value.slice(0, 200))} />
           <div className="staff:flex staff:flex-wrap staff:gap-3">
-            {latest.canDecline && <Button type="button" disabled={disabled || !decisionReason.trim()}
+            {defectInspection ? <Button type="button" disabled={disabled || !decisionReason.trim()}
+              onClick={() => void execute({ action: "order-request-decision", orderID: id, requestID: latest.id, decision: next, defectDisposition: "not-confirmed", reason: decisionReason.trim() })}>{t("inspectedDefectDecision", { result: "not-confirmed" })}</Button> : latest.canDecline && <Button type="button" disabled={disabled || !decisionReason.trim()}
               onClick={() => void execute({ action: "order-request-decision", orderID: id, requestID: latest.id, decision: "decline", reason: decisionReason.trim() })}>{t("declineRequest")}</Button>}
-            <Button type="button" disabled={disabled || !decisionReason.trim()}
-              onClick={() => void execute({ action: "order-request-decision", orderID: id, requestID: latest.id, decision: next, reason: decisionReason.trim() })}>{t(latest.state === "requested" && latest.kind === "exchange" ? "approveExchange" : label)}</Button>
+            {showNext && <Button type="button" disabled={disabled || !decisionReason.trim()}
+              onClick={() => void execute({ action: "order-request-decision", orderID: id, requestID: latest.id, decision: next, reason: decisionReason.trim(),
+                ...(defectInspection ? { defectDisposition: "confirmed" } : {}) })}>{defectInspection ? t("inspectedDefectDecision", { result: "confirmed" }) : t(latest.state === "requested" && latest.kind === "exchange" ? "approveExchange" : label)}</Button>}
           </div>
         </>;
       })()}
     </section>}
 
     {refundOpen && !policy.refundable && policy.reason === "personalised-edition" && <p className="staff:m-0">{t("noRefundsPersonalisedEdition")}</p>}
-    {refundOpen && latest?.state !== "requested" && latest?.state !== "approved" && typeof data.amount === "number" && policy.refundable && <>
+    {refundOpen && refusedDispatch?.requestID !== null && latest?.state !== "requested" && latest?.state !== "approved" && typeof data.amount === "number" && policy.refundable && <>
       <h4 className="staff:m-0">{t("refundInFull")}</h4>
       <p className="staff:m-0">{t("refundInFullExplainer")}</p>
       <TextInput className="staff:[&_input]:min-h-[44px]" label={t("refundReason")} path={`${prefix}-refund-reason`} value={refundReason} readOnly={disabled} onChange={(event: ChangeEvent<HTMLInputElement>) => setRefundReason(event.target.value.slice(0, 200))} />

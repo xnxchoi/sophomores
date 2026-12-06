@@ -205,6 +205,10 @@ export const enum_products_page_formats_effect = pgEnum(
   "enum_products_page_formats_effect",
   ["none", "hologram", "radio"]
 );
+export const enum_products_blocks_edition_section_kind = pgEnum(
+  "enum_products_blocks_edition_section_kind",
+  ["cover", "yearbook", "membership", "ticket", "blend", "plate", "custom"]
+);
 export const enum_products_page_book_draft_pages_kind = pgEnum(
   "enum_products_page_book_draft_pages_kind",
   [
@@ -303,6 +307,10 @@ export const enum_products_status = pgEnum("enum_products_status", [
 export const enum__products_v_version_page_formats_effect = pgEnum(
   "enum__products_v_version_page_formats_effect",
   ["none", "hologram", "radio"]
+);
+export const enum__products_v_blocks_edition_section_kind = pgEnum(
+  "enum__products_v_blocks_edition_section_kind",
+  ["cover", "yearbook", "membership", "ticket", "blend", "plate", "custom"]
 );
 export const enum__products_v_version_page_book_draft_pages_kind = pgEnum(
   "enum__products_v_version_page_book_draft_pages_kind",
@@ -3335,6 +3343,58 @@ export const products_page_inclusions_locales = pgTable(
   ]
 );
 
+export const products_blocks_edition_section = pgTable(
+  "products_blocks_edition_section",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    _path: text("_path").notNull(),
+    id: varchar("id").primaryKey(),
+    kind: enum_products_blocks_edition_section_kind("kind"),
+    image: uuid("image_id").references(() => media.id, {
+      onDelete: "set null"
+    }),
+    blockName: varchar("block_name")
+  },
+  (columns) => [
+    index("products_blocks_edition_section_order_idx").on(columns._order),
+    index("products_blocks_edition_section_parent_id_idx").on(
+      columns._parentID
+    ),
+    index("products_blocks_edition_section_path_idx").on(columns._path),
+    index("products_blocks_edition_section_image_idx").on(columns.image),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products.id],
+      name: "products_blocks_edition_section_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const products_blocks_edition_section_locales = pgTable(
+  "products_blocks_edition_section_locales",
+  {
+    title: varchar("title"),
+    body: varchar("body"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: varchar("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "products_blocks_edition_section_locales_locale_parent_id_uni"
+    ).on(columns._locale, columns._parentID),
+    index("products_blocks_edition_section_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [products_blocks_edition_section.id],
+      name: "products_blocks_edition_section_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
 export const products_page_about_links = pgTable(
   "products_page_about_links",
   {
@@ -3954,6 +4014,59 @@ export const _products_v_version_page_inclusions_locales = pgTable(
       columns: [columns["_parentID"]],
       foreignColumns: [_products_v_version_page_inclusions.id],
       name: "_products_v_version_page_inclusions_locales_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _products_v_blocks_edition_section = pgTable(
+  "_products_v_blocks_edition_section",
+  {
+    _order: integer("_order").notNull(),
+    _parentID: uuid("_parent_id").notNull(),
+    _path: text("_path").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    kind: enum__products_v_blocks_edition_section_kind("kind"),
+    image: uuid("image_id").references(() => media.id, {
+      onDelete: "set null"
+    }),
+    _uuid: varchar("_uuid"),
+    blockName: varchar("block_name")
+  },
+  (columns) => [
+    index("_products_v_blocks_edition_section_order_idx").on(columns._order),
+    index("_products_v_blocks_edition_section_parent_id_idx").on(
+      columns._parentID
+    ),
+    index("_products_v_blocks_edition_section_path_idx").on(columns._path),
+    index("_products_v_blocks_edition_section_image_idx").on(columns.image),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v.id],
+      name: "_products_v_blocks_edition_section_parent_id_fk"
+    }).onDelete("cascade")
+  ]
+);
+
+export const _products_v_blocks_edition_section_locales = pgTable(
+  "_products_v_blocks_edition_section_locales",
+  {
+    title: varchar("title"),
+    body: varchar("body"),
+    id: serial("id").primaryKey(),
+    _locale: enum__locales("_locale").notNull(),
+    _parentID: uuid("_parent_id").notNull()
+  },
+  (columns) => [
+    uniqueIndex(
+      "_products_v_blocks_edition_section_locales_locale_parent_id_"
+    ).on(columns._locale, columns._parentID),
+    index("_products_v_blocks_edition_section_locales_parent_id_idx").on(
+      columns._parentID
+    ),
+    foreignKey({
+      columns: [columns["_parentID"]],
+      foreignColumns: [_products_v_blocks_edition_section.id],
+      name: "_products_v_blocks_edition_section_locales_parent_id_fk"
     }).onDelete("cascade")
   ]
 );
@@ -7812,6 +7925,34 @@ export const relations_products_page_inclusions = relations(
     })
   })
 );
+export const relations_products_blocks_edition_section_locales = relations(
+  products_blocks_edition_section_locales,
+  ({ one }) => ({
+    _parentID: one(products_blocks_edition_section, {
+      fields: [products_blocks_edition_section_locales._parentID],
+      references: [products_blocks_edition_section.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations_products_blocks_edition_section = relations(
+  products_blocks_edition_section,
+  ({ one, many }) => ({
+    _parentID: one(products, {
+      fields: [products_blocks_edition_section._parentID],
+      references: [products.id],
+      relationName: "_blocks_edition-section"
+    }),
+    _locales: many(products_blocks_edition_section_locales, {
+      relationName: "_locales"
+    }),
+    image: one(media, {
+      fields: [products_blocks_edition_section.image],
+      references: [media.id],
+      relationName: "image"
+    })
+  })
+);
 export const relations_products_page_about_links_locales = relations(
   products_page_about_links_locales,
   ({ one }) => ({
@@ -8009,6 +8150,9 @@ export const relations_products = relations(products, ({ one, many }) => ({
   page_inclusions: many(products_page_inclusions, {
     relationName: "page_inclusions"
   }),
+  "_blocks_edition-section": many(products_blocks_edition_section, {
+    relationName: "_blocks_edition-section"
+  }),
   page_about_links: many(products_page_about_links, {
     relationName: "page_about_links"
   }),
@@ -8133,6 +8277,34 @@ export const relations__products_v_version_page_inclusions = relations(
     }),
     _locales: many(_products_v_version_page_inclusions_locales, {
       relationName: "_locales"
+    })
+  })
+);
+export const relations__products_v_blocks_edition_section_locales = relations(
+  _products_v_blocks_edition_section_locales,
+  ({ one }) => ({
+    _parentID: one(_products_v_blocks_edition_section, {
+      fields: [_products_v_blocks_edition_section_locales._parentID],
+      references: [_products_v_blocks_edition_section.id],
+      relationName: "_locales"
+    })
+  })
+);
+export const relations__products_v_blocks_edition_section = relations(
+  _products_v_blocks_edition_section,
+  ({ one, many }) => ({
+    _parentID: one(_products_v, {
+      fields: [_products_v_blocks_edition_section._parentID],
+      references: [_products_v.id],
+      relationName: "_blocks_edition-section"
+    }),
+    _locales: many(_products_v_blocks_edition_section_locales, {
+      relationName: "_locales"
+    }),
+    image: one(media, {
+      fields: [_products_v_blocks_edition_section.image],
+      references: [media.id],
+      relationName: "image"
     })
   })
 );
@@ -8342,6 +8514,9 @@ export const relations__products_v = relations(
     }),
     version_page_inclusions: many(_products_v_version_page_inclusions, {
       relationName: "version_page_inclusions"
+    }),
+    "_blocks_edition-section": many(_products_v_blocks_edition_section, {
+      relationName: "_blocks_edition-section"
     }),
     version_page_about_links: many(_products_v_version_page_about_links, {
       relationName: "version_page_about_links"
@@ -9242,6 +9417,7 @@ type DatabaseSchema = {
   enum_nfc_card_events_reason: typeof enum_nfc_card_events_reason;
   enum_addresses_country: typeof enum_addresses_country;
   enum_products_page_formats_effect: typeof enum_products_page_formats_effect;
+  enum_products_blocks_edition_section_kind: typeof enum_products_blocks_edition_section_kind;
   enum_products_page_book_draft_pages_kind: typeof enum_products_page_book_draft_pages_kind;
   enum_products_commerce_model: typeof enum_products_commerce_model;
   enum_products_page_stage_art_placeholder: typeof enum_products_page_stage_art_placeholder;
@@ -9252,6 +9428,7 @@ type DatabaseSchema = {
   enum_products_page_book_inside_source: typeof enum_products_page_book_inside_source;
   enum_products_status: typeof enum_products_status;
   enum__products_v_version_page_formats_effect: typeof enum__products_v_version_page_formats_effect;
+  enum__products_v_blocks_edition_section_kind: typeof enum__products_v_blocks_edition_section_kind;
   enum__products_v_version_page_book_draft_pages_kind: typeof enum__products_v_version_page_book_draft_pages_kind;
   enum__products_v_version_commerce_model: typeof enum__products_v_version_commerce_model;
   enum__products_v_version_page_stage_art_placeholder: typeof enum__products_v_version_page_stage_art_placeholder;
@@ -9389,6 +9566,8 @@ type DatabaseSchema = {
   products_page_formats_locales: typeof products_page_formats_locales;
   products_page_inclusions: typeof products_page_inclusions;
   products_page_inclusions_locales: typeof products_page_inclusions_locales;
+  products_blocks_edition_section: typeof products_blocks_edition_section;
+  products_blocks_edition_section_locales: typeof products_blocks_edition_section_locales;
   products_page_about_links: typeof products_page_about_links;
   products_page_about_links_locales: typeof products_page_about_links_locales;
   products_page_praise: typeof products_page_praise;
@@ -9410,6 +9589,8 @@ type DatabaseSchema = {
   _products_v_version_page_formats_locales: typeof _products_v_version_page_formats_locales;
   _products_v_version_page_inclusions: typeof _products_v_version_page_inclusions;
   _products_v_version_page_inclusions_locales: typeof _products_v_version_page_inclusions_locales;
+  _products_v_blocks_edition_section: typeof _products_v_blocks_edition_section;
+  _products_v_blocks_edition_section_locales: typeof _products_v_blocks_edition_section_locales;
   _products_v_version_page_about_links: typeof _products_v_version_page_about_links;
   _products_v_version_page_about_links_locales: typeof _products_v_version_page_about_links_locales;
   _products_v_version_page_praise: typeof _products_v_version_page_praise;
@@ -9559,6 +9740,8 @@ type DatabaseSchema = {
   relations_products_page_formats: typeof relations_products_page_formats;
   relations_products_page_inclusions_locales: typeof relations_products_page_inclusions_locales;
   relations_products_page_inclusions: typeof relations_products_page_inclusions;
+  relations_products_blocks_edition_section_locales: typeof relations_products_blocks_edition_section_locales;
+  relations_products_blocks_edition_section: typeof relations_products_blocks_edition_section;
   relations_products_page_about_links_locales: typeof relations_products_page_about_links_locales;
   relations_products_page_about_links: typeof relations_products_page_about_links;
   relations_products_page_praise_locales: typeof relations_products_page_praise_locales;
@@ -9580,6 +9763,8 @@ type DatabaseSchema = {
   relations__products_v_version_page_formats: typeof relations__products_v_version_page_formats;
   relations__products_v_version_page_inclusions_locales: typeof relations__products_v_version_page_inclusions_locales;
   relations__products_v_version_page_inclusions: typeof relations__products_v_version_page_inclusions;
+  relations__products_v_blocks_edition_section_locales: typeof relations__products_v_blocks_edition_section_locales;
+  relations__products_v_blocks_edition_section: typeof relations__products_v_blocks_edition_section;
   relations__products_v_version_page_about_links_locales: typeof relations__products_v_version_page_about_links_locales;
   relations__products_v_version_page_about_links: typeof relations__products_v_version_page_about_links;
   relations__products_v_version_page_praise_locales: typeof relations__products_v_version_page_praise_locales;

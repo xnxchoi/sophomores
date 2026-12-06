@@ -66,7 +66,7 @@ export function OsklenProductPage({ product, offer, content, related, ticketName
             <h1 className="min-w-0 [overflow-wrap:anywhere]">{title}</h1>
             <p className="shrink-0 tabular-nums">{price}</p>
           </div>
-          <p className="mt-6 line-clamp-2 max-w-[293px] text-[13px] leading-[1.2] tracking-[-0.02em] text-muted-foreground max-md:text-[11px]">{product.description}</p>
+          <p className="mt-6 max-w-[293px] text-pretty text-[13px] leading-[1.2] tracking-[-0.02em] text-muted-foreground max-md:text-[11px]">{product.description}</p>
         </Card>
         <Card>
           {editions.length > 1 && <>

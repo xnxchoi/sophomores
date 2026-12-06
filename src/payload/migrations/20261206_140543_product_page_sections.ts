@@ -1,7 +1,12 @@
 import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'
 
 // The edition page's own sections (owner, 6 Dec): products.page.sections, one block type with a kind. Only these tables and
-// types are added; the snapshot beside this file is the full current schema, so the next migrate:create diffs clean.
+// types are added. The snapshot beside this file is what the config declares (so the next migrate:create diffs clean), not
+// a dump of the migrated database: it leaves out what SQL migrations own and the config does not declare, i.e.
+// transactions_toss_key_fingerprint_check (20261204_000100), addresses_one_default_idx (20261206_030200) and
+// commerce_order_requests_open_idx (20261206_030100); adding them makes migrate:create emit DROPs for live objects.
+// Also disclosed: 20261206_030100 names its foreign keys inline (Postgres *_fkey) while the snapshot has Drizzle's *_fk
+// names; no diff arises, but a later migration that drops those keys must use the names in the database.
 export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
    CREATE TYPE "public"."enum_products_blocks_edition_section_kind" AS ENUM('cover', 'yearbook', 'membership', 'ticket', 'blend', 'plate', 'custom');
@@ -63,9 +68,11 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
 }
 
 // Down drops the editors' saved sections (draft and published). Like the adjacent migrations it refuses once any exist,
-// rather than deleting editorial content; remove those rows deliberately first if the rollback is really wanted.
+// rather than deleting editorial content; remove those rows deliberately first if the rollback is really wanted. The
+// parent tables are locked before the check, in the same transaction, so a save cannot slip in between check and drop.
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
+   LOCK TABLE "products_blocks_edition_section", "_products_v_blocks_edition_section" IN ACCESS EXCLUSIVE MODE;
    DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM "products_blocks_edition_section") OR EXISTS (SELECT 1 FROM "_products_v_blocks_edition_section") THEN
       RAISE EXCEPTION 'Edition sections rollback refused: saved sections exist';

@@ -190,20 +190,20 @@ function ShopCartRow({ line, number, disabled, removing, onRemove, onQuantity, b
   const page = useTranslations("Customer.app_site_shop_cart_page");
   const title = line.title ?? t("savedItem", { number });
   return <li className="border-t border-dotted border-border pt-3.5 pb-1.5 pl-3.5 first:border-t-0">
-          <div className="flex items-baseline justify-between gap-3 text-[13px] leading-[1.5]">
+          <div className="flex items-center justify-between gap-3 text-[13px] leading-[1.5]">
             {line.productHref ? <Link href={line.productHref} className="group/focus min-w-0 [overflow-wrap:anywhere]"><FocusShape className="outline-offset-2">{title}</FocusShape></Link>
               : <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>}
-            {line.unitPriceKRW !== null && <span className="shrink-0 tabular-nums">{line.unitPriceKRW.toLocaleString("ko-KR")} KRW</span>}
+            <span className="flex shrink-0 items-center gap-3">
+              {line.unitPriceKRW !== null && <span className="tabular-nums">{line.unitPriceKRW.toLocaleString("ko-KR")} KRW</span>}
+              <Button variant="bare" type="button" aria-label={t("removeNamed", { title })} disabled={disabled || busy}
+                onClick={onRemove}
+                className="group/focus -m-3 inline-flex size-11 items-center justify-center disabled:opacity-40">
+                <FocusShape className={cn("flex size-5 items-center justify-center rounded-full border-[0.8px] border-current pb-0.5 text-[19.5px] leading-none opacity-75 transition-opacity duration-200 group-hover/focus:opacity-100",
+                  removing && "animate-pulse")}>×</FocusShape>
+              </Button>
+            </span>
           </div>
-          <div className="mt-2 flex items-start justify-between text-[11px] uppercase leading-[1.5]">
-            <Button variant="bare" type="button" aria-label={t("removeNamed", { title })} disabled={disabled || busy}
-              onClick={onRemove}
-              className="group/focus -m-3 inline-flex size-11 items-center justify-center disabled:opacity-40">
-              <FocusShape className={cn("flex size-5 items-center justify-center rounded-full border-[0.8px] border-current pb-0.5 text-[19.5px] leading-none opacity-75 transition-opacity duration-200 group-hover/focus:opacity-100",
-                removing && "animate-pulse")}>×</FocusShape>
-            </Button>
-            {line.quantity > 1 && line.unitPriceKRW !== null && <span className="tabular-nums">({line.quantity}) {(line.quantity * line.unitPriceKRW).toLocaleString("ko-KR")} KRW</span>}
-          </div>
+          {line.quantity > 1 && line.unitPriceKRW !== null && <p className="mt-1 text-right text-[11px] uppercase leading-[1.5] tabular-nums">({line.quantity}) {(line.quantity * line.unitPriceKRW).toLocaleString("ko-KR")} KRW</p>}
           {onQuantity && line.maxQuantity >= 1 && <div className="mt-2">
             <NumberField label={t("quantityLabel")} value={line.quantity} min={1} max={line.maxQuantity} size="sm" disabled={disabled} pending={busy || removing} commitOnBlur onValueChange={onQuantity} />
           </div>}

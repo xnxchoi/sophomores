@@ -322,6 +322,11 @@
 @media (width < 40rem) and (hover: none) {
   :root {
     --frame-bottom: 36px;
+    /* The phone's frame sides end 9 px from the screen edge (Menu places them with a fixed 3 px allowance), not the
+       desktop's 10 px; a 10 px page inset left a 1 px sliver of what lies behind the page showing between the frame and
+       the page, light above the footer and dark over it, so the page's lower corners looked cut in. The page meets the
+       sides at 9 px here (owner, 30 Nov: the bottom corners go a little further out, left and right). */
+    --page-inset: 9px;
   }
 }
 @media (max-width: 768px) {

@@ -26,7 +26,7 @@ export function CartView(props: CartProps) {
   // step keeps the wide frame.
   return <CartContents {...props} frame={({ title, step, children }) =>
     <PageFrame title={title} layout={step === "sign-in" ? "wide" : "editorial"}>{children}</PageFrame>}
-    cart={(cart) => <div className="max-w-[34rem] rounded-[21px] bg-muted/80 px-5 pt-6 pb-6 lg:justify-self-end">
+    cart={(cart) => <div className="max-w-[44rem] rounded-[21px] bg-muted/80 px-6 pt-7 pb-7 lg:px-8">
       <ShopCartLines {...cart} osklen page />
       <ShippingAndReturns />
     </div>} />;

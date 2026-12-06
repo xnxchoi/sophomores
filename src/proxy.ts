@@ -150,10 +150,11 @@ function shopHostRedirect(request: NextRequest, mainOrigin: string): NextRespons
   const purchase = new URL(shop);
   const host = requestHost(request.headers);
   if (host !== apex.hostname && host !== purchase.hostname) return null;
-  const destination = isCommercePath(pathname) ? purchase : apex;
-  if (host === destination.hostname) return null;
+  const shopEntry = host === purchase.hostname && pathname === "/";
+  const destination = shopEntry || isCommercePath(pathname) ? purchase : apex;
+  if (!shopEntry && host === destination.hostname) return null;
   // Setting the path separately cannot turn a path starting with // into an authority.
-  destination.pathname = pathname;
+  destination.pathname = shopEntry ? "/shop" : pathname;
   destination.search = request.nextUrl.search;
   const response = NextResponse.redirect(destination, 307);
   response.headers.set("Cache-Control", privatePageCacheControl);

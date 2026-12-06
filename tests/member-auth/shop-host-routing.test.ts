@@ -49,7 +49,8 @@ test("documents use the configured purchase or account host in production and ad
           headers: { host, cookie, accept: "text/html", "x-forwarded-host": "untrusted.example" }
         });
         const response = await proxy(request);
-        const target = owner === "either" || owner === role ? null : "https://" + (owner === "shop" ? shop : apex) + suffix;
+        const target = path === "/" && role === "shop" ? "https://" + shop + "/shop" + request.nextUrl.search
+          : owner === "either" || owner === role ? null : "https://" + (owner === "shop" ? shop : apex) + suffix;
         assert.equal(response.status, target ? 307 : 200, host + path);
         assert.equal(response.headers.get("location"), target, host + path);
         if (target) {

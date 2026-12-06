@@ -8,7 +8,7 @@ import { SubRouteHeader } from "@/components/settings/SubRouteHeader";
 import { getPayload } from "@/payload";
 import { authenticateCommerceMember } from "@/lib/commerce/access";
 import { receiptPrincipal } from "@/lib/commerce/receipt/http";
-import { memberSignInHref } from "@/lib/member-auth/paths";
+import { memberMainSignInHref } from "@/lib/member-auth/sign-in-origin.server";
 import { SavedAddresses } from "./page.client";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AddressesSettingsPage() {
   // The same member check the order detail uses; its principal pins every address read and write to this account.
   const user = await authenticateCommerceMember(await getPayload(), await headers());
-  if (!user) redirect(memberSignInHref("/me/settings/addresses"));
+  if (!user) redirect(memberMainSignInHref("/me/settings/addresses"));
   const t = await getTranslations("Customer.app_site_me_settings_addresses_page");
 
   return (

@@ -41,28 +41,11 @@ const ARC_PATHS = [
 const STAGGER_ORDER = [5, 4, 0, 1, 3, 2] as const;
 
 /**
- * The reading header's account pill, with the fingerprint scan from the Hideaway's header control. It says what the
- * main header's account link says (AccountEntry): Sign in (/account) when signed out, Account (/me) otherwise. It no
- * longer says "Check In": the owner dropped that label because it clashes with door check-in. `setup`: signed in but
- * registration isn't finished, so Account goes to /account, where Continue registration is (Review-B); /me has no
- * way back to it.
- * `bar`: in the touch-phone bar (signed-out readers only), the target is the bar's (--bar-target, standing on the band's foot) and only the
- * visible part is moved down to the band's middle (Review-A, r4). There it is plain, with no pill, border, background or
- * blur (owner, 22 Nov: "just the icon or just the button text"); the `!` marks win over the legacy unlayered .rp_btn.
+ * The fingerprint from the Hideaway's header control, whose arcs scan when the pointer enters its link and settle when
+ * it leaves; without hover (touch) it scans once as it appears. The reading header's account pill wears it, and so does
+ * Sign in in the site header and the phone bar (owner, 7 Dec: "why is it just sign in the boring version").
  */
-export function ReadingAccountButton({ bar = false, signedIn = false, setup = false }: { bar?: boolean; signedIn?: boolean; setup?: boolean }) {
-  const t = useTranslations('Customer.components_shell_header_actions');
-  const nav = useTranslations("Customer.navigation");
-  const label = signedIn ? nav("account") : t("logIn");
-  const pathName = usePathname() ?? "";
-  const hidden = pathName.includes("check-in") || pathName.includes("sign-in");
-  const open = useRPStore((state) => state.navIsOpen);
-  // A plain click closes the menu as the page changes, like the menu's own items and the header links, so
-  // the page it opens isn't inert behind an open menu.
-  const closeMenu = useCloseMenuOnNavigate();
-  // Signed out, Log in opens the in-place sign-in sheet (owner, 24 Nov); signed in, the link goes to the account.
-  const signIn = useAccountSheetTrigger();
-  const mainHref = useMainHref();
+export function FingerprintScan() {
   const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
@@ -127,7 +110,38 @@ export function ReadingAccountButton({ bar = false, signedIn = false, setup = fa
       }
     };
   }, []);
+  return (
+    <svg ref={svgRef} width={14} height={14} viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      {ARC_PATHS.map((path, index) => (
+        <path key={path} data-arc={index} d={path} strokeWidth="1.5" className="fill-none stroke-current" strokeLinecap="round" strokeLinejoin="round" />
+      ))}
+    </svg>
+  );
+}
 
+/**
+ * The reading header's account pill, with the fingerprint scan from the Hideaway's header control. It says what the
+ * main header's account link says (AccountEntry): Sign in (/account) when signed out, Account (/me) otherwise. It no
+ * longer says "Check In": the owner dropped that label because it clashes with door check-in. `setup`: signed in but
+ * registration isn't finished, so Account goes to /account, where Continue registration is (Review-B); /me has no
+ * way back to it.
+ * `bar`: in the touch-phone bar (signed-out readers only), the target is the bar's (--bar-target, standing on the band's foot) and only the
+ * visible part is moved down to the band's middle (Review-A, r4). There it is plain, with no pill, border, background or
+ * blur (owner, 22 Nov: "just the icon or just the button text"); the `!` marks win over the legacy unlayered .rp_btn.
+ */
+export function ReadingAccountButton({ bar = false, signedIn = false, setup = false }: { bar?: boolean; signedIn?: boolean; setup?: boolean }) {
+  const t = useTranslations('Customer.components_shell_header_actions');
+  const nav = useTranslations("Customer.navigation");
+  const label = signedIn ? nav("account") : t("logIn");
+  const pathName = usePathname() ?? "";
+  const hidden = pathName.includes("check-in") || pathName.includes("sign-in");
+  const open = useRPStore((state) => state.navIsOpen);
+  // A plain click closes the menu as the page changes, like the menu's own items and the header links, so
+  // the page it opens isn't inert behind an open menu.
+  const closeMenu = useCloseMenuOnNavigate();
+  // Signed out, Log in opens the in-place sign-in sheet (owner, 24 Nov); signed in, the link goes to the account.
+  const signIn = useAccountSheetTrigger();
+  const mainHref = useMainHref();
   if (hidden) return null;
   return (
     <HitArea className={cn(bar && "group h-(--bar-target) min-w-(--bar-target) touch-manipulation [&>*]:translate-y-[calc((var(--bar-target)_-_var(--frame-bottom))/2)]")}>
@@ -139,11 +153,7 @@ export function ReadingAccountButton({ bar = false, signedIn = false, setup = fa
       target="_self"
       className={cn("rp_btn relative flex h-6 m-0 px-4 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline overflow-hidden backdrop-blur-[var(--header-button-blur,24px)] outline-none transition-[border-color,scale]! duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] gap-2", open && "border-current", bar && "h-auto! border-0! bg-transparent! px-1! text-foreground/75! backdrop-blur-none! transition-[opacity]! active:scale-100 group-active:opacity-60")}
     >
-      <svg ref={svgRef} width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
-        {ARC_PATHS.map((path, index) => (
-          <path key={path} data-arc={index} d={path} strokeWidth="1.5" className="fill-none stroke-current" strokeLinecap="round" strokeLinejoin="round" />
-        ))}
-      </svg>
+      <FingerprintScan />
       <span className="max-sm:sr-only">{label}</span>
     </Link>
     </HitArea>
@@ -155,12 +165,13 @@ export function ReadingAccountButton({ bar = false, signedIn = false, setup = fa
  * whose unlayered `overflow: hidden` would clip a pseudo-element target, so the margin lives on this wrapper:
  * a tap there reaches the control, and keyboard focus stays on the control itself. The focus ring hugs the
  * pill, never the 44px target (owner, 23 Nov); the legacy `outline: none` on the pill keeps it off the pill
- * itself, so a pill-sized inner wrapper draws it.
+ * itself, so a pill-sized inner wrapper draws it. In the site header the ::before is that target, raised by
+ * --pill-shift so it stays inside the header's clip before the scroll settles (Review-B r1); elsewhere it is the box.
  */
 export function HitArea({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span
-      className={cn("relative flex h-11 min-w-11 items-center justify-center rounded-full", className)}
+      className={cn("relative flex h-11 min-w-11 items-center justify-center rounded-full before:absolute before:inset-x-0 before:-top-[var(--pill-shift,0px)] before:-z-1 before:h-11 before:content-['']", className)}
       onClick={(event) => {
         // Plain taps only: a forwarded click would drop Cmd/Ctrl/Shift, so those keep their native meaning
         // on the control itself.
@@ -418,7 +429,11 @@ export function useCloseMenuOnNavigate() {
   };
 }
 
-function HeaderLink({ href, label, icon, className, onClick, target }: { href: string; label: string; icon?: ReactNode; className?: string; onClick?: (event: MouseEvent<HTMLElement>) => void; target?: "_self" }) {
+// Tap targets (responsive sweep, 7 Dec; Review-B r1): the header clips its overflow, and until the scroll settles the
+// pills sit --pill-shift (half the row's top inset, site-header.tsx) below the row's middle. The ::after leans up by the
+// same amount, so its 44-46 px stays centred in the row, inside the clip, at the top and once scrolled. Nothing visible
+// changes. Same on the cart link below.
+function HeaderLink({ href, label, icon, keepIcon = false, className, onClick, target }: { href: string; label: string; icon?: ReactNode; keepIcon?: boolean; className?: string; onClick?: (event: MouseEvent<HTMLElement>) => void; target?: "_self" }) {
   const open = useRPStore((state) => state.navIsOpen);
   const closeMenu = useCloseMenuOnNavigate();
   return (
@@ -426,11 +441,11 @@ function HeaderLink({ href, label, icon, className, onClick, target }: { href: s
       href={href}
       {...(target ? { target } : {})}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); closeMenu(event); }}
-      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 gap-1.5 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color,scale] duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px]", icon && "max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current", className)}
+      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 gap-1.5 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] text-center no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[border-color,scale] duration-200 active:scale-95 hover:border-[oklch(from_var(--foreground)_l_c_h_/_0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-top-[calc(11px_+_var(--pill-shift,0px))] after:-bottom-[calc(11px_-_var(--pill-shift,0px))] after:content-[''] max-md:after:-top-[calc(7px_+_var(--pill-shift,0px))] max-md:after:-bottom-[calc(7px_-_var(--pill-shift,0px))] phone:after:-inset-y-[9px]", icon && "max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current", className)}
     >
       {/* Below md the icon stands for the label; from md the pills read as text, like Menu and Shop, so the group stays
-          narrow enough to clear the logo in the scrubbed 645px header. */}
-      {icon ? <span className="flex md:hidden">{icon}</span> : null}
+          narrow enough to clear the logo in the scrubbed 645px header. `keepIcon`: the fingerprint stays beside Sign in. */}
+      {icon ? <span className={cn("flex", !keepIcon && "md:hidden")}>{icon}</span> : null}
       <span className={cn(icon && "max-md:sr-only")}>{label}</span>
     </Link>
   );
@@ -457,7 +472,7 @@ function CartLink({ count, label }: { count: number | null | "loading"; label: s
       href="/shop/cart"
       aria-label={count === "loading" ? t("cartLoading") : known ? t("cartCount", { count }) : label}
       onClick={(event) => { openBagFromLink(event); closeMenu(event); }}
-      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] whitespace-nowrap no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[opacity,scale] duration-200 active:scale-95 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-inset-y-[11px] after:content-[''] max-md:after:-inset-y-[6px] phone:after:-inset-y-[9px] max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current")}
+      className={cn("relative flex h-6 max-md:h-8 phone:h-7 m-0 px-3 items-center justify-center border border-transparent rounded-full bg-[var(--button-background)] text-[oklch(from_var(--foreground)_l_c_h_/_0.9)] text-xs font-[350] leading-none tracking-[-0.01em] whitespace-nowrap no-underline backdrop-blur-[var(--header-button-blur,24px)] transition-[opacity,scale] duration-200 active:scale-95 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current after:absolute after:-inset-x-[2px] after:-top-[calc(11px_+_var(--pill-shift,0px))] after:-bottom-[calc(11px_-_var(--pill-shift,0px))] after:content-[''] max-md:after:-top-[calc(7px_+_var(--pill-shift,0px))] max-md:after:-bottom-[calc(7px_-_var(--pill-shift,0px))] phone:after:-inset-y-[9px] max-md:w-8 max-md:px-0 phone:w-10 max-md:pointer-coarse:w-10", open && "border-current")}
     >
       {/* Below md, use the bag icon to keep the control clear of the logo. A positive count sits on its corner. */}
       <span aria-hidden="true" className="relative flex md:hidden">
@@ -518,7 +533,8 @@ function AccountEntry({ member }: { member: Promise<HeaderMemberState> }) {
   return state.state === "signed-out"
     // A page asking for sign-in in place (the cart's and checkout's account step, data-sign-in-step) already offers
     // it; the pill would say "Sign in" a third time (owner, 6 Dec).
-    ? <HeaderLink href={signIn.href} onClick={signIn.onClick} label={t("logIn")} icon={icon} className="[body:has([data-sign-in-step])_&]:hidden" />
+    // Sign in scans the reading header's fingerprint at every width (owner, 7 Dec); Account keeps the person.
+    ? <HeaderLink href={signIn.href} onClick={signIn.onClick} label={t("logIn")} icon={<FingerprintScan />} keepIcon className="[body:has([data-sign-in-step])_&]:hidden" />
     : <HeaderLink href={mainHref("/me")} target="_self" label={nav("account")} icon={icon} />;
 }
 

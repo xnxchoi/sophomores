@@ -401,6 +401,9 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
   // early top inset (innerPTop) as y by half of it, where the centred row's padding put them. The mark is absolute in
   // the row's padding box, so the padding never moved it.
   const sectionY = useTransform(() => `calc(${-sectionTranslate.get()}% + ${innerPTop.get() / 2}px)`);
+  // The same half inset for the controls' tap targets, which lean up by it to stay inside the header's clip
+  // (header-actions.tsx HeaderLink and HitArea; Review-B, 7 Dec).
+  const pillShift = useTransform(() => `${innerPTop.get() / 2}px`);
   const sectionLX = useTransform(() => `calc(${-sectionTranslate.get()}% + ${innerPX.get()}px)`);
   const sectionRX = useTransform(() => `calc(${sectionTranslate.get()}% - ${innerPX.get()}px)`);
   const innerY = useMotionTemplate`${rowY}%`;
@@ -659,14 +662,14 @@ export function SiteHeader({ member: memberProp, cart }: { member?: Promise<Head
           they stay focusable, and focus shows the header. */}
       <m.div
         className={cn("site-header-inner relative z-20 flex h-12 lg:h-[54px] items-center justify-between", !visible && "pointer-events-none")}
-        style={{ y: innerY, left: innerLeft, right: innerRight }}
+        style={{ y: innerY, left: innerLeft, right: innerRight, ["--pill-shift" as string]: pillShift }}
       >
         <m.div id="l-side" className="z-20 flex items-center gap-1" style={{ opacity: internalOpacity, y: sectionY, x: sectionLX }}>
           {/* The pill clips its rolling label, so its 44px target comes from this wrapper and its focus ring from a
               pill-sized one inside it (never around the 44px target). A tap in the wrapper's margin reaches the
               button; keyboard focus stays on the button itself. */}
           <span
-            className="relative flex h-11 min-w-11 items-center rounded-full"
+            className="relative flex h-11 min-w-11 items-center rounded-full before:absolute before:inset-x-0 before:-top-[var(--pill-shift,0px)] before:-z-1 before:h-11 before:content-['']"
             onClick={(event) => {
               if (event.target === event.currentTarget) event.currentTarget.querySelector("button")?.click();
             }}

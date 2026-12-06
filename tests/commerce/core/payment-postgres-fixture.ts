@@ -102,61 +102,67 @@ export async function openProofDatabase(push = true, continuations: ReadonlySet<
   // Upload names are checked against a media folder (Payload adds -1, -2 to a taken name): the proof gets its own empty one,
   // so what earlier local runs left in the checkout's media/ cannot change a filename it asserts.
   const mediaDir = mkdtempSync(join(tmpdir(), "sphmrs-proof-media-"));
-  const config = await buildConfig({
-    secret: randomUUID(), telemetry: false, admin: { user: "admins", disable: true },
-    onInit: payloadOnInit(),
-    typescript: { autoGenerate: false },
-    db: postgresAdapter({ pool: { connectionString: databaseURL, max: 6, connectionTimeoutMillis: 5000,
-      options: "-c statement_timeout=15000 -c idle_in_transaction_session_timeout=15000" },
-      idType: "uuid", push, migrationDir: "tests/commerce/core", allowIDOnCreate: true, // as src/payload.config.ts
-      beforeSchemaInit: [walletCatchUpCursorIndex],
-      logger: { logQuery: (query, params) => {
-        hooks.query?.(query, params);
-        const operation = query.trim().split(/\s+/, 1)[0].toLowerCase();
-        if (["begin", "commit", "rollback"].includes(operation)) sqlTrace.push(operation);
-      } } }),
-    collections: [
-      { slug: "admins", auth: true, fields: [] },
-      { slug: "users", fields: [{ name: "email", type: "email" }, { name: "name", type: "text" },
-        { name: "emailVerified", type: "checkbox", defaultValue: false }, membershipStatus] },
-      { slug: "media", upload: { disableLocalStorage: true, staticDir: mediaDir }, fields: [] }, MemberWallets, MemberWalletCatchUp,
-    ],
-    jobs: { ...walletCatchUpJobs, ...hooks.jobs, deleteJobOnComplete: false },
-    ...(hooks.localization ? { localization: hooks.localization } : {}),
-    globals: [CommercePublication, ...(hooks.globals ?? [])], plugins: [commercePlugin, commerceDomainPlugin, (config) => ({ ...config,
-      collections: config.collections?.map((collection): CollectionConfig => ({ ...collection, hooks: { ...collection.hooks,
-        ...(collection.slug === "carts" && hooks.cartAuthorizer ? { beforeChange: [createSecureCart(hooks.cartAuthorizer)] } : {}),
-        afterChange: [...(collection.hooks?.afterChange ?? []), async ({ doc, req }) => {
-          if (collection.slug === "member-wallet-catch-up") await hooks.checkpointWritten?.(req);
-          await effectHooks.get(req)?.(collection.slug, req);
-          return doc;
-        }],
-      } })),
-    }), serverChosenIDsPlugin],
-  });
-  const payload = await getPayload({ config, key: randomUUID() });
-  const closePayload = capturePayloadTestLifecycle(payload, continuations);
-  // Never acquire an observation/kill client from the faulted adapter pool.
-  const control = new Pool({ connectionString: databaseURL, max: 1, connectionTimeoutMillis: 5000,
-    options: "-c statement_timeout=15000 -c idle_in_transaction_session_timeout=15000" });
-  control.on("error", () => { console.error("Isolated proof control storage is unavailable."); });
-  const close = async () => {
-    const failures: unknown[] = [];
-    try { await closePayload(); }
-    catch (error) { failures.push(error); }
-    try { await closeReconciliationPool(payload); }
-    catch (error) { failures.push(error); }
-    try { await control.end(); }
-    catch (error) { failures.push(error); }
-    try { rmSync(mediaDir, { recursive: true, force: true }); }
-    catch (error) { failures.push(error); }
-    if (failures.length) throw new AggregateError(failures, "Isolated proof cleanup failed");
-  };
-  const adapter = payload.db as unknown as PostgresAdapter;
-  const pool = adapter.pool as Pool;
-  const identity = await pool.query("SELECT current_database() AS name, current_setting('server_version') AS version");
-  assert.equal(identity.rows[0].name, target.database);
-  return { payload, adapter, pool, control, close, sqlTrace, version: String(identity.rows[0].version) };
+  // A setup that throws before it returns leaves no handle to close, so it removes the folder itself.
+  try {
+    const config = await buildConfig({
+      secret: randomUUID(), telemetry: false, admin: { user: "admins", disable: true },
+      onInit: payloadOnInit(),
+      typescript: { autoGenerate: false },
+      db: postgresAdapter({ pool: { connectionString: databaseURL, max: 6, connectionTimeoutMillis: 5000,
+        options: "-c statement_timeout=15000 -c idle_in_transaction_session_timeout=15000" },
+        idType: "uuid", push, migrationDir: "tests/commerce/core", allowIDOnCreate: true, // as src/payload.config.ts
+        beforeSchemaInit: [walletCatchUpCursorIndex],
+        logger: { logQuery: (query, params) => {
+          hooks.query?.(query, params);
+          const operation = query.trim().split(/\s+/, 1)[0].toLowerCase();
+          if (["begin", "commit", "rollback"].includes(operation)) sqlTrace.push(operation);
+        } } }),
+      collections: [
+        { slug: "admins", auth: true, fields: [] },
+        { slug: "users", fields: [{ name: "email", type: "email" }, { name: "name", type: "text" },
+          { name: "emailVerified", type: "checkbox", defaultValue: false }, membershipStatus] },
+        { slug: "media", upload: { disableLocalStorage: true, staticDir: mediaDir }, fields: [] }, MemberWallets, MemberWalletCatchUp,
+      ],
+      jobs: { ...walletCatchUpJobs, ...hooks.jobs, deleteJobOnComplete: false },
+      ...(hooks.localization ? { localization: hooks.localization } : {}),
+      globals: [CommercePublication, ...(hooks.globals ?? [])], plugins: [commercePlugin, commerceDomainPlugin, (config) => ({ ...config,
+        collections: config.collections?.map((collection): CollectionConfig => ({ ...collection, hooks: { ...collection.hooks,
+          ...(collection.slug === "carts" && hooks.cartAuthorizer ? { beforeChange: [createSecureCart(hooks.cartAuthorizer)] } : {}),
+          afterChange: [...(collection.hooks?.afterChange ?? []), async ({ doc, req }) => {
+            if (collection.slug === "member-wallet-catch-up") await hooks.checkpointWritten?.(req);
+            await effectHooks.get(req)?.(collection.slug, req);
+            return doc;
+          }],
+        } })),
+      }), serverChosenIDsPlugin],
+    });
+    const payload = await getPayload({ config, key: randomUUID() });
+    const closePayload = capturePayloadTestLifecycle(payload, continuations);
+    // Never acquire an observation/kill client from the faulted adapter pool.
+    const control = new Pool({ connectionString: databaseURL, max: 1, connectionTimeoutMillis: 5000,
+      options: "-c statement_timeout=15000 -c idle_in_transaction_session_timeout=15000" });
+    control.on("error", () => { console.error("Isolated proof control storage is unavailable."); });
+    const close = async () => {
+      const failures: unknown[] = [];
+      try { await closePayload(); }
+      catch (error) { failures.push(error); }
+      try { await closeReconciliationPool(payload); }
+      catch (error) { failures.push(error); }
+      try { await control.end(); }
+      catch (error) { failures.push(error); }
+      try { rmSync(mediaDir, { recursive: true, force: true }); }
+      catch (error) { failures.push(error); }
+      if (failures.length) throw new AggregateError(failures, "Isolated proof cleanup failed");
+    };
+    const adapter = payload.db as unknown as PostgresAdapter;
+    const pool = adapter.pool as Pool;
+    const identity = await pool.query("SELECT current_database() AS name, current_setting('server_version') AS version");
+    assert.equal(identity.rows[0].name, target.database);
+    return { payload, adapter, pool, control, close, sqlTrace, version: String(identity.rows[0].version) };
+  } catch (error) {
+    rmSync(mediaDir, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 type FixtureTicketTarget = { chainID: 137 | 84532; lock: string; memberLock: string };

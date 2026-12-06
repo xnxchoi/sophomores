@@ -9,6 +9,7 @@ CONF=/etc/sophomores/production/deploy.conf
 ENV=/etc/sophomores/production/app.env
 STATE=/var/lib/sophomores-deploy/production
 PENDING="$STATE/toss-cutover-pending"
+GATE="$STATE/toss-cutover-gate"
 OPS=/var/lib/sophomores-ops/toss-live-cutover
 APP=sophomores-production-app
 SWAP=/usr/local/sbin/sophomores-deploy-swap
@@ -42,9 +43,36 @@ running_keys_match() {
   ' >/dev/null 2>&1
 }
 
+sudo_io_off() {
+  local matches policy rc=0
+  [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || return 1
+  LC_ALL=C visudo -c >/dev/null 2>&1 || return 1
+  matches="$(grep -Eir '^[[:blank:]]*[^#[:blank:]].*(log_input|log_output|iolog)' /etc/sudoers /etc/sudoers.d)" || rc=$?
+  [ "$rc" = 1 ] && [ -z "$matches" ] || return 1
+  policy="$(LC_ALL=C sudo -n -ll -U "$SUDO_USER" 2>&1)" || return 1
+  ! grep -Eiq 'log_input|log_output|iolog' <<<"$policy"
+}
+
+finish_accepted() {
+  local run="$1" stage="$1/accepted.env"
+  # The env acceptance journal is durable. Only this path publishes the read-only mount's receipt.
+  [ -d "$GATE" ] && [ ! -L "$GATE" ] && running_keys_match || return 1
+  rm -f -- "$stage" || return 1
+  python3 "$SRC/20261206-toss-live-env.py" accept "$ENV" > "$stage" || return 1
+  install_env "$stage" && rm -f -- "$stage" || return 1
+  install -m 644 /dev/null "$GATE/.accepted" && sync "$GATE/.accepted" &&
+    mv -fT -- "$GATE/.accepted" "$GATE/accepted" && sync "$GATE" || return 1
+  d exec "$APP" node -e '
+    fetch("http://127.0.0.1:3000/api/health").then(async r => {
+      process.exit(r.ok && (await r.json()).cutoverRestricted === false ? 0 : 1);
+    }, () => process.exit(1));
+  ' && rm -f -- "$PENDING" && sync "$STATE" && "$RECOVER" production --lock-held </dev/null || return 1
+}
+
 preflight() {
   local image_id
-  [ ! -e "$PENDING" ] && [ ! -e "$STATE/state.json" ] || die "earlier cutover or deploy unresolved"
+  [ ! -e "$PENDING" ] && [ ! -e "$STATE/state.json" ] && [ ! -e "$GATE" ] && [ ! -L "$GATE" ] ||
+    die "earlier cutover or deploy unresolved"
   python3 "$SRC/20261206-toss-live-env.py" check "$ENV" || die "TEST baseline invalid"
   [ "$(d inspect -f '{{.State.Running}}' "$APP")" = true ] && running_keys_match || die "running TEST configuration does not match"
   OLD="$(d inspect -f '{{.Id}}' "$APP")"
@@ -70,8 +98,7 @@ restore_test() {
   fi
   if [ "${step:-}" = "env accepted" ]; then
     # A crash after owner acceptance only needs bookkeeping; never undo an accepted payment window.
-    running_keys_match && rm -f -- "$PENDING" && sync "$STATE" &&
-      "$RECOVER" production --lock-held </dev/null || return 1
+    finish_accepted "$run" || return 1
     say "Resumed cleanup for an already accepted live cutover."
     return 0
   fi
@@ -79,13 +106,14 @@ restore_test() {
   install_env "$run/test.env" && cmp -s "$ENV" "$run/test.env" || return 1
   "$RECOVER" production --lock-held </dev/null || return 1
   [ "$(d inspect -f '{{.Id}} {{.State.Running}}' "$APP")" = "$old true" ] && running_keys_match || return 1
+  if [ -d "$GATE" ]; then rmdir -- "$GATE" || return 1; fi
   rm -f -- "$run/live.env" || return 1
   rm -f -- "$PENDING" && sync "$STATE" || return 1
   say "Restored the original TEST container and env."
 }
 
 [ "$(id -u)" = 0 ] || die "run as root"
-[ "$#" -le 1 ] || die "use --check, --apply or --undo"
+[ "$#" -le 2 ] || die "use --check, --apply <operator-member-uuid> or --undo"
 root_file "$ENV" 600 && root_file "$CONF" 600 && root_file "$SWAP" 755 && root_file "$RELEASE" 755 ||
   die "production files missing or unsafe"
 [ "$(readlink -f -- "$RECOVER")" = "$SWAP" ] &&
@@ -98,8 +126,14 @@ done
 exec 9<>"$STATE/lock"
 flock -n 9 || die "production deploy or cutover already running"
 case "${1:---check}" in
-  --check) preflight; say "CHECK PASS; no settings changed"; exit ;;
+  --check)
+    [ "$#" -le 1 ] || die "invalid check arguments"
+    sudo_io_off || die "sudo input/output logging could not be ruled out"
+    preflight
+    say "CHECK PASS; no settings changed"
+    exit ;;
   --undo)
+    [ "$#" = 1 ] || die "invalid undo arguments"
     root_file "$PENDING" 600 || die "no pending cutover"
     restore_test || die "rollback not confirmed; keep the journal and escalate"
     exit ;;
@@ -107,6 +141,8 @@ case "${1:---check}" in
   *) die "use --check, --apply or --undo" ;;
 esac
 
+[ "$#" = 2 ] && [[ "$2" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]] || die "provide the operator's member UUID"
+sudo_io_off || die "sudo input/output logging could not be ruled out"
 preflight
 [ ! -t 0 ] || die "pipe the client and secret on stdin; do not type them into the installer"
 exec 8<>/dev/tty || die "apply requires an attended terminal for payment/refund smoke"
@@ -119,7 +155,7 @@ finish() {
   trap '' INT HUP TERM
   [ -z "$stage" ] || rm -f -- "$stage"
   if [ -e "$PENDING" ]; then
-    restore_test || say "FAIL: rollback not confirmed; rerun --undo before any other deploy"
+    restore_test || say "FAIL: recovery not confirmed; rerun --undo before any other deploy"
     exit 1
   fi
   exit "$rc"
@@ -134,19 +170,18 @@ sync "$PENDING.tmp"
 mv -fT -- "$PENDING.tmp" "$PENDING"
 sync "$STATE"
 stage="$RUN/live.env"
-timeout 60 python3 "$SRC/20261206-toss-live-env.py" stage "$ENV" > "$stage" || die "live widget input rejected"
+install -d -m 755 "$GATE"
+sync "$GATE" "$STATE"
+timeout 60 python3 "$SRC/20261206-toss-live-env.py" stage "$ENV" "$2" > "$stage" || die "live widget input rejected"
 install_env "$stage"
 rm -f -- "$stage"; stage=""
 "$SWAP" production "$IMAGE" --lock-held --refresh-env </dev/null
 running_keys_match || die "running credential verification failed"
 say "Owner: complete the card payment and full refund in TOSS-LIVE-CUTOVER.md."
-say "Enter PASS only after both are confirmed, or anything else to restore TEST (30-minute limit)."
+say "Enter PASS only after both are confirmed and all window payments/attempts are reconciled, or anything else to restore TEST (30-minute limit)."
 IFS= read -r -t 1800 result <&8 && [ "$result" = PASS ] || die "smoke not accepted"
 running_keys_match || die "running credential verification failed at acceptance"
 "$RECOVER" production --lock-held --accept-env </dev/null
-# Recovery can finish cleanup even if interrupted after the acceptance journal was committed.
-# Clear the marker first: a subsequent ordinary recover can safely clear an accepted deploy journal.
-rm -f -- "$PENDING"; sync "$STATE"
-"$RECOVER" production --lock-held </dev/null
+finish_accepted "$RUN" || die "acceptance was recorded; rerun --undo to finish opening checkout"
 trap - EXIT INT HUP TERM
 say "LIVE accepted. The payment re-check timer was not changed."

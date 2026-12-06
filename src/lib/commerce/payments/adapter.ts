@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { guestCheckoutQuoteSchema, nativeCheckoutQuoteSchema, nativeEditionQuantity, shippingAddressSchema } from '../contracts'
 import { nativeCheckoutQuote, sameNativeCheckoutQuote } from '../native-checkout-quote'
 import { acceptsProviderAttempt, canRecordTestCard, canSettleTestCard, nativeProductionCheckoutState } from './native-live'
+import { allowsLiveCheckout } from './cutover-access'
 import { placeAwaitingTransfer } from '../bank-transfer'
 import { readBankTransferSettings } from '../../../payload/globals/bank-transfer-settings'
 import { lockGlobal } from '../../../payload/globals/singleton-lock'
@@ -341,11 +342,12 @@ export function createTossAdapter(deps: AdapterDependencies = {}): PaymentAdapte
       const checkoutMethod = z.enum(['card', 'bank-transfer']).optional().parse(req.data?.checkoutMethod) ?? 'card'
       const direct = checkoutMethod === 'bank-transfer'
       const config = adapterConfig(deps, req)
+      if (req.user?.collection !== 'users') throw new Error('Customer mismatch')
+      if (!allowsLiveCheckout(config.mode, String(req.user.id))) throw new APIError('Purchasing is not open', 409)
       if (direct && nativeProductionCheckoutState(config) === 'disabled') throw new Error('Bank checkout unavailable')
       const channel = !direct ? { clientKey: config.clientKey, paymentMode: config.mode, keyFingerprint: tossKeyFingerprint(config) }
         : { clientKey: 'bank-transfer', paymentMode: 'manual', keyFingerprint: null }
       const attemptID = uuid.parse(req.data?.attemptID)
-      if (!req.user || req.user.collection !== 'users') throw new Error('Customer mismatch')
       await requirePaymentTransaction(req)
         await lockCommerce(req, []) // A real adapter session, not a truthy invented transactionID.
         return await withCommerceWrite(req, async () => {

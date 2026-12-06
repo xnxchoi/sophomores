@@ -6,6 +6,11 @@ from pathlib import Path
 
 KEYS = ("TOSS_PAYMENT_MODE", "TOSS_CLIENT_KEY", "TOSS_SECRET_KEY")
 MODE, CLIENT, SECRET = KEYS
+OPERATOR = "TOSS_LIVE_CUTOVER_OPERATOR_ID"
+
+
+def valid_operator(value):
+    return re.fullmatch(rb"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", value) is not None
 
 
 def parse(data):
@@ -30,7 +35,7 @@ def shape(value, mode, kind):
 
 def baseline(data):
     lines, env = parse(data)
-    if (env.get(MODE) != b"test" or not shape(env[CLIENT], b"test", b"gck")
+    if (OPERATOR in env or env.get(MODE) != b"test" or not shape(env[CLIENT], b"test", b"gck")
             or not shape(env[SECRET], b"test", b"gsk")
             or env.get("TOSS_ORIGIN") != b"https://sophomores.co"
             or env.get("MEMBER_AUTH_ORIGIN") != b"https://sophomores.co"
@@ -41,24 +46,40 @@ def baseline(data):
     return lines
 
 
-def staged(data, keys):
+def staged(data, keys, operator):
     lines = baseline(data)
+    if not valid_operator(operator):
+        raise ValueError
     pair = keys.removesuffix(b"\n").split(b"\n")
     if len(pair) != 2 or not shape(pair[0], b"live", b"gck") or not shape(pair[1], b"live", b"gsk"):
         raise ValueError
     updates = {key.encode(): value for key, value in zip(KEYS, (b"live", *pair))}
+    lines.insert(0, OPERATOR.encode() + b"=" + operator)
     return b"\n".join(name + b"=" + updates[name] if name in updates else line
                       for line in lines for name in [line.partition(b"=")[0]])
 
 
+def accepted(data):
+    lines, env = parse(data)
+    if (env.get(MODE) != b"live" or not shape(env[CLIENT], b"live", b"gck")
+            or not shape(env[SECRET], b"live", b"gsk")):
+        raise ValueError
+    operator = env.get(OPERATOR)
+    if operator is not None and not valid_operator(operator):
+        raise ValueError
+    return b"\n".join(line for line in lines if not line.startswith(OPERATOR.encode() + b"="))
+
+
 if __name__ == "__main__":
     try:
-        action, filename = sys.argv[1:]
+        action, filename, *args = sys.argv[1:]
         data = Path(filename).read_bytes()
-        if action == "check":
+        if action == "check" and not args:
             baseline(data)
-        elif action == "stage":
-            sys.stdout.buffer.write(staged(data, sys.stdin.buffer.read(513)))
+        elif action == "stage" and len(args) == 1:
+            sys.stdout.buffer.write(staged(data, sys.stdin.buffer.read(513), args[0].encode()))
+        elif action == "accept" and not args:
+            sys.stdout.buffer.write(accepted(data))
         else:
             raise ValueError
     except (ValueError, KeyError, OSError):

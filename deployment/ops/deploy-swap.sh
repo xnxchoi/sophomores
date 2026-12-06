@@ -109,6 +109,7 @@ exec >>"$LOG" 2>&1
 
 NEXT="$APP_NAME-next"
 PREVIOUS="$APP_NAME-previous"
+if [ "$REFRESH_ENV" = 1 ]; then PREVIOUS="$APP_NAME-toss-test"; fi
 IMAGE=""
 OLD_ID=""
 CAND_ID=""
@@ -400,6 +401,7 @@ if [ "$REFRESH_ENV" = 1 ]; then
     [ "$(d container inspect -f '{{.Image}}' "$OLD_ID")" = "$refresh_image_id" ] &&
     [ "$(d container inspect -f '{{index .Config.Labels "co.sophomores.image"}}' "$OLD_ID")" = "$IMAGE" ] ||
     die "env refresh must use the exact running image digest"
+  ! exists "$PREVIOUS" || die "the retained Toss TEST container already exists"
 else
   say "pull"
   IFS= read -r -t 10 registry_read || registry_read=""
@@ -416,6 +418,9 @@ fi
 
 # One extra docker-run argument per line (mounts, limits, user, security options), exactly as the sealed spec gives them.
 mapfile -t EXTRA < <(grep -vE '^\s*(#|$)' "$RUN_ARGS_FILE")
+if [ "$REFRESH_ENV" = 1 ]; then
+  EXTRA+=(--mount "type=bind,src=$STATE_DIR/toss-cutover-gate,dst=/run/sophomores-toss-cutover,readonly")
+fi
 
 # The release each container must report: the image label set at build (RELEASE_ID).
 NEW_RELEASE="$(d image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE")"
@@ -443,6 +448,15 @@ d start "$CAND_ID"
 
 step "check candidate"
 healthy "$CAND_ID" "$NEW_RELEASE" || { STEP="check candidate (not 2xx with the new release)"; restore; }
+if [ "$REFRESH_ENV" = 1 ]; then
+  grep '^TOSS_LIVE_CUTOVER_OPERATOR_ID=' "$ENV_FILE" | DOCKER_TIMEOUT=15 d exec -i "$CAND_ID" node -e "
+    const expected='TOSS_LIVE_CUTOVER_OPERATOR_ID='+process.env.TOSS_LIVE_CUTOVER_OPERATOR_ID;
+    if(require('node:fs').readFileSync(0,'utf8').trimEnd()!==expected) process.exit(1);
+    fetch('http://127.0.0.1:3000$HEALTH_PATH').then(async r => {
+      process.exit(r.ok && (await r.json()).cutoverRestricted === true ? 0 : 1)
+    }, () => process.exit(1))
+  " || { STEP="check candidate (operator-only checkout not confirmed)"; restore; }
+fi
 step "check rollback target"
 rollback="$(previous_readiness "$OLD_ID" "$OLD_RELEASE")"
 case "$rollback" in

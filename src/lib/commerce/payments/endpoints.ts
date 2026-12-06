@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto'
 import { refundTermsSchema } from '../refund-policy'
 import { currentRefundTerms, sameRefundTerms } from './refund-terms'
 import { acceptsProviderAttempt, canRecordTestCard, tossKeyMismatch } from './native-live'
+import { allowsLiveCheckout } from './cutover-access'
 
 const verifiedWebhooks = new WeakMap<PayloadRequest, { id: string; type: string }>()
 const notificationRequests = new WeakSet<PayloadRequest>()
@@ -93,6 +94,7 @@ export function createAdapterEndpoints(deps: AdapterDependencies,
       }
       const statusOnly = () => response(200, { message: 'Payment status only', outcome: 'status-only',
         transactionID: row.id, paymentID: input.paymentID, status: row.status })
+      if (!allowsLiveCheckout(config.mode, principal)) return statusOnly()
       if (config.mode === 'test' && !deps.config && !canRecordTestCard(config, row.toss.snapshot.version === 2)) return statusOnly()
       return await runReconciliation(req, input, 'resume', async () => {
         if (row.status !== 'pending') return statusOnly()

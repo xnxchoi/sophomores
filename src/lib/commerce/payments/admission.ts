@@ -9,6 +9,7 @@ import { projectLocalResult } from './result'
 import { reconciliationPolicy } from './policy'
 import { optionalRelationshipID } from '../purchase-snapshot'
 import { acceptsProviderAttempt, canSettleTestCard, tossKeyMismatch } from './native-live'
+import { allowsLiveCheckout } from './cutover-access'
 import { accountedProviderGet, assertReconciliationFence, hasPendingPaidFence, hasRetainedSettlementRisk, paidReviewCustomerLock, NotificationCapacityUnavailable } from './accounting'
 import { confirmTossPayment } from '../toss/api'
 import { tossPaymentKey } from '../toss/browser'
@@ -232,6 +233,7 @@ async function confirmBrowserReturn(req: PayloadRequest, paymentID: string, deps
   browserReturns.delete(req)
   const config = adapterConfig(deps, req)
   const row = await readPaymentTransaction(req, paymentID)
+  if (!allowsLiveCheckout(config.mode, row.toss.snapshot.customerID)) return 'review'
   if (browser && (browser.amount !== row.amount || browser.amount !== row.toss.snapshot.totalAmount)) return 'mismatch'
   // A redirect is not proof of the method, key or buyer. The same authenticated lookup also recovers a lost redirect.
   if (!acceptsProviderAttempt(config, row)) throw new Error(tossKeyMismatch)

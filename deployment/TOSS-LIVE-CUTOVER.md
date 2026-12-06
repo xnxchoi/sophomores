@@ -17,11 +17,15 @@ an hour; the installer gives the owner 30 minutes after the swap for the smoke.
   eligible checkout total, not an invented price or a discount. Do not use a
   personalised edition, event bundle, or bank transfer. If no qualifying order
   exists, arrange one with the owner before cutting over.
-- Have a signed-in owner buyer account with valid checkout details, the owner's
+- Have a signed-in owner buyer account with valid checkout details, its verified
+  Payload member UUID (not the email or auth subject), the owner's
   own card, and a separate authorized staff session ready in the Vault. Check the
   live webhook destination is the configured production Toss endpoint. Note
   pending TEST attempts: the exact-key fence does not move them to LIVE. Check
-  the release that is currently serving and do not combine this with migrations,
+  that the reviewed release containing the operator-only checkout gate is
+  already serving with TEST credentials. Deploy that release separately first;
+  the installer will not change the running image or accept a candidate that
+  cannot prove its gate. Do not combine this with migrations,
   a release deploy, or a key-job change. The re-check timer stays off until its
   separate preview proof and cutover instruction.
 - Stage this file and both files named `20261206-toss-live-*` from the reviewed
@@ -33,13 +37,19 @@ an hour; the installer gives the owner 30 minutes after the swap for the smoke.
 
 ## Check and switch
 
-Run from the reviewed checkout:
+Run from the reviewed, root-controlled checkout. Before collecting keys, verify
+sudo I/O logging is off: no active `log_input`, `log_output`, or `iolog*`
+settings in `/etc/sudoers` or `/etc/sudoers.d`, and no such option or command
+tag in the operator's effective `sudo -ll` policy. This check validates sudoers
+with `visudo -c`, searches those files, and checks effective policy. If it
+fails, do not enter either key.
 
 ```sh
 sudo bash deployment/ops/one-shot/20261206-toss-live-cutover.sh --check
 ```
 
-In an attended terminal, authenticate sudo first (`sudo -v`). In Bash, read
+In the same attended terminal and as the same user, authenticate sudo first
+(`sudo -v`); don't proceed if the sudo policy has changed. In Bash, read
 the two keys without echo into a subshell; don't paste them into the command,
 an environment file, an argument, a recording, or chat. Do not use sudo's
 stdin-password mode:
@@ -47,20 +57,24 @@ stdin-password mode:
 ```bash
 (
   set +x
+  read -rp 'Verified owner member UUID: ' operator </dev/tty
   read -rsp 'Toss live widget client key: ' client </dev/tty; printf '\n' >/dev/tty
   read -rsp 'Toss live widget secret key: ' secret </dev/tty; printf '\n' >/dev/tty
   printf '%s\n' "$client" "$secret" |
-    sudo -n bash deployment/ops/one-shot/20261206-toss-live-cutover.sh --apply
+    sudo -n bash deployment/ops/one-shot/20261206-toss-live-cutover.sh --apply "$operator"
 )
 ```
 
 The installer locks against other deploys, backs up TEST to a root-only run
-directory and atomically changes only mode and the two keys. Deploy swap uses
+directory and atomically stages mode, two keys, and the temporary operator
+allowlist. Deploy swap uses
 the exact running image digest, stages and checks the new container, and keeps
-the original TEST container. The installer checks the running credentials
+the original TEST container under `-toss-test`, without replacing the
+pre-cutover `-previous` container. The installer checks the running credentials
 against the staged file without returning their values. It never calls Toss.
-Do not announce launch or invite buyers during the smoke: checkout is public
-once the candidate is serving.
+The signed-in owner alone can start or resume checkout during the smoke; other
+buyers see purchasing is not open. Do not announce sales until the gate opens
+after acceptance.
 
 ## Owner-only smoke
 
@@ -76,8 +90,19 @@ once the candidate is serving.
    Verify Toss shows the entire amount cancelled with zero balance and that
    the order shows **Refunded** after authenticated reconciliation. Do not
    substitute a partial refund, a pending refund, or the initial POST receipt.
-4. Only after both steps are confirmed, Courtney enters `PASS`. Any other
-   input, timeout, or failed application check restores TEST before exit.
+4. Stop starting attempts. List every Toss LIVE attempt from the internal
+   payment/transaction ledger created or active since the swap started,
+   including pending, processing, refunded, cancelled, failed, and unmatched
+   attempts. Cross-check payment/order IDs, amounts and statuses against all
+   LIVE payments, authorisations and in-flight entries in the Toss console
+   for that window. A ledger-only attempt still needs an explicit disposition;
+   a console-only payment or unknown state is not a pass. Expect only the
+   owner's attempt, fully refunded in both records, with nothing in flight.
+   Keep the reconciliation private; record the result, not customer details.
+5. Only then does Courtney enter `PASS`. The installer records acceptance,
+   opens checkout, and verifies the app reports the gate open. A rejection,
+   timeout, or failed check before acceptance restores TEST. After acceptance,
+   complete the accepted transition rather than reversing it.
 
 ## Failure and recovery
 
@@ -90,11 +115,15 @@ sudo bash deployment/ops/one-shot/20261206-toss-live-cutover.sh --undo
 The installer restores the original env byte-for-byte and uses the deploy
 journal to restore the exact original container. It verifies the old container
 and its TEST keys. If the journal already records owner acceptance, undo only
-finishes that accepted transition's bookkeeping. If rollback cannot be verified,
+finishes opening checkout and cleaning up its journal. If the marker is gone
+and only an accepted journal remains, use `sudo sophomores-deploy-recover production`
+to finish cleanup. If rollback cannot be verified,
 leave the marker in place, escalate to Courtney, and do not start another deploy.
 Do not delete the backup or journal to force progress.
 
-Restoring TEST does **not** cancel any real charge. If capture or refund was
+Restoring TEST does **not** cancel any real charge. Reconcile every LIVE payment
+and in-flight attempt from the window against the ledger and Toss console as in
+step 4, even if the cutover is rejected. If capture or refund was
 ambiguous, retain the order reference privately and have the owner reconcile it
 in the Toss LIVE dashboard. The TEST app cannot reconcile a live-key attempt;
 do not rebind it, issue another charge, or assume a refund was made. This also

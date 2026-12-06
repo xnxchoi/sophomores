@@ -36,39 +36,57 @@ die() { say "FAIL: $*"; exit 1; }
 sha() { sha256sum < "$1" | cut -d' ' -f1; }
 RB_FAIL=""
 rb_fail() { RB_FAIL="$RB_FAIL $*;"; }
-running() { case "$(systemctl is-active "$1" 2>/dev/null || true)" in active|activating|deactivating|reloading) return 0 ;; *) return 1 ;; esac; }
-# The first-failure alert for the check runs the alert handler. Restoring the old handler while it is queued or running
-# would send that alert through the old script, so the handler is restored only after the alert has finished (as #79 does).
-alert_busy() {
-  systemctl list-jobs --no-legend 2>/dev/null | grep -qF "$ALERT_INST" && return 0
-  case "$(systemctl show -p ActiveState --value "$ALERT_INST" 2>/dev/null)" in activating|active|deactivating|reloading) return 0 ;; esac
-  return 1
+# Query helpers answer yes, no or unknown. An unknown answer (a failed or empty query) is never read as "off" or "idle".
+unit_running() { # 0 running, 1 not running, 2 unknown
+  local st
+  st="$(systemctl is-active "$1" 2>/dev/null)" || true
+  case "$st" in active|activating|deactivating|reloading) return 0 ;; inactive|failed) return 1 ;; *) return 2 ;; esac
 }
-alert_idle() {
-  local i=0 quiet=0
+unit_disabled() { # 0 confirmed disabled or gone, 1 enabled or other state, 2 unknown
+  local st
+  st="$(systemctl is-enabled "$1" 2>/dev/null)" || true
+  case "$st" in disabled|not-found) return 0 ;; "") return 2 ;; *) return 1 ;; esac
+}
+alert_state() { # 0 queued or running, 1 confirmed idle, 2 unknown
+  local jobs st
+  jobs="$(systemctl list-jobs --no-legend 2>/dev/null)" || return 2
+  grep -qF "$ALERT_INST" <<<"$jobs" && return 0
+  st="$(systemctl show -p ActiveState --value "$ALERT_INST" 2>/dev/null)" || return 2
+  case "$st" in activating|active|deactivating|reloading) return 0 ;; inactive|failed) return 1 ;; *) return 2 ;; esac
+}
+# The first-failure alert runs the alert handler. The old handler goes back only when the alert is confirmed idle on two
+# polls (as #79 does). Anything else, including an unknown answer, is not settled.
+alert_settled() {
+  local i=0 quiet=0 st
   while [ "$i" -lt "${ALERT_WAIT_TRIES:-120}" ]; do
-    if alert_busy; then quiet=0; else quiet=$((quiet + 1)); [ "$quiet" -ge 2 ] && return 0; fi
+    st=0; alert_state || st=$?
+    [ "$st" != 2 ] || return 1
+    if [ "$st" = 0 ]; then quiet=0; else quiet=$((quiet + 1)); [ "$quiet" -ge 2 ] && return 0; fi
     sleep "${ALERT_POLL_SECONDS:-2}"; i=$((i + 1))
   done
   return 1
 }
-# Rolls back what apply changed. Every step is checked; a failed step is named, and the rollback then says so.
+# Rolls back what apply changed. Order: timer off and confirmed, service stopped and confirmed, then the old handler.
+# If the timer or service is not confirmed off, the new handler stays installed and the rollback is incomplete.
 undo() {
-  say "undo: stopping the batch check, waiting for its alert, restoring the alert handler and removing its files"
-  systemctl stop "$SVC" >/dev/null 2>&1 || true
+  say "undo: disabling and confirming the timer, then stopping and confirming the service, then restoring the alert handler"
   systemctl disable --now "$TMR" >/dev/null 2>&1 || true
-  running "$SVC" && rb_fail "$SVC still running"
-  running "$TMR" && rb_fail "$TMR still active"
-  systemctl is-enabled "$TMR" >/dev/null 2>&1 && rb_fail "$TMR still enabled"
-  if [ -f "$RUN/alert.orig" ]; then
-    if alert_idle; then
-      install -m 700 -o root -g root "$RUN/alert.orig" "$ALERT_BIN" 2>/dev/null || rb_fail "alert handler not restored"
-      [ "$(sha "$ALERT_BIN" 2>/dev/null || echo missing)" = "$(sha "$RUN/alert.orig")" ] || rb_fail "restored alert handler does not match its backup"
-    else
-      rb_fail "the alert for $SVC is still queued or running after the wait, so the alert handler is NOT restored; restore it by hand once that alert finishes"
-    fi
+  unit_disabled "$TMR"; case $? in 0) ;; 1) rb_fail "$TMR is still enabled" ;; *) rb_fail "$TMR enabled state could not be confirmed" ;; esac
+  unit_running "$TMR"; case $? in 1) ;; 0) rb_fail "$TMR is still active" ;; *) rb_fail "$TMR active state could not be confirmed" ;; esac
+  systemctl stop "$SVC" >/dev/null 2>&1 || true
+  unit_running "$SVC"; case $? in 1) ;; 0) rb_fail "$SVC is still running" ;; *) rb_fail "$SVC state could not be confirmed" ;; esac
+  if [ -n "$RB_FAIL" ]; then
+    say "keeping the new alert handler at $ALERT_BIN: the timer or service is not confirmed off, so it is not restored"
+    say "ROLLBACK INCOMPLETE:$RB_FAIL. Receipt: $RECEIPT. Recovery by hand, once $TMR is confirmed disabled and $SVC is confirmed stopped: wait for the alert for $SVC to finish, install -m 700 -o root -g root $RUN/alert.orig $ALERT_BIN (its sha256 must be the backup's); remove /etc/systemd/system/$SVC, /etc/systemd/system/$TMR and $CHECK_DST; systemctl daemon-reload"
+    return 1
+  fi
+  if [ ! -f "$RUN/alert.orig" ]; then
+    rb_fail "no backup of the alert handler; the new handler is kept"
+  elif ! alert_settled; then
+    rb_fail "the alert for $SVC is not confirmed idle; the new handler is kept until it finishes"
   else
-    rb_fail "no backup of the alert handler"
+    install -m 700 -o root -g root "$RUN/alert.orig" "$ALERT_BIN" 2>/dev/null || rb_fail "alert handler not restored"
+    [ "$(sha "$ALERT_BIN" 2>/dev/null || echo missing)" = "$(sha "$RUN/alert.orig")" ] || rb_fail "restored alert handler does not match its backup"
   fi
   rm -f "/etc/systemd/system/$SVC" "/etc/systemd/system/$TMR" "$CHECK_DST" || rb_fail "could not remove the batch-check files"
   for f in "/etc/systemd/system/$SVC" "/etc/systemd/system/$TMR" "$CHECK_DST"; do [ ! -e "$f" ] || rb_fail "$f still present"; done
@@ -78,7 +96,7 @@ undo() {
     say "undo done; the cleanup units and their alert are unchanged"
     return 0
   fi
-  say "ROLLBACK INCOMPLETE:$RB_FAIL. Receipt: $RECEIPT. Recovery by hand: once the alert for $SVC has finished, install -m 700 -o root -g root $RUN/alert.orig $ALERT_BIN (its sha256 must be the backup's); systemctl disable --now $TMR; systemctl stop $SVC; remove /etc/systemd/system/$SVC, /etc/systemd/system/$TMR and $CHECK_DST; systemctl daemon-reload"
+  say "ROLLBACK INCOMPLETE:$RB_FAIL. Receipt: $RECEIPT. Recovery by hand: install -m 700 -o root -g root $RUN/alert.orig $ALERT_BIN (its sha256 must be the backup's, once the alert for $SVC has finished); remove /etc/systemd/system/$SVC, /etc/systemd/system/$TMR and $CHECK_DST; systemctl daemon-reload"
   return 1
 }
 # On a failed apply the rollback runs; a rollback that does not complete turns the exit into a failure.

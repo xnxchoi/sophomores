@@ -11,7 +11,9 @@ export function NotFoundPage() {
   const t = useTranslations("System");
   return (
     <VoyageurProvider>
-      <div className="min-h-screen w-screen">
+      {/* w-full, not w-screen: inside the page frame's 10 px inset, a viewport-wide box ran 10 px past the window and the
+          404 scrolled sideways from 768 px up (responsive sweep, 7 Dec). The fixed layers below are unaffected. */}
+      <div className="min-h-screen w-full">
       <div className="relative flex min-h-screen w-full flex-col justify-start">
       <h1 className="sr-only">{t("notFoundDescription")}</h1>
       <div className="title-wrapper fixed h-full w-full">

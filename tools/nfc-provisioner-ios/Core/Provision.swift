@@ -5,6 +5,7 @@
 // mirroring), record the journal before the first write, do only the missing steps, never read a
 // transport or MAC failure as state, quarantine what can't be classified, change key 0 last.
 // No CoreNFC import. The app calls this only once both reviews pass and the owner gives the go.
+import CryptoKit
 import Foundation
 
 public enum ProvisionStep: String, Equatable {
@@ -21,7 +22,17 @@ public struct JournalEntry: Equatable {
     public let cardRef: String
     public let uidHex: String
     public let epoch: UInt8
+    /// Nonsecret id of the setup root (setupRootId); a resume under another root is refused before any write.
+    public let rootId: String
     public let step: ProvisionStep
+}
+
+/// Nonsecret setup-root id, the same as scripts/nfc-station/provision.ts setupRootId: first 8 bytes of
+/// SHA-256 over the label "sph-nfc-root-id/v1" and a NUL byte, then the root.
+public func setupRootId(root: [UInt8]) -> String {
+    var input = Array("sph-nfc-root-id/v1".utf8) + [0]
+    input += root
+    return SHA256.hash(data: Data(input)).prefix(8).map { String(format: "%02x", $0) }.joined()
 }
 
 public struct ProvisionResult {
@@ -56,6 +67,7 @@ public func provisionCard(
     send: SendAPDU,
     journal: (JournalEntry) async throws -> Void,
     expectedUidHex: String? = nil,
+    expectedRootId: String? = nil,
     randomA: () throws -> [UInt8]
 ) async throws -> ProvisionResult {
     var completed: [ProvisionStep] = []
@@ -131,13 +143,17 @@ public func provisionCard(
     frames.append(reply.data)
     guard let version = try? parseTagVersion(frames), version.isNtag424DNA else { throw stop("not an NTAG 424 DNA") }
     let uid = version.uid
+    if let expectedRootId, expectedRootId != setupRootId(root: root) {
+        throw stop("the setup key is not the one this card was started with")
+    }
     if let expectedUidHex, expectedUidHex != uid.map({ String(format: "%02x", $0) }).joined() {
         throw stop("the card on the reader is not the card this ref was started on")
     }
     func key(_ slot: UInt8) throws -> [UInt8] { try deriveCardKey(root: root, uid: uid, slot: slot, epoch: epoch) }
     var journalReady = false
     func record(_ name: ProvisionStep) async throws {
-        let entry = JournalEntry(cardRef: cardRef, uidHex: uid.map { String(format: "%02x", $0) }.joined(), epoch: epoch, step: name)
+        let entry = JournalEntry(cardRef: cardRef, uidHex: uid.map { String(format: "%02x", $0) }.joined(), epoch: epoch,
+                                 rootId: setupRootId(root: root), step: name)
         do { try await journal(entry) } catch { throw stop("journal not recorded") }
     }
     func done(_ name: ProvisionStep) async throws {

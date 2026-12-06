@@ -60,19 +60,21 @@ public func bundleJSON(batch: String, cards: [BatchCard]) throws -> Data {
 public func journalLine(_ entry: JournalEntry, at date: Date) -> Data {
     let fields: [String: Any] = [
         "time": ISO8601DateFormatter().string(from: date), "cardRef": entry.cardRef, "uidHex": entry.uidHex,
-        "epoch": Int(entry.epoch), "step": entry.step.rawValue,
+        "epoch": Int(entry.epoch), "rootId": entry.rootId, "step": entry.step.rawValue,
     ]
     let line = (try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])) ?? Data()
     return line + Data("\n".utf8)
 }
 
-/// The ref the journal holds for a UID, so a stopped card is resumed with its own ref, never a new one.
-public func journalCardRef(uidHex: String, in journal: Data) -> String? {
-    var ref: String?
+/// The ref and setup-root id the journal holds for a UID (the latest entry), so a stopped card resumes with its
+/// own ref, under the same setup key, and never a new one.
+public func journalCardRef(uidHex: String, in journal: Data) -> (cardRef: String, rootId: String)? {
+    var found: (cardRef: String, rootId: String)?
     for line in journal.split(separator: UInt8(ascii: "\n")) {
         guard let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
-              object["uidHex"] as? String == uidHex, let cardRef = object["cardRef"] as? String else { continue }
-        ref = cardRef
+              object["uidHex"] as? String == uidHex, let cardRef = object["cardRef"] as? String,
+              let rootId = object["rootId"] as? String else { continue }
+        found = (cardRef, rootId)
     }
-    return ref
+    return found
 }

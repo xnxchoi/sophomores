@@ -86,11 +86,12 @@ final class ScanSession: NSObject, NFCTagReaderSessionDelegate {
         let uid = try await readUID(send: send)
         let uidHex = uid.map { String(format: "%02x", $0) }.joined()
         let resumed = store.journalRef(forUid: uid)
-        let cardRef = try resumed ?? newCardRef()
+        let cardRef = try resumed?.cardRef ?? newCardRef()
         let result = try await provisionCard(
             root: root, cardRef: cardRef, epoch: 1, send: send,
             journal: { try store.appendJournal($0) },
             expectedUidHex: resumed == nil ? nil : uidHex,
+            expectedRootId: resumed?.rootId,
             randomA: randomBytes16
         )
         try store.addToBatch(try BatchCard(cardRef: cardRef, result: result, epoch: 1))

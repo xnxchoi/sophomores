@@ -91,7 +91,7 @@ final class StationStore {
     }
 
     /// The ref this UID was started on, so a stopped card resumes with its own ref.
-    func journalRef(forUid uid: [UInt8]) -> String? {
+    func journalRef(forUid uid: [UInt8]) -> (cardRef: String, rootId: String)? {
         guard let data = try? Data(contentsOf: journalURL) else { return nil }
         return journalCardRef(uidHex: uid.map { String(format: "%02x", $0) }.joined(), in: data)
     }

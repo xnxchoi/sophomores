@@ -36,6 +36,7 @@ die() { say "FAIL: $*"; exit 1; }
 sha() { sha256sum < "$1" | cut -d' ' -f1; }
 RB_FAIL=""
 rb_fail() { RB_FAIL="$RB_FAIL $*;"; }
+RECOVERY="1) systemctl disable --now $TMR; 2) systemctl stop $SVC; 3) wait until no alert for $SVC is queued or running (systemctl show -p ActiveState --value $ALERT_INST prints inactive); 4) install -m 700 -o root -g root $RUN/alert.orig $ALERT_BIN, then check its sha256 equals the backup's; 5) remove /etc/systemd/system/$SVC, /etc/systemd/system/$TMR and $CHECK_DST; 6) systemctl daemon-reload"
 # Query helpers answer yes, no or unknown. An unknown answer (a failed or empty query) is never read as "off" or "idle".
 unit_running() { # 0 running, 1 not running, 2 unknown
   local st
@@ -77,7 +78,7 @@ undo() {
   unit_running "$SVC"; case $? in 1) ;; 0) rb_fail "$SVC is still running" ;; *) rb_fail "$SVC state could not be confirmed" ;; esac
   if [ -n "$RB_FAIL" ]; then
     say "keeping the new alert handler at $ALERT_BIN: the timer or service is not confirmed off, so it is not restored"
-    say "ROLLBACK INCOMPLETE:$RB_FAIL. Receipt: $RECEIPT. Recovery by hand, once $TMR is confirmed disabled and $SVC is confirmed stopped: wait for the alert for $SVC to finish, install -m 700 -o root -g root $RUN/alert.orig $ALERT_BIN (its sha256 must be the backup's); remove /etc/systemd/system/$SVC, /etc/systemd/system/$TMR and $CHECK_DST; systemctl daemon-reload"
+  say "ROLLBACK INCOMPLETE:$RB_FAIL. Receipt: $RECEIPT. Recovery by hand, in this order: $RECOVERY"
     return 1
   fi
   if [ ! -f "$RUN/alert.orig" ]; then
@@ -96,7 +97,7 @@ undo() {
     say "undo done; the cleanup units and their alert are unchanged"
     return 0
   fi
-  say "ROLLBACK INCOMPLETE:$RB_FAIL. Receipt: $RECEIPT. Recovery by hand: install -m 700 -o root -g root $RUN/alert.orig $ALERT_BIN (its sha256 must be the backup's, once the alert for $SVC has finished); remove /etc/systemd/system/$SVC, /etc/systemd/system/$TMR and $CHECK_DST; systemctl daemon-reload"
+  say "ROLLBACK INCOMPLETE:$RB_FAIL. Receipt: $RECEIPT. Recovery by hand, in this order: $RECOVERY"
   return 1
 }
 # On a failed apply the rollback runs; a rollback that does not complete turns the exit into a failure.

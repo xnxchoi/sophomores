@@ -46,6 +46,9 @@ run_case() {
   if [ "$keep" = keep ] && [ "$(cat "$T/alert")" != new ]; then
     fail=$((fail+1)); echo "BAD  $name: the old handler was restored although the rollback is not confirmed"; return
   fi
+  if [ "$want" = incomplete ] && ! grep -qE '1\) systemctl disable --now tmr\.timer; 2\) systemctl stop svc\.service; 3\) wait until no alert.*; 4\) install -m 700' <<<"$out"; then
+    fail=$((fail+1)); echo "BAD  $name: the recovery steps are not in the required order"; return
+  fi
   if [ "$want" = ok ]; then
     if [ "$rc" = 0 ] && grep -q "undo done" <<<"$out" && ! grep -q "ROLLBACK INCOMPLETE" <<<"$out"; then pass=$((pass+1)); echo "ok   $name"
     else fail=$((fail+1)); echo "BAD  $name: rc $rc: $out"; fi

@@ -14,13 +14,16 @@ import { cn } from "@/lib/utils";
 export function MorphHeight({ children, className }: { children: ReactNode; className?: string }) {
   const content = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | "auto">("auto");
+  // The first measured height is a baseline, applied as a snap; once it is set, later changes ease from it.
+  const [eased, setEased] = useState(false);
   useLayoutEffect(() => {
     const node = content.current;
     if (!node || typeof ResizeObserver === "undefined") return;
-    // The first measurement is the box's mount size: the height stays "auto" then, so mounting never tweens from "auto".
-    let measured = false;
+    let baselined = false;
     const observer = new ResizeObserver(([entry]) => {
-      if (!measured) { measured = true; return; }
+      // The first measurement sets the baseline without easing; every later one eases from it.
+      if (baselined) setEased(true);
+      baselined = true;
       setHeight(entry?.borderBoxSize?.[0]?.blockSize ?? node.offsetHeight);
     });
     observer.observe(node);
@@ -28,7 +31,7 @@ export function MorphHeight({ children, className }: { children: ReactNode; clas
   }, []);
   // The measured box carries the padding that keeps focus outlines inside the clip, so the height set on the clipping box
   // is exactly the height measured (border box, padding included); the negative margin cancels that padding outside.
-  return <motion.div initial={false} animate={{ height }} transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth }}
+  return <motion.div initial={false} animate={{ height }} transition={{ duration: eased ? motionTokens.duration.normal : 0, ease: motionTokens.easing.smooth }}
     className={cn("-m-1 overflow-hidden", className)}>
     <div ref={content} className="p-1">{children}</div>
   </motion.div>;

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
 
-// Narrow: the order timeline's block is wrapped in MorphHeight. Mounting must not tween the height from "auto" (the
-// first measurement is the mount size); a later measurement still eases the height. Layout itself is not checked here.
-test("MorphHeight leaves mount at auto and eases only on a later measurement", async (t) => {
+// Narrow: the order timeline's block is wrapped in MorphHeight. The first measured height is a snap (the baseline); a later
+// change eases from it. Layout itself is not checked here.
+test("MorphHeight snaps its baseline and eases later changes", async (t) => {
   const dom = new JSDOM("<!doctype html><body><div id=\"root\"></div></body>", { url: "https://shop.preview.sophomores.co", pretendToBeVisual: true });
   t.after(() => dom.window.close());
   const globals: Record<string, unknown> = {
@@ -39,22 +39,24 @@ test("MorphHeight leaves mount at auto and eases only on a later measurement", a
   await act(async () => { root.render(createElement(MorphHeight, null, createElement("p", null, "shipping"))); });
 
   const box = () => dom.window.document.querySelector<HTMLElement>("#root > div") as HTMLElement;
-  assert.equal(typeof trigger, "function", "a ResizeObserver is attached on mount");
   const heightOf = () => box().style.height;
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  assert.equal(typeof trigger, "function", "a ResizeObserver is attached on mount");
 
-  // First measurement: mount size. No pixel height is set, so there is nothing to tween from "auto".
+  // The first measurement is a baseline: applied as a snap, so it is final well inside one normal duration (0.35 s).
   await act(async () => { trigger?.(48); });
-  // Give any tween time to run to its end before reading the height.
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  assert.equal(/px$/.test(heightOf()), false, "first measurement does not set a pixel height");
+  await pause(50);
+  assert.equal(heightOf(), "48px", "the baseline is applied at once, not eased");
 
-  // A later measurement (content grows) is applied.
+  // A later measurement eases from the baseline: still in flight 50 ms in, and it reaches its target.
   await act(async () => { trigger?.(96); });
-  let applied = false;
-  for (let i = 0; i < 50 && !applied; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    applied = /px$/.test(heightOf());
+  await pause(50);
+  assert.notEqual(heightOf(), "96px", "a later change is eased, not snapped");
+  let settled = false;
+  for (let i = 0; i < 60 && !settled; i++) {
+    await pause(20);
+    settled = heightOf() === "96px";
   }
+  assert.equal(settled, true, "the eased change reaches its measured height");
   await act(async () => { root.unmount(); });
-  assert.equal(applied, true, "a later measurement sets a pixel height");
 });

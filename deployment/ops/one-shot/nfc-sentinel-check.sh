@@ -15,12 +15,14 @@
 #
 # Overrides, for a local test against a throwaway edge only: EDGE_HTTP_PORT, EDGE_HTTPS_PORT, EDGE_ADDR, NGINX_CONTAINER,
 # APP_CONTAINER (empty skips the app's log), JOURNAL=0, ECHO_UPSTREAM=1 (the upstream answers raw=<request_uri>).
+# EDGE_PREVIEW_HOST= (empty) skips the three preview-host cases (an edge without the preview site).
 set -Eeuo pipefail
 umask 077
 HTTP_PORT="${EDGE_HTTP_PORT:-80}"; HTTPS_PORT="${EDGE_HTTPS_PORT:-443}"; ADDR="${EDGE_ADDR:-127.0.0.1}"
 NGINX="${NGINX_CONTAINER-nginx}"; APP="${APP_CONTAINER-sophomores-production-app}"
 JOURNAL="${JOURNAL:-1}"; ECHO_UPSTREAM="${ECHO_UPSTREAM:-0}"
 APEX=sophomores.co; WWW=www.sophomores.co; SHOP=shop.sophomores.co; OTHER=nfc-sentinel.invalid
+PREVIEW="${EDGE_PREVIEW_HOST-preview.sophomores.co}"; SPREVIEW=shop.preview.sophomores.co   # EDGE_PREVIEW_HOST= (empty) skips them
 W="$(mktemp -d)"; trap 'rm -rf -- "$W"' EXIT
 START_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; START_LOCAL="$(date '+%Y-%m-%d %H:%M:%S')"
 # The NFC log's line count now: only lines appended after it are counted (no clock comparison between host and container).
@@ -44,7 +46,8 @@ SENT="$PICC|$LPICC|$CMAC|$REF"
 # the log sinks only, never in the page; the card values (SENT) are checked everywhere.
 CID="Zc$(od -An -N64 -tx1 /dev/urandom | tr -d ' \n' | tr -dc 'a-z0-9' | head -c 19)Q"
 [ "${#CID}" = 22 ] || { echo "nfc-sentinel: FAIL: could not make a confirmation id"; exit 1; }
-SINKS="$SENT|$CID"
+ALT="${CID%Q}w"   # an unknown confirmation id (the forwarded-error case)
+SINKS="$SENT|$CID|$ALT"
 
 pass=0; fail=0; run=0; fwd=0
 ok() { pass=$((pass + 1)); }
@@ -124,7 +127,7 @@ forwarded document https "$APEX" GET "/nfc/confirm/$CID"
 forwarded document-rsc https "$APEX" RSC "/nfc/confirm/$CID?_rsc"
 forwarded document-rsc-hash https "$APEX" RSC "/nfc/confirm/$CID?_rsc=a1b2c"
 forwarded document-state https "$APEX" GET "/nfc/confirm/unavailable"
-forwarded unknown-confirmation https "$APEX" GET "/nfc/confirm/${CID%Q}w"   # the forwarded-error case
+forwarded unknown-confirmation https "$APEX" GET "/nfc/confirm/$ALT"   # the forwarded-error case
 
 # --- noncanonical spellings, refused at the apex ------------------------------------------------------------------------
 n=0
@@ -152,6 +155,12 @@ refused www https "$WWW" GET "$TAP"
 refused www-head https "$WWW" HEAD "$TAP"
 refused shop https "$SHOP" GET "$TAP"
 refused shop-document https "$SHOP" GET "/nfc/confirm/$CID"
+# The preview hosts (same edge, G2): every NFC class refused before their redirect or gate.
+if [ -n "$PREVIEW" ]; then
+  refused preview-https https "$PREVIEW" GET "$TAP"
+  refused preview-http http "$PREVIEW" GET "$TAP"
+  refused shop-preview-document https "$SPREVIEW" GET "/nfc/confirm/$CID"
+fi
 # An unknown host is answered by the default server, outside the production file: it must refuse (no success, no redirect)
 # and must not echo the sentinel. Its logs are among the sinks below.
 run=$((run + 1)); st="$(send other-host https "$OTHER" GET "$TAP")"

@@ -106,7 +106,8 @@ export function SavedAddresses({ principal }: { principal: string }) {
       reading.current = null;
       // A pending focus target belongs to the view that is being hidden; a later reveal must not move focus to it.
       returnTo.current = null;
-      restoreFocus.current = root.current?.contains(document.activeElement) ?? false;
+      // Kept across repeated conceals (hide, then pagehide): the first one sees the focus, the later ones see the body.
+      restoreFocus.current = restoreFocus.current || (root.current?.contains(document.activeElement) ?? false);
       // Drop the list, any half-typed address and any pending save before the browser can keep the page in its cache.
       flushSync(() => { setView({ kind: "loading" }); setEditing(null); setDraft(blank); setSaving(false); setSaveFailed(false); setDefaultFailed(null); });
     };
@@ -121,25 +122,38 @@ export function SavedAddresses({ principal }: { principal: string }) {
   // Focus follows the editor and the list: into the editor's first field when it opens; after it closes or an action
   // removes or disables the focused control, to the nearest trigger still there, never to the page body.
   useEffect(() => {
+    let watch: MutationObserver | undefined;
+    const stop = () => watch?.disconnect();
     if (editing !== null) {
       form.current?.querySelector<HTMLInputElement>("input:not([type=hidden])")?.focus();
-      return;
+      return stop;
     }
-    if (view.kind === "ready" && restoreFocus.current) {
+    // A focus lost to a conceal returns once the verified list is interactive: the page guard lifts its inert after its own
+    // check, so focus waits for that and never lands on an inert node. Focus something else has taken stays where it is.
+    const restoreFocusOnce = (): boolean => {
+      if (!restoreFocus.current) return true;
+      const node = root.current;
+      if (!node || node.closest("[inert]")) return false;
       restoreFocus.current = false;
-      // Only when focus was lost with the discarded controls: a focus that something else has taken stays where it is.
-      const active = document.activeElement;
-      if (returnTo.current === null && (!active || active === document.body)) {
-        root.current?.querySelector<HTMLElement>("[data-address-fallback]")?.focus();
-        return;
+      if (!document.activeElement || document.activeElement === document.body) {
+        node.querySelector<HTMLElement>("[data-address-fallback]")?.focus();
       }
+      return true;
+    };
+    if (view.kind === "ready" && restoreFocus.current) {
+      if (!restoreFocusOnce()) {
+        watch = new MutationObserver(() => { if (restoreFocusOnce()) stop(); });
+        watch.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["inert", "data-concealed"] });
+      }
+      return stop;
     }
     const targets = returnTo.current;
-    if (targets === null || view.kind !== "ready") return;
+    if (targets === null || view.kind !== "ready") return stop;
     returnTo.current = null;
     const usable = targets.map((target) => root.current?.querySelector<HTMLButtonElement>(`[data-address-trigger="${CSS.escape(target)}"]`))
       .find((node) => node && !node.disabled);
     (usable ?? root.current?.querySelector<HTMLElement>("[data-address-fallback]"))?.focus();
+    return stop;
   }, [editing, view]);
 
   const act = async (body: Action) => {

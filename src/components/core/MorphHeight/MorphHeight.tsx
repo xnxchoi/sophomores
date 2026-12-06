@@ -17,7 +17,12 @@ export function MorphHeight({ children, className }: { children: ReactNode; clas
   useLayoutEffect(() => {
     const node = content.current;
     if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => setHeight(entry?.borderBoxSize?.[0]?.blockSize ?? node.offsetHeight));
+    // The first measurement is the box's mount size: the height stays "auto" then, so mounting never tweens from "auto".
+    let measured = false;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!measured) { measured = true; return; }
+      setHeight(entry?.borderBoxSize?.[0]?.blockSize ?? node.offsetHeight);
+    });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);

@@ -102,6 +102,8 @@ export function SavedAddresses({ principal }: { principal: string }) {
       ticket.current++;
       reading.current?.abort();
       reading.current = null;
+      // A pending focus target belongs to the view that is being hidden; a later reveal must not move focus to it.
+      returnTo.current = null;
       // Drop the list, any half-typed address and any pending save before the browser can keep the page in its cache.
       flushSync(() => { setView({ kind: "loading" }); setEditing(null); setDraft(blank); setSaving(false); setSaveFailed(false); setDefaultFailed(null); });
     };
@@ -207,7 +209,8 @@ export function SavedAddresses({ principal }: { principal: string }) {
                   // The row goes away with its control: focus moves to the next row, else the previous one, else Add.
                   const at = docs.findIndex(({ id }) => id === saved.id);
                   returnTo.current = [docs[at + 1]?.id, docs[at - 1]?.id, "new"].filter((id): id is string => Boolean(id));
-                  return act({ action: "delete", id: saved.id });
+                  // A failed delete keeps the row and its state; the focus target it set is dropped, not left for a later list change.
+                  return act({ action: "delete", id: saved.id }).catch((error: unknown) => { returnTo.current = null; throw error; });
                 }} />
             </div>
             {defaultFailed === saved.id && <p role="status" className="text-sm leading-5 sm:basis-full">{t("makeDefaultFailed")}</p>}

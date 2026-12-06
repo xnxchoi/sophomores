@@ -390,12 +390,12 @@ function FieldPlane({
     // It belongs to the one-time entry: once scroll scrubbing takes over it eases to rest at the scrub's own response,
     // so a parked or reversing scroll never holds the strike's light.
     const strike = ignitionLight(ignition ? ignitionState.current.progress : 1);
-    // Off screen (not advancing) a scrub has nothing to ease in view: the retained first-light frame rests at once.
+    // A paused frame holds its value; the off-screen retained first-light frame is set to rest in measure().
     strikeShare.current = !ignitionState.current.scrubbing
       ? 1
       : advancing
         ? MathUtils.damp(strikeShare.current, 0, IGNITION_TIMING.scrubResponse, Math.min(frameDelta, .1))
-        : 0;
+        : strikeShare.current;
     const share = strikeShare.current;
     values.uEmissionGain.value = emissionGainAt(seconds) * MathUtils.lerp(RESTING_LIGHT.gain, strike.gain, share);
     // Height: the measured strike size on entry; once scrubbing, eased toward the 25 Oct rise at the scrub's destination
@@ -407,7 +407,7 @@ function FieldPlane({
         ? Math.max(FLAME_APPEARANCE.ignitionCatch.heightFloor, strike.body)
         : advancing
           ? MathUtils.damp(ignitionHeight.current, riseHeight(scrubTarget), IGNITION_TIMING.scrubResponse, Math.min(frameDelta, .1))
-          : riseHeight(ignitionState.current.progress);
+          : ignitionHeight.current;
     values.uIgnitionHeight.value = ignitionHeight.current;
     values.uCatchWarmth.value = strike.warmth * share;
     values.uCatchTint.value.set(...strike.tint);

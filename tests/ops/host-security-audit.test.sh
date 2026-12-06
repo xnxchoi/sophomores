@@ -101,5 +101,7 @@ CASE="timer disabled, is-enabled exits 1 with a recognised state (WARN)"; fixtur
 CASE="timer inactive, is-active exits 3 with a recognised state (WARN)"; fixture "$R"; stub systemctl 'case "$*" in *is-active*) echo inactive; exit 3;; *) echo enabled;; esac'; run "$R"; exitis 0; expect auto-updates WARN
 CASE="auto-updates reports exactly one verdict"; fixture "$R"; stub dpkg-query 'printf "install ok installed"; exit 1'; run "$R"; exitis 0; [ "$(grep -c '^[A-Z]* *auto-updates ' <<<"$OUT")" = 1 ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "BAD  $CASE: not exactly one auto-updates line"; }
 
+CASE="apt Enable is a malformed value (successful query): UNKNOWN"; fixture "$R"; stub apt-config 'printf "%s\n" "APT::Periodic::Unattended-Upgrade \"1\";" "APT::Periodic::Enable \"maybe\";"'; run "$R"; exitis 0; expect auto-updates UNKNOWN
+CASE="apt Unattended-Upgrade is a malformed value (successful query): UNKNOWN"; fixture "$R"; stub apt-config 'printf "%s\n" "APT::Periodic::Unattended-Upgrade \"yes\";" "APT::Periodic::Enable \"1\";"'; run "$R"; exitis 0; expect auto-updates UNKNOWN
 echo "pass $pass"; echo "fail $fail"
 [ "$fail" = 0 ]

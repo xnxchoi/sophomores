@@ -50,6 +50,7 @@ MODE=check
 case "${1:-}" in ""|--check) ;; --apply) MODE=apply ;; *) echo "nfc-prep: FAIL: only --check or --apply"; exit 1 ;; esac
 STEP=0          # set BEFORE each mutation: 1 database, 2 app.env, 3 backup and alert scripts, 4 cleanup files and units
 FIRST_DELETE=0  # set BEFORE the first cleanup run, the only step that deletes rows
+START_LOCAL="$(date '+%Y-%m-%d %H:%M:%S')"   # the journal window the alert line is read from
 
 say() { if [ -d "$RUN" ]; then echo "nfc-prep: $*" | tee -a "$RECEIPT"; else echo "nfc-prep: $*"; fi; }
 die() { say "FAIL: $*"; exit 1; }
@@ -85,6 +86,22 @@ units_gone() { # both units stopped, unloaded and their files removed
   [ ! -e "/etc/systemd/system/$SVC" ] && [ ! -e "/etc/systemd/system/$TMR" ] &&
   [ "$(systemctl show -p LoadState --value "$SVC" 2>/dev/null)" = not-found ] && [ "$(systemctl show -p LoadState --value "$TMR" 2>/dev/null)" = not-found ]
 }
+# alert_idle: the first-failure alert for the cleanup unit is neither queued nor running, seen on two polls two seconds apart.
+# systemd queues OnFailure as its own job, so the cleanup units being gone does not mean the alert has finished.
+ALERT_INST="preview-db-backup-alert@$SVC.service"
+alert_busy() {
+  systemctl list-jobs --no-legend 2>/dev/null | grep -qF "$ALERT_INST" && return 0
+  case "$(systemctl show -p ActiveState --value "$ALERT_INST" 2>/dev/null)" in activating|active|deactivating|reloading) return 0 ;; esac
+  return 1
+}
+alert_idle() {
+  local i=0 quiet=0
+  while [ "$i" -lt "${ALERT_WAIT_TRIES:-120}" ]; do
+    if alert_busy; then quiet=0; else quiet=$((quiet + 1)); [ "$quiet" -ge 2 ] && return 0; fi
+    sleep "${ALERT_POLL_SECONDS:-2}"; i=$((i + 1))
+  done
+  return 1
+}
 undo() {
   local rc=$? ok=1 quiet=1 i
   trap - ERR EXIT
@@ -101,7 +118,15 @@ undo() {
     fi
     if [ "$STEP" -ge 3 ]; then
       { install -m 700 -o root -g root "$RUN/backup.orig" "$BACKUP_BIN" && [ "$(sha "$BACKUP_BIN")" = "$BACKUP_BASE" ]; } || ok=0
-      { install -m 700 -o root -g root "$RUN/alert.orig" "$ALERT_BIN" && [ "$(sha "$ALERT_BIN")" = "$ALERT_BASE" ]; } || ok=0
+      # The alert handler is restored only after any queued or running first-failure alert for the cleanup unit has
+      # finished: otherwise that alert runs the old handler, which refuses this unit, and no mail is sent.
+      if alert_idle; then
+        say "undo: the first-failure alert for $SVC is idle; its last journal line: $(journalctl -u "$ALERT_INST" --since "$START_LOCAL" -o cat --no-pager 2>/dev/null | tail -1 | cut -c1-200)"
+        { install -m 700 -o root -g root "$RUN/alert.orig" "$ALERT_BIN" && [ "$(sha "$ALERT_BIN")" = "$ALERT_BASE" ]; } || ok=0
+      else
+        ok=0
+        say "undo: an alert job for $SVC is still queued or running after the wait: the alert handler is NOT restored; restore it by hand once it finishes (manual recovery, step 2)"
+      fi
     fi
     if [ "$STEP" -ge 2 ]; then { put_inode "$ENVF" "$RUN/app.env.orig" && cmp -s "$ENVF" "$RUN/app.env.orig"; } || ok=0; fi
     if [ "$STEP" -ge 1 ]; then

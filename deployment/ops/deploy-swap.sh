@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # sophomores-deploy-swap <preview|production> <ghcr.io/...@sha256:...> [--lock-held]   (optional GHCR read token on stdin)
-#   --lock-held: only from sophomores-deploy-release, which holds the target lock for the whole run (see below).
+#   --lock-held: for an installer already holding the target lock (see below).
+#   --lock-held --refresh-env: production Toss cutover; stage the exact running image under the new env.
 # sophomores-deploy-recover <preview|production>                           (the same file, installed under both names)
 #
 # Installed on the VPS as /usr/local/sbin/sophomores-deploy-swap (root 0755), with /usr/local/sbin/sophomores-deploy-recover
@@ -61,11 +62,29 @@ install -d -m 700 /var/log/sophomores-deploy "$LOG_DIR" /var/lib/sophomores-depl
 # migrate-then-swap run, so the swap does not take it again. The swap still checks that something holds the lock, so
 # this mode cannot run against an idle target.
 LOCK_HELD=0
-if [ "${3:-}" = "--lock-held" ]; then
-  [ "$MODE" = swap ] || die "--lock-held is for the swap only"
+REFRESH_ENV=0
+ACCEPT_ENV=0
+if { [ "$MODE" = swap ] && [ "${3:-}" = "--lock-held" ]; } ||
+   { [ "$MODE" = recover ] && [ "${2:-}" = "--lock-held" ]; }; then
   LOCK_HELD=1
 elif [ -n "${3:-}" ]; then
   die "unknown argument: $3"
+fi
+if [ "$MODE" = swap ]; then
+  [ "$#" -le 4 ] || die "too many arguments"
+  case "${4:-}" in
+    "") ;;
+    --refresh-env) [ "$TARGET:$LOCK_HELD:$BOOTSTRAP" = production:1:0 ] || die "env refresh requires locked production"; REFRESH_ENV=1 ;;
+    *) die "unknown swap option" ;;
+  esac
+else
+  [ "$#" -le 3 ] || die "too many arguments"
+  [ -z "${2:-}" ] || [ "$LOCK_HELD" = 1 ] || die "unknown recovery option"
+  case "${3:-}" in
+    "") ;;
+    --accept-env) [ "$TARGET:$LOCK_HELD" = production:1 ] || die "env acceptance requires locked production"; ACCEPT_ENV=1 ;;
+    *) die "unknown recovery option" ;;
+  esac
 fi
 if [ "$LOCK_HELD" = 1 ]; then
   # Ownership, not a probe: fd 9 must be this target's lock file, inherited from the release, and must hold the lock.
@@ -77,6 +96,12 @@ else
   # One swap or recovery per target at a time.
   exec 9>"$STATE_DIR/lock"
   flock -n 9 || die "another deploy or recovery for $TARGET is running"
+fi
+if [ -e "$STATE_DIR/toss-cutover-pending" ]; then
+  [ "$LOCK_HELD" = 1 ] && { [ "$MODE" = recover ] || [ "$REFRESH_ENV" = 1 ]; } ||
+    die "use the Toss cutover installer to finish or undo the pending refresh"
+else
+  [ "$REFRESH_ENV:$ACCEPT_ENV" = 0:0 ] || die "no pending Toss cutover"
 fi
 
 LOG="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ)-$MODE.log"
@@ -310,7 +335,11 @@ restore() {
 # --- recover -------------------------------------------------------------------------------------------------------
 if [ "$MODE" = recover ]; then
   echo "recover $TARGET"
-  [ -e "$STATE" ] || { say "PASS ($TARGET): no unresolved deploy; nothing to recover"; exit 0; }
+  if [ ! -e "$STATE" ]; then
+    [ "$ACCEPT_ENV" = 0 ] || die "no env refresh to accept"
+    say "PASS ($TARGET): no unresolved deploy; nothing to recover"
+    exit 0
+  fi
   STEP="$(read_key step)"; IMAGE="$(read_key image)"; OLD_ID="$(read_key previous)"; CAND_ID="$(read_key candidate)"
   NEW_RELEASE="$(read_key new_release)"; OLD_RELEASE="$(read_key previous_release)"
   [ -n "$STEP" ] || die "state file unreadable; inspect $STATE by hand"
@@ -318,7 +347,16 @@ if [ "$MODE" = recover ]; then
   [ "$(read_key name)" = "$APP_NAME" ] && [ "$(read_key network)" = "$APP_NETWORK" ] && [ "$(read_key alias)" = "$APP_ALIAS" ] \
     || die "state file was written for a different conf; inspect $STATE by hand"
   echo "state: step '$STEP' previous '${OLD_ID:-none}' candidate '${CAND_ID:-none}'"
-  if [ "$STEP" = "done" ]; then
+  if [ "$ACCEPT_ENV" = 1 ]; then
+    [ "$STEP" = "env pending" ] && [ -n "$CAND_ID" ] && [ "$NEW_RELEASE" = "$OLD_RELEASE" ] &&
+      serving "$CAND_ID" && ready "$CAND_ID" "$NEW_RELEASE" && through_ingress "$NEW_RELEASE" ||
+      die "env refresh is not ready for acceptance"
+    # The installer clears its pending marker after this durable decision.
+    STEP="env accepted"; write_state
+    say "PASS ($TARGET): env refresh accepted"
+    exit 0
+  fi
+  if [ "$STEP" = "done" ] || [ "$STEP" = "env accepted" ]; then
     # Every check had passed; only the bookkeeping after it was cut short.
     BOOTSTRAP="$(read_key bootstrap)"
     end_bootstrap
@@ -355,17 +393,26 @@ elif [ "$BOOTSTRAP" != 1 ]; then
   die "live container $APP_NAME not found; set BOOTSTRAP=1 in the conf for this target's first pipeline deploy"
 fi
 
-say "pull"
-IFS= read -r -t 10 registry_read || registry_read=""
-export DOCKER_CONFIG; DOCKER_CONFIG="$(mktemp -d)"
-trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-# An explicit empty GHCR auth entry disables host credential-helper discovery.
-printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
-if [ -n "${registry_read:-}" ]; then
-  printf '%s' "$registry_read" | d login ghcr.io -u token --password-stdin
+if [ "$REFRESH_ENV" = 1 ]; then
+  refresh_image_id="$(d image inspect -f '{{.Id}}' "$IMAGE")" || die "local refresh image unavailable"
+  [ -n "$OLD_ID" ] &&
+    [[ "$refresh_image_id" =~ ^sha256:[a-f0-9]{64}$ ]] &&
+    [ "$(d container inspect -f '{{.Image}}' "$OLD_ID")" = "$refresh_image_id" ] &&
+    [ "$(d container inspect -f '{{index .Config.Labels "co.sophomores.image"}}' "$OLD_ID")" = "$IMAGE" ] ||
+    die "env refresh must use the exact running image digest"
+else
+  say "pull"
+  IFS= read -r -t 10 registry_read || registry_read=""
+  export DOCKER_CONFIG; DOCKER_CONFIG="$(mktemp -d)"
+  trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+  # An explicit empty GHCR auth entry disables host credential-helper discovery.
+  printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
+  if [ -n "${registry_read:-}" ]; then
+    printf '%s' "$registry_read" | d login ghcr.io -u token --password-stdin
+  fi
+  unset registry_read
+  DOCKER_TIMEOUT=600 d pull --quiet "$IMAGE" || die "pull failed"
 fi
-unset registry_read
-DOCKER_TIMEOUT=600 d pull --quiet "$IMAGE" || die "pull failed"
 
 # One extra docker-run argument per line (mounts, limits, user, security options), exactly as the sealed spec gives them.
 mapfile -t EXTRA < <(grep -vE '^\s*(#|$)' "$RUN_ARGS_FILE")
@@ -379,8 +426,10 @@ if [ -n "$OLD_ID" ]; then
   # Outside bootstrap the live container must be a pipeline build, or rollback could not be confirmed.
   [ -n "$OLD_RELEASE" ] || [ "$BOOTSTRAP" = 1 ] || die "$APP_NAME has no release label; set BOOTSTRAP=1 for this cutover"
 fi
-# With the same release on both sides the checks could not tell the candidate from the old container.
-[ "$NEW_RELEASE" != "$OLD_RELEASE" ] || die "$APP_NAME already runs release $NEW_RELEASE"
+# Normal releases use distinct release labels. Env refresh instead verifies the exact image and container identity.
+if [ "$REFRESH_ENV" = 0 ]; then
+  [ "$NEW_RELEASE" != "$OLD_RELEASE" ] || die "$APP_NAME already runs release $NEW_RELEASE"
+fi
 
 # From here on, any failure or trappable interruption restores the previous container and alias; a SIGKILL leaves the
 # state file for sophomores-deploy-recover.
@@ -455,6 +504,11 @@ serving "$CAND_ID" || { STEP="check after switch (name or alias not on the new c
 through_ingress "$NEW_RELEASE" || { STEP="check after switch (ingress not 2xx with the new release)"; restore; }
 
 trap - ERR INT TERM HUP
+if [ "$REFRESH_ENV" = 1 ]; then
+  STEP="env pending"; write_state
+  say "Production env refresh is serving; awaiting operator smoke result"
+  exit 0
+fi
 STEP="done"; write_state
 end_bootstrap
 clear_state

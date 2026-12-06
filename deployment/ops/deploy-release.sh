@@ -72,6 +72,7 @@ install -d -m 700 /var/log/sophomores-deploy "$LOG_DIR" /var/lib/sophomores-depl
 # The same lock file as deploy-swap.sh. fd 9 stays open for the whole run, so the swap (a child) inherits it.
 exec 9>"$STATE_DIR/lock"
 flock -n 9 || die "another deploy or recovery for $TARGET is running"
+[ ! -e "$STATE_DIR/toss-cutover-pending" ] || die "finish or undo the pending Toss cutover before a deploy"
 
 LOG="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ)-release.log"
 exec >>"$LOG" 2>&1

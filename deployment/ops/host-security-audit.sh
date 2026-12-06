@@ -188,9 +188,10 @@ else
     *) act_st=unknown ;;
   esac
   # Labels only: the raw configuration values are not printed.
-  up_lbl=off; [ "$periodic" = 1 ] && up_lbl=on; [ -z "$periodic" ] && up_lbl=unset
-  en_lbl=on; [ "$enable_v" = 0 ] && en_lbl=off; [ -z "$enable_v" ] && en_lbl=unset
-  if [ "$cfg_rc" != 0 ] || [ "$pkg_st" = unknown ] || [ "$en_st" = unknown ] || [ "$act_st" = unknown ]; then
+  # Only 1 and 0 are recognised values; any other value (or a malformed one) is unknown, never a PASS or a silent WARN.
+  case "$periodic" in 1) up_lbl=on ;; 0) up_lbl=off ;; "") up_lbl=unset ;; *) up_lbl=unknown ;; esac
+  case "$enable_v" in 1) en_lbl=on ;; 0) en_lbl=off ;; "") en_lbl=unset ;; *) en_lbl=unknown ;; esac
+  if [ "$cfg_rc" != 0 ] || [ "$up_lbl" = unknown ] || [ "$en_lbl" = unknown ] || [ "$pkg_st" = unknown ] || [ "$en_st" = unknown ] || [ "$act_st" = unknown ]; then
     emit UNKNOWN auto-updates "a query did not return a recognised state; nothing is claimed"
   elif [ "$cfg_rc" = 0 ] && [ "$up_lbl" = on ] && [ "$en_lbl" = on ] && [ "$pkg_st" = installed ] \
        && [ "$en_st" = enabled ] && [ "$en_rc" = 0 ] && [ "$act_st" = active ] && [ "$act_rc" = 0 ]; then

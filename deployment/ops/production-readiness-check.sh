@@ -36,14 +36,24 @@ c="$(code --resolve sophomores.co:443:127.0.0.1 https://sophomores.co/api/health
 c="$(code --resolve shop.sophomores.co:443:127.0.0.1 https://shop.sophomores.co/api/health/ready)"
 [ "$c" = 200 ] && report PASS health-shop "/api/health/ready 200" || report FAIL health-shop "/api/health/ready answered $c"
 
-# 3. TLS: both production certificates valid for longer than CERT_DAYS.
-for name in sophomores.co shop.sophomores.co; do
-  pem="$LE_DIR/$name/cert.pem"
-  if [ ! -f "$pem" ]; then report FAIL "tls-$name" "no certificate at the lineage path"; continue; fi
+# 3. TLS: for each production host, the lineage whose SAN names it is valid for more than CERT_DAYS days, and it is the
+#    certificate the server actually serves for that name (lineage names are not assumed: the apex is sophomores-wave1).
+tls_check() { # tls_check <host>
+  local host="$1" pem="" served lineage_fp
+  for f in "$LE_DIR"/*/cert.pem; do
+    [ -f "$f" ] || continue
+    if openssl x509 -noout -ext subjectAltName -in "$f" 2>/dev/null | tr ',' '\n' | sed 's/^ *//' | grep -qxF "DNS:$host"; then pem="$f"; break; fi
+  done
+  if [ -z "$pem" ]; then report FAIL "tls-$host" "no certificate lineage names $host in its SAN"; return; fi
+  served="$(timeout 10 openssl s_client -connect 127.0.0.1:443 -servername "$host" </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256 2>/dev/null)"
+  lineage_fp="$(openssl x509 -noout -fingerprint -sha256 -in "$pem" 2>/dev/null)"
+  if [ -z "$served" ] || [ "$served" != "$lineage_fp" ]; then report FAIL "tls-$host" "the certificate served for $host is not the one in its lineage"; return; fi
   if openssl x509 -noout -checkend $((CERT_DAYS * 86400)) -in "$pem" >/dev/null 2>&1; then
-    report PASS "tls-$name" "valid for more than $CERT_DAYS days"
-  else report FAIL "tls-$name" "expires within $CERT_DAYS days or is already expired"; fi
-done
+    report PASS "tls-$host" "served and valid for more than $CERT_DAYS days ($(basename "$(dirname "$pem")"))"
+  else report FAIL "tls-$host" "expires within $CERT_DAYS days or is already expired"; fi
+}
+tls_check sophomores.co
+tls_check shop.sophomores.co
 
 # 4. Renewal: the certbot timer is active.
 [ "$(systemctl is-active certbot.timer 2>/dev/null)" = active ] && report PASS certbot-timer "active" || report FAIL certbot-timer "not active"

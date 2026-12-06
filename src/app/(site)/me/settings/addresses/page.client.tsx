@@ -59,6 +59,8 @@ export function SavedAddresses({ principal }: { principal: string }) {
   // Where focus goes after an editor closes or an action changes the list: the first of these triggers ("new" is Add,
   // else an address's own Edit) that is still there and enabled; failing all, the list (or the empty line) itself.
   const returnTo = useRef<string[] | null>(null);
+  // Focus was inside the controls a conceal discarded; once the list is read again it goes to the list, never elsewhere.
+  const restoreFocus = useRef(false);
   const root = useRef<HTMLDivElement>(null);
 
   const request = useCallback(async (body?: Action, signal?: AbortSignal) => {
@@ -102,6 +104,9 @@ export function SavedAddresses({ principal }: { principal: string }) {
       ticket.current++;
       reading.current?.abort();
       reading.current = null;
+      // A pending focus target belongs to the view that is being hidden; a later reveal must not move focus to it.
+      returnTo.current = null;
+      restoreFocus.current = root.current?.contains(document.activeElement) ?? false;
       // Drop the list, any half-typed address and any pending save before the browser can keep the page in its cache.
       flushSync(() => { setView({ kind: "loading" }); setEditing(null); setDraft(blank); setSaving(false); setSaveFailed(false); setDefaultFailed(null); });
     };
@@ -119,6 +124,15 @@ export function SavedAddresses({ principal }: { principal: string }) {
     if (editing !== null) {
       form.current?.querySelector<HTMLInputElement>("input:not([type=hidden])")?.focus();
       return;
+    }
+    if (view.kind === "ready" && restoreFocus.current) {
+      restoreFocus.current = false;
+      // Only when focus was lost with the discarded controls: a focus that something else has taken stays where it is.
+      const active = document.activeElement;
+      if (returnTo.current === null && (!active || active === document.body)) {
+        root.current?.querySelector<HTMLElement>("[data-address-fallback]")?.focus();
+        return;
+      }
     }
     const targets = returnTo.current;
     if (targets === null || view.kind !== "ready") return;
@@ -207,7 +221,8 @@ export function SavedAddresses({ principal }: { principal: string }) {
                   // The row goes away with its control: focus moves to the next row, else the previous one, else Add.
                   const at = docs.findIndex(({ id }) => id === saved.id);
                   returnTo.current = [docs[at + 1]?.id, docs[at - 1]?.id, "new"].filter((id): id is string => Boolean(id));
-                  return act({ action: "delete", id: saved.id });
+                  // A failed delete keeps the row and its state; the focus target it set is dropped, not left for a later list change.
+                  return act({ action: "delete", id: saved.id }).catch((error: unknown) => { returnTo.current = null; throw error; });
                 }} />
             </div>
             {defaultFailed === saved.id && <p role="status" className="text-sm leading-5 sm:basis-full">{t("makeDefaultFailed")}</p>}

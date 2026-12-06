@@ -19,7 +19,7 @@ import { useRPStore } from "@/providers/RP_Pro";
 import { useTheme, useThemeLocked } from "@/providers/Theme";
 import type { ControlbarView } from "@/stores/RP_Ui";
 import { BodyLayer } from "../body-layer";
-import { ReadingAccountButton, type SiteHeaderActions } from "../header-actions";
+import { FingerprintScan, ReadingAccountButton, type SiteHeaderActions } from "../header-actions";
 import { ControlbarDrawer } from "./drawer";
 import { SearchSheet } from "./search-sheet";
 import { controlbarCentreRef, controlbarHelpRef, useControlbarCentreFilled } from "./slot";
@@ -246,7 +246,7 @@ function MemberRightZone({
  * Reading view (its header: Sign in or Account, the bell, Search and the mode switch):
  *   signed out: the bell and Sign in (The Hideaway's signed-out branch, its fingerprint pill);
  *   otherwise, including a state still loading or unreadable: the bell and Account, as on desktop.
- * Elsewhere (its header: Cart and Account, or Sign in): Sign in when signed out, otherwise Account.
+ * Elsewhere (its header: Cart and Account, or Sign in): Sign in (the fingerprint) when signed out, otherwise Account.
  */
 export function RightZone({
   reading,
@@ -275,7 +275,7 @@ export function RightZone({
         aria-label={t("logIn")}
         className="group/focus inline-flex size-(--bar-target) items-center justify-center relative rounded-full text-foreground/75 [&>*]:translate-y-[calc((var(--bar-target)_-_var(--frame-bottom))/2)] touch-manipulation transition-[color,opacity] active:opacity-60"
       >
-        <FocusShape className="flex group-focus-visible/focus:outline-current"><UserRound aria-hidden="true" className="size-4" strokeWidth={1.5} /></FocusShape>
+        <FocusShape className="flex group-focus-visible/focus:outline-current"><FingerprintScan /></FocusShape>
       </Link>
     );
   }

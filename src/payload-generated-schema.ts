@@ -2544,7 +2544,9 @@ export const events_details_venues = pgTable(
     _order: integer("_order").notNull(),
     _parentID: uuid("_parent_id").notNull(),
     id: varchar("id").primaryKey(),
-    mapUrl: varchar("map_url")
+    mapUrl: varchar("map_url"),
+    latitude: numeric("latitude", { mode: "number" }),
+    longitude: numeric("longitude", { mode: "number" })
   },
   (columns) => [
     index("events_details_venues_order_idx").on(columns._order),
@@ -2731,6 +2733,8 @@ export const _events_v_version_details_venues = pgTable(
     _parentID: uuid("_parent_id").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
     mapUrl: varchar("map_url"),
+    latitude: numeric("latitude", { mode: "number" }),
+    longitude: numeric("longitude", { mode: "number" }),
     _uuid: varchar("_uuid")
   },
   (columns) => [

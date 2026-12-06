@@ -1576,13 +1576,15 @@ export interface Event {
     theme?: string | null;
     brief?: string | null;
     /**
-     * The first name also shows on /events. Map links must be https.
+     * The first name also shows on /events. Map links must be https. With latitude and longitude, the event page shows the venue on a map.
      */
     venues?:
       | {
           name: string;
           address?: string | null;
           mapUrl?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
           id?: string | null;
         }[]
       | null;
@@ -3203,6 +3205,8 @@ export interface EventsSelect<T extends boolean = true> {
               name?: T;
               address?: T;
               mapUrl?: T;
+              latitude?: T;
+              longitude?: T;
               id?: T;
             };
         schedule?:
